@@ -1,0 +1,4 @@
+[install]
+# Rojo reads node_modules/@rbxts as plain folders, so packages must not be symlinks.
+linker = "hoisted"
+exact = true

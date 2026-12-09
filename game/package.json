@@ -1,0 +1,11 @@
+{
+	"name": "hephaistos-game",
+	"version": "0.0.0",
+	"private": true,
+	"devDependencies": {
+		"@rbxts/compiler-types": "3.0.0-types.0",
+		"@rbxts/types": "1.0.965",
+		"rbx-forge": "2.4.1",
+		"roblox-ts": "3.0.0"
+	}
+}

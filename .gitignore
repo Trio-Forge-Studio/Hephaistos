@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# roblox-ts output
+out/
+include/
+*.tsbuildinfo
+
+# Places and Studio lock files
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+
+# rbx-forge sessions, logs and snapshots
+.forge/
+
+# Files that a trial writes while it runs
+game/src/shared/e1-marker.ts
+trials/results/
