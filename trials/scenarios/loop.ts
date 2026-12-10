@@ -115,7 +115,7 @@ async function frameNest(game: Game) {
 	`);
 }
 
-async function clickOrSend(game: Game, action: "Lock" | "Sell") {
+async function click(game: Game, action: "Lock" | "Sell") {
 	const buttonName = action === "Lock" ? "Lock" : "Sell1";
 	const accepted = action === "Lock" ? "home().owner.lockUntil > 0" : "not inSlot(nest.id, 1)";
 	const point = await readClient(game, `
@@ -133,15 +133,8 @@ async function clickOrSend(game: Game, action: "Lock" | "Sell") {
 		while not (${accepted}) and os.clock() < deadline do task.wait(0.05) end
 		return encode({accepted = (${accepted})})
 	`);
-	if (outcome.accepted === true) return { input: "mouse", mouse: mouse.json ?? mouse.text };
-
-	const payload = action === "Lock" ? "{ lock = true }" : "{ slot = 1 }";
-	await readClient(game, `
-		local messages = require(game:GetService("ReplicatedStorage").TS.network)
-		messages.network.server:emit(messages.Message.${action}, ${payload})
-		return encode({sent = true})
-	`);
-	return { input: "Tether fallback", mouse: mouse.json ?? mouse.text };
+	if (outcome.accepted !== true) throw new Error(`A mouse click on the ${action} button changed nothing on the server`);
+	return { input: "mouse", mouse: mouse.json ?? mouse.text };
 }
 
 const loop: Scenario = async (game) => {
@@ -236,7 +229,7 @@ const loop: Scenario = async (game) => {
 	});
 
 	await game.step("lock-nest", async () => {
-		const input = await clickOrSend(game, "Lock");
+		const input = await click(game, "Lock");
 		const locked = await readServer(game, `
 			local owner = waitFor(function()
 				local owner = home().owner
@@ -265,7 +258,7 @@ const loop: Scenario = async (game) => {
 			assert(inSlot(nest.id, 1) and inSlot(nest.id, 2))
 			return encode({coins = home().owner.coins, tick = world().nextIncomeAt})
 		`);
-		const input = await clickOrSend(game, "Sell");
+		const input = await click(game, "Sell");
 		const after = await readServer(game, `
 			waitFor(function() return not inSlot(nest.id, 1) end, "sold egg to leave slot 1")
 			assert(inSlot(nest.id, 2).id == 1, "the second slot changed during the sale")

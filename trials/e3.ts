@@ -278,12 +278,12 @@ async function main(): Promise<void> {
 		Range: row.min === undefined ? "—" : `${seconds(row.min)} to ${seconds(row.max)}`,
 		First: seconds(row.first),
 	})));
-	const pass = summary.some(({ median }) => median !== undefined && median <= FAST_MS);
+	const pass = summary.some(({ median, passed, requested }) => passed === requested && median !== undefined && median <= FAST_MS);
 	const final = { studio: studioProcesses(), forge: await forge(GAME, ["status"]) };
 	const clean = final.studio.length === 0 && final.forge.error?.code === "not_running"
 		&& (cleanup === undefined || (cleanup.added.length === cleanup.removed.length
 			&& Object.values(cleanup.protectedUnchanged).every(Boolean)));
-	console.log(`E3 ${pass ? "PASS" : "FAIL"}. A runner needs a median of ${seconds(FAST_MS)} or less.`);
+	console.log(`E3 ${pass ? "PASS" : "FAIL"}. A runner needs every run to pass and a median of ${seconds(FAST_MS)} or less.`);
 	if (cleanup) console.log("Studio plugin cleanup", cleanup);
 	if (!clean) console.error("Studio or rbx-forge is active, or plugin cleanup failed. See the saved result.");
 

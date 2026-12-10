@@ -140,7 +140,7 @@ export async function openSession(gameDir: string): Promise<GameSession> {
 			valueOf(await tool("solo_playtest", { action: "start", mode: "play" }), "The playtest start");
 		},
 		async stopPlaytest() {
-			await tool("solo_playtest", { action: "stop" });
+			valueOf(await tool("solo_playtest", { action: "stop" }), "The playtest stop");
 		},
 		server: (code, options) => evaluate("server", code, options),
 		client: (code, options) => evaluate("client", code, options),
@@ -160,7 +160,10 @@ export async function openSession(gameDir: string): Promise<GameSession> {
 		studioMemoryMb: () => studioProcesses().map((row) => row.memoryMb),
 		async close(keep = false) {
 			await tools.close().catch(() => undefined);
-			if (started && !keep) await run("down");
+			if (!started || keep) return;
+			const down = await run("down");
+			const closed = await until(() => (studioProcesses().length === 0 ? true : undefined), 30_000, 500);
+			if (!closed) throw new Error(`Roblox Studio still runs 30 s after forge down: ${JSON.stringify(down.error ?? down.data)}`);
 		},
 	};
 }

@@ -225,10 +225,11 @@ async function main(): Promise<void> {
 		console.log(`  The run stopped early: ${failure}`);
 	} finally {
 		await session.stopPlaytest().catch(() => undefined);
-		await session.close();
+		await session.close().catch((error: unknown) => {
+			failure ??= error instanceof Error ? error.message : String(error);
+		});
 	}
 
-	await until(() => (studioProcesses().length === 0 ? true : undefined), 30_000, 500);
 	await measure("no Studio, after the run");
 
 	const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);

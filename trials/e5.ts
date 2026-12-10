@@ -60,8 +60,9 @@ interface Run {
 
 function held(report: unknown): string {
 	if (typeof report !== "object" || report === null) return "no report";
-	const answer = (report as { held?: { result?: unknown } }).held?.result;
-	return typeof answer === "string" ? answer : "not reported";
+	const { result, message } = (report as { held?: { result?: unknown; message?: unknown } }).held ?? {};
+	if (result !== "refused") return typeof result === "string" ? result : "not reported";
+	return typeof message === "string" && /already[ _]loaded/i.test(message) ? "refused" : "refused for another reason";
 }
 
 function runOnce(adapter: (typeof ADAPTERS)[number]): Run {

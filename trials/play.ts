@@ -87,6 +87,7 @@ async function main(): Promise<void> {
 	};
 
 	let crash: string | undefined;
+	let cleanup: string | undefined;
 	try {
 		const started = Date.now();
 		const startedS = started / 1000 - 1;
@@ -97,16 +98,16 @@ async function main(): Promise<void> {
 		} finally {
 			playMemoryMb = session.studioMemoryMb();
 			logs = (await session.logs()).filter((entry) => entry.ts >= startedS);
-			await session.stopPlaytest().catch(() => undefined);
+			await session.stopPlaytest();
 		}
 	} catch (error) {
 		if (!(error instanceof StepFailed)) crash = error instanceof Error ? (error.stack ?? error.message) : String(error);
 	} finally {
-		await session.close(keep);
+		cleanup = await session.close(keep).then(() => undefined, (error: unknown) => (error instanceof Error ? error.message : String(error)));
 	}
 
 	const errors = logs.filter((entry) => !QUIET_LEVELS.includes(entry.level)).map((entry) => entry.message);
-	const passed = crash === undefined && steps.length > 0 && steps.every((step) => step.verdict === "PASS") && errors.length === 0;
+	const passed = crash === undefined && cleanup === undefined && steps.length > 0 && steps.every((step) => step.verdict === "PASS") && errors.length === 0;
 	const file = join(RESULTS, `play-${name}-${stamp}.json`);
 	writeFileSync(
 		file,
@@ -121,6 +122,7 @@ async function main(): Promise<void> {
 				playMemoryMb,
 				steps,
 				crash,
+				cleanup,
 				errors,
 				frames,
 				logs,
