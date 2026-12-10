@@ -102,7 +102,7 @@ node e2.ts --profile     # where the time of one full build goes
 
 ### Result on 10 December 2026
 
-E2 passed. The game builds and runs, and the `loop` scenario passed three times from a cold start.
+E2 passed. The game builds and runs, and the `loop` scenario passed three times from a cold start. Each play had one client. [Trial E7](#trial-e7-a-raid-between-two-clients) later ran the same libraries with two clients in ree.
 
 Each time below is the median of five runs with the range, on a Ryzen 9 5900HS with 15 GB of memory, with Studio closed and the CPU under 10 % before the run.
 
@@ -286,6 +286,48 @@ E6 passed in three runs of three, in three calls of the script on this code, wit
 - **A new character still counts as a death.** With no death at the removal of a character, the case "New character" fails in every run. That death now lands one frame after the removal. A player who gets a new character and leaves within that frame keeps the egg.
 - **The trial fails when the save is wrong.** With the rules from before the save held an egg in the hands of a player, the cases "Egg in hand", "Raid" and "Early removal" fail in every run. With a write at the leave that drops the eggs, the four cases with a second join fail in every run.
 - **The trial proves less than a Roblox server does.** One ree process holds the store in memory, so no save outlives the process. No client runs, so no player holds a prompt. No Roblox server ran. A check with `task.defer` in place of the wait of one frame also passes the five cases, so the trial does not tell those two apart.
+
+## Trial E7, a raid between two clients
+
+E7 checks that the game works when two players each have a client. It runs the compiled game in a loopback run of ree. A loopback run holds one server and two clients in one process. Each client has its own Luau VM, and what one side sends reaches the other side one frame later.
+
+```sh
+cd trials
+node e7.ts    # compiles the game, then three loopback runs in ree
+```
+
+Each run is a new ree process. The harness `game/test/run-e7.luau` starts the server of the game and copies the client scripts of the game into each player. Each client then runs the Flamework start, the Tether messages, charm-sync and the Vide HUD of the game. Player 41 owns the nest that is raided, and player 93 is the raider.
+
+A run plays one raid in nine steps:
+
+| Step | What happens | Who acts |
+|---|---|---|
+| `joined` | Both players have a nest and 50 coins. | The game |
+| `bought` | Player 41 buys an egg at a stall. | The harness raises `Triggered` of the Buy prompt on the server |
+| `victim-deposited` | Player 41 places the egg in slot 1. | The harness moves the character on the server |
+| `locked` | Player 41 locks their nest. | The client of player 41 presses its Lock button |
+| `locked-steal-rejected` | Player 93 tries the egg, and it stays. | The harness raises `Triggered` of the Steal prompt on the server |
+| `unlocked` | The lock ends after 20 s. | The game |
+| `stolen` | Player 93 takes the egg. | The harness raises `Triggered` of the Steal prompt on the server |
+| `raid-deposited` | Player 93 places the egg in their own nest. | The harness moves the character on the server |
+| `sold` | Player 93 sells the egg. | The client of player 93 presses its Sell button |
+
+At each step the server sends its world to both clients through a remote event of the harness. Each client waits until the world that charm-sync gave it equals that world, field by field. The trial passes when these four things hold in every run:
+
+- Both clients reach the world of the server at the nine steps.
+- The lock of player 41 changes the nest of player 41 only, and the sale pays 12.5 coins to player 93 only.
+- Each client receives its own toast and no other. Player 41 reads that a raider stole the egg, and player 93 reads that the raid is complete.
+- At the step `stolen`, the HUD of player 93 shows the carry badge, and the HUD of player 41 shows "Raid in progress" in slot 1.
+
+### Result on 10 December 2026
+
+E7 passed in three runs of three, in three calls of the script on this code, with ree 0.20.0. The nine runs took 376 to 482 ms, and the medians of the calls ran from 383 ms to 444 ms. Each time runs from the start of ree to a checked report, and the compile is not in it. ree runs on its own clock, so the 20 s of the lock pass in a fraction of a second. Other agent work ran on the laptop during the runs.
+
+- **Tether tells two clients apart.** The Lock message of one client locked the nest of that player only. The Sell message of the other client paid that player only. With the server changed to send every toast to every player, the trial fails in every run.
+- **charm-sync gives both clients the world of the server.** With the server changed to leave player 93 out of the sync, the trial fails in every run at the first step.
+- **A client of ree cannot trigger a prompt on the server.** A first probe held the Steal prompt from the client of player 93. ree reported `ProximityPrompt.InputHoldBegin is not emulated`. A `Triggered` event raised on that client reached a listener on that client, and the server received none. So the harness raises `Triggered` on the server in the name of the player. The engine carries a prompt from a client to the server, and Tether has no part in that path. The `loop` scenario triggers the same prompts from a real client in Studio, with one player.
+- **The trial proves less than two Roblox clients do.** One process holds the three sides, with a delay of one frame and no network. So no message is late, lost or out of order. The clients run without the default player scripts of Roblox, draw nothing and take no mouse or key input. The harness moves the characters on the server. No Roblox server and no Studio client ran.
+- **A full check needs one of two things.** Either a test in Studio with two clients, or a ree that carries a prompt from a client to the server. This trial used neither.
 
 ## Ownership
 
