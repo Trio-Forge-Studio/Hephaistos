@@ -11,6 +11,7 @@ game/               The test game, a roblox-ts project
   src/client/       Client code
 trials/             Scripts that run the game in a hidden Roblox Studio
   play.ts           Plays one scenario in a playtest and gives a verdict
+  e1.ts, e2.ts      One script per trial
   scenarios/        One file per scenario
   lib/              Helpers for rbx-forge, Studio and the screen
   results/          Output of the trials, ignored by git
@@ -29,6 +30,7 @@ Run these in `trials/`:
 - `bun x tsc --noEmit -p .` type-checks the trial scripts.
 - `node play.ts <scenario>` plays `scenarios/<scenario>.ts` in a hidden Studio. It exits with 0 when every step passed and the game logged no error.
 - `node play.ts <scenario> --keep` leaves the session running. The next play then starts in about 10 s, and a first play takes about 40 s.
+- `node e2.ts` measures the build of the game. It needs Studio closed and no rbx-forge session.
 
 ## Rules
 
