@@ -11,6 +11,8 @@ use heph::{
 };
 use serde::Serialize;
 
+mod queue_cli;
+
 #[derive(Parser)]
 #[command(version, about = "Validate and replay Hephaistos scenarios")]
 struct Cli {
@@ -35,6 +37,11 @@ enum Command {
         game: PathBuf,
         #[arg(long)]
         keep: bool,
+    },
+    /// Share the machine's playtest slot.
+    Queue {
+        #[command(subcommand)]
+        command: queue_cli::QueueCommand,
     },
 }
 
@@ -88,6 +95,7 @@ fn main() -> ExitCode {
             },
             json,
         ),
+        Command::Queue { command } => queue_cli::dispatch(command, json),
     }
 }
 
