@@ -12,10 +12,10 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { forge, type ForgeResult, type ForgeStatus } from "./lib/forge.ts";
 import { countColours } from "./lib/png.ts";
+import { processes, studioProcesses, until } from "./lib/processes.ts";
 import { connectStudioTools, serverEntry, type StudioTools } from "./lib/studio.ts";
 import { watchStudioWindows, type WindowWatch } from "./lib/windows.ts";
 
@@ -69,34 +69,6 @@ const REQUIRED = ["hidden-start", "auto-connect", "mcp-connects", "edit-arrives"
 
 const pass = (observed: Record<string, unknown>, note?: string): Outcome => ({ verdict: "PASS", observed, note });
 const fail = (observed: Record<string, unknown>, note: string): Outcome => ({ verdict: "FAIL", observed, note });
-
-// Processes
-
-interface ProcessRow {
-	pid: number;
-	memoryMb: number;
-}
-
-function processes(imageName: string): ProcessRow[] {
-	const csv = execFileSync("tasklist", ["/FI", `IMAGENAME eq ${imageName}`, "/FO", "CSV", "/NH"], { encoding: "utf8" });
-	return csv
-		.split(/\r?\n/)
-		.filter((line) => line.startsWith('"'))
-		.map((line) => line.slice(1, -1).split('","'))
-		.map((cells) => ({ pid: Number(cells[1]), memoryMb: Math.round(Number(cells[4].replace(/\D/g, "")) / 1024) }));
-}
-
-const studioProcesses = () => processes("RobloxStudioBeta.exe");
-
-async function until<T>(read: () => Promise<T | undefined> | T | undefined, timeoutMs: number, everyMs = 250): Promise<T | undefined> {
-	const deadline = Date.now() + timeoutMs;
-	for (;;) {
-		const value = await read();
-		if (value !== undefined) return value;
-		if (Date.now() >= deadline) return undefined;
-		await sleep(everyMs);
-	}
-}
 
 // Versions
 

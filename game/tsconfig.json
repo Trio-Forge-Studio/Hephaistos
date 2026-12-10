@@ -12,7 +12,11 @@
 		"moduleDetection": "force",
 		"strict": true,
 		"target": "ESNext",
-		"typeRoots": ["node_modules/@rbxts"],
+		"jsx": "react",
+		"jsxFactory": "Vide.jsx",
+		"jsxFragmentFactory": "Vide.Fragment",
+		"plugins": [{ "transform": "rbxts-transformer-flamework" }],
+		"typeRoots": ["node_modules/@rbxts", "node_modules/@flamework"],
 
 		// Project layout
 		"rootDir": "src",

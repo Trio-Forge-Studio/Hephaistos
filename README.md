@@ -8,8 +8,9 @@ The project is in phase 0. This phase runs trials on the tools that Hephaistos r
 
 | Folder | Content |
 |---|---|
-| `game/` | A small roblox-ts game. Every trial runs against it, and it grows with each part of Hephaistos. |
+| `game/` | Nest Raid, a small roblox-ts game. Every trial runs against it, and it grows with each part of Hephaistos. |
 | `trials/` | The phase 0 trials. Each trial is one script that runs its checks and gives a verdict. |
+| `trials/scenarios/` | Scenarios that play the game in a hidden Studio. |
 
 ## Requirements
 
@@ -30,6 +31,51 @@ bun install
 ```
 
 Every tool has a fixed version, in `game/package.json`, `game/rokit.toml` and `trials/package.json`.
+
+## The game
+
+Nest Raid is a small game about eggs. Six nests stand in a ring around a hatchery. A player buys an egg at a stall, carries it home, and the egg then pays coins every second. A player can also steal an egg from another nest and lock their own nest for 20 seconds. Two nests belong to bots, so one player alone has something to steal.
+
+The game exists to give the trials something real to measure. It uses the libraries that Hephaistos plans for every game.
+
+| Job | Library | Version |
+|---|---|---|
+| Compiler | roblox-ts | 3.0.0 |
+| Framework | Flamework | 1.3.2 |
+| Networking | Tether | 1.4.21 |
+| State | Charm, with charm-sync | 0.11.1 and 0.4.1 |
+| UI | Vide, with vide-charm | 0.6.1 and 0.4.1 |
+| Motion | Ripple, with vide-ripple | 0.10.2 |
+| Cleanup | Janitor | 1.18.3-ts.0 |
+
+The code keeps three properties:
+
+- **One store owns the game state.** A Charm atom on the server holds the world, and charm-sync sends it to each client through a Tether message.
+- **One pure module holds the rules.** `game/src/shared/rules.ts` takes a world and a command and returns the next world. It touches no Instance and no clock.
+- **An egg has exactly one location.** It is in a slot of a nest or in the hands of a player, never both.
+
+The game builds every Instance in code and uses no asset.
+
+## Scenarios
+
+A scenario plays the game in a playtest of a hidden Studio and checks what happens.
+
+```sh
+cd trials
+node play.ts loop           # starts a hidden Studio, plays, stops Studio
+node play.ts loop --keep    # leaves the session running for the next play
+```
+
+A scenario is a file in `trials/scenarios/`. It drives the running game from outside, with Luau that robloxstudio-mcp runs in the server or in the client of the playtest. The game holds no scenario code. A play fails when a step fails or when the game logs an error.
+
+| Scenario | What it plays |
+|---|---|
+| `boot` | Both sides start, and the HUD shows the 50 coins that the server sent. |
+| `loop` | One player buys an egg, places it, earns its income, steals an egg from a bot, locks the nest and sells an egg. |
+
+The `loop` scenario triggers the two prompts from the client and clicks the two buttons with simulated mouse input. It reads the result from the server store.
+
+A first play takes about 40 s, and 20 s of that is the start of Studio. A play on a kept session takes about 10 s. Studio uses 6.3 to 6.5 GB of memory during a playtest of this game.
 
 ## Trial E1, the Studio loop
 
@@ -91,6 +137,53 @@ The trial found two limits:
 
 - **A Studio update breaks the launch.** Studio updates itself when it starts. The process that rbx-forge launched then exits, and `forge up --studio` fails with `studio_launch_failed`. The Roblox installer reopens Studio afterwards, visible and with no Rojo server.
 - **The launch is not silent.** `quiet-launch` failed in every run. The splash screen shows for about 3 seconds and the main window for about 2 seconds, and the main window takes the keyboard focus. After the launch, no window shows.
+
+## Trial E2, the compiler and the libraries
+
+E2 checks that standard roblox-ts with Flamework 1 builds a small game with Tether, Charm and Vide, and measures what a build costs.
+
+```sh
+cd trials
+node play.ts loop        # the game builds and runs
+node e2.ts               # the build measurements, five runs of each kind
+node e2.ts --copies 40   # the same for a larger game
+node e2.ts --profile     # where the time of one full build goes
+```
+
+`e2.ts` refuses to run while Roblox Studio is open, because Studio takes CPU time from the compiler. With `--copies`, it first copies the source of the game into `src/shared/bulk` that many times, and removes the copies at the end. The copies compile and never run.
+
+### Result on 10 December 2026
+
+E2 passed. The game builds and runs, and the `loop` scenario passed three times from a cold start.
+
+Each time below is the median of five runs with the range, on a Ryzen 9 5900HS with 15 GB of memory, with Studio closed and the CPU under 10 % before the run.
+
+| Measurement | The game, 14 files | With 10 copies, 154 files | With 40 copies, 574 files |
+|---|---|---|---|
+| Lines of TypeScript | 1,042 | 11,462 | 42,722 |
+| Full build | 2.95 s (2.91 to 3.32) | 5.99 s (5.94 to 6.99) | 14.58 s (13.88 to 14.93) |
+| Peak memory of a full build | 451 MB | 598 MB | 998 MB |
+| Build with nothing changed | 1.82 s (1.81 to 2.16) | 2.34 s (2.24 to 2.55) | 3.44 s (3.40 to 3.54) |
+| Rebuild in watch mode, edit of a file that nothing imports | 0.69 s (0.67 to 0.76) | 0.94 s (0.87 to 1.08) | 1.49 s (1.45 to 1.53) |
+| Rebuild in watch mode, edit of the file that the most files import | 1.35 s (1.33 to 1.44) | 3.13 s (2.89 to 3.40) | 8.10 s (7.81 to 9.22) |
+| Peak memory of the watch-mode compiler | 986 MB | 1,300 MB | 2,418 MB |
+| An edit, then `forge status --wait` | 2.31 s (2.29 to 2.76) | 4.11 s (3.91 to 4.14) | 8.72 s (8.70 to 9.74) |
+
+How to read these numbers:
+
+- **A build costs about 3 s plus 21 ms per file.** The three sizes fit that line.
+- **TypeScript itself is the limit.** In a profile of one full build, the code of the TypeScript package takes 63 % of the sampled time for the game and 72 % with 40 copies. roblox-ts takes 4 % and 10 %. With 40 copies, the profile counts 1.5 % for the Flamework transformer, and the type queries that it sends to TypeScript count as TypeScript. The compiler works on one thread, so more cores do not help.
+- **The larger games are synthetic.** Each copy holds the same code, and every copy imports the shared files of the original. An edit of the most imported file therefore rebuilds every copy, which is the worst case.
+- **Each rebuild was checked.** A build counts only when the compiler reports no error and the new line is in the Luau file.
+
+### What the libraries needed
+
+The versions in the table above work together. Four things did not work at the first try:
+
+- **Tether needs `@rbxts/destroyable` 1.0.9.** With version 1.0.11, Tether fails at start with `attempt to index nil with 'constructor'`. `package.json` fixes the version with an override.
+- **The Tether serializer rejects one type of the world.** Flamework reports `Unknown type 'player:${number}'` for the id of a player. The message that carries the charm-sync payload declares it as `unknown`, and Tether then sends it as it is.
+- **Flamework needs a clean build after it is added.** It reports `Flamework cannot be built in a dirty environment` until the old `tsbuildinfo` file is gone. `tsconfig.json` also lists `node_modules/@flamework` in `typeRoots`.
+- **Janitor has a different version name on npm.** Version 1.18.3 is published as `1.18.3-ts.0`.
 
 ## Ownership
 

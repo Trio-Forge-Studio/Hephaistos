@@ -18,3 +18,7 @@ include/
 # Files that a trial writes while it runs
 game/src/shared/e1-marker.ts
 trials/results/
+
+# Decision logs of agent runs
+.audit/
+game/flamework.build
