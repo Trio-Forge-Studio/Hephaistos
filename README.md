@@ -176,7 +176,7 @@ Each time below is the median of five runs with the range, on a Ryzen 9 5900HS w
 How to read these numbers:
 
 - **A build costs about 3 s plus 21 ms per file.** The three sizes fit that line.
-- **TypeScript itself is the limit.** In a profile of one full build, the code of the TypeScript package takes 63 % of the sampled time for the game and 72 % with 40 copies. roblox-ts takes 4 % and 10 %. With 40 copies, the profile counts 1.5 % for the Flamework transformer, and the type queries that it sends to TypeScript count as TypeScript. The compiler works on one thread, so more cores do not help.
+- **TypeScript itself is the limit.** In two profiles of a full build, the code of the TypeScript package takes 59 % and 63 % of the sampled time for the game, and 71 % and 72 % with 40 copies. roblox-ts takes 4 % and 10 %. With 40 copies, the profile counts 1.5 % and 2 % for the Flamework transformer, and the type queries that it sends to TypeScript count as TypeScript. These shares depend on where the repository is. In a copy under the Windows temp folder, the code of Node.js itself took twice the share, and TypeScript took 44 % and 63 %. The trial did not look for the cause. The compiler works on one thread, so more cores do not help.
 - **The larger games are synthetic.** Each copy holds the same code, and every copy imports the shared files of the original. An edit of the most imported file therefore rebuilds every copy, which is the worst case.
 - **Each rebuild was checked.** A build counts only when the compiler reports no error and the new line is in the Luau file.
 
