@@ -25,6 +25,8 @@ Name each command that you ran and what it printed. A gameplay change needs a sc
 
 The trials need Windows, Roblox Studio and about 6 GB of free memory. If you could not run a check, say which check and why.
 
+The [CI workflow](.github/workflows/ci.yml) runs the checks that need no Studio on every pull request. It compiles Nest Raid, runs its Jest specs and trials E5 to E7 in ree, type-checks the scripts, runs `check.ts` and `rules.ts` of the template, and checks the engine with `cargo fmt`, `cargo test` and `cargo clippy`. A green CI does not prove a gameplay change.
+
 For a change that a player sees, attach a screenshot of the playtest to the pull request. Cut the Roblox account name out of it. Do not commit screenshots.
 
 ### Keep private data out
