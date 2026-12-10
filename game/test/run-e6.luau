@@ -227,7 +227,8 @@ return function(context: Context): ()
 		return if carried(respawner) == nil then true else nil
 	end, "death of a player whose character was replaced")
 	local respawnAfter = snapshot(assert(home(respawner)))
-	local respawned = respawner.Parent == Players and respawner.Character ~= firstCharacter
+	local secondCharacter = respawner.Character
+	local respawned = respawner.Parent == Players and secondCharacter ~= nil and secondCharacter ~= firstCharacter
 	leave(respawner)
 
 	print("@e6 " .. HttpService:JSONEncode({
