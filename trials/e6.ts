@@ -1,7 +1,3 @@
-/**
- * Trial E6, a player leaves and rejoins the Nest Raid server in ree.
- * Run from trials/ with `node e6.ts`. Compiling the game is outside the timings.
- */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
