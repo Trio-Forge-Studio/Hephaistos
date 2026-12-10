@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { filesIn } from "./game.ts";
 import { inspect, requireSuccess, run } from "./process.ts";
 
@@ -33,7 +33,10 @@ export function compile(folder: string): string {
 		}
 		const out = join(folder, "out");
 		const files = existsSync(out) ? filesIn(out).filter((file) => file.endsWith(".luau")).length : 0;
-		if (files === 0) throw new Error("Compile produced no Luau files");
+		const sources = filesIn(join(folder, "src")).filter((file) => /\.tsx?$/.test(file) && !/\.d\.ts$/.test(file)).length;
+		if (files === 0 || files < sources) {
+			throw new Error(`Compile produced ${files} Luau files for ${sources} source files`);
+		}
 		return `${files} Luau files, 0 errors`;
 	});
 }
@@ -47,14 +50,18 @@ export function test(folder: string): string {
 		if (reportLine === undefined) throw new Error("ree returned no @jest report");
 
 		const { success, numTotalTests, numPassedTests, numFailedTests, testResults } = jsonObject(JSON.parse(reportLine.slice(6)));
-		const specs = filesIn(join(folder, "src")).filter((file) => /\.spec\.tsx?$/.test(file)).length;
-		const suites = Array.isArray(testResults) ? testResults.length : 0;
-		const detail = `${numPassedTests} of ${numTotalTests} tests in ${suites} spec files`;
+		const specs = filesIn(join(folder, "src")).filter((file) => /\.spec\.tsx?$/.test(file))
+			.map((file) => basename(file).replace(/\.tsx?$/, "")).sort();
+		const suites = (Array.isArray(testResults) ? testResults : [])
+			.map((suite) => String(jsonObject(suite).testFilePath).split(/[\\/]/).pop() ?? "").sort();
+		const detail = `${numPassedTests} of ${numTotalTests} tests in ${suites.length} spec files`;
 		if (success !== true || numFailedTests !== 0 || typeof numTotalTests !== "number"
 			|| !Number.isInteger(numTotalTests) || numTotalTests < 1 || numPassedTests !== numTotalTests) {
 			throw new Error(detail);
 		}
-		if (suites !== specs || suites === 0) throw new Error(`${detail}, expected ${specs} spec files`);
+		if (suites.length === 0 || suites.join("\n") !== specs.join("\n")) {
+			throw new Error(`${detail}, expected the spec files ${specs.join(", ")} and got ${suites.join(", ")}`);
+		}
 		if (ree.status !== "ok" || ree.errors !== 0) throw new Error(`ree returned ${ree.status} with ${ree.errors} errors`);
 		requireSuccess(result);
 		return detail;

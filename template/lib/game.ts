@@ -55,11 +55,17 @@ export function install(folder: string): string {
 
 export function installTools(folder: string): string {
 	inspect(TOOLS, run(folder, TOOLS), requireSuccess);
-	return (["rojo", "ree"] as const).map((tool) => {
+	const pins = [...readFileSync(join(folder, "rokit.toml"), "utf8").matchAll(/^([\w-]+)\s*=\s*"[^"@]+@([^"]+)"/gm)];
+	if (pins.length === 0) throw new Error("rokit.toml fixes no tool");
+	return pins.map(([, tool = "", version = ""]) => {
 		const command: Command = [tool, "--version"];
 		return inspect(command, run(folder, command), (result) => {
 			requireSuccess(result);
-			return result.stdout.trim();
+			const printed = result.stdout.trim();
+			if (!printed.split(/\s+/).includes(version)) {
+				throw new Error(`${tool} printed "${printed}", and rokit.toml fixes ${version}`);
+			}
+			return printed;
 		});
 	}).join(", ");
 }
