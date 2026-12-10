@@ -50,6 +50,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open an issue or a pull reque
 
 ## License
 
-Hephaistos is source-available, not open source. The [PolyForm Noncommercial License 1.0.0](LICENSE.md) lets you read, run, change and share the code for any noncommercial purpose. Any commercial use needs a separate license from Trio Forge Studio.
+Hephaistos has no license. Copyright 2026 Hezaerd. All rights reserved.
+
+The repository is public, but that grants no right to use, copy, change or share the code. The [GitHub terms of service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users) let you view the repository and fork it on GitHub. No other right is granted.
 
 The dependencies keep their own licenses.

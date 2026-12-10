@@ -2,7 +2,7 @@
 
 This file is for the coding agent that prepares your issue or pull request. If you are a person, give it to your agent.
 
-Hephaistos belongs to Trio Forge Studio. A small team builds it with its own agents, and review time is what limits the project. An agent can write a pull request in minutes. A person needs much longer to review it.
+Hephaistos belongs to Hezaerd. A small team builds it with its own agents, and review time is what limits the project. An agent can write a pull request in minutes. A person needs much longer to review it.
 
 ## What we accept
 
@@ -72,7 +72,7 @@ We close a pull request that breaks a rule, and we say which rule. Fix the probl
 
 ## License
 
-Hephaistos uses the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Your contribution is published under the same license.
+Hephaistos has no license. [License](README.md#license) in the README says what that means for you.
 
 ## Setup
 
