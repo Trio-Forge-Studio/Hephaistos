@@ -19,6 +19,9 @@ use heph::{
 use serde::Serialize;
 use serde_json::Value;
 
+#[path = "accept/mcp.rs"]
+mod mcp;
+
 const EDIT_TIMEOUT: Duration = Duration::from_secs(10);
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(250);
 const EDIT_SCRIPT: &str = include_str!("accept_edit.luau");
@@ -44,6 +47,8 @@ enum Mode {
     Faults,
     /// Start two replays together and count the Studio processes while they run.
     Queue,
+    /// Call the scenario tool over stdio on cold and kept sessions.
+    Mcp,
 }
 
 #[derive(Clone, Copy)]
@@ -88,6 +93,21 @@ struct Case {
     expected_reason: Option<ReasonCode>,
     problems: Vec<String>,
     report: Option<Report>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp: Option<mcp::Evidence>,
+}
+
+impl Case {
+    fn new(label: &str, expected: Expected) -> Self {
+        Self {
+            label: label.to_owned(),
+            expected: expected.verdict,
+            expected_reason: expected.reason,
+            problems: Vec::new(),
+            report: None,
+            mcp: None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -145,6 +165,7 @@ fn run(mode: Mode) -> Result<bool> {
         Mode::Pass { .. } => "pass",
         Mode::Faults => "faults",
         Mode::Queue => "queue",
+        Mode::Mcp => "mcp",
     };
     let mut suite = Suite {
         engine,
@@ -216,6 +237,7 @@ impl Suite {
                 Mode::Pass { runs } => self.pass(runs.get()),
                 Mode::Faults => self.faults(),
                 Mode::Queue => self.queue(),
+                Mode::Mcp => self.mcp(),
             }
         })();
         if let Err(error) = self.close() {
@@ -416,13 +438,7 @@ impl Suite {
         });
         let mut held = Vec::new();
         for (label, output) in ["queued boot", "queued loop"].into_iter().zip(outputs) {
-            let mut case = Case {
-                label: label.to_owned(),
-                expected: Verdict::Pass,
-                expected_reason: None,
-                problems: Vec::new(),
-                report: None,
-            };
+            let mut case = Case::new(label, Expected::pass(true));
             let output = output.map_err(|_| "A replay thread panicked.")??;
             match self.judge(&output, false, Expected::pass(true), &mut case.problems) {
                 Ok(report) => {
@@ -485,13 +501,7 @@ impl Suite {
     }
 
     fn case(&mut self, label: &str, scenario: &str, keep: bool, expected: Expected) {
-        let mut case = Case {
-            label: label.to_owned(),
-            expected: expected.verdict,
-            expected_reason: expected.reason,
-            problems: Vec::new(),
-            report: None,
-        };
+        let mut case = Case::new(label, expected);
         match self.replay_case(scenario, keep, expected, &mut case.problems) {
             Ok(report) => case.report = Some(report),
             Err(error) => case.problems.push(error.to_string()),
@@ -565,58 +575,69 @@ impl Suite {
                 String::from_utf8_lossy(&output.stderr)
             )
         })?;
-        if report.verdict != expected.verdict
-            || output.status.code() != Some(i32::from(expected.verdict.exit_code()))
-        {
-            let reasons = report
-                .reasons
-                .iter()
-                .map(|reason| reason.message.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
+        if output.status.code() != Some(i32::from(expected.verdict.exit_code())) {
             problems.push(format!(
-                "Expected {} and exit {}, got {} and {}. {reasons}",
-                expected.verdict,
+                "Expected exit {}, got {}.",
                 expected.verdict.exit_code(),
-                report.verdict,
                 output.status
             ));
         }
-        if report.session_started != expected.started
-            || report.session_kept != (expected.started && keep)
-        {
-            problems.push(format!(
-                "Unexpected session ownership. Started {}, kept {}.",
-                report.session_started, report.session_kept
-            ));
-        }
-        if let Some(code) = expected.reason
-            && !report.reasons.iter().any(|reason| {
-                reason.code == code
-                    && expected
-                        .message
-                        .is_none_or(|text| reason.message.contains(text))
-            })
-        {
-            problems.push(format!(
-                "Expected reason {code:?} with text {:?}.",
-                expected.message
-            ));
-        }
-        if report.verdict == Verdict::Pass
-            && !(report.build.edit_matches
-                && report.build.play_matches
-                && report.build.build_unchanged)
-        {
-            problems.push("PASS lacked one or more build checks.".into());
-        }
         let printed: Value = serde_json::from_slice(&output.stdout)?;
-        let written: Value = serde_json::from_slice(&fs::read(&report.report_file)?)?;
-        if printed != written {
-            problems.push("The JSON printed by heph differs from report.json.".into());
-        }
+        check_report(&report, &printed, keep, expected, problems)?;
         Ok(report)
     }
+}
+
+fn check_report(
+    report: &Report,
+    evidence: &Value,
+    keep: bool,
+    expected: Expected,
+    problems: &mut Vec<String>,
+) -> Result<()> {
+    if report.verdict != expected.verdict {
+        let reasons = report
+            .reasons
+            .iter()
+            .map(|reason| reason.message.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        problems.push(format!(
+            "Expected {}, got {}. {reasons}",
+            expected.verdict, report.verdict
+        ));
+    }
+    if report.session_started != expected.started
+        || report.session_kept != (expected.started && keep)
+    {
+        problems.push(format!(
+            "Unexpected session ownership. Started {}, kept {}.",
+            report.session_started, report.session_kept
+        ));
+    }
+    if let Some(code) = expected.reason
+        && !report.reasons.iter().any(|reason| {
+            reason.code == code
+                && expected
+                    .message
+                    .is_none_or(|text| reason.message.contains(text))
+        })
+    {
+        problems.push(format!(
+            "Expected reason {code:?} with text {:?}.",
+            expected.message
+        ));
+    }
+    if report.verdict == Verdict::Pass
+        && !(report.build.edit_matches && report.build.play_matches && report.build.build_unchanged)
+    {
+        problems.push("PASS lacked one or more build checks.".into());
+    }
+    let written: Value = serde_json::from_slice(&fs::read(&report.report_file)?)?;
+    if evidence != &written {
+        problems.push("The JSON returned by heph differs from report.json.".into());
+    }
+    Ok(())
 }
 
 fn build_heph(engine: &Path) -> Result<PathBuf> {
