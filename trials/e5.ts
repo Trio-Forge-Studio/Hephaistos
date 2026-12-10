@@ -1,13 +1,18 @@
 /**
  * Trial E5, a save and reload through each adapter in a fresh offline ree server.
  * Run from trials/ with `node e5.ts`. Compiling the game is outside the timings.
+ * Each adapter runs three times, and each run is a new ree process with an empty store.
  */
 import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { forge } from "./lib/forge.ts";
 
 const GAME = fileURLToPath(new URL("../game/", import.meta.url));
+const RESULTS = fileURLToPath(new URL("./results/", import.meta.url));
+const RUNS = 3;
 const ADAPTERS = [
 	{ id: "profile-store", package: "@rbxts/profile-store@1.0.3" },
 	{ id: "data-forge", package: "@rbxts/dataforge@0.4.1" },
@@ -47,7 +52,19 @@ function verifyReport(line: string): void {
 	if (dataStoreRecord !== true) throw new Error("No record was written to ree's DataStoreService");
 }
 
-function runAdapter(adapter: (typeof ADAPTERS)[number]) {
+interface Run {
+	ms: number;
+	report?: unknown;
+	issue?: string;
+}
+
+function held(report: unknown): string {
+	if (typeof report !== "object" || report === null) return "no report";
+	const answer = (report as { held?: { result?: unknown } }).held?.result;
+	return typeof answer === "string" ? answer : "not reported";
+}
+
+function runOnce(adapter: (typeof ADAPTERS)[number]): Run {
 	const args = ["run", "--harness", "test/run-e5.luau", "--rojo", "default.project.json",
 		"--mode", "play", "--run-context", "server", "--studio", "false", "--load-module", "--offline",
 		"--seconds", "10", "--context", JSON.stringify({ Adapter: adapter.id })];
@@ -63,15 +80,22 @@ function runAdapter(adapter: (typeof ADAPTERS)[number]) {
 	} catch (error) {
 		issue = String(error);
 	}
-	const elapsed = performance.now() - start;
+	const ms = performance.now() - start;
 	if (issue) {
 		console.error(`${adapter.package} ${issue}`);
 		if (child.stdout?.trim()) console.error(child.stdout.trim());
 		if (child.stderr?.trim()) console.error(child.stderr.trim());
-	} else {
-		console.log(`${adapter.package} ${report}`);
+		return { ms, issue };
 	}
-	return { Adapter: adapter.package, Verdict: issue ? "FAIL" : "PASS", "Wall time": `${elapsed.toFixed(1)} ms` };
+	console.log(`${adapter.package} ${report}`);
+	return { ms, report: JSON.parse(report!) };
+}
+
+function runAdapter(adapter: (typeof ADAPTERS)[number]) {
+	const runs = Array.from({ length: RUNS }, () => runOnce(adapter));
+	const passed = runs.filter((run) => !run.issue);
+	const times = passed.map((run) => run.ms).sort((a, b) => a - b);
+	return { adapter: adapter.package, pass: passed.length === RUNS, passed: passed.length, medianMs: times[Math.floor(times.length / 2)], runs };
 }
 
 async function main(): Promise<void> {
@@ -81,9 +105,19 @@ async function main(): Promise<void> {
 	console.log("Both adapters use ree's in-memory DataStoreService. A fresh ree process starts with an empty store.");
 	const compile = await forge(GAME, ["compile"]);
 	if (!compile.ok || compile.exitCode !== 0) throw new Error(`Compile failed: ${JSON.stringify(compile)}`);
-	const rows = ADAPTERS.map(runAdapter);
-	console.table(rows);
-	const pass = rows.every(({ Verdict }) => Verdict === "PASS");
+	const adapters = ADAPTERS.map(runAdapter);
+	console.table(adapters.map((row) => ({
+		Adapter: row.adapter,
+		Passed: `${row.passed} of ${RUNS}`,
+		"Median wall time": row.medianMs === undefined ? "none" : `${row.medianMs.toFixed(0)} ms`,
+		"Second load of a held profile": [...new Set(row.runs.map((run) => held(run.report)))].join(", "),
+	})));
+	const pass = adapters.every((row) => row.pass);
+	const at = new Date().toISOString();
+	mkdirSync(RESULTS, { recursive: true });
+	const file = join(RESULTS, `E5-saves-${at.replace(/[:.]/g, "-")}.json`);
+	writeFileSync(file, JSON.stringify({ trial: "E5", at, pass, ree: version.stdout.trim(), store: "DataStoreService of ree, in memory", adapters }, undefined, "\t"));
+	console.log(`Result written to ${file}`);
 	console.log(pass ? "E5 PASS. Both adapters loaded, saved, reloaded and released profiles outside Studio."
 		: "E5 FAIL. Under the trial rule, save tests run only in Studio.");
 	process.exitCode = pass ? 0 : 1;
