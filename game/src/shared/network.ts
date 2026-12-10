@@ -1,17 +1,23 @@
-import { MessageEmitter } from "@rbxts/tether";
 import type { Atom } from "@rbxts/charm";
-import type { SyncPayload } from "@rbxts/charm-sync";
+import { MessageEmitter } from "@rbxts/tether";
+import type { World } from "./world";
 
-export const enum Message {
+export enum Message {
 	Ready,
 	Sync,
+	Lock,
+	Sell,
+	Toast,
 }
 
-export type Signals = { score: Atom<number> };
+export type Signals = { world: Atom<World> };
 
 interface Messages {
 	[Message.Ready]: { ready: boolean };
-	[Message.Sync]: { payloads: SyncPayload<Signals>[] };
+	[Message.Sync]: { payloads: unknown };
+	[Message.Lock]: { lock: boolean };
+	[Message.Sell]: { slot: number };
+	[Message.Toast]: { text: string };
 }
 
 export const network = MessageEmitter.create<Messages>();

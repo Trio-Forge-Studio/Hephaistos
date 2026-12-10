@@ -33,41 +33,6 @@
 					"$path": "out/client"
 				}
 			}
-		},
-		"Workspace": {
-			"$className": "Workspace",
-			"$properties": {
-				"FilteringEnabled": true
-			},
-			"Baseplate": {
-				"$className": "Part",
-				"$properties": {
-					"Anchored": true,
-					"Size": [512, 4, 512],
-					"Position": [0, -2, 0],
-					"Color": [0.36, 0.38, 0.4]
-				}
-			},
-			"SpawnLocation": {
-				"$className": "SpawnLocation",
-				"$properties": {
-					"Anchored": true,
-					"Size": [12, 1, 12],
-					"Position": [0, 0.5, 0]
-				}
-			}
-		},
-		"Lighting": {
-			"$className": "Lighting",
-			"$properties": {
-				"Technology": "ShadowMap"
-			}
-		},
-		"SoundService": {
-			"$className": "SoundService",
-			"$properties": {
-				"RespectFilteringEnabled": true
-			}
 		}
 	}
 }

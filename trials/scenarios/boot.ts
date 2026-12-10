@@ -5,30 +5,24 @@ const boot: Scenario = async (game) => {
 	await game.step("server-runs", () =>
 		game.server('return #game:GetService("Players"):GetPlayers()', {
 			waitUntil: '#game:GetService("Players"):GetPlayers() > 0',
-			timeoutS: 30,
+			timeoutS: 15,
 		}),
 	);
 
-	await game.step("client-renders-synced-coins", async () => {
-		const reply = await game.client(`
-			local gui = game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
-			local hud = gui and gui:FindFirstChild("NestRaid")
-			local coins = hud and hud:FindFirstChild("Coins", true)
-			return coins and coins.Text
-		`, {
-			waitUntil: `(function()
-				local gui = game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
-				local hud = gui and gui:FindFirstChild("NestRaid")
-				local coins = hud and hud:FindFirstChild("Coins", true)
-				return coins and coins.Text == "Coins 50"
-			end)()`,
-			timeoutS: 30,
-		});
-		if (typeof reply !== "object" || reply === null || !("code_result" in reply) || reply.code_result !== "Coins 50") {
-			throw new Error(`The synced HUD did not show 50 coins: ${JSON.stringify(reply)}`);
-		}
-		return reply;
-	});
+	await game.step("client-renders-synced-coins", () => game.client(`
+		local player = game:GetService("Players").LocalPlayer
+		local gui = player:WaitForChild("PlayerGui", 10)
+		assert(gui, "PlayerGui did not load")
+		local hud = gui:WaitForChild("NestRaid", 10)
+		assert(hud, "Nest Raid HUD did not mount")
+		local deadline = os.clock() + 8
+		repeat
+			local coins = hud:FindFirstChild("Coins", true)
+			if coins and coins.Text == "Coins 50" then return coins.Text end
+			task.wait(0.1)
+		until os.clock() >= deadline
+		error("The synced HUD did not show 50 coins")
+	`, { timeoutS: 22 }));
 
 	await game.step("viewport-draws", () => game.screenshot("boot"));
 };
