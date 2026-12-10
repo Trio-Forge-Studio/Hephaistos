@@ -27,3 +27,5 @@ game/flamework.build
 # Jest Roblox's generated Studio place and logs
 game/.jest-roblox/
 /engine/target/
+.heph/
+/engine/results/
