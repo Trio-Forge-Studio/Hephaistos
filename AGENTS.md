@@ -30,7 +30,7 @@ Run these in `trials/`:
 
 - `bun x tsc --noEmit -p .` type-checks the trial scripts.
 - `node play.ts <scenario>` plays `scenarios/<scenario>.ts` in a hidden Studio. It exits with 0 when every step passed and the game logged no error.
-- `node play.ts <scenario> --keep` leaves the session running. The next play then starts in about 10 s, and a first play takes about 40 s.
+- `node play.ts <scenario> --keep` leaves the session running. A play of `loop` then takes 15 to 19 s, and a first play takes about 35 s.
 - `node e2.ts` measures the build of the game. It needs Studio closed and no rbx-forge session.
 - `node e3.ts` compiles the game, then measures the same Jest specs in ree and hidden Studio. Close Studio and stop rbx-forge before running it.
 - `node e4.ts` measures the memory of Studio. Close Studio and stop rbx-forge before running it.

@@ -79,7 +79,7 @@ A scenario is a file in `trials/scenarios/`. It drives the running game from out
 
 The `loop` scenario triggers the two prompts from the client and clicks the two buttons with simulated mouse input. It reads the result from the server store.
 
-A first play takes about 40 s, and 20 s of that is the start of Studio. A play on a kept session takes about 10 s. Studio uses 6.3 to 6.5 GB of memory during a playtest of this game.
+A first play of `loop` takes 32 to 35 s before Studio stops, and 20 s of that is the start of Studio. On a kept session, `loop` took 15 s and 19 s in two plays, and `boot` takes 8 to 10 s. A play fails when the playtest does not stop, or when Studio still runs after a play that started it. Studio uses 6.3 to 6.5 GB of memory during a playtest of this game.
 
 ## Trial E1, the Studio loop
 
@@ -142,6 +142,8 @@ The trial found two limits:
 - **A Studio update breaks the launch.** Studio updates itself when it starts. The process that rbx-forge launched then exits, and `forge up --studio` fails with `studio_launch_failed`. The Roblox installer reopens Studio afterwards, visible and with no Rojo server.
 - **The launch is not silent.** `quiet-launch` failed in every run. The splash screen shows for about 3 seconds and the main window for about 2 seconds, and the main window takes the keyboard focus. After the launch, no window shows.
 
+E1 ran again on 10 December 2026, with Nest Raid as the game. Its three runs passed, and `quiet-launch` failed in each of them as before. No run met a Studio update, so the code that waits for the installer has never run.
+
 ## Trial E2, the compiler and the libraries
 
 E2 checks that standard roblox-ts with Flamework 1 builds a small game with Tether, Charm and Vide, and measures what a build costs.
@@ -176,7 +178,7 @@ Each time below is the median of five runs with the range, on a Ryzen 9 5900HS w
 How to read these numbers:
 
 - **A build costs about 3 s plus 21 ms per file.** The three sizes fit that line.
-- **TypeScript itself is the limit.** In two profiles of a full build, the code of the TypeScript package takes 59 % and 63 % of the sampled time for the game, and 71 % and 72 % with 40 copies. roblox-ts takes 4 % and 10 %. With 40 copies, the profile counts 1.5 % and 2 % for the Flamework transformer, and the type queries that it sends to TypeScript count as TypeScript. These shares depend on where the repository is. In a copy under the Windows temp folder, the code of Node.js itself took twice the share, and TypeScript took 44 % and 63 %. The trial did not look for the cause. The compiler works on one thread, so more cores do not help.
+- **TypeScript itself is the limit.** In two profiles of a full build, the code of the TypeScript package takes 59 % and 63 % of the sampled time for the game, and 71 % and 72 % with 40 copies. roblox-ts takes 4 % and 10 %. With 40 copies, the profile counts 1.5 % and 2 % for the Flamework transformer, and the type queries that it sends to TypeScript count as TypeScript. These shares depend on where the repository is. In a copy under the Windows temp folder, the code of Node.js itself took twice the share, and TypeScript took 44 % and 63 %. The trial did not look for the cause. The compiler runs its JavaScript on one thread. A full build of the game still used 5.5 s of processor time in 3 s, because Node.js collects garbage and compiles code on other threads. The trial did not run with fewer cores, so it does not say what a core is worth.
 - **The larger games are synthetic.** Each copy holds the same code, and every copy imports the shared files of the original. An edit of the most imported file therefore rebuilds every copy, which is the worst case.
 - **Each rebuild was checked.** A build counts only when the compiler reports no error and the new line is in the Luau file.
 
@@ -203,7 +205,7 @@ node e3.ts    # compiles the game, then five runs in ree and three in Studio
 
 The specs are in `game/src/shared/rules.spec.ts`, next to the module they test. `test.project.json` gives them to both runners. The Rojo project of the game leaves them out, so the place of the game holds no spec.
 
-A run counts when its report lists every test of the spec file by name and none failed. A way passes when its median is 5 s or less.
+A run counts when its report lists every test of the spec file by name and none failed. A way passes when every run passes and its median is 5 s or less.
 
 ### Result on 10 December 2026
 
@@ -214,7 +216,7 @@ E3 passed, with ree. The spec file held 15 tests on that day.
 | ree 0.20.0 | 5 of 5 | 0.17 s | 0.17 to 0.18 s |
 | jest-roblox 0.4.12 in a hidden Studio | 3 of 3 | 16.87 s | 16.40 to 16.97 s |
 
-Each time runs from the start of the command to a parsed report. The compile is not in it. In watch mode, the compile adds about 1 s after an edit, as trial E2 measured.
+Each time runs from the start of the command to a parsed report. The compile is not in it. In watch mode, the compile adds about 1 s after an edit, as trial E2 measured. No trial measured the time from an edit to a test report as one number.
 
 - **The start of Studio is the cost of the second way.** Inside Studio, the suite itself takes 0.1 to 0.4 s.
 - **A failed test points to a Luau line.** With one test changed to fail, both ways report the same Jest message and `ReplicatedStorage.TS.rules.spec:122`. Standard roblox-ts writes no source map, so neither way can name the TypeScript line.
@@ -238,17 +240,18 @@ Each state rests for 20 s, and the script then takes the median of five readings
 
 One Studio fits on the laptop, and a second one does not.
 
-These are the values of four runs, on 15.4 GB of memory with the usual apps open. Two of the runs started a second Studio, and the script stopped it both times.
+These are the values of five runs, on 15.4 GB of memory with the usual apps open. Two of the runs started a second Studio, and the script stopped it both times. The result file of the second of them holds the readings. The result file of the first only says that the second Studio did not start, because the script did not record its own stop yet.
 
 | State | Available memory | Working set of Studio | Private memory of Studio |
 |---|---|---|---|
-| No Studio | 8.9 to 9.4 GB | | |
-| One Studio, open and hidden | 2.9 to 3.3 GB | 5.5 GB | 2.7 to 2.9 GB |
-| One Studio in a playtest | 2.2 to 2.6 GB | 6.3 GB | 3.6 to 3.7 GB |
-| A second Studio starts next to the playtest | 0.4 GB after 5 s | 1.7 GB and rising | |
+| No Studio | 8.9 to 9.7 GB | | |
+| One Studio, open and hidden | 2.9 to 3.6 GB | 5.5 to 5.6 GB | 2.7 to 3.0 GB |
+| One Studio in a playtest | 2.2 to 2.8 GB | 6.3 GB | 3.6 to 3.7 GB |
+| A second Studio starts next to the playtest | 0.4 GB after 11 s | 1.7 GB and rising | |
 
 - **One Studio takes 6 GB of available memory.** The rbx-forge session with its watch-mode compiler and Rojo is part of that figure.
-- **A second Studio runs out of memory while it starts.** Five seconds after its launch, the available memory was at 0.4 GB, and the second Studio held 1.7 GB of the 5.5 GB that an open Studio needs. The script stopped it after 15 s.
+- **A second Studio runs out of memory while it starts.** The process of the second Studio appeared 6.5 s after the launch command. At 11 s, the available memory was at 0.4 GB, and the second Studio held 1.7 GB of the 5.5 GB that an open Studio needs. The script stopped it at 15 s.
+- **The limit of one Studio covers jest-roblox too.** It starts its own Studio, so it needs the same slot as a playtest.
 - **The trial did not go further.** Windows may page memory out and let both Studios run slowly. The script stops before that, because the laptop also runs the agents.
 - **The first Studio stayed fast until then.** It answered a Luau call in 3 to 4 ms and took a screenshot in about 1 s in every state.
 
@@ -280,9 +283,9 @@ E5 passed.
 Each time runs from the start of ree to a checked report. The compile is not in it.
 
 - **Both libraries run in ree with no change.** Each one wrote a record to the emulated `DataStoreService` and read it back after a release.
-- **The trial proves less than a Roblox server does.** One ree process holds the store in memory. So the trial does not cover a profile that another server holds, a server that crashes, the limits of the real data stores, or a save that outlives the server.
+- **The trial proves less than a Roblox server does.** One ree process holds the store in memory. So the trial does not cover a profile that another server holds, a server that crashes, the limits of the real data stores, a Roblox service that answers slowly while a profile loads, or a save that outlives the server.
 - **No test makes a player leave and join again.** Two Jest specs cover the rules of a save, and the `loop` scenario passes with the saves service on. The path from the service to a restored nest has no test of its own.
-- **The npm package of ProfileStore holds a copy from November 2024.** A third party publishes it. ProfileStore changed its code once since then, on 25 March 2025, so that a `MessagingService` call no longer blocks. The copy does not have that change.
+- **The npm package of ProfileStore holds an old copy of the library.** A third party publishes the package, and its last release is from November 2024. Its copy lacks the three changes that ProfileStore made to its code since the first release of the package. Two are from 29 October 2024. The third is from 25 March 2025, and it stops a `MessagingService` call from blocking.
 - **DataForge is three months old.** Its first npm release is from 2 September 2026.
 - **Each adapter uses its own store name.** A later change of library needs a migration of the saves.
 
