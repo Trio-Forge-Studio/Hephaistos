@@ -230,7 +230,7 @@ To get FAIL for a missing value, write an expression that is false without it. `
 
 ### Values
 
-A value for `equals`, for a `server` and `client` comparison, or for `save` is a boolean, a finite number, a string, an array of values, or a table of values with string keys. Any other value gives an error.
+A value for `equals`, for a `server` and `client` comparison, or for `save` is a boolean, a finite number, a string, an array of values, or a table of values with string keys. Any other value gives an error. An integer in the file is between -2^53 and 2^53, because a Luau number holds no larger integer exactly.
 
 Two values are equal when they have the same type and content. `1` equals `1.0`. Arrays are equal element by element, and tables key by key. A string never equals a number.
 
