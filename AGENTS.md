@@ -1,0 +1,43 @@
+# Agent instructions
+
+Hephaistos is a personal app that lets coding agents build Roblox games and check their own work. This repository holds the test game and the trials that measure the tools around it.
+
+## Layout
+
+```text
+game/               The test game, a roblox-ts project
+  src/shared/       Code for the server and the client
+  src/server/       Server code
+  src/client/       Client code
+trials/             Scripts that run the game in a hidden Roblox Studio
+  play.ts           Plays one scenario in a playtest and gives a verdict
+  scenarios/        One file per scenario
+  lib/              Helpers for rbx-forge, Studio and the screen
+  results/          Output of the trials, ignored by git
+```
+
+## Commands
+
+Run these in `game/`:
+
+- `bun install` installs the dependencies.
+- `bun x forge compile --json` compiles the game once and prints the errors of roblox-ts.
+- `bun x forge down --json` stops the session that a trial left running.
+
+Run these in `trials/`:
+
+- `bun x tsc --noEmit -p .` type-checks the trial scripts.
+- `node play.ts <scenario>` plays `scenarios/<scenario>.ts` in a hidden Studio. It exits with 0 when every step passed and the game logged no error.
+- `node play.ts <scenario> --keep` leaves the session running. The next play then starts in about 10 s, and a first play takes about 40 s.
+
+## Rules
+
+- Prove a gameplay change with a scenario that passes. A build that compiles proves nothing about the game.
+- Only one Roblox Studio runs on this laptop at a time. One Studio uses about 6 GB of the 15 GB of memory. Never start Studio yourself. `play.ts` starts and stops it through rbx-forge.
+- Stop the session with `bun x forge down --json` when you finish.
+- Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
+- Scenarios drive the running game from outside. Put no scenario code and no test hook in `game/src/`.
+- Fix the version of every dependency. `bunfig.toml` sets `exact = true`.
+- `trials/results/` holds screenshots that show a real Roblox account. Never commit it, and never copy its files to another folder of the repository.
+- This repository is public. Never commit a secret, a token or personal data.
+- Add no co-author line and no "generated with" line to a commit.
