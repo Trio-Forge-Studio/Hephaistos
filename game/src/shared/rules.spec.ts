@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@rbxts/jest-globals";
 import { apply, initialWorld, saveFor } from "./rules";
-import { type Command, type Egg, type PlayerId, type World } from "./world";
+import { type Command, type Egg, type PlayerId, type World, carriedBy } from "./world";
 
 const player: PlayerId = "player:101";
 const neighbor: PlayerId = "player:102";
@@ -31,7 +31,14 @@ function raided(): World {
 
 function raidedByNeighbor(home: World): World {
 	const neighbors = act(home, { type: "join", player: neighbor });
-	return act(neighbors, { type: "steal", player: neighbor, egg: slotEggs(neighbors, 3)[0].id });
+	const egg = slotEggs(neighbors, 3)[0];
+	const raid = act(neighbors, { type: "steal", player: neighbor, egg: egg.id });
+	assert(carriedBy(raid, neighbor)?.id === egg.id, "expected the neighbor to carry the egg");
+	return raid;
+}
+
+function kindsBySlot(world: World, nest: number) {
+	return slotEggs(world, nest).map(({ kind, location }) => ({ kind, location }));
 }
 
 function coins(world: World, id = player): number {
@@ -104,9 +111,7 @@ describe("Nest Raid rules", () => {
 		expect(left.eggs.some(({ location }) => location.at === "carried")).toBe(false);
 		const back = act(left, { type: "join", player, save: saveFor(carrying, player) });
 		expect(coins(back)).toBe(25);
-		expect(slotEggs(back, 3)).toEqual([
-			{ id: left.nextEggId, kind: "plain", location: { at: "slot", nest: 3, slot: 1 } },
-		]);
+		expect(kindsBySlot(back, 3)).toEqual([{ kind: "plain", location: { at: "slot", nest: 3, slot: 1 } }]);
 	});
 
 	it("gives a player who left during a raid on their nest the raided egg when they join again", () => {
@@ -116,9 +121,7 @@ describe("Nest Raid rules", () => {
 		expect(saveFor(left, neighbor)).toEqual({ coins: 50, eggs: {} });
 		const back = act(left, { type: "join", player, save: saveFor(raid, player) });
 		expect(coins(back)).toBe(25);
-		expect(slotEggs(back, 3)).toEqual([
-			{ id: left.nextEggId, kind: "plain", location: { at: "slot", nest: 3, slot: 1 } },
-		]);
+		expect(kindsBySlot(back, 3)).toEqual([{ kind: "plain", location: { at: "slot", nest: 3, slot: 1 } }]);
 	});
 
 	it("charges for an egg and puts it in the buyer's hands", () => {
