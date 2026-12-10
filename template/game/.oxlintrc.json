@@ -1,0 +1,33 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"categories": { "correctness": "error" },
+	"jsPlugins": ["./lint/hephaistos.mjs"],
+	"ignorePatterns": ["out", "include", "node_modules"],
+	"rules": {
+		"no-unused-vars": ["error", { "varsIgnorePattern": "^Vide$" }]
+	},
+	"overrides": [
+		{
+			"files": ["src/**"],
+			"rules": { "hephaistos/no-raw-text": "error" }
+		},
+		{
+			"files": ["src/**"],
+			"excludeFiles": ["**/*.spec.ts", "**/*.spec.tsx"],
+			"rules": {
+				"no-restricted-imports": ["error", {
+					"patterns": [
+						{
+							"group": ["@rbxts/jest", "@rbxts/jest-globals", "@rbxts-js/*"],
+							"message": "Only spec files may import Jest."
+						},
+						{
+							"group": ["*.spec", "*.spec.ts", "*.spec.tsx"],
+							"message": "Only spec files may import other specs."
+						}
+					]
+				}]
+			}
+		}
+	]
+}

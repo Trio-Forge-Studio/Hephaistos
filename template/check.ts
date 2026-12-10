@@ -1,10 +1,11 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { install, installTools, workspace } from "./lib/game.ts";
+import { lint } from "./lib/lint.ts";
 import { CommandFailure, message, printFailure } from "./lib/process.ts";
 import { compile, test } from "./lib/reports.ts";
 
-type StepName = "create" | "install" | "tools" | "compile" | "test";
+type StepName = "create" | "install" | "tools" | "compile" | "lint" | "test";
 type Step = { name: StepName; needs: readonly StepName[]; run: () => string };
 type Result = { name: StepName; status: "ok" | "failed" | "skipped"; ms: number; detail: string; output?: string };
 
@@ -26,6 +27,7 @@ function main(): void {
 			{ name: "tools", needs: ["install"], run: () => installTools(folder) },
 		] as const : []),
 		{ name: "compile", needs: ["install", "tools"], run: () => compile(folder) },
+		{ name: "lint", needs: ["install"], run: () => lint(folder) },
 		{ name: "test", needs: ["compile"], run: () => test(folder) },
 	] as const satisfies readonly Step[];
 	const started = performance.now();

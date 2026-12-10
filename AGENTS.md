@@ -13,6 +13,8 @@ template/           The game template and the scripts around it
   game/             The files of a new game
   create.ts         Creates a new game from the template
   check.ts          Checks a new game and times each step
+  rules.ts          Proves that lint and the compiler reject bad code
+  fixtures/         The bad files that rules.ts uses
   lib/              Helpers for the scripts
 trials/             Scripts that run the game in a hidden Roblox Studio
   play.ts           Plays one scenario in a playtest and gives a verdict
@@ -34,8 +36,9 @@ Run these in `game/`:
 Run these in `template/`:
 
 - `node create.ts <folder>` creates a new game in an empty folder, then installs its dependencies and its tools.
-- `node check.ts` creates a new game in a temp folder, then installs, compiles and tests it. It prints the time of each step and needs no Studio.
-- `node check.ts <folder>` compiles and tests a game that exists.
+- `node check.ts` creates a new game in a temp folder, then installs, compiles, lints and tests it. It prints the time of each step and needs no Studio.
+- `node check.ts <folder>` compiles, lints and tests a game that exists.
+- `node rules.ts` creates a new game, adds each file of `fixtures/` to it, and checks that lint or the compiler rejects it.
 - `bun x tsc --noEmit -p .` type-checks the template scripts. Run `bun install` first.
 
 Run these in `trials/`:
@@ -55,7 +58,7 @@ Run these in `trials/`:
 - Stop the session with `bun x forge down --json` when you finish.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
 - Scenarios drive the running game from outside. Put no scenario code or test hooks in `game/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
-- A change in `template/game/` reaches every new game. Run `node check.ts` in `template/` after such a change.
+- A change in `template/game/` reaches every new game. Run `node check.ts` in `template/` after such a change, and `node rules.ts` after a change of a lint rule.
 - Game code never calls a save library. Only the adapters in `game/src/server/saves/` do, and only `game/src/server/saves-service.ts` uses an adapter.
 - Fix the version of every dependency. `bunfig.toml` sets `exact = true`.
 - `trials/results/` holds screenshots that show a real Roblox account. Never commit it, and never copy its files to another folder of the repository.
