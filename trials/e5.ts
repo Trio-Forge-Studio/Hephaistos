@@ -2,6 +2,7 @@
  * Trial E5, a save and reload through each adapter in a fresh offline ree server.
  * Run from trials/ with `node e5.ts`. Compiling the game is outside the timings.
  * Each adapter runs three times, and each run is a new ree process with an empty store.
+ * One more run checks that ProfileStore loads a profile while MessagingService:SubscribeAsync does not return.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -92,6 +93,21 @@ function runOnce(adapter: (typeof ADAPTERS)[number]): Run {
 	return { ms, report: JSON.parse(report!) };
 }
 
+function loadWhileSubscribing(): string | undefined {
+	const args = ["run", "--harness", "test/run-e5-subscribe.luau", "--rojo", "default.project.json",
+		"--mode", "play", "--run-context", "server", "--studio", "false", "--load-module", "--offline", "--seconds", "2"];
+	const child = spawnSync("ree", args, { cwd: GAME, encoding: "utf8", windowsHide: true, timeout: 30_000 });
+	try {
+		if (child.error) throw child.error;
+		const run = object(JSON.parse(child.stdout));
+		if (child.status === 0 && run.status === "ok" && run.errors === 0 && run.done === true) return undefined;
+		const lines = Array.isArray(run.output) ? run.output.map((entry) => String(object(entry).message)) : [];
+		return lines.join(" ") || `ree exited with ${child.signal ?? child.status}`;
+	} catch (error) {
+		return String(error);
+	}
+}
+
 function runAdapter(adapter: (typeof ADAPTERS)[number]) {
 	const runs = Array.from({ length: RUNS }, () => runOnce(adapter));
 	const passed = runs.filter((run) => !run.issue);
@@ -113,14 +129,20 @@ async function main(): Promise<void> {
 		"Median wall time": row.medianMs === undefined ? "none" : `${row.medianMs.toFixed(0)} ms`,
 		"Second load of a held profile": [...new Set(row.runs.map((run) => held(run.report)))].join(", "),
 	})));
-	const pass = adapters.every((row) => row.pass);
+	const subscribeIssue = loadWhileSubscribing();
+	console.log(subscribeIssue === undefined
+		? "ProfileStore loaded a profile while MessagingService:SubscribeAsync did not return."
+		: `ProfileStore did not load a profile while MessagingService:SubscribeAsync did not return. ${subscribeIssue}`);
+	const adaptersPass = adapters.every((row) => row.pass);
+	const pass = adaptersPass && subscribeIssue === undefined;
 	const at = new Date().toISOString();
 	mkdirSync(RESULTS, { recursive: true });
 	const file = join(RESULTS, `E5-saves-${at.replace(/[:.]/g, "-")}.json`);
-	writeFileSync(file, JSON.stringify({ trial: "E5", at, pass, ree: version.stdout.trim(), store: "DataStoreService of ree, in memory", adapters }, undefined, "\t"));
+	writeFileSync(file, JSON.stringify({ trial: "E5", at, pass, ree: version.stdout.trim(), store: "DataStoreService of ree, in memory", adapters, loadWhileSubscribing: { pass: subscribeIssue === undefined, issue: subscribeIssue } }, undefined, "\t"));
 	console.log(`Result written to ${file}`);
 	console.log(pass ? "E5 PASS. Both adapters loaded, saved, reloaded and released profiles outside Studio."
-		: "E5 FAIL. Under the trial rule, save tests run only in Studio.");
+		: adaptersPass ? "E5 FAIL. A MessagingService call that does not return blocks the load of a profile."
+			: "E5 FAIL. Under the trial rule, save tests run only in Studio.");
 	process.exitCode = pass ? 0 : 1;
 }
 
