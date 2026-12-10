@@ -84,3 +84,39 @@ node rules.ts    # proves that lint and the compiler reject each file of templat
 - **The plugins of oxlint are in alpha.** oxlint states that the plugin interface can change in any release. The template fixes oxlint at 1.97.0.
 - **The `Vide` import has an exception.** oxlint does not read the JSX factory in `tsconfig.json`, so it reports the `Vide` import of a `.tsx` file as unused. The configuration excepts that one name.
 - **No rule covers the saves.** The template holds no save code yet.
+
+## Cost of a lint run
+
+One lint run takes 0.31 s on a new game and 0.33 s on Nest Raid. Most of that time starts processes. The built-in rules of oxlint take about 0.03 s.
+
+```sh
+cd template
+node lint-cost.ts                  # 10 rounds of each variant, on four sizes of game
+node lint-cost.ts --dir <folder>   # the same in an empty folder that you choose
+```
+
+`lint-cost.ts` creates one game from the template and lints it. It then replaces `src/` with a copy of the source of Nest Raid, and then adds 10 and 40 more copies of that source, as [trial E2](../trials/README.md#trial-e2-the-compiler-and-the-libraries) does. Nest Raid has no lint configuration, so its source runs under the rules of the template. The script reads `game/src` and never writes to it. A run counts only when its report parses, and every run of one variant must report the same files and the same findings. The script writes its result to `template/results/`, which git ignores.
+
+Each time is the median of 10 runs with the range, on the laptop of the trials, on drive D, with Studio closed.
+
+| Measurement | New game | Nest Raid | With 10 copies | With 40 copies |
+|---|---|---|---|---|
+| Files that oxlint read | 14 | 21 | 211 | 781 |
+| Lines of TypeScript | 205 | 1,432 | 15,752 | 58,712 |
+| Findings | 0 | 23 | 253 | 943 |
+| `bun run lint` | 310 ms (297 to 444) | 332 ms (326 to 347) | 473 ms (385 to 773) | 507 ms (495 to 536) |
+| oxlint started by Node, without Bun | 182 ms (175 to 208) | 205 ms (201 to 303) | 357 ms (265 to 513) | 381 ms (374 to 431) |
+| The same without the plugin | 86 ms (83 to 134) | 87 ms (84 to 95) | 103 ms (92 to 136) | 112 ms (109 to 130) |
+
+In the same rounds, `node -e ""` took 58 to 67 ms and `bun --version` took 108 to 118 ms, as medians for each size.
+
+How to read these numbers:
+
+- **Process starts are the limit.** For Nest Raid, `bun run` adds 127 ms, the plugin adds 118 ms, Node starts in 60 ms, and the built-in rules take 27 ms.
+- **A file costs 0.2 ms.** From 21 files to 781 files, a run grows by 175 ms. Without the plugin it grows by 25 ms. So the plugin is the part that grows with the game.
+- **Lint is less than a tenth of a check.** A later check of a new game takes 3.3 to 4.1 s, and 0.3 s of it is lint.
+- **Nest Raid writes 23 texts directly.** 14 are in `src/client/hud.tsx` and 9 in `src/server/world-view.ts`. It has no other finding.
+- **The first run after an install is slower.** It took 0.33 s on drive D and 1.2 s in the Windows temp folder. Later runs take the same time in both places. A second measurement in the temp folder gave medians of 335, 342, 412 and 565 ms for the four sizes.
+- **`bun` is a shim on this laptop.** The `bun` command on the path belongs to vite-plus, and it starts the real Bun. In a separate timing of 10 runs, the real Bun started in 42 ms and the shim in 172 ms. So a part of the 127 ms of `bun run` belongs to this laptop and not to Bun.
+- **The run with 10 copies was noisy.** Its range is 385 to 773 ms. The measurement in the temp folder gave 412 ms with a range of 400 to 487 ms.
+- **The larger games are synthetic.** Each copy holds the same code, so each copy has the same 23 findings.
