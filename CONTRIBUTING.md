@@ -45,6 +45,7 @@ You need these tools:
 - [Node.js](https://nodejs.org) 24.12 or later
 - [Bun](https://bun.com)
 - [Rokit](https://github.com/rojo-rbx/rokit)
+- [Rust](https://rustup.rs) 1.89 or later, for the engine
 
 Install the dependencies:
 
@@ -55,6 +56,9 @@ rokit install
 
 cd ../trials
 bun install
+
+cd ../engine
+cargo build --locked --bins
 ```
 
-Every tool has a fixed version, in `game/package.json`, `game/rokit.toml` and `trials/package.json`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.
+Every tool has a fixed version, in `game/package.json`, `game/rokit.toml`, `trials/package.json` and `engine/Cargo.toml`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.

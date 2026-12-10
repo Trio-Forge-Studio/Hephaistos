@@ -1,6 +1,6 @@
 # Agent instructions
 
-Hephaistos is a personal app that lets coding agents build Roblox games and check their own work. This repository holds the test game and the trials that measure the tools around it.
+Hephaistos is a personal app that lets coding agents build Roblox games and check their own work. This repository holds the test game, the trials that measure the tools around it, and the engine.
 
 ## Layout
 
@@ -24,6 +24,10 @@ trials/             Scripts that run the game in a hidden Roblox Studio
   scenarios/        One file per scenario
   lib/              Helpers for rbx-forge, Studio and the screen
   results/          Output of the trials, ignored by git
+engine/             The engine, a Rust command named heph
+  src/              The code of heph
+  scenarios/        The scenarios of Nest Raid, one TOML file each
+  docs/             The reference of the scenario format and its decision record
 ```
 
 ## Commands
@@ -53,6 +57,12 @@ Run these in `trials/`:
 - `node e3.ts` compiles the game, then measures the same Jest specs in ree and hidden Studio. Close Studio and stop rbx-forge before running it.
 - `node e4.ts` measures the memory of Studio. Close Studio and stop rbx-forge before running it.
 - `node e5.ts` compiles the game, then loads, saves and reloads a profile through each save adapter in ree. It needs no Studio.
+
+Run these in `engine/`:
+
+- `cargo build --locked --bins` builds `target/debug/heph`.
+- `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` are the bar for a change. They need no Studio.
+- `./target/debug/heph check <FILE>...` validates scenario files. It exits with 0 when every file is valid and with 2 otherwise.
 
 ## Rules
 
