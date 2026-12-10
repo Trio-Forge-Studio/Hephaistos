@@ -19,6 +19,7 @@ node check.ts ../../my-game     # checks a game that exists
 | `install` | `bun install --frozen-lockfile` | rbx-forge is in `node_modules`. |
 | `tools` | `rokit install` | Each tool of `rokit.toml` prints the version that the file fixes. |
 | `compile` | `bun run compile` | rbx-forge reports 0 errors, and `out/` holds at least as many Luau files as `src/` holds source files. |
+| `lint` | `bun run lint` | oxlint reports 0 findings in at least one file. |
 | `test` | `bun run test` | The Jest report holds one suite with the name of each spec file of `src/`, at least one test, and no failed test. |
 
 ## What a new game holds
@@ -31,29 +32,55 @@ The starter game is a counter. One button adds one to a number that every player
 - **Every text that a player sees goes through one function.** `text()` of `src/shared/text.ts` reads a table of texts, and a wrong key is a compile error.
 - **Each log event prints as one JSON line.** `startLog` of `src/shared/log.ts` gives rbx-log one output. It prints `@log` and the event as JSON.
 - **Specs sit next to the code, in any of the three folders.** `test.project.json` mounts the server, shared and client folders for Jest. The Rojo project of the game leaves the specs out.
-- **The scripts of `package.json` are the commands.** `check.ts` runs `bun run compile` and `bun run test`, as an agent does.
+- **The scripts of `package.json` are the commands.** `check.ts` runs `bun run compile`, `bun run lint` and `bun run test`, as an agent does.
 
 `template/game/AGENTS.md` gives the rules of a new game to the agents that work in it.
 
 ## Result on 10 December 2026
 
-A new game compiles with no error and passes its 5 tests in 3 spec files. Each time below is the range of three runs on the laptop of the trials, with Studio closed.
+A new game compiles with no error, passes lint with 0 findings in 14 files, and passes its 5 tests in 3 spec files. Each time below is the range of three runs on the laptop of the trials, with Studio closed.
 
 | Step | New game on drive D | New game in the Windows temp folder | Later check of the same game on drive D |
 |---|---|---|---|
 | `create` | 0.02 s | 0.03 to 0.04 s | |
-| `install` | 0.5 s | 2.5 to 3.1 s | |
-| `tools` | 0.3 s | 0.3 to 0.4 s | |
-| `compile` | 3.4 to 3.9 s | 7.8 to 10.8 s | 2.7 s |
-| `test` | 0.3 to 0.6 s | 1.5 to 1.9 s | 0.3 s |
-| Total | 4.8 to 5.7 s | 12.8 to 16.6 s | 3.0 s |
+| `install` | 0.4 to 0.6 s | 2.6 to 3.1 s | |
+| `tools` | 0.2 to 0.3 s | 0.3 s | |
+| `compile` | 3.2 to 4.0 s | 8.1 to 9.7 s | 2.6 to 3.5 s |
+| `lint` | 0.3 to 0.4 s | 0.8 to 0.9 s | 0.3 s |
+| `test` | 0.3 to 0.4 s | 1.6 to 1.9 s | 0.3 s |
+| Total | 4.8 to 6.0 s | 14.0 to 16.6 s | 3.3 to 4.1 s |
 
 - **No play in Studio checked the template.** The run that built the template had no Studio. The compile and the tests prove the build and the pure modules. Nothing proves yet that the HUD shows, that the button works, or that two clients stay in sync.
-- **The Windows temp folder is about three times slower.** `check.ts` creates its game there by default. `install`, `compile` and `test` all take longer there. The run did not look for the cause. `--dir` chooses another folder.
+- **The Windows temp folder is about three times slower.** `check.ts` creates its game there by default. `install`, `compile`, `lint` and `test` all take longer there. The run did not look for the cause. `--dir` chooses another folder.
 - **`install` ran with a warm cache.** Bun already held every package. A first install on another computer downloads them.
 - **Without `test/jest-setup.luau`, only the first spec file passes.** Jest gives each spec file a new roblox-ts runtime. A runtime refuses a module that an earlier runtime registered in `_G`, with `Invalid module access! Do you have multiple TS runtimes trying to import this?`. Every spec imports `@rbxts/jest-globals`, so each spec file after the first fails at that import. With the set-up file taken out of the harness, 1 of the 3 spec files of a new game passed. The set-up file clears those entries of `_G` before each spec file.
 - **Nest Raid has the same harness without the set-up file.** It has one spec file, so [trial E3](../trials/README.md#trial-e3-the-tests) did not meet the error. In a scratch copy of Nest Raid with three spec files, the first passed and the two others failed with this error. The run did not change `game/`.
 - **`bun run test` fails when a test fails.** The harness of the template raises an error when a test fails or when no test ran, and ree then exits with 1.
-- **A broken game fails the check.** A wrong expected value in a spec failed `test`, and a type error failed `compile`. Each time the check exited with 1.
+- **A broken game fails the check.** A wrong expected value in a spec failed `test`, a text written directly in the HUD failed `lint`, and a type error failed `compile`. Each time the check exited with 1.
 - **A step needs more than an exit code.** A wrong `ree` first on the path failed `tools`. A source file that `tsconfig.json` excludes failed `compile`. A suite with another name than its spec file failed `test`.
 - **jest-roblox is not in the template.** It runs the same specs in Studio, and this run could not start Studio to check it.
+
+## Lint rules
+
+[oxlint](https://oxc.rs/docs/guide/usage/linter) 1.97.0 runs the lint rules of a new game, with `bun run lint`. The configuration is `.oxlintrc.json`. The file `lint/hephaistos.mjs` is an oxlint plugin that holds the one rule that oxlint does not have.
+
+| Rule | What it rejects |
+|---|---|
+| The `correctness` rules of oxlint | Code that is wrong or useless, such as a variable that nothing reads. |
+| `hephaistos/no-raw-text` | A text written directly in a `Text`, `PlaceholderText`, `ActionText` or `ObjectText` property. The text must come from `text()`. |
+| `no-restricted-imports` | An import of Jest or of a spec file in a file that is no spec. The place of the game holds no test code, so such an import fails when the game runs. |
+
+Lint has no rule for an import across the server, shared and client folders, because the roblox-ts compiler already rejects it. Client code and shared code cannot import server code, and server code and shared code cannot import client code.
+
+```sh
+cd template
+node rules.ts    # proves that lint and the compiler reject each file of template/fixtures/
+```
+
+`rules.ts` creates a new game and adds the bad files of `template/fixtures/` to it. It passes when one lint run reports exactly the expected findings, and when the compiler rejects each of the four imports. On 10 December 2026 every fixture passed. Lint reported 5 of the 8 texts of the text fixture, and the other 3 are valid. It reported the 5 imports of the import fixture. The compiler gave one error for each of the 4 import fixtures.
+
+- **The text rule reads only the property.** It finds a text literal in the value of the property. It does not follow a variable or a function, so a text that comes from a constant passes.
+- **The text rule accepts any function named `text`.** It does not check that the function comes from `src/shared/text.ts`.
+- **The plugins of oxlint are in alpha.** oxlint states that the plugin interface can change in any release. The template fixes oxlint at 1.97.0.
+- **The `Vide` import has an exception.** oxlint does not read the JSX factory in `tsconfig.json`, so it reports the `Vide` import of a `.tsx` file as unused. The configuration excepts that one name.
+- **No rule covers the saves.** The template holds no save code yet.
