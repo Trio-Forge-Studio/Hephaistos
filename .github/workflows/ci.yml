@@ -72,3 +72,21 @@ jobs:
       - name: Check that lint and the compiler reject bad code
         working-directory: template
         run: node rules.ts
+
+  engine:
+    name: Engine
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: engine
+    env:
+      RUSTUP_TOOLCHAIN: 1.99.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust 1.99.1
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy
+      - name: Build and test heph
+        run: cargo test --locked
+      - name: Lint heph
+        run: cargo clippy --locked --all-targets -- -D warnings
