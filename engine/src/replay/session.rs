@@ -7,6 +7,7 @@ use super::{Reason, ReasonCode};
 #[derive(Default)]
 pub(super) struct Session {
     pub started: bool,
+    pub studio_pid: Option<u32>,
     clean_up_failed_start: bool,
 }
 
@@ -39,7 +40,8 @@ impl Session {
                 return Err(open_error(error));
             }
         }
-        if forge::guard(game).map_err(open_error)?.is_none() {
+        self.studio_pid = forge::guard(game).map_err(open_error)?;
+        if self.studio_pid.is_none() {
             return Err(Reason::new(
                 ReasonCode::SessionFailed,
                 "Forge did not report a live Studio that it owns after startup.",
