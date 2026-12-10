@@ -8,7 +8,7 @@ use crate::{
     studio::{LogEntry, StepTools, Studio},
 };
 
-use super::{Reason, ReasonCode, ScriptError, luau};
+use super::{ConsoleProof, Reason, ReasonCode, ScriptError, luau};
 
 const MARKER_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -18,13 +18,17 @@ pub(super) fn window_start() -> f64 {
         .map_or(0.0, |time| time.as_secs_f64() - 1.0)
 }
 
+pub(super) struct Read {
+    pub proof: ConsoleProof,
+    pub errors: Vec<ScriptError>,
+    pub reasons: Vec<Reason>,
+}
+
 /// MCP merges the edit and runtime logs without peer labels. An edit-side error
-/// during the playtest window counts as a script error too.
-pub(super) fn read(
-    studio: &mut Studio,
-    started: f64,
-    errors: &mut Vec<ScriptError>,
-) -> Vec<Reason> {
+/// during the playtest window counts as a script error too. The read happens before the
+/// playtest stops, because Studio drops the runtime logs at the stop. An error that a
+/// script raises while the playtest stops is never read.
+pub(super) fn read(studio: &mut Studio, started: f64) -> Read {
     let mut reasons = Vec::new();
     let mut token = [0; 16];
     if let Err(error) = getrandom::fill(&mut token) {
@@ -111,8 +115,16 @@ pub(super) fn read(
         reasons.push(Reason::new(ReasonCode::ConsolesNotRead, message.trim()));
     }
     entries.sort_by(|a, b| a.ts.total_cmp(&b.ts));
-    *errors = script_errors(entries);
-    reasons
+    Read {
+        proof: ConsoleProof {
+            server_marker: seen_server,
+            client_marker: seen_client,
+            entries: entries.len(),
+            dropped,
+        },
+        errors: script_errors(entries),
+        reasons,
+    }
 }
 
 fn script_errors(entries: Vec<LogEntry>) -> Vec<ScriptError> {

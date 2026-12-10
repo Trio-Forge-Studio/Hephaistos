@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{forge, studio::Studio};
@@ -16,10 +16,18 @@ use super::{BuildProof, Reason, ReasonCode, luau};
 const EDIT_SYNC: Duration = Duration::from_secs(10);
 const TOOL_TIMEOUT: Duration = Duration::from_secs(10);
 
-type Fingerprint = BTreeMap<Vec<String>, String>;
+/// The class and the source hash of one script. A `Script` that replaces a `ModuleScript`
+/// with the same name and source is a different script.
+#[derive(Deserialize, Eq, PartialEq, Serialize)]
+struct Script {
+    class: String,
+    hash: String,
+}
 
-/// Fingerprints compare script paths and source bytes. Models, values, and properties
-/// synced by Rojo are outside this proof.
+type Fingerprint = BTreeMap<Vec<String>, Script>;
+
+/// Fingerprints compare script paths, classes and source bytes. Models, values, and
+/// properties synced by Rojo are outside this proof.
 pub(super) struct Snapshot {
     started_at: String,
     disk: Fingerprint,
@@ -114,11 +122,10 @@ impl Snapshot {
             let reply = studio
                 .execute(target, &code, timeout)
                 .map_err(|error| error.to_string())?;
-            let rows: Vec<ScriptHash> =
-                serde_json::from_str(&reply).map_err(|error| error.to_string())?;
+            let rows: Vec<Row> = serde_json::from_str(&reply).map_err(|error| error.to_string())?;
             let mut ids = Fingerprint::new();
             for row in rows {
-                insert(&mut ids, row.path, row.hash)?;
+                insert(&mut ids, row.path, row.script)?;
             }
             Ok::<_, String>(ids)
         })()
@@ -168,9 +175,10 @@ struct Node {
 }
 
 #[derive(Deserialize)]
-struct ScriptHash {
+struct Row {
     path: Vec<String>,
-    hash: String,
+    #[serde(flatten)]
+    script: Script,
 }
 
 fn disk(game: &Path) -> Result<(Fingerprint, Fingerprint), String> {
@@ -219,8 +227,12 @@ fn walk(
         let file = game.join(file);
         let bytes =
             fs::read(&file).map_err(|error| format!("Cannot read {}. {error}", file.display()))?;
-        insert(disk, path.clone(), hash(&bytes))?;
-        insert(studio, path.clone(), hash_studio_source(&bytes))?;
+        let script = |hash| Script {
+            class: node.class_name.clone(),
+            hash,
+        };
+        insert(disk, path.clone(), script(hash(&bytes)))?;
+        insert(studio, path.clone(), script(hash_studio_source(&bytes)))?;
     }
     for child in &node.children {
         walk(game, child, path, disk, studio)?;
@@ -229,11 +241,11 @@ fn walk(
     Ok(())
 }
 
-fn insert(scripts: &mut Fingerprint, path: Vec<String>, hash: String) -> Result<(), String> {
+fn insert(scripts: &mut Fingerprint, path: Vec<String>, script: Script) -> Result<(), String> {
     if scripts.contains_key(&path) {
         return Err(format!("Multiple scripts have path {path:?}."));
     }
-    scripts.insert(path, hash);
+    scripts.insert(path, script);
     Ok(())
 }
 
@@ -266,10 +278,10 @@ fn difference(expected: &Fingerprint, actual: &Fingerprint, exact: bool) -> Opti
         .collect();
     let changed: Vec<_> = expected
         .iter()
-        .filter_map(|(path, hash)| {
+        .filter_map(|(path, script)| {
             actual
                 .get(path)
-                .is_some_and(|got| hash != got)
+                .is_some_and(|got| script != got)
                 .then_some(path)
         })
         .collect();
@@ -298,5 +310,21 @@ mod tests {
         assert_eq!(hash_studio_source(disk), hash(b"local a = 1\nreturn a\n"));
         assert_ne!(hash(disk), hash_studio_source(disk));
         assert_ne!(hash_studio_source(disk), hash(b"local a = 2\nreturn a\n"));
+    }
+
+    #[test]
+    fn a_script_of_another_class_with_the_same_source_differs() {
+        let one = |class: &str| {
+            Fingerprint::from([(
+                vec!["ServerScriptService".to_owned(), "main".to_owned()],
+                Script {
+                    class: class.to_owned(),
+                    hash: hash(b"return 1\n"),
+                },
+            )])
+        };
+        assert_eq!(difference(&one("Script"), &one("Script"), true), None);
+        let summary = difference(&one("Script"), &one("ModuleScript"), true).unwrap();
+        assert!(summary.contains("1 different"), "{summary}");
     }
 }

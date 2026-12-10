@@ -12,7 +12,7 @@ use std::{
 use chrono::Utc;
 use clap::{Parser, Subcommand};
 use heph::{
-    forge,
+    forge, queue,
     replay::{ReasonCode, Report, Verdict},
     studio::Studio,
 };
@@ -43,7 +43,8 @@ enum Mode {
         #[arg(long, default_value = "1")]
         runs: NonZeroUsize,
     },
-    /// Check false observations, runtime errors, input, and stale script source.
+    /// Check a compiler-only session, false observations, runtime errors, input, and
+    /// stale script source.
     Faults,
     /// Start two replays together and count the Studio processes while they run.
     Queue,
@@ -248,7 +249,18 @@ impl Suite {
         run
     }
 
+    /// Take the playtest slot, so that a step of this run never cuts a replay of another
+    /// process in the same game.
+    fn slot(&self, label: &str) -> Result<queue::Slot> {
+        let request = queue::Request {
+            label: format!("accept {label}"),
+            dir: self.game.clone(),
+        };
+        Ok(queue::acquire(&queue::home(), &request, &mut |_| {})?)
+    }
+
     fn close(&mut self) -> Result<()> {
+        let _slot = self.slot("cleanup")?;
         self.guard_studio()?;
         forge::down(&self.game)?;
         let pids = forge::pids(forge::STUDIO_IMAGE)?;
@@ -338,8 +350,32 @@ impl Suite {
         Ok(())
     }
 
+    /// A replay that adds Studio to a session that ran before it closes Studio again and
+    /// leaves the compiler of that session running.
+    fn compiler_session(&mut self) -> Result<()> {
+        forge::run(&self.game, &["up"])?;
+        if forge::guard(&self.game)?.is_some() {
+            return Err("forge up without --studio opened Studio.".into());
+        }
+        self.case(
+            "compiler session",
+            "scenarios/boot.toml",
+            false,
+            Expected::pass(true),
+        );
+        let studio = forge::guard(&self.game)?;
+        let session = forge::status(&self.game)?.is_some();
+        if studio.is_some() || !session {
+            self.summary.problems.push(format!(
+                "Expected no Studio and a live compiler session after the replay. Studio PID {studio:?}, session {session}."
+            ));
+        }
+        self.close()
+    }
+
     fn faults(&mut self) -> Result<()> {
         use ReasonCode::*;
+        self.compiler_session()?;
         let fail = Verdict::Fail;
         let inconclusive = Verdict::Inconclusive;
         for (case, expected) in [
@@ -386,8 +422,10 @@ impl Suite {
             return Err("The stale-place check needs the kept Forge Studio.".into());
         }
         let mut studio = Studio::connect()?;
+        let slot = self.slot("stale-place edit")?;
         let original = edit(&mut studio, "read", None)?;
         let changed = edit(&mut studio, "change", None);
+        drop(slot);
         if changed.is_ok() {
             self.case(
                 "stale-place",
@@ -401,6 +439,7 @@ impl Suite {
                 .containing(STALE_PATH),
             );
         }
+        let slot = self.slot("stale-place restore");
         let restored = edit(&mut studio, "restore", Some(&original)).and_then(|source| {
             if source == original {
                 Ok(source)
@@ -413,6 +452,7 @@ impl Suite {
                 .problems
                 .push(format!("Restoring the edit peer failed. {error}"));
         }
+        slot?;
         changed?;
         Ok(())
     }
@@ -632,6 +672,12 @@ fn check_report(
         && !(report.build.edit_matches && report.build.play_matches && report.build.build_unchanged)
     {
         problems.push("PASS lacked one or more build checks.".into());
+    }
+    let consoles = &report.consoles;
+    if report.verdict == Verdict::Pass
+        && !(consoles.server_marker && consoles.client_marker && consoles.dropped == 0)
+    {
+        problems.push("PASS lacked the proof of a complete console read.".into());
     }
     let written: Value = serde_json::from_slice(&fs::read(&report.report_file)?)?;
     if evidence != &written {

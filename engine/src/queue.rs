@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(200);
 
+/// How long a Studio launch may stay invisible after the holder that began it died.
+/// A cold `forge up --studio` returned in 20 to 23 s in the acceptance runs, and Studio
+/// runs before it returns. The grace is five times the longest of these.
+const LAUNCH_GRACE: Duration = Duration::from_secs(120);
+
 pub struct Request {
     pub label: String,
     pub dir: PathBuf,
@@ -32,7 +37,8 @@ pub struct Status {
 
 pub struct Slot {
     waited: Duration,
-    _ticket: Ticket,
+    entry: Entry,
+    ticket: Ticket,
 }
 
 struct Ticket {
@@ -70,6 +76,15 @@ pub fn acquire(
     request: &Request,
     on_wait: &mut dyn FnMut(&Status),
 ) -> io::Result<Slot> {
+    acquire_after_launch(home, request, on_wait, LAUNCH_GRACE)
+}
+
+fn acquire_after_launch(
+    home: &Path,
+    request: &Request,
+    on_wait: &mut dyn FnMut(&Status),
+    grace: Duration,
+) -> io::Result<Slot> {
     let started = Instant::now();
     let entry = Entry {
         pid: std::process::id(),
@@ -92,14 +107,11 @@ pub fn acquire(
                 if try_lock(&lock)? {
                     let holder = Holder {
                         ticket: ticket.name.clone(),
-                        entry,
+                        entry: entry.clone(),
                     };
                     queue.write_json(&holder_path, &holder)?;
                     ticket.slot = Some(lock);
-                    return Ok(Slot {
-                        waited: started.elapsed(),
-                        _ticket: ticket,
-                    });
+                    break;
                 }
             }
             (position, Queue::snapshot(&holder_path, &live)?)
@@ -111,6 +123,39 @@ pub fn acquire(
         }
         thread::sleep(POLL_INTERVAL);
     }
+    // A holder that died while Forge started Studio for it left its launch marker. The
+    // detached launch can still open that Studio, so a request for another directory
+    // waits until the launch is too old to be running.
+    let launch_path = ticket.queue.launch();
+    let mut announced = false;
+    while let Some(launch) = read_json::<Entry>(&launch_path)? {
+        if launch.dir == request.dir {
+            break;
+        }
+        let Some(left) = launch
+            .since
+            .elapsed()
+            .ok()
+            .and_then(|age| grace.checked_sub(age))
+            .filter(|left| !left.is_zero())
+        else {
+            remove_if_exists(&launch_path)?;
+            break;
+        };
+        if !announced {
+            on_wait(&Status {
+                holder: Some(launch),
+                waiting: Vec::new(),
+            });
+            announced = true;
+        }
+        thread::sleep(POLL_INTERVAL.min(left));
+    }
+    Ok(Slot {
+        waited: started.elapsed(),
+        entry,
+        ticket,
+    })
 }
 
 pub fn status(home: &Path) -> io::Result<Status> {
@@ -123,6 +168,25 @@ pub fn status(home: &Path) -> io::Result<Status> {
 impl Slot {
     pub fn waited(&self) -> Duration {
         self.waited
+    }
+
+    /// Record that this holder starts Studio now. The record outlives a holder that dies,
+    /// and it then delays the next holder of another directory. See `LAUNCH_GRACE`.
+    pub fn launch_begins(&self) -> io::Result<()> {
+        let queue = &self.ticket.queue;
+        let _updates = queue.lock_updates()?;
+        let launch = Entry {
+            label: format!("Studio launch of {}", self.entry.label),
+            since: SystemTime::now(),
+            ..self.entry.clone()
+        };
+        queue.write_json(&queue.launch(), &launch)
+    }
+
+    /// Remove the record once the Studio process runs or the launch failed. A record
+    /// that stays costs the next holder of another directory one grace period at most.
+    pub fn launch_ended(&self) {
+        let _ = remove_if_exists(&self.ticket.queue.launch());
     }
 }
 
@@ -146,6 +210,10 @@ impl Queue {
         let tickets = dir.join("tickets");
         fs::create_dir_all(&tickets)?;
         Ok(Self { dir, tickets })
+    }
+
+    fn launch(&self) -> PathBuf {
+        self.dir.join("launch.json")
     }
 
     fn lock_updates(&self) -> io::Result<File> {
@@ -283,5 +351,96 @@ fn remove_if_exists(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+
+    const LONG: Duration = Duration::from_secs(600);
+
+    struct Home(PathBuf);
+
+    impl Home {
+        fn new() -> Self {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let index = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = env::temp_dir().join(format!("heph-launch-{}-{index}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn take(&self, dir: &str, grace: Duration) -> (Slot, Vec<String>) {
+            let request = Request {
+                label: format!("replay in {dir}"),
+                dir: dir.into(),
+            };
+            let mut waits = Vec::new();
+            let slot = acquire_after_launch(
+                &self.0,
+                &request,
+                &mut |status| {
+                    waits.extend(status.holder.as_ref().map(|holder| holder.label.clone()))
+                },
+                grace,
+            )
+            .unwrap();
+            (slot, waits)
+        }
+
+        fn launch(&self) -> PathBuf {
+            self.0.join("queue/launch.json")
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_request_for_another_directory_waits_for_an_unfinished_launch() {
+        let home = Home::new();
+        let grace = Duration::from_millis(600);
+        let (dead, _) = home.take("one", grace);
+        // The record carries the system clock, so the test reads the same clock.
+        let begun = SystemTime::now();
+        dead.launch_begins().unwrap();
+        drop(dead);
+
+        let (_slot, waits) = home.take("two", grace);
+        let waited = begun.elapsed().unwrap();
+        assert!(waited >= grace, "{waited:?}");
+        assert_eq!(waits, ["Studio launch of replay in one"]);
+        assert!(!home.launch().exists());
+    }
+
+    #[test]
+    fn a_request_for_the_same_directory_does_not_wait() {
+        let home = Home::new();
+        let (dead, _) = home.take("one", LONG);
+        dead.launch_begins().unwrap();
+        drop(dead);
+
+        let (_slot, waits) = home.take("one", LONG);
+        assert!(waits.is_empty(), "{waits:?}");
+        assert!(home.launch().exists());
+    }
+
+    #[test]
+    fn a_finished_launch_delays_nobody() {
+        let home = Home::new();
+        let (first, _) = home.take("one", LONG);
+        first.launch_begins().unwrap();
+        assert!(home.launch().exists());
+        first.launch_ended();
+        drop(first);
+
+        let (_slot, waits) = home.take("two", LONG);
+        assert!(waits.is_empty(), "{waits:?}");
     }
 }

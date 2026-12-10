@@ -81,7 +81,8 @@ pub(crate) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
-pub(crate) fn run(game: &Path, args: &[&str]) -> Result<Value, Error> {
+/// Run one Forge command in the game and return the data of its result.
+pub fn run(game: &Path, args: &[&str]) -> Result<Value, Error> {
     let output = command("bun")
         .current_dir(game)
         .args(["x", "forge"])
@@ -188,7 +189,19 @@ pub(crate) fn preflight(game: &Path) -> Result<(Option<Status>, Option<u32>), Er
 /// Stop the game's Forge session and wait for its Studio process to exit.
 pub fn down(game: &Path) -> Result<(), Error> {
     let owned = guard(game)?;
-    let stopped = run(game, &["down"]);
+    wait_closed(owned, run(game, &["down"]))
+}
+
+/// Close the Studio of the game's Forge session and wait for its process to exit.
+/// The compiler of the session keeps running.
+pub fn stop(game: &Path) -> Result<(), Error> {
+    match guard(game)? {
+        Some(pid) => wait_closed(Some(pid), run(game, &["stop"])),
+        None => Ok(()),
+    }
+}
+
+fn wait_closed(owned: Option<u32>, stopped: Result<Value, Error>) -> Result<(), Error> {
     let start = Instant::now();
     loop {
         let pids = pids(STUDIO_IMAGE).map_err(|error| Error::new("process_list_failed", error))?;
@@ -201,7 +214,7 @@ pub fn down(game: &Path) -> Result<(), Error> {
         if start.elapsed() >= Duration::from_secs(30) {
             return Err(Error::new(
                 "studio-did-not-close",
-                format!("Studio PID {owned:?} still runs 30 seconds after forge down."),
+                format!("Studio PID {owned:?} still runs 30 seconds after Forge closed it."),
             ));
         }
         thread::sleep(Duration::from_millis(250));

@@ -296,6 +296,14 @@ fn rejects_invalid_expectations_and_saves() {
             r#"expect[1].equals["coins"] must be a finite number"#,
         ),
         (
+            "expect = [{ server = 'wallet', equals = 9007199254740993 }]",
+            "expect[1].equals must be an integer between -2^53 and 2^53",
+        ),
+        (
+            "expect = [{ server = 'wallet', equals = [-9007199254740993] }]",
+            "expect[1].equals[1] must be an integer between -2^53 and 2^53",
+        ),
+        (
             "expect = [{ client = 'value', equals = {} }]",
             "expect[1].equals cannot be an empty array or table",
         ),
@@ -547,6 +555,11 @@ fn compares_toml_and_json_values_by_type_and_content() {
             .contains("cannot be null")
     );
     assert!(Value::try_from(toml::Value::Float(f64::NAN)).is_err());
+    assert_eq!(
+        Value::try_from(toml::Value::Integer(-(1 << 53))).unwrap(),
+        Value::Number(-9_007_199_254_740_992.0)
+    );
+    assert!(Value::try_from(toml::Value::Integer(i64::MIN)).is_err());
     assert!(Value::try_from(toml::Value::Datetime("2026-12-10".parse().unwrap())).is_err());
 }
 

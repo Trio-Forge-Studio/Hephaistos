@@ -5,6 +5,9 @@ use std::{
 
 use super::Value;
 
+/// A Luau number is a 64-bit float. It holds every integer up to this size exactly.
+const EXACT_INTEGER_LIMIT: u64 = 1 << 53;
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct ValueError(Vec<String>);
 
@@ -39,7 +42,9 @@ pub(super) fn from_toml(raw: &toml::Value, at: &str, problems: &mut Vec<String>)
     let problem_count = problems.len();
     let value = match raw {
         Toml::Boolean(value) => Value::Bool(*value),
-        Toml::Integer(value) => Value::Number(*value as f64),
+        Toml::Integer(value) if value.unsigned_abs() <= EXACT_INTEGER_LIMIT => {
+            Value::Number(*value as f64)
+        }
         Toml::Float(value) if value.is_finite() => Value::Number(*value),
         Toml::String(value) => Value::String(value.clone()),
         Toml::Array(items) if !items.is_empty() => Value::Array(
@@ -62,6 +67,7 @@ pub(super) fn from_toml(raw: &toml::Value, at: &str, problems: &mut Vec<String>)
         ),
         _ => {
             let reason = match raw {
+                Toml::Integer(_) => "must be an integer between -2^53 and 2^53",
                 Toml::Float(_) => "must be a finite number",
                 Toml::Datetime(_) => "cannot be a date or time",
                 _ => "cannot be an empty array or table",

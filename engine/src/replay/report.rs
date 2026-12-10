@@ -141,6 +141,16 @@ pub struct ScriptError {
     pub stack: Vec<String>,
 }
 
+/// What the console read saw before the playtest stopped. The read is complete when
+/// both markers arrived and Studio dropped no entry.
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct ConsoleProof {
+    pub server_marker: bool,
+    pub client_marker: bool,
+    pub entries: usize,
+    pub dropped: u64,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Screenshot {
     pub file: PathBuf,
@@ -187,6 +197,7 @@ pub struct Report {
     pub steps: Vec<StepReport>,
     pub arrange_steps: usize,
     pub script_errors: Vec<ScriptError>,
+    pub consoles: ConsoleProof,
     pub screenshots: Vec<Screenshot>,
     pub slot: Option<SlotUse>,
     pub times: Times,

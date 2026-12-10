@@ -2,7 +2,7 @@
 local function __hephRun(services: { string }?): string
 	local encoding = game:GetService("EncodingService")
 	local http = game:GetService("HttpService")
-	local scripts: { { path: { string }, hash: string } } = {}
+	local scripts: { { path: { string }, class: string, hash: string } } = {}
 	local function walk(instance: Instance, path: { string }): ()
 		if instance:IsA("LuaSourceContainer") then
 			local hash = encoding:ComputeBufferHash(buffer.fromstring(instance.Source), Enum.HashAlgorithm.Sha256)
@@ -10,7 +10,7 @@ local function __hephRun(services: { string }?): string
 			for index = 0, buffer.len(hash) - 1 do
 				hex[index + 1] = string.format("%02x", buffer.readu8(hash, index))
 			end
-			table.insert(scripts, { path = path, hash = table.concat(hex) })
+			table.insert(scripts, { path = path, class = instance.ClassName, hash = table.concat(hex) })
 		end
 		for _, child in instance:GetChildren() do
 			local childPath = table.clone(path)

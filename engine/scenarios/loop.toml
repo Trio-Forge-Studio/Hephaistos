@@ -172,6 +172,7 @@ wait_for = [{ client = 'hud ~= nil and hud.NestPanel:FindFirstChild("Lock") ~= n
 [[step]]
 id = "lock-nest"
 click = "PlayerGui.NestRaid.NestPanel.Lock"
+timeout = 1
 wait_for = [
 	{ server = "home().owner.lockUntil > workspace:GetServerTimeNow()" },
 	{ client = "home() ~= nil and home().owner.lockUntil > workspace:GetServerTimeNow()" },
@@ -199,6 +200,7 @@ save = { before = { server = "{ coins = home().owner.coins, tick = world().nextI
 [[step]]
 id = "sell-for-half-price"
 click = "PlayerGui.NestRaid.NestPanel.Slot1.Sell1"
+timeout = 1
 wait_for = [{ server = "inSlot(3, 1) == nil" }]
 expect = [
 	{ server = "inSlot(3, 2) ~= nil and inSlot(3, 2).id == 1" },
