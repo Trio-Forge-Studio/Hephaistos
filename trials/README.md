@@ -226,7 +226,7 @@ Each time runs from the start of ree to a checked report. The compile is not in 
 
 - **Both libraries run in ree with no change.** Each one wrote a record to the emulated `DataStoreService` and read it back after a release.
 - **The trial proves less than a Roblox server does.** One ree process holds the store in memory. So the trial does not cover a profile that another server holds, a server that crashes, the limits of the real data stores, a Roblox service that answers slowly while a profile loads, or a save that outlives the server.
-- **No test makes a player leave and join again.** Two Jest specs cover the rules of a save, and the `loop` scenario passes with the saves service on. The path from the service to a restored nest has no test of its own.
+- **No test makes a player leave and join again through the saves service.** Jest specs cover the rules of a save, with a player who leaves during a purchase or during a raid on their nest. The `loop` scenario passed with the saves service on, before the save held an egg in the hands of a player. The path from the service to a restored nest has no test of its own.
 - **The npm package of ProfileStore holds an old copy of the library.** A third party publishes the package, and its last release is from November 2024. Its copy lacks the three changes that ProfileStore made to its code since the first release of the package. Two are from 29 October 2024. The third is from 25 March 2025, and it stops a `MessagingService` call from blocking.
 - **DataForge is three months old.** Its first npm release is from 2 September 2026.
 - **Each adapter uses its own store name.** A later change of library needs a migration of the saves.
@@ -234,7 +234,7 @@ Each time runs from the start of ree to a checked report. The compile is not in 
 The saves service makes three choices:
 
 - **A player gets a nest only after their save loads.** If the load fails, the service kicks the player with a message that asks them to join again. Nobody plays on an empty save that could replace the real one.
-- **A save holds the coins and the kind of egg in each slot.** It leaves out an egg in the hands of a player. So a player who leaves loses an egg that they bought and did not place yet, and an egg that a thief carries away from their nest at that moment.
+- **A save holds the coins and the kind of egg in each slot.** An egg in the hands of a player counts in the slot of the nest it belongs to, by the rule in the [README of the game](../game/README.md). The shape of a save is the same as before that rule, so an older save still loads.
 - **In Studio, ProfileStore uses its mock store.** A playtest never touches a real data store.
 
 ## Ownership

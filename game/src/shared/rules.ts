@@ -64,8 +64,20 @@ export function saveFor(world: World, player: PlayerId): PlayerSave | undefined 
 	const nest = nestFor(world, player);
 	if (nest?.owner.kind !== "player") return undefined;
 	const eggs: Partial<Record<`${SlotId}`, EggKind>> = {};
+	let unplaced: EggKind | undefined;
 	for (const { kind, location } of world.eggs) {
-		if (location.at === "slot" && location.nest === nest.id) eggs[`${location.slot}`] = kind;
+		if (location.at === "slot") {
+			if (location.nest === nest.id) eggs[`${location.slot}`] = kind;
+		} else if (location.origin.kind === "raid") {
+			const home = location.origin.home;
+			if (home.nest === nest.id) eggs[`${home.slot}`] = kind;
+		} else if (location.by === player) {
+			unplaced = kind;
+		}
+	}
+	if (unplaced !== undefined) {
+		const slot = SLOTS.find((id) => eggs[`${id}`] === undefined);
+		if (slot !== undefined) eggs[`${slot}`] = unplaced;
 	}
 	return { coins: nest.owner.coins, eggs };
 }
