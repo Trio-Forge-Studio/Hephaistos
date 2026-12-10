@@ -67,7 +67,9 @@ export class CharacterService implements OnStart {
 		lifetime.Add(player.CharacterAdded.Connect(attach));
 		lifetime.Add(player.CharacterRemoving.Connect(() => {
 			characterLifetime.Cleanup();
-			this.store.dispatch({ type: "death", player: id });
+			task.delay(0, () => {
+				if (player.Parent === Players) this.store.dispatch({ type: "death", player: id });
+			});
 		}));
 		if (player.Character) task.spawn(attach, player.Character);
 	}

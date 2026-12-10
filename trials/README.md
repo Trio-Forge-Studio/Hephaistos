@@ -226,7 +226,7 @@ Each time runs from the start of ree to a checked report. The compile is not in 
 
 - **Both libraries run in ree with no change.** Each one wrote a record to the emulated `DataStoreService` and read it back after a release.
 - **The trial proves less than a Roblox server does.** One ree process holds the store in memory. So the trial does not cover a profile that another server holds, a server that crashes, the limits of the real data stores, a Roblox service that answers slowly while a profile loads, or a save that outlives the server.
-- **No test makes a player leave and join again through the saves service.** Jest specs cover the rules of a save, with a player who leaves during a purchase or during a raid on their nest. The `loop` scenario passed with the saves service on, before the save held an egg in the hands of a player. The path from the service to a restored nest has no test of its own.
+- **E5 calls the save adapters directly.** [Trial E6](#trial-e6-a-player-leaves-and-joins-again) makes a player leave and join again through the saves service. Jest specs cover the rules of a save on their own.
 - **The npm package of ProfileStore holds an old copy of the library.** A third party publishes the package, and its last release is from November 2024. Its copy lacks the three changes that ProfileStore made to its code since the first release of the package. Two are from 29 October 2024. The third is from 25 March 2025, and it stops a `MessagingService` call from blocking.
 - **DataForge is three months old.** Its first npm release is from 2 September 2026.
 - **Each adapter uses its own store name.** A later change of library needs a migration of the saves.
@@ -236,6 +236,39 @@ The saves service makes three choices:
 - **A player gets a nest only after their save loads.** If the load fails, the service kicks the player with a message that asks them to join again. Nobody plays on an empty save that could replace the real one.
 - **A save holds the coins and the kind of egg in each slot.** An egg in the hands of a player counts in the slot of the nest it belongs to, by the rule in the [README of the game](../game/README.md). The shape of a save is the same as before that rule, so an older save still loads.
 - **In Studio, ProfileStore uses its mock store.** A playtest never touches a real data store.
+
+## Trial E6, a player leaves and joins again
+
+E6 checks that the game gives a player their nest back when they join again. It runs the real server of the game in ree, with `SavesService` and the ProfileStore adapter on the in-memory `DataStoreService` of ree.
+
+```sh
+cd trials
+node e6.ts    # compiles the game, then three server runs in ree
+```
+
+Each run is a new server run of ree with an empty store. The harness `game/test/run-e6.luau` starts the compiled server, lets a player in with `Context.Join` and lets them go with `Context.Leave`. It plays the game from outside, as a scenario does. It sets the stock of a stall, moves a character, and raises the `Triggered` event of a prompt in the name of a player. It reads each result from the world of the server.
+
+A run plays five cases, each with its own players:
+
+| Case | What the player does | What the trial checks |
+|---|---|---|
+| Placed egg | Leaves with an egg in slot 1 and the coins that the egg paid | After the second join, the same coins and the egg in slot 1 |
+| Egg in hand | Leaves with a second egg that they bought and did not place | After the second join, the coins after the purchase and the second egg in slot 2 |
+| Raid | Leaves while a raider carries the egg of slot 1 away | After the second join, the egg in slot 1, and the raider holds no egg |
+| Early removal | Leaves with a second egg in hand, after `CharacterRemoving` fired while they were still in `Players` | After the second join, the second egg in slot 2 |
+| New character | Gets a new character with a bought egg in hand, and stays | The egg is gone, as after a death |
+
+The trial passes when the five cases hold in every run.
+
+### Result on 10 December 2026
+
+E6 passed in three runs of three, in three calls of the script on this code, with ree 0.20.0. The nine runs took 180 to 381 ms, and the medians of the calls ran from 189 ms to 297 ms. Each time runs from the start of ree to a checked report, with the start of the server and the five cases in it. The compile is not in it. Other agent work ran on the laptop during the runs.
+
+- **The trial found a bug in the game.** In ree, a leave removes the character of the player before `PlayerRemoving` fires. `CharacterService` took the removal of the character for a death, and a death destroys a bought egg in the hands of its owner. So the egg was gone before `SavesService` read the save. `CharacterService` now waits one frame after a character is removed, and applies the death rule only if the player is still in `Players`. With the code from before, the cases "Egg in hand" and "Early removal" fail in every run.
+- **The fix does not read the player inside the event.** A first fix checked `player.Parent` inside the `CharacterRemoving` handler. That passes in ree, where the handler runs after the player has left `Players`. The [docs of ree](https://github.com/Anime-Vanguards/roblox-engine-emulator/blob/v0.20.0/docs/engine.md) give the order of the events under "Players leaving", as measured in play sessions of Studio 0.747 with deferred signals. They do not give the parent of the player inside a handler, and with immediate signals the player may still be in `Players` there. The case "Early removal" builds that order. The harness raises `CharacterRemoving` while the player is in `Players`, then destroys the player in the same frame. The first fix fails that case in every run. The harness made that order, and no Studio run showed it. The fix assumes that a leave is over by the next frame. Roblox documents no such guarantee, and no Studio run checked it.
+- **A new character still counts as a death.** With no death at the removal of a character, the case "New character" fails in every run. That death now lands one frame after the removal. A player who gets a new character and leaves within that frame keeps the egg.
+- **The trial fails when the save is wrong.** With the rules from before the save held an egg in the hands of a player, the cases "Egg in hand", "Raid" and "Early removal" fail in every run. With a write at the leave that drops the eggs, the four cases with a second join fail in every run.
+- **The trial proves less than a Roblox server does.** One ree process holds the store in memory, so no save outlives the process. No client runs, so no player holds a prompt. No Roblox server ran. A check with `task.defer` in place of the wait of one frame also passes the five cases, so the trial does not tell those two apart.
 
 ## Ownership
 
