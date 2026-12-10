@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use super::*;
-use crate::replay::{BuildProof, Times, Verdict};
+use crate::replay::{BuildProof, ConsoleProof, Times, Verdict};
 
 struct Fake {
     responses: VecDeque<(Side, &'static str)>,
@@ -31,6 +31,7 @@ impl Fake {
             session_kept: false,
             steps: scenario.steps.iter().map(skipped).collect(),
             arrange_steps: 0,
+            consoles: ConsoleProof::default(),
             script_errors: Vec::new(),
             screenshots: Vec::new(),
             slot: None,

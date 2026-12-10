@@ -22,8 +22,8 @@ use crate::{
 
 use self::{build::Snapshot, session::Session};
 pub use report::{
-    BuildProof, ExpectedResult, Observation, Reason, ReasonCode, Report, Screenshot, ScriptError,
-    SlotUse, StepReport, StepState, Times, Verdict,
+    BuildProof, ConsoleProof, ExpectedResult, Observation, Reason, ReasonCode, Report, Screenshot,
+    ScriptError, SlotUse, StepReport, StepState, Times, Verdict,
 };
 
 pub enum Progress<'a> {
@@ -117,6 +117,7 @@ pub(crate) fn replay_with_session(
         steps: Vec::new(),
         arrange_steps: 0,
         script_errors: Vec::new(),
+        consoles: ConsoleProof::default(),
         screenshots: Vec::new(),
         slot: None,
         times: Times::default(),
@@ -286,11 +287,10 @@ fn play(
                 Err(reason) => report.reasons.push(reason),
             }
             let phase = Instant::now();
-            report.reasons.extend(consoles::read(
-                &mut studio,
-                log_window,
-                &mut report.script_errors,
-            ));
+            let read = consoles::read(&mut studio, log_window);
+            report.consoles = read.proof;
+            report.script_errors = read.errors;
+            report.reasons.extend(read.reasons);
             report.times.consoles_ms = phase.elapsed().as_millis();
         }
     }
