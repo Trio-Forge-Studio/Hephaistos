@@ -203,19 +203,19 @@ The trial did not measure the Studio that jest-roblox starts for tests. Trial E3
 
 E5 checks that a save library can load, save and release a profile outside Studio. If it can, save code gets tests that need no Studio. The trial runs two libraries, each behind the same adapter:
 
-- **ProfileStore.** [ProfileStore](https://github.com/MadStudioRoblox/ProfileStore) comes from the npm package `@rbxts/profile-store` 1.0.3. The game uses this library.
+- **ProfileStore.** [ProfileStore](https://github.com/MadStudioRoblox/ProfileStore) is a copy of the module at commit `9580f7c` of 25 March 2025, the last commit that changes it. The copy, its licence and the full commit id are in `game/src/server/saves/vendor/profile-store/`. The game uses this library. Until 10 December 2026 it came from the npm package `@rbxts/profile-store` 1.0.3.
 - **DataForge.** [DataForge](https://pepeeltoro41.github.io/dataforge) comes from the npm package `@rbxts/dataforge` 0.4.1. Only the trial uses it.
 
 ```sh
 cd trials
-node e5.ts    # compiles the game, then three runs of each adapter in ree
+node e5.ts    # compiles the game, then three runs of each adapter and one more ProfileStore run, in ree
 ```
 
-Each run is a new server run of ree with an empty store. The harness `game/test/run-e5.luau` works through the adapter. It loads the profile of a new player, writes a changed save, releases the profile, loads it again and reads the save back. ree emulates `DataStoreService` in memory, and both libraries write to it as they do on a Roblox server. The trial passes when both adapters do every step.
+Each run is a new server run of ree with an empty store. The harness `game/test/run-e5.luau` works through the adapter. It loads the profile of a new player, writes a changed save, releases the profile, loads it again and reads the save back. ree emulates `DataStoreService` in memory, and both libraries write to it as they do on a Roblox server. One more run holds `MessagingService:SubscribeAsync` open and loads a profile through the ProfileStore adapter. The trial passes when both adapters do every step and that load returns.
 
-### Result on 10 December 2026
+### Result on 10 December 2026, with the npm package
 
-E5 passed.
+E5 passed. The trial did not hold `SubscribeAsync` open on that day.
 
 | Library | Runs that passed | Median | Second load of a held profile |
 |---|---|---|---|
@@ -227,7 +227,7 @@ Each time runs from the start of ree to a checked report. The compile is not in 
 - **Both libraries run in ree with no change.** Each one wrote a record to the emulated `DataStoreService` and read it back after a release.
 - **The trial proves less than a Roblox server does.** One ree process holds the store in memory. So the trial does not cover a profile that another server holds, a server that crashes, the limits of the real data stores, a Roblox service that answers slowly while a profile loads, or a save that outlives the server.
 - **E5 calls the save adapters directly.** [Trial E6](#trial-e6-a-player-leaves-and-joins-again) makes a player leave and join again through the saves service. Jest specs cover the rules of a save on their own.
-- **The npm package of ProfileStore holds an old copy of the library.** A third party publishes the package, and its last release is from November 2024. Its copy lacks the three changes that ProfileStore made to its code since the first release of the package. Two are from 29 October 2024. The third is from 25 March 2025, and it stops a `MessagingService` call from blocking.
+- **The npm package of ProfileStore held an old copy of the library.** A third party publishes the package, and its last release is from November 2024. Its copy lacks the three changes that ProfileStore made to its code since the first release of the package. Two are from 29 October 2024. The third is from 25 March 2025, and it stops a `MessagingService` call from blocking. The game left the package for that reason, and the next result is with the copy from the repository.
 - **DataForge is three months old.** Its first npm release is from 2 September 2026.
 - **Each adapter uses its own store name.** A later change of library needs a migration of the saves.
 
@@ -236,6 +236,23 @@ The saves service makes three choices:
 - **A player gets a nest only after their save loads.** If the load fails, the service kicks the player with a message that asks them to join again. Nobody plays on an empty save that could replace the real one.
 - **A save holds the coins and the kind of egg in each slot.** An egg in the hands of a player counts in the slot of the nest it belongs to, by the rule in the [README of the game](../game/README.md). The shape of a save is the same as before that rule, so an older save still loads.
 - **In Studio, ProfileStore uses its mock store.** A playtest never touches a real data store.
+
+### Result on 10 December 2026, with ProfileStore from its repository
+
+E5 passed again after the game left the npm package.
+
+| Library | Runs that passed | Median | Range | Second load of a held profile |
+|---|---|---|---|---|
+| ProfileStore, commit `9580f7c` | 3 of 3 | 132 ms | 127 to 134 ms | Refused |
+| DataForge 0.4.1 | 3 of 3 | 130 ms | 124 to 133 ms | Refused |
+
+Each time runs from the start of ree to a checked report. The compile is not in it. Other agent work ran on the laptop during the runs, so the times say nothing against the earlier result.
+
+- **The copy is the file of the ProfileStore repository.** `ProfileStore.luau` and `LICENSE` are the files of commit `9580f7c`, byte for byte. `git rev-parse HEAD:game/src/server/saves/vendor/profile-store/ProfileStore.luau` prints the blob id that `gh api "repos/MadStudioRoblox/ProfileStore/contents/ProfileStore.luau?ref=9580f7c" --jq .sha` prints. The licence is Apache-2.0, which allows the copy when the licence text stays with it. The type declaration next to the module is new and covers what the adapter calls, and no more.
+- **The trial now fails on the old copy.** One more run of ree, with the harness `game/test/run-e5-subscribe.luau`, holds `MessagingService:SubscribeAsync` open and loads a profile through the adapter. With the npm copy, the load did not return and `node e5.ts` failed. With the new copy, the adapter returned a profile with 50 coins while the call was still open. The change of 25 March 2025 does that.
+- **A save of the old copy still loads.** The adapter keeps the store name `NestRaidPlayerSaves`. In one server run of ree, the new copy loaded a record that the npm copy had written. That run is not part of the trial.
+- **Trial E6 passed on the new copy.** `SavesService` restored the four nests of that trial through the new copy, in three runs of three.
+- **The trial proves no more about a Roblox server than before.** One held `SubscribeAsync` call in ree is not a slow Roblox service. A profile that another server holds, a server that crashes and the limits of the real data stores stay outside the trial. In Studio the adapter uses the mock store of the new copy. One ree run with `IsStudio` set to true loaded, saved and reloaded a profile through that mock store, and wrote no record to the data store. That run is not part of the trial, and no Studio playtest ran with the new copy.
 
 ## Trial E6, a player leaves and joins again
 

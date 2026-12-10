@@ -13,7 +13,7 @@ The game exists to give the trials something real to measure. It uses the librar
 | UI | Vide, with vide-charm | 0.6.1 and 0.4.1 |
 | Motion | Ripple, with vide-ripple | 0.10.2 |
 | Cleanup | Janitor | 1.18.3-ts.0 |
-| Saves | ProfileStore, from the npm package `@rbxts/profile-store` | 1.0.3 |
+| Saves | ProfileStore, copied from its repository | Commit [9580f7c](https://github.com/MadStudioRoblox/ProfileStore/commit/9580f7c59cd3c04808e43c92e24b9afaefba679b) |
 
 The code keeps four properties:
 
