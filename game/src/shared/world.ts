@@ -18,6 +18,13 @@ export type StallId = (typeof STALLS)[number];
 export type PlayerId = `player:${number}`;
 export type OwnerId = PlayerId | "bot:1" | "bot:2";
 
+export interface PlayerSave {
+	readonly coins: number;
+	readonly eggs: Readonly<Partial<Record<`${SlotId}`, EggKind>>>;
+}
+
+export const DEFAULT_PLAYER_SAVE: PlayerSave = { coins: 50, eggs: {} };
+
 export const LOCK_DURATION = 20;
 export const LOCK_COOLDOWN = 60;
 export const STALL_RESTOCK = 5;
@@ -81,7 +88,7 @@ export interface World {
 }
 
 export type Command =
-	| { readonly type: "join"; readonly player: PlayerId }
+	| { readonly type: "join"; readonly player: PlayerId; readonly save?: PlayerSave }
 	| { readonly type: "leave"; readonly player: PlayerId }
 	| { readonly type: "death"; readonly player: PlayerId }
 	| { readonly type: "deposit"; readonly player: PlayerId }

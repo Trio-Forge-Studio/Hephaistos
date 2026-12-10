@@ -1,7 +1,7 @@
 import {
 	BOT_INTERVAL, Command, EGG_KINDS, Egg, EggKind, GameEvent, KIND_ORDER, LOCK_COOLDOWN, LOCK_DURATION,
-	NESTS, Nest, NestId, NestOwner, Outcome, PlayerId, SLOTS, STALLS, STALL_RESTOCK, STEAL_TIMEOUT,
-	SlotLocation, StallId, World, carriedBy, eggAt, incomeAt, nestFor, reservedSlot,
+	DEFAULT_PLAYER_SAVE, NESTS, Nest, NestId, NestOwner, Outcome, PlayerId, PlayerSave, SLOTS, STALLS,
+	STALL_RESTOCK, STEAL_TIMEOUT, SlotId, SlotLocation, StallId, World, carriedBy, eggAt, incomeAt, nestFor, reservedSlot,
 } from "./world";
 
 export function initialWorld(now: number): World {
@@ -58,6 +58,16 @@ function emptyStall(world: World, stall: StallId, now: number): World {
 function addEgg(world: World, kind: EggKind, location: Egg["location"]): World {
 	const egg = { id: world.nextEggId, kind, location };
 	return { ...world, nextEggId: egg.id + 1, eggs: [...world.eggs, egg] };
+}
+
+export function saveFor(world: World, player: PlayerId): PlayerSave | undefined {
+	const nest = nestFor(world, player);
+	if (nest?.owner.kind !== "player") return undefined;
+	const eggs: Partial<Record<`${SlotId}`, EggKind>> = {};
+	for (const { kind, location } of world.eggs) {
+		if (location.at === "slot" && location.nest === nest.id) eggs[`${location.slot}`] = kind;
+	}
+	return { coins: nest.owner.coins, eggs };
 }
 
 function rollKind(random: () => number): EggKind {
@@ -142,9 +152,16 @@ export function apply(world: World, command: Command, now: number, random: () =>
 	if (command.type === "join") {
 		if (nest) return result();
 		const available = world.nests.find(({ owner }) => owner.kind === "vacant");
-		return available ? result(changeOwner(world, available.id, {
-			kind: "player", id: command.player, coins: 50, lockUntil: 0, lockReadyAt: 0,
-		})) : result();
+		if (!available) return result();
+		const save = command.save ?? DEFAULT_PLAYER_SAVE;
+		let updated = changeOwner(world, available.id, {
+			kind: "player", id: command.player, coins: save.coins, lockUntil: 0, lockReadyAt: 0,
+		});
+		for (const slot of SLOTS) {
+			const kind = save.eggs[`${slot}`];
+			if (kind !== undefined) updated = addEgg(updated, kind, { at: "slot", nest: available.id, slot });
+		}
+		return result(updated);
 	}
 	if (!nest || nest.owner.kind !== "player") return result();
 	const owner = nest.owner;

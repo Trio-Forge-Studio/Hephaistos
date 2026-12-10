@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@rbxts/jest-globals";
-import { apply, initialWorld } from "./rules";
+import { apply, initialWorld, saveFor } from "./rules";
 import { type Command, type Egg, type PlayerId, type World } from "./world";
 
 const player: PlayerId = "player:101";
@@ -52,6 +52,25 @@ describe("Nest Raid rules", () => {
 		const world = act(bought(), { type: "join", player });
 		expect(world.nests.filter(({ owner }) => owner.kind === "player")).toHaveLength(1);
 		expect(coins(world)).toBe(25);
+	});
+
+	it("restores coins and exact egg slots with fresh IDs in the assigned nest", () => {
+		const base = joined();
+		const save = { coins: 37.5, eggs: { "2": "jade", "6": "golden" } } as const;
+		const world = act(base, { type: "join", player: neighbor, save });
+		expect(coins(world, neighbor)).toBe(37.5);
+		expect(slotEggs(world, 4)).toEqual([
+			{ id: base.nextEggId, kind: "jade", location: { at: "slot", nest: 4, slot: 2 } },
+			{ id: base.nextEggId + 1, kind: "golden", location: { at: "slot", nest: 4, slot: 6 } },
+		]);
+		expect(world.nextEggId).toBe(base.nextEggId + 2);
+		expect(saveFor(world, neighbor)).toEqual(save);
+	});
+
+	it("saves the balance and nest eggs while excluding carried eggs and other nests", () => {
+		const world = act(deposited(), { type: "steal", player, egg: 1 });
+		expect(saveFor(world, player)).toEqual({ coins: 25, eggs: { "1": "plain" } });
+		expect(saveFor(world, neighbor)).toBeUndefined();
 	});
 
 	it("charges for an egg and puts it in the buyer's hands", () => {
