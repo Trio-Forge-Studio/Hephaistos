@@ -6,10 +6,12 @@ use std::{
 
 use clap::{Parser, Subcommand};
 use heph::{
-    replay::{self, Request, StepReport as ReplayStep},
+    replay::{self, Progress, Request},
     scenario::{Action, Scenario, Step},
 };
 use serde::Serialize;
+
+mod queue_cli;
 
 #[derive(Parser)]
 #[command(version, about = "Validate and replay Hephaistos scenarios")]
@@ -35,6 +37,11 @@ enum Command {
         game: PathBuf,
         #[arg(long)]
         keep: bool,
+    },
+    /// Share the machine's playtest slot.
+    Queue {
+        #[command(subcommand)]
+        command: queue_cli::QueueCommand,
     },
 }
 
@@ -88,6 +95,7 @@ fn main() -> ExitCode {
             },
             json,
         ),
+        Command::Queue { command } => queue_cli::dispatch(command, json),
     }
 }
 
@@ -112,19 +120,31 @@ fn check(files: Vec<PathBuf>, json: bool) -> ExitCode {
 }
 
 fn run_replay(request: Request, json: bool) -> ExitCode {
-    fn line(step: &ReplayStep, mut output: impl Write) {
-        let note = step
-            .note
-            .as_deref()
-            .unwrap_or_default()
-            .replace(['\r', '\n'], " ");
-        let _ = writeln!(output, "{} {} ({} ms) {note}", step.state, step.id, step.ms);
+    fn line(progress: Progress<'_>, mut output: impl Write) {
+        let _ = match progress {
+            Progress::Waiting(status) => match &status.holder {
+                Some(holder) => writeln!(
+                    output,
+                    "waiting for the playtest slot, held by {:?} (pid {})",
+                    holder.label, holder.pid
+                ),
+                None => writeln!(output, "waiting for the playtest slot"),
+            },
+            Progress::Step(step) => {
+                let note = step
+                    .note
+                    .as_deref()
+                    .unwrap_or_default()
+                    .replace(['\r', '\n'], " ");
+                writeln!(output, "{} {} ({} ms) {note}", step.state, step.id, step.ms)
+            }
+        };
     }
-    let report = replay::replay(request, |step| {
+    let report = replay::replay(request, |progress| {
         if json {
-            line(step, io::stderr().lock());
+            line(progress, io::stderr().lock());
         } else {
-            line(step, io::stdout().lock());
+            line(progress, io::stdout().lock());
         }
     });
     let mut stdout = io::stdout().lock();
@@ -141,8 +161,9 @@ fn run_replay(request: Request, json: bool) -> ExitCode {
             let time = &report.times;
             writeln!(
                 stdout,
-                "  {} ms total (open {}, build proof {}, playtest start {}, steps {}, consoles {}, playtest stop {}, close {})",
+                "  {} ms total (queue {}, open {}, build proof {}, playtest start {}, steps {}, consoles {}, playtest stop {}, close {})",
                 time.total_ms,
+                time.queue_ms,
                 time.open_ms,
                 time.build_proof_ms,
                 time.playtest_start_ms,

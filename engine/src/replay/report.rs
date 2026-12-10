@@ -35,6 +35,7 @@ impl fmt::Display for Verdict {
 #[serde(rename_all = "kebab-case")]
 pub enum ReasonCode {
     ScenarioInvalid,
+    QueueFailed,
     ForeignStudio,
     StudioUpdating,
     SessionFailed,
@@ -151,6 +152,7 @@ pub struct Screenshot {
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct Times {
+    pub queue_ms: u128,
     pub open_ms: u128,
     pub build_proof_ms: u128,
     pub playtest_start_ms: u128,
@@ -159,6 +161,15 @@ pub struct Times {
     pub playtest_stop_ms: u128,
     pub close_ms: u128,
     pub total_ms: u128,
+}
+
+/// When this replay held the machine's playtest slot. `taken_utc` is read after the
+/// slot is taken and `released_utc` before it is released, so two replays that
+/// overlapped would show overlapping intervals.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct SlotUse {
+    pub taken_utc: String,
+    pub released_utc: String,
 }
 
 /// Evidence and verdict for one replay, also written to report.json.
@@ -177,6 +188,7 @@ pub struct Report {
     pub arrange_steps: usize,
     pub script_errors: Vec<ScriptError>,
     pub screenshots: Vec<Screenshot>,
+    pub slot: Option<SlotUse>,
     pub times: Times,
     pub report_file: PathBuf,
 }

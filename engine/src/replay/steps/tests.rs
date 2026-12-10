@@ -33,6 +33,7 @@ impl Fake {
             arrange_steps: 0,
             script_errors: Vec::new(),
             screenshots: Vec::new(),
+            slot: None,
             times: Times::default(),
             report_file: "report.json".into(),
         };

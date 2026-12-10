@@ -52,6 +52,7 @@ FAIL means that the game is wrong. An expected result is false, or a console hol
 | Reason | Verdict | Meaning |
 |---|---|---|
 | `scenario-invalid` | INCONCLUSIVE | The file does not pass `heph check`. |
+| `queue-failed` | INCONCLUSIVE | The engine could not read or write the files of the playtest queue. |
 | `foreign-studio` | INCONCLUSIVE | A Studio runs that the rbx-forge session of this game did not start. The engine starts nothing and closes nothing. |
 | `studio-updating` | INCONCLUSIVE | The Roblox installer runs. The engine does not wait for it. |
 | `session-failed` | INCONCLUSIVE | rbx-forge could not open the session or report its state. |
@@ -138,3 +139,57 @@ The checks found these limits:
 - **A replay does not prove that a player can get there.** `goto` teleports the character, and `prompt` calls the API of the prompt after it aimed the camera at it for 0.7 s. That wait is a value that worked, not a measured minimum.
 - **One player on the default device.** The engine rejects a scenario that asks for more.
 - **The numbers come from one laptop.** Each timing has 3 runs, and each fault ran once in this run.
+
+## The playtest queue
+
+This laptop holds one Studio in memory, and several agents can ask for a replay at the same time. `heph replay` therefore takes the playtest slot of the machine before it looks for Studio. It releases the slot when Studio is closed or kept. Requests that arrive together run one after the other, in the order of arrival.
+
+```sh
+cd trials
+../engine/target/debug/heph queue status                       # who holds the slot, and who waits
+../engine/target/debug/heph queue run -- node play.ts loop     # runs any command while it holds the slot
+```
+
+A replay that waits prints who holds the slot. Its report gives the wait as `queue_ms`, and the two moments between which it held the slot.
+
+The slot is a file that the holder keeps locked with an exclusive lock of the operating system. The operating system releases the lock when the process ends, so a crash never leaves the slot taken. Each request also publishes a ticket, named by its time of arrival, and a request takes the slot only when no older ticket is alive. The files are in `%LOCALAPPDATA%\heph\queue`, or under `HEPH_HOME` when it is set.
+
+Two rules together keep one Studio at most. The slot lets one replay run at a time. A replay also starts no Studio while another Studio runs, and ends with the reason `foreign-studio` when that Studio is not the session of its own game.
+
+`heph queue run` exists for a tool that starts Studio without `heph`, such as `trials/play.ts` and the trials E1, E3 and E4. Such a tool does not take the slot by itself.
+
+```sh
+cd engine
+./target/debug/accept queue   # boot and loop started together, from a closed Studio
+```
+
+`accept queue` starts two replays at the same moment and reads the list of Studio processes until both end, with a pause of 0.25 s between two readings. It expects PASS twice, two Studio processes one after the other, never two in one reading, and two slot intervals that do not overlap.
+
+### Result on 10 December 2026
+
+`accept queue` passed, from a closed Studio.
+
+| Measurement | Value |
+|---|---|
+| Verdict of the two replays | PASS and PASS |
+| Wait of the first replay for the slot | 3 ms |
+| Wait of the second replay for the slot | 33.3 s |
+| From the release of the slot by the first replay to its take by the second | 11 ms |
+| Readings of the list of Studio processes | 217 in 78 s, at most 0.7 s apart |
+| Readings that show one Studio | 184 |
+| Readings that show two Studios | 0 |
+| Different Studio processes seen | 2, one per replay |
+
+The check also passed in its two earlier runs that day, with a wait of 43.2 s and of 32.7 s for the second replay. In the 12 replays of `accept pass`, where the slot is free, a replay waits 3 to 5 ms for it.
+
+The queue itself has 9 tests that use ordinary processes and no Studio. They cover two and eight requests that start together, four requests in order of arrival, a holder that is killed and a waiting request that is killed. They passed in three runs of `cargo test` out of three.
+
+`../engine/target/debug/heph queue run -- node play.ts boot` passed in its two runs, so `trials/play.ts` still works next to the engine.
+
+The queue has these limits:
+
+- **The slot covers a replay, not a kept session.** After `--keep`, Studio stays open with no holder. A replay of the same game reuses it. A replay of another game ends with `foreign-studio` until `bun x forge down --json` closes the session. The engine never closes a session that it did not start.
+- **A tool that does not ask is not held back.** `trials/play.ts` and the trials start Studio whether the slot is free or not. Run them through `heph queue run` when another agent may replay.
+- **A killed `heph queue run` frees the slot too early.** The command that it started runs on, without the slot.
+- **Two requests in the same instant can swap places.** They never hold the slot together.
+- **The live check uses two requests.** The tests with eight requests use processes that only write a file.

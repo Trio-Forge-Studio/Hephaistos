@@ -68,13 +68,15 @@ Run these in `engine/`:
 - `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` are the bar for a change. They need no Studio.
 - `./target/debug/heph check <FILE>...` validates scenario files. It exits with 0 when every file is valid and with 2 otherwise.
 - `./target/debug/heph replay scenarios/<name>.toml --game ../game` replays one scenario in a hidden Studio. It exits with 0 for PASS, 1 for FAIL and 2 for INCONCLUSIVE. With `--keep` it leaves the session running, and `--json` prints the report.
-- `./target/debug/accept pass` replays `boot` and `loop` from a closed Studio and on a kept session. `./target/debug/accept faults` checks the FAIL and INCONCLUSIVE verdicts. Both need Studio closed and no rbx-forge session.
+- `./target/debug/accept pass` replays `boot` and `loop` from a closed Studio and on a kept session. `./target/debug/accept faults` checks the FAIL and INCONCLUSIVE verdicts. `./target/debug/accept queue` starts two replays together and counts the Studio processes. All three need Studio closed and no rbx-forge session.
+- `./target/debug/heph queue status` shows who holds the playtest slot of the machine and who waits. `./target/debug/heph queue run -- <COMMAND>` runs a command while it holds the slot.
 
 ## Rules
 
 - Prove a gameplay change with a scenario that passes. A build that compiles proves nothing about the game.
 - Only one Roblox Studio runs on this laptop at a time. One Studio uses about 6 GB of the 15 GB of memory. Never start Studio yourself. `play.ts` and `heph replay` start and stop it through rbx-forge. E3 uses the Jest CLI to start and stop its own hidden Studio.
-- Stop the session with `bun x forge down --json` when you finish.
+- `heph replay` waits for the playtest slot of the machine by itself. A tool that starts Studio without `heph`, such as `node play.ts`, does not. Run it as `../engine/target/debug/heph queue run -- node play.ts <scenario>` when another agent may replay at the same time.
+- Stop the session with `bun x forge down --json` when you finish. A kept session blocks every replay of another game.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
 - Scenarios drive the running game from outside. Put no scenario code or test hooks in `game/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
 - A change in `template/game/` reaches every new game. Run `node check.ts` in `template/` after such a change, and `node rules.ts` after a change of a lint rule.
