@@ -22,6 +22,16 @@ The code keeps four properties:
 - **An egg has exactly one location.** It is in a slot of a nest or in the hands of a player, never both.
 - **One service knows the save library.** `game/src/server/saves-service.ts` loads the save of a player who arrives and writes it when it changes. The library sits behind an adapter in `game/src/server/saves/`.
 
-A player keeps their coins and the eggs in their nest from one visit to the next. In a Studio playtest, the saves stay in memory and end with the playtest.
+A player keeps their coins and their eggs from one visit to the next. In a Studio playtest, the saves stay in memory and end with the playtest.
+
+An egg belongs to a nest from the moment a player pays for it. It stays with that nest until a raider places it in another nest, the owner sells it, or the owner dies with it in their hands before they place it. So the save of a player also holds two kinds of egg that are in no slot:
+
+- **A bought egg that its owner still carries.** The save keeps it in the first free slot of the nest. A stall refuses the sale when the nest has no free slot, so that slot exists.
+- **An egg in the hands of a raider.** The raid is not complete, so the save of the victim keeps the egg in the slot it came from. The egg moves to the save of the raider when the raider places it in their own nest.
+
+When a player leaves, their nest empties, and a raider who carries one of its eggs loses that egg. The rule has two limits:
+
+- **A player can leave to cancel a raid on their nest.** The egg comes back with them on their next visit. The test game accepts that.
+- **A player who dies with a bought egg in their hands still loses it.** The rule covers a player who leaves, and it changes no rule that moves an egg in the world.
 
 The game builds every Instance in code and uses no asset.
