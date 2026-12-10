@@ -163,7 +163,7 @@ function main(): void {
 		};
 		const measurements = subjects.map((subject) => measure(folder, subject, rounds));
 		const studio = { start: startedWithStudio, end: studioRunning(folder) };
-		report = { at, rounds, machine, versions, studio, subjects: measurements };
+		report = { at, rounds, folder, machine, versions, studio, subjects: measurements };
 	} finally {
 		work.dispose();
 		if (values.keep) console.log(`Kept ${folder}`);
