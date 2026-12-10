@@ -1,7 +1,3 @@
-/**
- * Trial E7, a raid between two clients of the compiled game in offline ree.
- * Run from trials/ with `node e7.ts`. Compiling the game is outside the timings.
- */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
