@@ -16,6 +16,10 @@ use crate::{
 
 use super::{Screenshot, luau, steps::POLL_INTERVAL};
 
+// The engine checks the deadline of an action on its own clock. The call to Studio gets
+// more time than the action has left, so that an action at its deadline reports what
+// it saw and not a timeout of the transport.
+const CALL_GRACE: Duration = Duration::from_secs(5);
 const INSTANCES: &str = include_str!("luau/instances.luau");
 const GUI: &str = include_str!("luau/gui.luau");
 
@@ -30,6 +34,7 @@ pub(super) fn run(
 ) -> Result<(), ToolError> {
     let start = Instant::now();
     let remaining = || timeout.saturating_sub(start.elapsed());
+    let call = || remaining() + CALL_GRACE;
     match action {
         Action::Goto {
             to,
@@ -49,10 +54,10 @@ pub(super) fn run(
             let (x, y) = ready.x.zip(ready.y).ok_or_else(|| {
                 ToolError::Tool("The click tool returned no viewport point.".into())
             })?;
-            tools.click(x, y, remaining())?;
+            tools.click(x, y, call())?;
         }
         Action::Press { key, hold } => {
-            tools.press(key, *hold, remaining())?;
+            tools.press(key, *hold, call())?;
         }
         Action::Prompt { prompt } => {
             let script = format!("{INSTANCES}\n{}", include_str!("luau/prompt.luau"));
@@ -68,10 +73,10 @@ pub(super) fn run(
                 luau::saved(saved),
                 prelude(*side),
             );
-            tools.evaluate(*side, &code, remaining())?;
+            tools.evaluate(*side, &code, call())?;
         }
         Action::Screenshot { name } => {
-            let bytes = tools.screenshot(remaining())?;
+            let bytes = tools.screenshot(call())?;
             let file = output_dir.join(format!("{name}.png"));
             let frame = screenshot(&bytes, &file)?;
             let colours = frame.colours;
@@ -111,21 +116,20 @@ fn wait(
     let start = Instant::now();
     loop {
         let remaining = timeout.saturating_sub(start.elapsed());
-        let reply = tools.evaluate(side, &code(remaining), remaining)?;
+        let reply = tools.evaluate(side, &code(remaining), remaining + CALL_GRACE)?;
         let result: ActionReply = serde_json::from_str(&reply)
             .map_err(|error| ToolError::Tool(format!("Invalid action result. {error}")))?;
         if result.ready {
             return Ok(result);
         }
-        let remaining = timeout.saturating_sub(start.elapsed());
-        thread::sleep(remaining.min(POLL_INTERVAL));
-        if start.elapsed() >= timeout {
+        if start.elapsed() + POLL_INTERVAL >= timeout {
             return Err(ToolError::Runtime(
                 result
                     .note
                     .unwrap_or_else(|| "The action timed out.".into()),
             ));
         }
+        thread::sleep(POLL_INTERVAL);
     }
 }
 
@@ -152,4 +156,60 @@ fn screenshot(bytes: &[u8], file: &Path) -> Result<Screenshot, ToolError> {
         height: frame.2,
         colours: frame.0,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scenario::Scenario;
+
+    struct NeverReady {
+        shortest_call: Duration,
+    }
+
+    impl StepTools for NeverReady {
+        fn evaluate(&mut self, _: Side, _: &str, timeout: Duration) -> Result<String, ToolError> {
+            self.shortest_call = self.shortest_call.min(timeout);
+            Ok(r#"{"note":"The GUI element is missing: PlayerGui.Absent"}"#.into())
+        }
+
+        fn click(&mut self, _: i32, _: i32, _: Duration) -> Result<(), ToolError> {
+            panic!("unexpected click")
+        }
+
+        fn press(&mut self, _: &str, _: Duration, _: Duration) -> Result<(), ToolError> {
+            panic!("unexpected key press")
+        }
+
+        fn screenshot(&mut self, _: Duration) -> Result<Vec<u8>, ToolError> {
+            panic!("unexpected screenshot")
+        }
+    }
+
+    #[test]
+    fn an_action_at_its_deadline_reports_what_it_saw() {
+        let scenario = Scenario::parse(
+            "test",
+            "format = 1\nsummary = \"Test\"\n[[step]]\nid = \"click\"\nclick = \"PlayerGui.Absent\"\n",
+        )
+        .unwrap();
+        let action = scenario.steps[0].action.as_ref().unwrap();
+        let mut tools = NeverReady {
+            shortest_call: Duration::MAX,
+        };
+        let result = run(
+            &mut tools,
+            action,
+            Duration::from_millis(250),
+            |_| String::new(),
+            &BTreeMap::new(),
+            Path::new("."),
+            &mut Vec::new(),
+        );
+        match result {
+            Err(ToolError::Runtime(note)) => assert!(note.contains("PlayerGui.Absent"), "{note}"),
+            other => panic!("expected the note of the action, got {other:?}"),
+        }
+        assert!(tools.shortest_call >= CALL_GRACE);
+    }
 }

@@ -318,7 +318,8 @@ impl Suite {
             ),
             (
                 "missing-button",
-                Expected::fault(inconclusive, StepDidNotFinish, false),
+                Expected::fault(inconclusive, StepDidNotFinish, false)
+                    .containing("The GUI element is missing"),
             ),
             (
                 "expression-error",
