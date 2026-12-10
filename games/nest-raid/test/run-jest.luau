@@ -26,4 +26,7 @@ return function(): ()
 		testResults = suites,
 	}))
 	print("@done")
+	if not result.success or result.numTotalTests == 0 then
+		error(`{result.numFailedTests} of {result.numTotalTests} tests failed`)
+	end
 end
