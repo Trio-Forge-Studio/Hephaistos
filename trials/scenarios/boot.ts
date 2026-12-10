@@ -1,6 +1,6 @@
 import type { Scenario } from "../play.ts";
 
-/** The game starts: the server and the client run, a player is in the game, and the viewport draws. */
+/** Both sides run, and the client renders state received from the server. */
 const boot: Scenario = async (game) => {
 	await game.step("server-runs", () =>
 		game.server('return #game:GetService("Players"):GetPlayers()', {
@@ -9,12 +9,26 @@ const boot: Scenario = async (game) => {
 		}),
 	);
 
-	await game.step("client-runs", () =>
-		game.client('return game:GetService("Players").LocalPlayer.Name', {
-			waitUntil: 'game:GetService("Players").LocalPlayer.Character ~= nil',
+	await game.step("client-renders-synced-coins", async () => {
+		const reply = await game.client(`
+			local gui = game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
+			local hud = gui and gui:FindFirstChild("NestRaid")
+			local coins = hud and hud:FindFirstChild("Coins", true)
+			return coins and coins.Text
+		`, {
+			waitUntil: `(function()
+				local gui = game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
+				local hud = gui and gui:FindFirstChild("NestRaid")
+				local coins = hud and hud:FindFirstChild("Coins", true)
+				return coins and coins.Text == "Coins 50"
+			end)()`,
 			timeoutS: 30,
-		}),
-	);
+		});
+		if (typeof reply !== "object" || reply === null || !("code_result" in reply) || reply.code_result !== "Coins 50") {
+			throw new Error(`The synced HUD did not show 50 coins: ${JSON.stringify(reply)}`);
+		}
+		return reply;
+	});
 
 	await game.step("viewport-draws", () => game.screenshot("boot"));
 };

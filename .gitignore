@@ -21,3 +21,4 @@ trials/results/
 
 # Decision logs of agent runs
 .audit/
+game/flamework.build
