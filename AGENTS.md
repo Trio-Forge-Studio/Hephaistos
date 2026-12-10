@@ -5,6 +5,7 @@ Hephaistos is a personal app that lets coding agents build Roblox games and chec
 ## Layout
 
 ```text
+.github/workflows/  ci.yml runs the checks that need no Studio on every pull request
 games/              One folder per game, each a standalone roblox-ts project
   nest-raid/        Nest Raid, the test game
     src/shared/     Code for the server and the client

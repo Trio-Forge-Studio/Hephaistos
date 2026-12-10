@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nest-raid:
+    name: Nest Raid and trials
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.14.0
+      - uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        with:
+          path: games/nest-raid
+          cache: true
+      - name: Install Nest Raid
+        working-directory: games/nest-raid
+        run: bun install --frozen-lockfile
+      - name: Compile Nest Raid
+        working-directory: games/nest-raid
+        run: bun x forge compile --json
+      - name: Run the Jest specs in ree
+        working-directory: games/nest-raid
+        run: ree run --harness test/run-jest.luau --rojo test.project.json --mode edit --run-context edit --load-module --seconds 60
+      - name: Install the trials
+        working-directory: trials
+        run: bun install --frozen-lockfile
+      - name: Type-check the trials
+        working-directory: trials
+        run: bun x tsc --noEmit -p .
+      - name: Trial E5, saves
+        working-directory: trials
+        run: node e5.ts
+      - name: Trial E6, leave and join
+        working-directory: trials
+        run: node e6.ts
+      - name: Trial E7, two clients
+        working-directory: trials
+        run: node e7.ts
+
+  template:
+    name: Template
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.14.0
+      - uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        with:
+          path: template/game
+          cache: true
+      - name: Install the template scripts
+        working-directory: template
+        run: bun install --frozen-lockfile
+      - name: Type-check the template scripts
+        working-directory: template
+        run: bun x tsc --noEmit -p .
+      - name: Create and check a new game
+        working-directory: template
+        run: node check.ts
+      - name: Check that lint and the compiler reject bad code
+        working-directory: template
+        run: node rules.ts
