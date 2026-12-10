@@ -17,7 +17,7 @@ Put every change that the fix needs in the pull request, in `game/`, `trials/` a
 - Scenarios drive the game from outside. Put no scenario code and no test hook in `game/src/`.
 - Only the adapters in `game/src/server/saves/` call a save library.
 - Every dependency has an exact version.
-- Only one Roblox Studio runs at a time. Never start Studio yourself. `play.ts` starts and stops it through rbx-forge.
+- Only one Roblox Studio runs at a time. Never start Studio yourself. `play.ts` and `heph replay` start and stop it through rbx-forge.
 
 ### Show that it works
 
@@ -29,7 +29,7 @@ For a change that a player sees, attach a screenshot of the playtest to the pull
 
 ### Keep private data out
 
-Never commit `trials/results/`. Its screenshots show a real Roblox account. Never commit a secret, a token or personal data. The repository is public.
+Never commit `trials/results/` or `game/.heph/`. Their screenshots show a real Roblox account. Never commit a secret, a token or personal data. The repository is public.
 
 ### Write the title and the body
 
@@ -58,7 +58,8 @@ cd ../trials
 bun install
 
 cd ../engine
+bun install
 cargo build --locked --bins
 ```
 
-Every tool has a fixed version, in `game/package.json`, `game/rokit.toml`, `trials/package.json` and `engine/Cargo.toml`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.
+Every tool has a fixed version, in `game/package.json`, `game/rokit.toml`, `trials/package.json`, `engine/package.json` and `engine/Cargo.toml`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.

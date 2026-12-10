@@ -26,8 +26,11 @@ trials/             Scripts that run the game in a hidden Roblox Studio
   results/          Output of the trials, ignored by git
 engine/             The engine, a Rust command named heph
   src/              The code of heph
+  src/bin/accept.rs The live acceptance checks of heph
   scenarios/        The scenarios of Nest Raid, one TOML file each
+  acceptance/       Small scenarios with a known outcome, for the acceptance checks
   docs/             The reference of the scenario format and its decision record
+  results/          Output of the acceptance checks, ignored by git
 ```
 
 ## Commands
@@ -60,20 +63,24 @@ Run these in `trials/`:
 
 Run these in `engine/`:
 
-- `cargo build --locked --bins` builds `target/debug/heph`.
+- `bun install` installs the fixed version of robloxstudio-mcp that `heph` starts.
+- `cargo build --locked --bins` builds `target/debug/heph` and `target/debug/accept`.
 - `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` are the bar for a change. They need no Studio.
 - `./target/debug/heph check <FILE>...` validates scenario files. It exits with 0 when every file is valid and with 2 otherwise.
+- `./target/debug/heph replay scenarios/<name>.toml --game ../game` replays one scenario in a hidden Studio. It exits with 0 for PASS, 1 for FAIL and 2 for INCONCLUSIVE. With `--keep` it leaves the session running, and `--json` prints the report.
+- `./target/debug/accept pass` replays `boot` and `loop` from a closed Studio and on a kept session. `./target/debug/accept faults` checks the FAIL and INCONCLUSIVE verdicts. Both need Studio closed and no rbx-forge session.
 
 ## Rules
 
 - Prove a gameplay change with a scenario that passes. A build that compiles proves nothing about the game.
-- Only one Roblox Studio runs on this laptop at a time. One Studio uses about 6 GB of the 15 GB of memory. Never start Studio yourself. `play.ts` starts and stops it through rbx-forge. E3 uses the Jest CLI to start and stop its own hidden Studio.
+- Only one Roblox Studio runs on this laptop at a time. One Studio uses about 6 GB of the 15 GB of memory. Never start Studio yourself. `play.ts` and `heph replay` start and stop it through rbx-forge. E3 uses the Jest CLI to start and stop its own hidden Studio.
 - Stop the session with `bun x forge down --json` when you finish.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
 - Scenarios drive the running game from outside. Put no scenario code or test hooks in `game/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
 - A change in `template/game/` reaches every new game. Run `node check.ts` in `template/` after such a change, and `node rules.ts` after a change of a lint rule.
 - Game code never calls a save library. Only the adapters in `game/src/server/saves/` do, and only `game/src/server/saves-service.ts` uses an adapter.
 - Fix the version of every dependency. `bunfig.toml` sets `exact = true`.
-- `trials/results/` holds screenshots that show a real Roblox account. Never commit it, and never copy its files to another folder of the repository.
+- `trials/results/` and `game/.heph/` hold screenshots that show a real Roblox account. Never commit them, and never copy their files to another folder of the repository.
+- Run `heph` and `accept` as built executables. Under `cargo run`, `forge up` cannot detach, and a replay that has to start Studio ends INCONCLUSIVE.
 - This repository is public. Never commit a secret, a token or personal data.
 - Add no co-author line and no "generated with" line to a commit.

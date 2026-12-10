@@ -148,9 +148,11 @@ It presses a key with simulated keyboard input. The key is a name of `Enum.KeyCo
 prompt = "Workspace.NestRaidWorld.Stall2.Buy"
 ```
 
-It triggers a `ProximityPrompt` from the client. It calls `InputHoldBegin`, waits for the `HoldDuration` of the prompt plus 0.2 s, and calls `InputHoldEnd` when the prompt still exists. It does not press the key of the prompt.
+It triggers a `ProximityPrompt` from the client. It aims the camera at the prompt and waits 0.7 s. It then calls `InputHoldBegin`, waits for the `HoldDuration` of the prompt plus 0.2 s, and calls `InputHoldEnd` when the prompt still exists. It then puts the camera back as it was. It does not press the key of the prompt.
 
-The action does not finish when, before the timeout, the prompt does not exist, is not enabled, or the root part of the character is farther from the parent of the prompt than `MaxActivationDistance`.
+The engine aims the camera because, in the `loop` scenario, a hold did nothing while the camera looked at another nest. The 0.7 s is a wait that worked in every replay so far. It is not a measured minimum.
+
+The action does not finish when, before the timeout, the prompt does not exist, is not enabled, or the root part of the character is farther from the parent of the prompt than `MaxActivationDistance`. It also does not finish when the timeout is shorter than the hold plus 0.7 s.
 
 ### `arrange`
 
