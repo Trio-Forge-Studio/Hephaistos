@@ -85,7 +85,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust 1.99.1
-        run: rustup toolchain install 1.99.1 --profile minimal --component clippy
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
+      - name: Check the format of heph
+        run: cargo fmt --check
       - name: Build and test heph
         run: cargo test --locked
       - name: Lint heph
