@@ -1,10 +1,9 @@
 const textProperties = new Set(["Text", "PlaceholderText", "ActionText", "ObjectText"]);
+const wrappers = new Set([
+	"JSXExpressionContainer", "ParenthesizedExpression", "TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression", "TSTypeAssertion",
+]);
+const functions = new Set(["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"]);
 const hasLetter = (value) => /\p{L}/u.test(value);
-
-function isRawText(node) {
-	if (node.type === "Literal") return typeof node.value === "string" && hasLetter(node.value);
-	return node.type === "TemplateLiteral" && node.quasis.some(({ value }) => hasLetter(value.cooked ?? ""));
-}
 
 function isTextProperty(node) {
 	if (node.type !== "MemberExpression") return false;
@@ -20,29 +19,67 @@ const noRawText = {
 		messages: { raw: "Player-facing text must go through text() from shared/text." },
 	},
 	create(context) {
-		const reported = new WeakSet();
 		const { visitorKeys } = context.sourceCode;
 
-		function visit(node) {
-			if (!node) return;
-			if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "text") return;
-			if (isRawText(node) && !reported.has(node)) {
-				reported.add(node);
-				context.report({ node, messageId: "raw" });
+		function returned(node) {
+			if (!node || functions.has(node.type)) return;
+			if (node.type === "ReturnStatement") {
+				value(node.argument);
+				return;
 			}
 			for (const key of visitorKeys[node.type] ?? []) {
 				const child = node[key];
-				if (Array.isArray(child)) child.forEach(visit);
-				else visit(child);
+				if (Array.isArray(child)) child.forEach(returned);
+				else if (child && typeof child.type === "string") returned(child);
+			}
+		}
+
+		function value(node) {
+			if (!node) return;
+			if (wrappers.has(node.type)) {
+				value(node.expression);
+				return;
+			}
+			switch (node.type) {
+				case "Literal":
+					if (typeof node.value === "string" && hasLetter(node.value)) context.report({ node, messageId: "raw" });
+					return;
+				case "TemplateLiteral":
+					if (node.quasis.some((quasi) => hasLetter(quasi.value.cooked ?? ""))) context.report({ node, messageId: "raw" });
+					node.expressions.forEach(value);
+					return;
+				case "ConditionalExpression":
+					value(node.consequent);
+					value(node.alternate);
+					return;
+				case "LogicalExpression":
+					value(node.left);
+					value(node.right);
+					return;
+				case "BinaryExpression":
+					if (node.operator === "+") {
+						value(node.left);
+						value(node.right);
+					}
+					return;
+				case "ArrowFunctionExpression":
+				case "FunctionExpression":
+					if (node.body.type === "BlockStatement") node.body.body.forEach(returned);
+					else value(node.body);
+					return;
+				case "CallExpression":
+					if (node.callee.type === "Identifier" && node.callee.name === "text") return;
+					node.arguments.filter((argument) => functions.has(argument.type)).forEach(value);
+					return;
 			}
 		}
 
 		return {
 			JSXAttribute(node) {
-				if (node.name.type === "JSXIdentifier" && textProperties.has(node.name.name)) visit(node.value);
+				if (node.name.type === "JSXIdentifier" && textProperties.has(node.name.name)) value(node.value);
 			},
 			AssignmentExpression(node) {
-				if (isTextProperty(node.left)) visit(node.right);
+				if (isTextProperty(node.left)) value(node.right);
 			},
 		};
 	},

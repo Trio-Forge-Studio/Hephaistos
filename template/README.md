@@ -19,7 +19,7 @@ node check.ts ../../my-game     # checks a game that exists
 | `install` | `bun install --frozen-lockfile` | rbx-forge is in `node_modules`. |
 | `tools` | `rokit install` | Each tool of `rokit.toml` prints the version that the file fixes. |
 | `compile` | `bun run compile` | rbx-forge reports 0 errors, and `out/` holds at least as many Luau files as `src/` holds source files. |
-| `lint` | `bun run lint` | oxlint reports 0 findings in at least one file. |
+| `lint` | `bun run lint` | oxlint reports 0 findings, and it read at least as many files as `src/` holds source files. |
 | `test` | `bun run test` | The Jest report holds one suite with the name of each spec file of `src/`, at least one test, and no failed test. |
 
 ## What a new game holds
@@ -57,7 +57,7 @@ A new game compiles with no error, passes lint with 0 findings in 14 files, and 
 - **Nest Raid has the same harness without the set-up file.** It has one spec file, so [trial E3](../trials/README.md#trial-e3-the-tests) did not meet the error. In a scratch copy of Nest Raid with three spec files, the first passed and the two others failed with this error. The run did not change `game/`.
 - **`bun run test` fails when a test fails.** The harness of the template raises an error when a test fails or when no test ran, and ree then exits with 1.
 - **A broken game fails the check.** A wrong expected value in a spec failed `test`, a text written directly in the HUD failed `lint`, and a type error failed `compile`. Each time the check exited with 1.
-- **A step needs more than an exit code.** A wrong `ree` first on the path failed `tools`. A source file that `tsconfig.json` excludes failed `compile`. A suite with another name than its spec file failed `test`.
+- **A step needs more than an exit code.** A wrong `ree` first on the path failed `tools`. A source file that `tsconfig.json` excludes failed `compile`. A suite with another name than its spec file failed `test`. A `src` folder that the lint configuration ignores failed `lint`.
 - **jest-roblox is not in the template.** It runs the same specs in Studio, and this run could not start Studio to check it.
 
 ## Lint rules
@@ -77,9 +77,9 @@ cd template
 node rules.ts    # proves that lint and the compiler reject each file of template/fixtures/
 ```
 
-`rules.ts` creates a new game and adds the bad files of `template/fixtures/` to it. It passes when one lint run reports exactly the expected findings, and when the compiler rejects each of the four imports. On 10 December 2026 every fixture passed. Lint reported 5 of the 8 texts of the text fixture, and the other 3 are valid. It reported the 5 imports of the import fixture. The compiler gave one error for each of the 4 import fixtures.
+`rules.ts` creates a new game and adds the bad files of `template/fixtures/` to it. It passes when one lint run reports each rule on exactly the expected lines, and when the compiler rejects each of the four imports. On 10 December 2026 every fixture passed. The text fixture sets a text property 13 times. Lint reported the 8 lines that write a text directly, and the other 5 are valid. It reported the 5 imports of the import fixture. The compiler gave one error for each of the 4 import fixtures.
 
-- **The text rule reads only the property.** It finds a text literal in the value of the property. It does not follow a variable or a function, so a text that comes from a constant passes.
+- **The text rule reads only the value of the property.** It follows both sides of a condition, a concatenation, and the values that a function returns. It does not read a comparison, a lookup key or the arguments of a call. It does not follow a variable. So a text that comes from a constant or from `string.format` passes.
 - **The text rule accepts any function named `text`.** It does not check that the function comes from `src/shared/text.ts`.
 - **The plugins of oxlint are in alpha.** oxlint states that the plugin interface can change in any release. The template fixes oxlint at 1.97.0.
 - **The `Vide` import has an exception.** oxlint does not read the JSX factory in `tsconfig.json`, so it reports the `Vide` import of a `.tsx` file as unused. The configuration excepts that one name.

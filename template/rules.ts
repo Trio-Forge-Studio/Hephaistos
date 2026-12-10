@@ -6,34 +6,33 @@ import { LINT, lint, lintReport } from "./lib/lint.ts";
 import { inspect, output, printFailure, run } from "./lib/process.ts";
 import { COMPILE, compile, compileReport, jsonObject } from "./lib/reports.ts";
 
-type Fixture = {
-	file: string;
-	target: string;
-	tool: "lint" | "compile";
-	expected: string;
-	count: number;
-};
+type Fixture = { file: string; target: string; expected: string };
+type LintFixture = Fixture & { lines: readonly number[] };
+type CompileFixture = Fixture & { count: number };
 
-const fixtures = [
-	{ file: "raw-text.tsx", target: "src/client/raw-text.tsx", tool: "lint", expected: "hephaistos(no-raw-text)", count: 5 },
-	{ file: "jest-imports.ts", target: "src/shared/jest-imports.ts", tool: "lint", expected: "eslint(no-restricted-imports)", count: 5 },
+const lintFixtures: readonly LintFixture[] = [
+	{ file: "raw-text.tsx", target: "src/client/raw-text.tsx", expected: "hephaistos(no-raw-text)", lines: [7, 8, 12, 13, 16, 17, 18, 24] },
+	{ file: "jest-imports.ts", target: "src/shared/jest-imports.ts", expected: "eslint(no-restricted-imports)", lines: [1, 2, 3, 4, 5] },
+];
+
+const compileFixtures: readonly CompileFixture[] = [
 	{
-		file: "client-imports-server.ts", target: "src/client/client-imports-server.ts", tool: "compile",
+		file: "client-imports-server.ts", target: "src/client/client-imports-server.ts",
 		expected: "Cannot import a server file from a shared or client location!", count: 1,
 	},
 	{
-		file: "shared-imports-server.ts", target: "src/shared/shared-imports-server.ts", tool: "compile",
+		file: "shared-imports-server.ts", target: "src/shared/shared-imports-server.ts",
 		expected: "Cannot import a server file from a shared or client location!", count: 1,
 	},
 	{
-		file: "server-imports-client.ts", target: "src/server/server-imports-client.ts", tool: "compile",
+		file: "server-imports-client.ts", target: "src/server/server-imports-client.ts",
 		expected: "Attempted to import a file inside of an isolated container from outside!", count: 1,
 	},
 	{
-		file: "shared-imports-client.ts", target: "src/shared/shared-imports-client.ts", tool: "compile",
+		file: "shared-imports-client.ts", target: "src/shared/shared-imports-client.ts",
 		expected: "Attempted to import a file inside of an isolated container from outside!", count: 1,
 	},
-] as const satisfies readonly Fixture[];
+];
 
 function place(folder: string, fixture: Fixture): string {
 	const target = join(folder, fixture.target);
@@ -45,21 +44,23 @@ function sameFile(folder: string, path: string, expected: string): boolean {
 	return relative(folder, resolve(folder, path)).replaceAll("\\", "/") === expected;
 }
 
-function proveLint(folder: string, group: readonly Fixture[]): boolean {
+function proveLint(folder: string, group: readonly LintFixture[]): boolean {
 	const placed: string[] = [];
 	try {
 		for (const fixture of group) placed.push(place(folder, fixture));
 		const result = run(folder, LINT);
 		const { diagnostics } = inspect(LINT, result, ({ stdout }) => lintReport(stdout));
-		const expectedTotal = group.reduce((sum, { count }) => sum + count, 0);
+		const expectedTotal = group.reduce((sum, { lines }) => sum + lines.length, 0);
 		const totalsMatch = result.status === 1 && diagnostics.length === expectedTotal;
-		const outcomes = group.map(({ file, target, expected, count }) => {
+		const outcomes = group.map(({ file, target, expected, lines }) => {
 			const actual = diagnostics.filter(({ code, filename, severity }) =>
-				code === expected && severity === "error" && sameFile(folder, filename, target)).length;
-			return { file, expected, count, actual, pass: totalsMatch && actual === count };
+				code === expected && severity === "error" && sameFile(folder, filename, target))
+				.map(({ line }) => line).sort((a, b) => a - b);
+			return { file, expected, lines, actual, pass: totalsMatch && actual.join() === lines.join() };
 		});
-		for (const { file, expected, count, actual, pass } of outcomes) {
-			console.log(`${pass ? "PASS" : "FAIL"} ${file} (${actual}/${count} ${expected})`);
+		for (const { file, expected, lines, actual, pass } of outcomes) {
+			const wanted = pass ? "" : `, expected lines ${lines.join(", ")}`;
+			console.log(`${pass ? "PASS" : "FAIL"} ${file} (${expected} on lines ${actual.join(", ")}${wanted})`);
 		}
 		const pass = outcomes.every((outcome) => outcome.pass);
 		if (!pass) {
@@ -76,7 +77,7 @@ function proveLint(folder: string, group: readonly Fixture[]): boolean {
 	}
 }
 
-function proveCompile(folder: string, fixture: Fixture): void {
+function proveCompile(folder: string, fixture: CompileFixture): void {
 	const target = place(folder, fixture);
 	try {
 		inspect(COMPILE, run(folder, COMPILE), (result) => {
@@ -109,8 +110,8 @@ function main(): void {
 		installTools(folder);
 		console.log(`PASS baseline (${compile(folder)}; ${lint(folder)})`);
 
-		let ok = proveLint(folder, fixtures.filter(({ tool }) => tool === "lint"));
-		for (const fixture of fixtures.filter(({ tool }) => tool === "compile")) {
+		let ok = proveLint(folder, lintFixtures);
+		for (const fixture of compileFixtures) {
 			try {
 				proveCompile(folder, fixture);
 			} catch (error) {
