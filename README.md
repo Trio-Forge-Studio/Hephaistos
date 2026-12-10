@@ -8,6 +8,7 @@ The project is in phase 0. This phase runs trials on the tools that Hephaistos r
 |---|---|
 | [`game/`](game/README.md) | Nest Raid, the small roblox-ts game that every trial runs against. |
 | [`trials/`](trials/README.md) | The phase 0 trials and their results. |
+| [`template/`](template/README.md) | The game template. `template/game/` holds the files of a new game, and the scripts next to it create a game and check it. |
 
 ## Contributing
 

@@ -162,7 +162,7 @@ Each time runs from the start of the command to a parsed report. The compile is 
 
 - **The start of Studio is the cost of the second way.** Inside Studio, the suite itself takes 0.1 to 0.4 s.
 - **A failed test points to a Luau line.** With one test changed to fail, both ways report the same Jest message and `ReplicatedStorage.TS.rules.spec:122`. Standard roblox-ts writes no source map, so neither way can name the TypeScript line.
-- **ree exits with 0 when a test fails.** The exit code only says that ree ran. `e3.ts` reads the report to decide.
+- **ree exits with 0 when a test fails, unless the harness raises an error.** The harness of Nest Raid does not raise, so `e3.ts` reads the report to decide. The harness of the game template raises, and ree then exits with 1.
 - **jest-roblox adds a plugin to the Studio plugins folder.** `e3.ts` removes it after its runs and checks that the three other plugins did not change.
 - **ree has a GPL licence.** The trial starts its binary and holds none of its code.
 
