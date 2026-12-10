@@ -74,6 +74,8 @@ jobs:
         with:
           path: template/game
           cache: true
+      - name: Trust the tools of the template
+        run: sed -n 's/^[a-z-]* = "\([^@"]*\)@.*/\1/p' template/game/rokit.toml | xargs rokit trust
       - name: Install the template scripts
         working-directory: template
         run: bun install --frozen-lockfile
