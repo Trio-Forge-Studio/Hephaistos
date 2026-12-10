@@ -185,6 +185,39 @@ The versions in the table above work together. Four things did not work at the f
 - **Flamework needs a clean build after it is added.** It reports `Flamework cannot be built in a dirty environment` until the old `tsbuildinfo` file is gone. `tsconfig.json` also lists `node_modules/@flamework` in `typeRoots`.
 - **Janitor has a different version name on npm.** Version 1.18.3 is published as `1.18.3-ts.0`.
 
+## Trial E3, the tests
+
+E3 looks for a way to run Jest tests that gives a JSON report in a few seconds. The same 15 specs for the rules of the game run in two ways:
+
+- **Inside ree.** [ree](https://github.com/Anime-Vanguards/roblox-engine-emulator) emulates the Roblox engine outside Studio. Its `--load-module` flag lets Jest Lua load the test modules.
+- **In a hidden Studio.** [jest-roblox](https://www.npmjs.com/package/@isentinel/jest-roblox) starts its own Studio for each run, runs the specs there and closes it.
+
+```sh
+cd trials
+node e3.ts    # compiles the game, then five runs in ree and three in Studio
+```
+
+The specs are in `game/src/shared/rules.spec.ts`, next to the module they test. `test.project.json` gives them to both runners. The Rojo project of the game leaves them out, so the place of the game holds no spec.
+
+A run counts when its report lists all 15 tests by name and none failed. A way passes when its median is 5 s or less.
+
+### Result on 10 December 2026
+
+E3 passed, with ree.
+
+| Way | Runs that passed | Median | Range |
+|---|---|---|---|
+| ree 0.20.0 | 5 of 5 | 0.17 s | 0.17 to 0.18 s |
+| jest-roblox 0.4.12 in a hidden Studio | 3 of 3 | 16.87 s | 16.40 to 16.97 s |
+
+Each time runs from the start of the command to a parsed report. The compile is not in it. In watch mode, the compile adds about 1 s after an edit, as trial E2 measured.
+
+- **The start of Studio is the cost of the second way.** Inside Studio, the suite itself takes 0.1 to 0.4 s.
+- **A failed test points to a Luau line.** With one test changed to fail, both ways report the same Jest message and `ReplicatedStorage.TS.rules.spec:122`. Standard roblox-ts writes no source map, so neither way can name the TypeScript line.
+- **ree exits with 0 when a test fails.** The exit code only says that ree ran. `e3.ts` reads the report to decide.
+- **jest-roblox adds a plugin to the Studio plugins folder.** `e3.ts` removes it after its runs and checks that the three other plugins did not change.
+- **ree has a GPL licence.** The trial starts its binary and holds none of its code.
+
 ## Ownership
 
 - rbx-forge is the only program that starts and stops Studio. The trial never calls `manage_instance` of robloxstudio-mcp.

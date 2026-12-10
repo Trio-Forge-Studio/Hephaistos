@@ -1,6 +1,6 @@
 {
 	"name": "hephaistos-game",
-	"globIgnorePaths": ["**/package.json", "**/tsconfig.json"],
+	"globIgnorePaths": ["**/package.json", "**/tsconfig.json", "**/*.spec.luau"],
 	"tree": {
 		"$className": "DataModel",
 		"ServerScriptService": {
