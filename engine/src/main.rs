@@ -38,6 +38,8 @@ enum Command {
         #[arg(long)]
         keep: bool,
     },
+    /// Serve scenario tools over MCP on stdin and stdout.
+    Mcp,
     /// Share the machine's playtest slot.
     Queue {
         #[command(subcommand)]
@@ -96,6 +98,10 @@ fn main() -> ExitCode {
             json,
         ),
         Command::Queue { command } => queue_cli::dispatch(command, json),
+        Command::Mcp => {
+            heph::mcp::serve();
+            ExitCode::SUCCESS
+        }
     }
 }
 
@@ -153,27 +159,7 @@ fn run_replay(request: Request, json: bool) -> ExitCode {
             .map_err(io::Error::from)
             .and_then(|()| writeln!(stdout))
     } else {
-        (|| {
-            writeln!(stdout, "{} {}", report.verdict, report.scenario)?;
-            for reason in &report.reasons {
-                writeln!(stdout, "  {}", reason.message)?;
-            }
-            let time = &report.times;
-            writeln!(
-                stdout,
-                "  {} ms total (queue {}, open {}, build proof {}, playtest start {}, steps {}, consoles {}, playtest stop {}, close {})",
-                time.total_ms,
-                time.queue_ms,
-                time.open_ms,
-                time.build_proof_ms,
-                time.playtest_start_ms,
-                time.steps_ms,
-                time.consoles_ms,
-                time.playtest_stop_ms,
-                time.close_ms
-            )?;
-            writeln!(stdout, "Report at {}", report.report_file.display())
-        })()
+        write!(stdout, "{report}")
     };
     if let Err(error) = written {
         let _ = writeln!(io::stderr(), "Cannot print the replay report. {error}");

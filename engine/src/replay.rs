@@ -16,7 +16,7 @@ use std::{
 use chrono::{SecondsFormat, Utc};
 
 use crate::{
-    queue,
+    forge, queue,
     scenario::{Action, Scenario},
 };
 
@@ -39,9 +39,39 @@ pub struct Request {
     pub keep: bool,
 }
 
+#[derive(Eq, Hash, PartialEq)]
+pub(crate) struct KeptSession {
+    game: PathBuf,
+    pid: u32,
+}
+
+impl KeptSession {
+    pub(crate) fn close(self) -> Result<(), Box<dyn std::error::Error>> {
+        let _slot = queue::acquire(
+            &queue::home(),
+            &queue::Request {
+                label: "close disconnected MCP session".into(),
+                dir: self.game.clone(),
+            },
+            &mut |_| {},
+        )?;
+        if forge::guard(&self.game)? == Some(self.pid) {
+            forge::down(&self.game)?;
+        }
+        Ok(())
+    }
+}
+
 /// Replay one scenario synchronously and write its report. The replay holds the
 /// machine's playtest slot from before it looks for Studio until Studio is closed or kept.
-pub fn replay(request: Request, mut progress: impl FnMut(Progress<'_>)) -> Report {
+pub fn replay(request: Request, progress: impl FnMut(Progress<'_>)) -> Report {
+    replay_with_session(request, progress).0
+}
+
+pub(crate) fn replay_with_session(
+    request: Request,
+    mut progress: impl FnMut(Progress<'_>),
+) -> (Report, Option<KeptSession>) {
     let started = Instant::now();
     let now = Utc::now();
     let game = absolute(request.game);
@@ -92,6 +122,7 @@ pub fn replay(request: Request, mut progress: impl FnMut(Progress<'_>)) -> Repor
         times: Times::default(),
         report_file: directory.join("report.json"),
     };
+    let mut kept = None;
     let directory_ready = match prepare(&report.game, &directory) {
         Ok(()) => true,
         Err(error) => {
@@ -139,6 +170,12 @@ pub fn replay(request: Request, mut progress: impl FnMut(Progress<'_>)) -> Repor
                         }
                         report.session_started = session.started;
                         report.session_kept = session.started && request.keep;
+                        if report.session_kept {
+                            kept = session.studio_pid.map(|pid| KeptSession {
+                                game: report.game.clone(),
+                                pid,
+                            });
+                        }
                         let phase = Instant::now();
                         if let Err(reason) = session.close(&report.game, request.keep) {
                             report.reasons.push(reason);
@@ -181,7 +218,7 @@ pub fn replay(request: Request, mut progress: impl FnMut(Progress<'_>)) -> Repor
         ));
         report.verdict = Verdict::Inconclusive;
     }
-    report
+    (report, kept)
 }
 
 fn play(

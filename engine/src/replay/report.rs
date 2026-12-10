@@ -192,3 +192,27 @@ pub struct Report {
     pub times: Times,
     pub report_file: PathBuf,
 }
+
+impl fmt::Display for Report {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(out, "{} {}", self.verdict, self.scenario)?;
+        for reason in &self.reasons {
+            writeln!(out, "  {}", reason.message.replace(['\r', '\n'], " "))?;
+        }
+        let time = &self.times;
+        writeln!(
+            out,
+            "  {} ms total (queue {}, open {}, build proof {}, playtest start {}, steps {}, consoles {}, playtest stop {}, close {})",
+            time.total_ms,
+            time.queue_ms,
+            time.open_ms,
+            time.build_proof_ms,
+            time.playtest_start_ms,
+            time.steps_ms,
+            time.consoles_ms,
+            time.playtest_stop_ms,
+            time.close_ms
+        )?;
+        writeln!(out, "Report at {}", self.report_file.display())
+    }
+}

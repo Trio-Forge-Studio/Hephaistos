@@ -193,3 +193,47 @@ The queue has these limits:
 - **A killed `heph queue run` frees the slot too early.** The command that it started runs on, without the slot.
 - **Two requests in the same instant can swap places.** They never hold the slot together.
 - **The live check uses two requests.** The tests with eight requests use processes that only write a file.
+
+## The MCP server
+
+```sh
+cd engine
+./target/debug/heph mcp    # an MCP server on stdin and stdout
+```
+
+`heph mcp` gives an agent the replay as a tool. The plan names five tools for this server, and `scenario` is the first one. An agent host starts the server with the command `engine/target/debug/heph.exe` and the argument `mcp`.
+
+| Argument of `scenario` | Meaning |
+|---|---|
+| `scenario` | A path to a scenario file, or a bare name for `<game>/scenarios/<name>.toml`. |
+| `game` | The folder of the game project. A relative path starts at the working directory of the server. |
+| `keep` | Leaves the Studio session open for the next replay. The default is `false`. |
+
+The reply holds the report in two forms. `structuredContent` is the content of `report.json`. The text block is what `heph replay` prints, with the verdict, the reasons, the times and the path of the report. `isError` is false for the three verdicts, because a verdict is a result. A screenshot stays a path in the report, and the server sends no image.
+
+During a replay, the server sends one progress notification per step when the call carries a progress token, and it still answers `ping`. Two calls at once run one after the other through the playtest queue. The server ignores a request to cancel, because a replay that stops halfway leaves Studio in an unknown state. When the host closes the connection during a replay, the server finishes the replay, then closes the session if a call of this connection kept it.
+
+```sh
+cd engine
+./target/debug/accept mcp   # boot from a closed Studio, then loop on the kept session, both through the tool
+```
+
+### Result on 10 December 2026
+
+`accept mcp` passed. It starts `heph mcp` as a child process and speaks MCP to it.
+
+| Call of `scenario` | Verdict | Time | What the check also saw |
+|---|---|---|---|
+| `boot` from a closed Studio, with `keep` | PASS | 30.2 s | 3 progress notifications, one per step. A `ping` got its answer before the verdict. |
+| `loop` on the kept session | PASS | 21.5 s | The report says that this call started no session. |
+
+In both calls, `structuredContent` equals the `report.json` on disk. The server then ended with exit code 0 when the check closed its input. The check passed in its two earlier runs that day as well.
+
+4 tests cover the protocol without Studio. They cover the list of tools, an INCONCLUSIVE reply for a scenario file that does not exist, a closed input with calls that still run, and the protocol errors, which are an unknown tool, invalid arguments, an unknown method and a line that is not JSON.
+
+The server has these limits:
+
+- **No agent host has started the server.** The check starts it as a child of `accept`, and `forge up` could detach from there. A host that keeps its servers in a job that `forge up` cannot leave would get INCONCLUSIVE with `session-failed` for a replay that has to start Studio.
+- **The live check covers PASS only.** A reply with INCONCLUSIVE has one test without Studio. No test covers a FAIL reply.
+- **Two calls at once, and a host that disconnects during a replay, never ran on Studio.** No test closes a kept session after a disconnect.
+- **One tool of five exists.** Render, diff, gate and selection are not built.
