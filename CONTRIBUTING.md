@@ -39,4 +39,22 @@ Add no co-author line and no "generated with" line to a commit. Name the model a
 
 ## Setup
 
-[Install](README.md#install) in the README lists the requirements and the install commands. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.
+You need these tools:
+
+- Windows, with Roblox Studio installed and signed in
+- [Node.js](https://nodejs.org) 24.12 or later
+- [Bun](https://bun.com)
+- [Rokit](https://github.com/rojo-rbx/rokit)
+
+Install the dependencies:
+
+```sh
+cd game
+bun install
+rokit install
+
+cd ../trials
+bun install
+```
+
+Every tool has a fixed version, in `game/package.json`, `game/rokit.toml` and `trials/package.json`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.
