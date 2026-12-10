@@ -1,2 +1,3 @@
 [tools]
 rojo = "rojo-rbx/rojo@7.7.1"
+ree = "Anime-Vanguards/roblox-engine-emulator@0.20.0"

@@ -22,3 +22,6 @@ trials/results/
 # Decision logs of agent runs
 .audit/
 game/flamework.build
+
+# Jest Roblox's generated Studio place and logs
+game/.jest-roblox/
