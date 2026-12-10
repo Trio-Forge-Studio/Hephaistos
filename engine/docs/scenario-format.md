@@ -232,6 +232,8 @@ A value for `equals`, for a `server` and `client` comparison, or for `save` is a
 
 Two values are equal when they have the same type and content. `1` equals `1.0`. Arrays are equal element by element, and tables key by key. A string never equals a number.
 
+An `equals` value cannot be an empty array or an empty table, because Luau has one empty table for both. Write `#list == 0` for an empty list.
+
 A truthy test accepts any Luau value.
 
 ### Timing
