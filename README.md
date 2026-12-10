@@ -6,7 +6,7 @@ The project is in phase 1. Phase 0 ran trials on the tools that Hephaistos relie
 
 | Folder | Content |
 |---|---|
-| [`game/`](game/README.md) | Nest Raid, the small roblox-ts game that every trial runs against. |
+| [`games/nest-raid/`](games/nest-raid/README.md) | Nest Raid, the small roblox-ts game that every trial runs against. |
 | [`trials/`](trials/README.md) | The phase 0 trials and their results. |
 | [`engine/`](engine/README.md) | The engine, a Rust command named `heph` with no UI. An agent calls it to check its work. |
 | [`template/`](template/README.md) | The game template. `template/game/` holds the files of a new game, and the scripts next to it create a game and check it. |

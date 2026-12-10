@@ -26,13 +26,13 @@ A scenario is a TOML file with a list of steps. A step does at most one action, 
 ```sh
 cd engine
 bun install    # once, installs the fixed version of robloxstudio-mcp
-./target/debug/heph replay scenarios/loop.toml --game ../game          # starts a hidden Studio, replays, stops Studio
-./target/debug/heph replay scenarios/loop.toml --game ../game --keep   # leaves the session open for the next replay
+./target/debug/heph replay scenarios/loop.toml --game ../games/nest-raid          # starts a hidden Studio, replays, stops Studio
+./target/debug/heph replay scenarios/loop.toml --game ../games/nest-raid --keep   # leaves the session open for the next replay
 ```
 
 `heph replay` plays one scenario in a playtest of a hidden Studio and gives a verdict. It exits with 0 for PASS, with 1 for FAIL and with 2 for INCONCLUSIVE. It prints one line per step, then the verdict, its reasons and the time of each stage. With `--json` it prints the full report. The report and the screenshots go to `<game>/.heph/replays/<time>-<scenario>/`, which git ignores. A bare name such as `loop` resolves to `<game>/scenarios/loop.toml`.
 
-The engine starts Studio through rbx-forge and drives it through robloxstudio-mcp, as `trials/play.ts` does. It closes a session only when it started that session in the same replay and `--keep` is absent. When a session of the game runs with its compiler and no Studio, the replay adds Studio to it and closes only Studio at the end. `bun x forge down --json` in `game/` ends a kept session.
+The engine starts Studio through rbx-forge and drives it through robloxstudio-mcp, as `trials/play.ts` does. It closes a session only when it started that session in the same replay and `--keep` is absent. When a session of the game runs with its compiler and no Studio, the replay adds Studio to it and closes only Studio at the end. `bun x forge down --json` in `games/nest-raid/` ends a kept session.
 
 Run the built executable. `cargo run` puts its child processes in a job that `forge up` cannot leave. A replay that has to start Studio then ends INCONCLUSIVE with the reason `session-failed`.
 

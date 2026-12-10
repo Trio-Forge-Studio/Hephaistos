@@ -161,7 +161,7 @@ fn main() -> ExitCode {
 
 fn run(mode: Mode) -> Result<bool> {
     let engine = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let game = engine.join("../game").canonicalize()?;
+    let game = engine.join("../games/nest-raid").canonicalize()?;
     let name = match mode {
         Mode::Pass { .. } => "pass",
         Mode::Faults => "faults",

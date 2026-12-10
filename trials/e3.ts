@@ -15,9 +15,9 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { forge } from "./lib/forge.ts";
 import { processes, studioProcesses, until } from "./lib/processes.ts";
+import { GAME } from "./lib/game.ts";
 
 const TRIALS = dirname(fileURLToPath(import.meta.url));
-const GAME = join(TRIALS, "../game");
 const RESULTS = join(TRIALS, "results");
 const EXPECTED_TESTS = (readFileSync(join(GAME, "src", "shared", "rules.spec.ts"), "utf8").match(/^\s*it\(/gm) ?? []).length;
 const FAST_MS = 5_000;

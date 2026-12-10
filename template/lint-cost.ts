@@ -7,7 +7,7 @@ import { LINT, lintReport } from "./lib/lint.ts";
 import { inspect, printFailure, requireSuccess, run, type Command } from "./lib/process.ts";
 import { jsonObject } from "./lib/reports.ts";
 
-const NEST_SOURCE = join(TEMPLATE, "../game/src");
+const NEST_SOURCE = join(TEMPLATE, "../games/nest-raid/src");
 const NO_PLUGIN = ".oxlintrc.no-plugin.json";
 const OXLINT = [process.execPath, "node_modules/oxlint/bin/oxlint"] as const;
 const subjects = [

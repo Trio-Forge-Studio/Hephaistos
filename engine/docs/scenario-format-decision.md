@@ -44,7 +44,7 @@ The absence of script errors is not a key of the format. The engine checks it on
 | TypeScript files that call an API of the engine, as `trials/scenarios/` does today | The engine is a Rust program. It would have to start Node.js and expose its functions to the script. A script can also catch an error, retry without a limit, or compute its own result, so the engine can no longer say which expected result failed. The engine cannot list the steps of a script without running it. |
 | Luau files that the engine runs itself, with an embedded Luau | Same control problem as TypeScript. The scenario would also hold Luau that runs in the engine and Luau that runs in Studio, in the same file and with different globals. |
 | Luau files that run inside the playtest | One script cannot run in the server and in the client. A runner inside the game dies with the game, so a crash gives no report. It also puts scenario code in the place, and the place then differs from the build. |
-| Specs in `game/src`, compiled into the place | `AGENTS.md` forbids scenario code in the game. A place that holds test code is not the place that ships. |
+| Specs in `games/nest-raid/src`, compiled into the place | `AGENTS.md` forbids scenario code in the game. A place that holds test code is not the place that ships. |
 | Text in natural language that an agent interprets | An agent would judge the result. The first principle of the plan is that a tool decides. |
 | Recorded input with coordinates and times | The plan forbids coordinates. A recording breaks when a panel moves by one pixel or a frame takes longer. |
 | A format with no Luau at all | The `loop` scenario reads a store that only the game knows. A step set large enough to replace Luau would be a second language. |

@@ -9,8 +9,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { forge } from "./lib/forge.ts";
+import { GAME } from "./lib/game.ts";
 
-const GAME = fileURLToPath(new URL("../game/", import.meta.url));
 const RESULTS = fileURLToPath(new URL("./results/", import.meta.url));
 const RUNS = 3;
 const ADAPTERS = [

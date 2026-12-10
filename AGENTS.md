@@ -5,10 +5,11 @@ Hephaistos is a personal app that lets coding agents build Roblox games and chec
 ## Layout
 
 ```text
-game/               The test game, a roblox-ts project
-  src/shared/       Code for the server and the client
-  src/server/       Server code
-  src/client/       Client code
+games/              One folder per game, each a standalone roblox-ts project
+  nest-raid/        Nest Raid, the test game
+    src/shared/     Code for the server and the client
+    src/server/     Server code
+    src/client/     Client code
 template/           The game template and the scripts around it
   game/             The files of a new game
   create.ts         Creates a new game from the template
@@ -20,9 +21,9 @@ template/           The game template and the scripts around it
   lib/              Helpers for the scripts
 trials/             Scripts that run the game in a hidden Roblox Studio
   play.ts           Plays one scenario in a playtest and gives a verdict
-  e1.ts to e5.ts    One script per trial
+  e1.ts to e7.ts    One script per trial
   scenarios/        One file per scenario
-  lib/              Helpers for rbx-forge, Studio and the screen
+  lib/              Helpers for rbx-forge, Studio and the screen, and the path of the game
   results/          Output of the trials, ignored by git
 engine/             The engine, a Rust command named heph
   src/              The code of heph
@@ -35,7 +36,7 @@ engine/             The engine, a Rust command named heph
 
 ## Commands
 
-Run these in `game/`:
+Run these in `games/nest-raid/`:
 
 - `bun install` installs the dependencies.
 - `bun x forge compile --json` compiles the game once and prints the errors of roblox-ts.
@@ -48,7 +49,7 @@ Run these in `template/`:
 - `node check.ts` creates a new game in a temp folder, then installs, compiles, lints and tests it. It prints the time of each step and needs no Studio.
 - `node check.ts <folder>` compiles, lints and tests a game that exists.
 - `node rules.ts` creates a new game, adds each file of `fixtures/` to it, and checks that lint or the compiler rejects it.
-- `node lint-cost.ts` measures a lint run on a new game and on the source of Nest Raid. It reads `game/src` and never writes to it.
+- `node lint-cost.ts` measures a lint run on a new game and on the source of Nest Raid. It reads `games/nest-raid/src` and never writes to it.
 - `bun x tsc --noEmit -p .` type-checks the template scripts. Run `bun install` first.
 
 Run these in `trials/`:
@@ -67,7 +68,7 @@ Run these in `engine/`:
 - `cargo build --locked --bins` builds `target/debug/heph` and `target/debug/accept`.
 - `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` are the bar for a change. They need no Studio.
 - `./target/debug/heph check <FILE>...` validates scenario files. It exits with 0 when every file is valid and with 2 otherwise.
-- `./target/debug/heph replay scenarios/<name>.toml --game ../game` replays one scenario in a hidden Studio. It exits with 0 for PASS, 1 for FAIL and 2 for INCONCLUSIVE. With `--keep` it leaves the session running, and `--json` prints the report.
+- `./target/debug/heph replay scenarios/<name>.toml --game ../games/nest-raid` replays one scenario in a hidden Studio. It exits with 0 for PASS, 1 for FAIL and 2 for INCONCLUSIVE. With `--keep` it leaves the session running, and `--json` prints the report.
 - `./target/debug/accept pass` replays `boot` and `loop` from a closed Studio and on a kept session. `./target/debug/accept faults` checks the FAIL and INCONCLUSIVE verdicts. `./target/debug/accept queue` starts two replays together and counts the Studio processes. All three need Studio closed and no rbx-forge session.
 - `./target/debug/heph mcp` serves the tool `scenario` over MCP on stdin and stdout. `./target/debug/accept mcp` calls that tool on a closed Studio and on a kept session, and needs Studio closed like the other checks.
 - `./target/debug/heph queue status` shows who holds the playtest slot of the machine and who waits. `./target/debug/heph queue run -- <COMMAND>` runs a command while it holds the slot.
@@ -79,11 +80,11 @@ Run these in `engine/`:
 - `heph replay` waits for the playtest slot of the machine by itself. A tool that starts Studio without `heph`, such as `node play.ts`, does not. Run it as `../engine/target/debug/heph queue run -- node play.ts <scenario>` when another agent may replay at the same time.
 - Stop the session with `bun x forge down --json` when you finish. A kept session blocks every replay of another game.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
-- Scenarios drive the running game from outside. Put no scenario code or test hooks in `game/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
+- Scenarios drive the running game from outside. Put no scenario code or test hooks in `games/nest-raid/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
 - A change in `template/game/` reaches every new game. Run `node check.ts` in `template/` after such a change, and `node rules.ts` after a change of a lint rule.
-- Game code never calls a save library. Only the adapters in `game/src/server/saves/` do, and only `game/src/server/saves-service.ts` uses an adapter.
+- Game code never calls a save library. Only the adapters in `games/nest-raid/src/server/saves/` do, and only `games/nest-raid/src/server/saves-service.ts` uses an adapter.
 - Fix the version of every dependency. `bunfig.toml` sets `exact = true`.
-- `trials/results/` and `game/.heph/` hold screenshots that show a real Roblox account. Never commit them, and never copy their files to another folder of the repository.
+- `trials/results/` and `games/nest-raid/.heph/` hold screenshots that show a real Roblox account. Never commit them, and never copy their files to another folder of the repository.
 - Run `heph` and `accept` as built executables. Under `cargo run`, `forge up` cannot detach, and a replay that has to start Studio ends INCONCLUSIVE.
 - This repository is public. Never commit a secret, a token or personal data.
 - Add no co-author line and no "generated with" line to a commit.

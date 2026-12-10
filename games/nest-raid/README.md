@@ -18,9 +18,9 @@ The game exists to give the trials something real to measure. It uses the librar
 The code keeps four properties:
 
 - **One store owns the game state.** A Charm atom on the server holds the world, and charm-sync sends it to each client through a Tether message.
-- **One pure module holds the rules.** `game/src/shared/rules.ts` takes a world and a command and returns the next world. It touches no Instance and no clock.
+- **One pure module holds the rules.** `src/shared/rules.ts` takes a world and a command and returns the next world. It touches no Instance and no clock.
 - **An egg has exactly one location.** It is in a slot of a nest or in the hands of a player, never both.
-- **One service knows the save library.** `game/src/server/saves-service.ts` loads the save of a player who arrives and writes it when it changes. The library sits behind an adapter in `game/src/server/saves/`.
+- **One service knows the save library.** `src/server/saves-service.ts` loads the save of a player who arrives and writes it when it changes. The library sits behind an adapter in `src/server/saves/`.
 
 A player keeps their coins and their eggs from one visit to the next. In a Studio playtest, the saves stay in memory and end with the playtest.
 

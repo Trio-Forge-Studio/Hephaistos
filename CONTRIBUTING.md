@@ -8,14 +8,14 @@ This file is for the coding agents that work on Hephaistos for Hezaerd. If anyon
 
 ### Fix one problem
 
-Put every change that the fix needs in the pull request, in `game/`, `trials/` and the READMEs. Put a cleanup, a refactor or a second fix in a pull request of its own.
+Put every change that the fix needs in the pull request, in `games/nest-raid/`, `trials/` and the READMEs. Put a cleanup, a refactor or a second fix in a pull request of its own.
 
 ### Follow AGENTS.md
 
 [AGENTS.md](AGENTS.md) lists the commands and the rules of the repository. Read all of it before you change code. The rules that agents break most often:
 
-- Scenarios drive the game from outside. Put no scenario code and no test hook in `game/src/`.
-- Only the adapters in `game/src/server/saves/` call a save library.
+- Scenarios drive the game from outside. Put no scenario code and no test hook in `games/nest-raid/src/`.
+- Only the adapters in `games/nest-raid/src/server/saves/` call a save library.
 - Every dependency has an exact version.
 - Only one Roblox Studio runs at a time. Never start Studio yourself. `play.ts` and `heph replay` start and stop it through rbx-forge.
 
@@ -29,7 +29,7 @@ For a change that a player sees, attach a screenshot of the playtest to the pull
 
 ### Keep private data out
 
-Never commit `trials/results/` or `game/.heph/`. Their screenshots show a real Roblox account. Never commit a secret, a token or personal data. The repository is public.
+Never commit `trials/results/` or `games/nest-raid/.heph/`. Their screenshots show a real Roblox account. Never commit a secret, a token or personal data. The repository is public.
 
 ### Write the title and the body
 
@@ -50,11 +50,11 @@ You need these tools:
 Install the dependencies:
 
 ```sh
-cd game
+cd games/nest-raid
 bun install
 rokit install
 
-cd ../trials
+cd ../../trials
 bun install
 
 cd ../engine
@@ -62,4 +62,4 @@ bun install
 cargo build --locked --bins
 ```
 
-Every tool has a fixed version, in `game/package.json`, `game/rokit.toml`, `trials/package.json`, `engine/package.json` and `engine/Cargo.toml`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.
+Every tool has a fixed version, in `games/nest-raid/package.json`, `games/nest-raid/rokit.toml`, `trials/package.json`, `engine/package.json` and `engine/Cargo.toml`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.
