@@ -8,7 +8,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 type Context = {
 	Join: ({ identity: { userId: number } }) -> Player,
 	Leave: (Player) -> (),
-	FireEvent: (Instance, string, Player) -> (),
+	FireEvent: (Instance, string, Instance) -> (),
 	ReadSource: (LuaSourceContainer) -> string,
 	StandIn: (ModuleScript, string) -> (),
 }
@@ -199,6 +199,37 @@ return function(context: Context): ()
 	leave(returningVictim)
 	leave(raider)
 
+	local early = newPlayer(605)
+	buy(early)
+	deposit(early)
+	buy(early)
+	local earlyBefore = snapshot(assert(home(early)))
+	local inPlayersAtEarlyRemoval: boolean? = nil
+	early.CharacterRemoving:Once(function()
+		inPlayersAtEarlyRemoval = early.Parent == Players
+	end)
+	context.FireEvent(early, "CharacterRemoving", assert(early.Character))
+	task.defer(coroutine.running())
+	coroutine.yield()
+	early:Destroy()
+	waitFor(function(): boolean?
+		return if early.Parent == nil and home(early) == nil then true else nil
+	end, "departure of 605")
+	local returningEarly, earlyNest = join(605)
+	local earlyAfter = snapshot(earlyNest)
+	leave(returningEarly)
+
+	local respawner = newPlayer(606)
+	buy(respawner)
+	local firstCharacter = assert(respawner.Character)
+	respawner:LoadCharacter()
+	waitFor(function(): boolean?
+		return if carried(respawner) == nil then true else nil
+	end, "death of a player whose character was replaced")
+	local respawnAfter = snapshot(assert(home(respawner)))
+	local respawned = respawner.Parent == Players and respawner.Character ~= firstCharacter
+	leave(respawner)
+
 	print("@e6 " .. HttpService:JSONEncode({
 		placed = { before = placedBefore, after = placedAfter, leave = placedLeave },
 		bought = {
@@ -216,6 +247,8 @@ return function(context: Context): ()
 			raiderStillCarrying = raiderStillCarrying,
 			leave = raidLeave,
 		},
+		early = { before = earlyBefore, after = earlyAfter, inPlayersAtRemoval = inPlayersAtEarlyRemoval },
+		respawn = { after = respawnAfter, respawned = respawned },
 	}))
 	print("@done")
 end

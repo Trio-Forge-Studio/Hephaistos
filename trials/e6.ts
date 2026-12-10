@@ -66,6 +66,21 @@ function verifyReport(report: Record<string, unknown>): string[] {
 		issues.push(`raid: expected the stolen egg back in slot 1 and gone from the raider, saw ${JSON.stringify(raid)}`);
 	}
 
+	const early = record(report.early, "early removal case");
+	const earlyBefore = record(early.before, "nest before the early removal");
+	const earlyAfter = record(early.after, "nest after rejoining from an early removal");
+	if (early.inPlayersAtRemoval !== true || !isDeepStrictEqual(earlyBefore.eggs, PLAIN_IN_SLOT_1)
+		|| earlyAfter.coins !== earlyBefore.coins || !isDeepStrictEqual(earlyAfter.eggs, { "1": "plain", "2": "plain" })) {
+		issues.push(`early: expected the carried egg in slot 2 after a removal that fired with the player still in Players, saw ${JSON.stringify(early)}`);
+	}
+
+	const respawn = record(report.respawn, "respawn case");
+	const respawnAfter = record(respawn.after, "nest after a respawn with a bought egg in hand");
+	if (respawn.respawned !== true || respawnAfter.coins !== 25
+		|| (!isDeepStrictEqual(respawnAfter.eggs, []) && !isDeepStrictEqual(respawnAfter.eggs, {}))) {
+		issues.push(`respawn: expected the bought egg gone and 25 coins after a new character, saw ${JSON.stringify(respawn)}`);
+	}
+
 	for (const [name, scenario] of Object.entries({ placed, bought, raid })) {
 		const leave = record(scenario.leave, `${name} leave`);
 		if (!Array.isArray(leave.events) || leave.events.length !== 2
@@ -115,7 +130,7 @@ async function main(): Promise<void> {
 	const file = join(RESULTS, `E6-rejoin-${at.replace(/[:.]/g, "-")}.json`);
 	writeFileSync(file, JSON.stringify({ trial: "E6", at, pass, ree: version.stdout.trim(), timing, runs }, undefined, "\t"));
 	console.log(`Result written to ${file}`);
-	console.log(`E6 ${pass ? "PASS" : "FAIL"}. ${passed} of ${RUNS} runs passed all three rejoin cases.`);
+	console.log(`E6 ${pass ? "PASS" : "FAIL"}. ${passed} of ${RUNS} runs passed all five cases.`);
 	process.exitCode = pass ? 0 : 1;
 }
 
