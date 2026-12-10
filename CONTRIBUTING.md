@@ -17,7 +17,7 @@ Put every change that the fix needs in the pull request, in `games/nest-raid/`, 
 - Scenarios drive the game from outside. Put no scenario code and no test hook in `games/nest-raid/src/`.
 - Only the adapters in `games/nest-raid/src/server/saves/` call a save library.
 - Every dependency has an exact version.
-- Only one Roblox Studio runs at a time. Never start Studio yourself. `play.ts` starts and stops it through rbx-forge.
+- Only one Roblox Studio runs at a time. Never start Studio yourself. `play.ts` and `heph replay` start and stop it through rbx-forge.
 
 ### Show that it works
 
@@ -29,7 +29,7 @@ For a change that a player sees, attach a screenshot of the playtest to the pull
 
 ### Keep private data out
 
-Never commit `trials/results/`. Its screenshots show a real Roblox account. Never commit a secret, a token or personal data. The repository is public.
+Never commit `trials/results/` or `games/nest-raid/.heph/`. Their screenshots show a real Roblox account. Never commit a secret, a token or personal data. The repository is public.
 
 ### Write the title and the body
 
@@ -45,6 +45,7 @@ You need these tools:
 - [Node.js](https://nodejs.org) 24.12 or later
 - [Bun](https://bun.com)
 - [Rokit](https://github.com/rojo-rbx/rokit)
+- [Rust](https://rustup.rs) 1.89 or later, for the engine
 
 Install the dependencies:
 
@@ -55,6 +56,10 @@ rokit install
 
 cd ../../trials
 bun install
+
+cd ../engine
+bun install
+cargo build --locked --bins
 ```
 
-Every tool has a fixed version, in `games/nest-raid/package.json`, `games/nest-raid/rokit.toml` and `trials/package.json`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.
+Every tool has a fixed version, in `games/nest-raid/package.json`, `games/nest-raid/rokit.toml`, `trials/package.json`, `engine/package.json` and `engine/Cargo.toml`. [AGENTS.md](AGENTS.md#commands) lists the commands that compile, test and play the game.

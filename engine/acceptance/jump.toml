@@ -1,0 +1,29 @@
+format = 1
+summary = "Space makes the local character jump."
+
+[luau]
+client = '''
+local player = game:GetService("Players").LocalPlayer
+local character = player and player.Character
+local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+'''
+
+[[step]]
+id = "character-on-ground"
+wait_for = [{ client = 'humanoid and humanoid.FloorMaterial ~= Enum.Material.Air' }]
+
+[[step]]
+id = "observe-jump"
+arrange = { client = '''
+player:SetAttribute("HephAcceptanceJumped", false)
+humanoid.Jumping:Connect(function(active)
+	if active then
+		player:SetAttribute("HephAcceptanceJumped", true)
+	end
+end)
+''' }
+
+[[step]]
+id = "jump-with-space"
+press = "Space"
+wait_for = [{ client = 'player:GetAttribute("HephAcceptanceJumped")' }]

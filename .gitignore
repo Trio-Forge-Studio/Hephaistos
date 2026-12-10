@@ -26,3 +26,6 @@ games/nest-raid/flamework.build
 
 # Jest Roblox's generated Studio place and logs
 games/nest-raid/.jest-roblox/
+/engine/target/
+.heph/
+/engine/results/

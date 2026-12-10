@@ -1,0 +1,220 @@
+format = 1
+summary = "One player buys an egg, places it, earns its income, steals an egg from a bot, locks the nest and sells an egg."
+
+[luau]
+server = '''
+local player = game:GetService("Players"):GetPlayers()[1]
+local character = player and player.Character
+local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local world = require(game:GetService("ServerScriptService").TS.store).world
+local scene = workspace:FindFirstChild("NestRaidWorld")
+local ownerId = player and "player:" .. player.UserId
+local function home()
+	for _, nest in world().nests do
+		if nest.owner.id == ownerId then return nest end
+	end
+	return nil
+end
+local function inSlot(nestId, slot)
+	for _, egg in world().eggs do
+		local location = egg.location
+		if location.at == "slot" and location.nest == nestId and location.slot == slot then return egg end
+	end
+	return nil
+end
+local function carrying()
+	for _, egg in world().eggs do
+		if egg.location.at == "carried" and egg.location.by == ownerId then return egg end
+	end
+	return nil
+end
+local function refundIsHalfPrice(before)
+	local gain = home().owner.coins - before.coins
+	local ticks = world().nextIncomeAt - before.tick
+	return gain % 1 == 0.5 and gain >= 12.5 + ticks and gain <= 12.5 + ticks * 2
+end
+'''
+client = '''
+local player = game:GetService("Players").LocalPlayer
+local state = require(player.PlayerScripts.TS["nest-controller"]).world
+local gui = player:FindFirstChildOfClass("PlayerGui")
+local hud = gui and gui:FindFirstChild("NestRaid")
+local function home()
+	local value = state()
+	if not value then return nil end
+	for _, nest in value.nests do
+		if nest.owner.id == "player:" .. player.UserId then return nest end
+	end
+	return nil
+end
+'''
+
+[[step]]
+id = "join-with-50-coins"
+timeout = 15
+wait_for = [
+	{ server = "character ~= nil" },
+	{ server = "home() ~= nil" },
+	{ server = 'scene ~= nil and scene:FindFirstChild("Nest3") ~= nil' },
+	{ server = "inSlot(1, 1) ~= nil and inSlot(1, 2) ~= nil and inSlot(1, 3) ~= nil" },
+]
+expect = [
+	{ server = "home().id", equals = 3 },
+	{ server = "home().owner.coins", equals = 50 },
+	{ server = 'inSlot(1, 1).kind == "plain" and inSlot(1, 2).kind == "plain" and inSlot(1, 3).kind == "speckled"' },
+]
+
+[[step]]
+id = "offer-plain-egg-at-stall-2"
+[step.arrange]
+server = '''
+local state = table.clone(world())
+state.stalls = table.clone(state.stalls)
+state.stalls[2] = { id = 2, stock = { kind = "offer", egg = "plain" } }
+world(state)
+'''
+
+[[step]]
+id = "go-to-stall-2"
+goto = { to = "Workspace.NestRaidWorld.Stall2", offset = [0, 3, 5] }
+
+[[step]]
+id = "buy-plain-egg"
+prompt = "Workspace.NestRaidWorld.Stall2.Buy"
+wait_for = [
+	{ server = "carrying() ~= nil" },
+	{ server = "humanoid.WalkSpeed == 11" },
+	{ server = 'carrying() ~= nil and character.Head:FindFirstChild("Egg" .. carrying().id) ~= nil' },
+]
+expect = [
+	{ server = "carrying().kind", equals = "plain" },
+	{ server = "carrying().location.origin.kind", equals = "hatchery" },
+	{ server = "home().owner.coins", equals = 25 },
+	{ server = "world().stalls[2].stock.kind", equals = "empty" },
+]
+
+[[step]]
+id = "carry-badge"
+wait_for = [{ client = "hud ~= nil and hud.CarryBadge.Visible" }]
+
+[[step]]
+id = "deposit-in-first-slot"
+goto = { to = "Workspace.NestRaidWorld.Nest3.Center", offset = [0, 4, 0] }
+wait_for = [
+	{ server = "inSlot(3, 1) ~= nil" },
+	{ server = "humanoid.WalkSpeed == 16" },
+	{ server = 'inSlot(3, 1) ~= nil and scene.Nest3.Slot1:FindFirstChild("Egg" .. inSlot(3, 1).id) ~= nil' },
+]
+expect = [
+	{ server = "inSlot(3, 1).kind", equals = "plain" },
+	{ server = "carrying() == nil" },
+]
+
+[[step]]
+id = "frame-the-nest"
+[step.arrange]
+client = '''
+local center = workspace.NestRaidWorld.Nest3.Center.Position
+local camera = workspace.CurrentCamera
+camera.CameraType = Enum.CameraType.Scriptable
+camera.CFrame = CFrame.lookAt(center + center.Unit * 24 + Vector3.new(0, 22, 0), center * 0.82)
+'''
+
+[[step]]
+id = "capture-deposit"
+screenshot = "deposit"
+
+[[step]]
+id = "note-the-wallet"
+save = { wallet = { server = "home().owner.coins" } }
+
+[[step]]
+id = "earn-egg-income"
+wait_for = [{ server = "home().owner.coins >= saved.wallet + 3" }]
+expect = [{ server = "home().owner.coins - saved.wallet", equals = 3 }]
+
+[[step]]
+id = "bot-egg-takes-one-second-to-steal"
+wait_for = [{ server = 'scene.Nest1.Slot1:FindFirstChild("Egg1") ~= nil' }]
+expect = [{ server = "scene.Nest1.Slot1.Egg1.Steal.HoldDuration", equals = 1 }]
+
+[[step]]
+id = "go-to-the-bot-egg"
+goto = { to = "Workspace.NestRaidWorld.Nest1.Slot1.Egg1", offset = [0, 3, 4] }
+
+[[step]]
+id = "steal-from-bot"
+prompt = "Workspace.NestRaidWorld.Nest1.Slot1.Egg1.Steal"
+wait_for = [{ server = "carrying() ~= nil" }]
+expect = [
+	{ server = "carrying().id", equals = 1 },
+	{ server = "carrying().location.origin.kind", equals = "raid" },
+	{ server = "carrying().location.origin.home.nest", equals = 1 },
+	{ server = "inSlot(1, 1) == nil" },
+]
+
+[[step]]
+id = "complete-the-raid"
+goto = { to = "Workspace.NestRaidWorld.Nest3.Center", offset = [0, 4, 0] }
+wait_for = [
+	{ server = "inSlot(3, 2) ~= nil" },
+	{ text = "Raid complete. Plain egg secured!", at = "PlayerGui.NestRaid.Toasts" },
+]
+expect = [
+	{ server = "inSlot(3, 2).id", equals = 1 },
+	{ server = "carrying() == nil" },
+]
+
+[[step]]
+id = "lock-button-shows"
+wait_for = [{ client = 'hud ~= nil and hud.NestPanel:FindFirstChild("Lock") ~= nil and hud.NestPanel.Lock:IsA("GuiButton")' }]
+
+[[step]]
+id = "lock-nest"
+click = "PlayerGui.NestRaid.NestPanel.Lock"
+timeout = 1
+wait_for = [
+	{ server = "home().owner.lockUntil > workspace:GetServerTimeNow()" },
+	{ client = "home() ~= nil and home().owner.lockUntil > workspace:GetServerTimeNow()" },
+	{ server = "{ home().owner.lockUntil, home().owner.lockReadyAt }", client = "{ home().owner.lockUntil, home().owner.lockReadyAt }" },
+	{ text_contains = "Locked", at = "PlayerGui.NestRaid.NestPanel.Lock.LockStatus" },
+]
+expect = [
+	{ server = "home().owner.lockReadyAt - home().owner.lockUntil", equals = 40 },
+	{ server = "scene.Nest3.LockDome.Transparency < 1" },
+]
+
+[[step]]
+id = "sell-button-shows"
+wait_for = [{ client = 'hud ~= nil and hud.NestPanel.Slot1:FindFirstChild("Sell1") ~= nil and hud.NestPanel.Slot1.Sell1:IsA("GuiButton")' }]
+expect = [{ server = "inSlot(3, 1) ~= nil and inSlot(3, 2) ~= nil" }]
+save = { tick = { server = "world().nextIncomeAt" } }
+
+# The sale is measured from the start of an income tick, so that no tick falls
+# between the two reads of the wallet on most replays. The refund is then exact.
+[[step]]
+id = "start-of-an-income-tick"
+wait_for = [{ server = "world().nextIncomeAt > saved.tick" }]
+save = { before = { server = "{ coins = home().owner.coins, tick = world().nextIncomeAt }" } }
+
+[[step]]
+id = "sell-for-half-price"
+click = "PlayerGui.NestRaid.NestPanel.Slot1.Sell1"
+timeout = 1
+wait_for = [{ server = "inSlot(3, 1) == nil" }]
+expect = [
+	{ server = "inSlot(3, 2) ~= nil and inSlot(3, 2).id == 1" },
+	{ server = "refundIsHalfPrice(saved.before)" },
+]
+
+[[step]]
+id = "hud-matches-server-wallet"
+wait_for = [
+	{ client = 'hud.Wallet.Coins.Text == "Coins " .. home().owner.coins' },
+	{ server = "home().owner.coins", client = "home().owner.coins" },
+	{ text = "+1 coins / sec", at = "PlayerGui.NestRaid.Wallet.Income" },
+]
+
+[[step]]
+id = "capture-end"
+screenshot = "end"
