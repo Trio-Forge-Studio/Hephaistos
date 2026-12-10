@@ -234,7 +234,7 @@ Each state rests for 20 s, and the script then takes the median of five readings
 
 One Studio fits on the laptop, and a second one does not.
 
-These are the values of three runs, on 15.4 GB of memory with the usual apps open.
+These are the values of four runs, on 15.4 GB of memory with the usual apps open. Two of the runs started a second Studio, and the script stopped it both times.
 
 | State | Available memory | Working set of Studio | Private memory of Studio |
 |---|---|---|---|
