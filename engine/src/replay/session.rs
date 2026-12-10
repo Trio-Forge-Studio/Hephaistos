@@ -1,18 +1,35 @@
 use std::path::Path;
 
-use crate::{forge, studio::Studio};
+use crate::{forge, queue, studio::Studio};
 
 use super::{Reason, ReasonCode};
+
+/// What a replay opened, and so what it closes. A replay that adds Studio to a session
+/// that ran before it closes only Studio and leaves the compiler of that session running.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum Opened {
+    Session,
+    Studio,
+}
+
+impl Opened {
+    pub(crate) fn close(self, game: &Path) -> Result<(), forge::Error> {
+        match self {
+            Self::Session => forge::down(game),
+            Self::Studio => forge::stop(game),
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Session {
     pub started: bool,
     pub studio_pid: Option<u32>,
-    clean_up_failed_start: bool,
+    pub opened: Option<Opened>,
 }
 
 impl Session {
-    pub(super) fn open(&mut self, game: &Path) -> Result<(), Reason> {
+    pub(super) fn open(&mut self, game: &Path, slot: &queue::Slot) -> Result<(), Reason> {
         let (previous, owned) = forge::preflight(game).map_err(open_error)?;
         if owned.is_some() {
             return Ok(());
@@ -23,12 +40,37 @@ impl Session {
                 "The Roblox Studio installer is running.",
             ));
         }
-        match forge::run(game, &["up", "--studio", "--desktop", "hidden"]) {
+        slot.launch_begins().map_err(|error| {
+            Reason::new(
+                ReasonCode::QueueFailed,
+                format!("Cannot record the Studio launch in the queue. {error}"),
+            )
+        })?;
+        // Set before the launch, so that a start that fails half way is closed too.
+        self.opened = Some(if previous.is_none() {
+            Opened::Session
+        } else {
+            Opened::Studio
+        });
+        let up = forge::run(game, &["up", "--studio", "--desktop", "hidden"]);
+        slot.launch_ended();
+        match up {
             Ok(data) => {
-                self.started = data["started"].as_bool().unwrap_or(previous.is_none());
+                let added_studio = data["added"]
+                    .as_array()
+                    .is_some_and(|parts| parts.iter().any(|part| part == "studio"));
+                self.opened = if data["started"] == true {
+                    Some(Opened::Session)
+                } else if added_studio {
+                    Some(Opened::Studio)
+                } else {
+                    None
+                };
+                self.started = self.opened.is_some();
             }
             Err(error) => {
                 if installer_running().unwrap_or(false) {
+                    self.opened = None;
                     return Err(Reason::new(
                         ReasonCode::StudioUpdating,
                         format!(
@@ -36,7 +78,6 @@ impl Session {
                         ),
                     ));
                 }
-                self.clean_up_failed_start = previous.is_none();
                 return Err(open_error(error));
             }
         }
@@ -54,18 +95,19 @@ impl Session {
         Studio::connect().map_err(|error| Reason::new(ReasonCode::ToolsNotConnected, error))
     }
 
+    /// Close what this replay opened. A start that failed is closed even with `keep`.
     pub(super) fn close(&self, game: &Path, keep: bool) -> Result<(), Reason> {
-        if (self.started && !keep) || self.clean_up_failed_start {
-            forge::down(game).map_err(|error| {
-                let code = if error.code == "foreign-studio" {
-                    ReasonCode::ForeignStudio
-                } else {
-                    ReasonCode::StudioDidNotClose
-                };
-                Reason::new(code, error)
-            })?;
-        }
-        Ok(())
+        let Some(opened) = self.opened.filter(|_| !keep || !self.started) else {
+            return Ok(());
+        };
+        opened.close(game).map_err(|error| {
+            let code = if error.code == "foreign-studio" {
+                ReasonCode::ForeignStudio
+            } else {
+                ReasonCode::StudioDidNotClose
+            };
+            Reason::new(code, error)
+        })
     }
 }
 

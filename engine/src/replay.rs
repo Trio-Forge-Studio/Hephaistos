@@ -8,7 +8,9 @@ mod steps;
 mod verdict;
 
 use std::{
+    any::Any,
     fs, io,
+    panic::{self, AssertUnwindSafe},
     path::{self, Path, PathBuf},
     time::Instant,
 };
@@ -20,7 +22,10 @@ use crate::{
     scenario::{Action, Scenario},
 };
 
-use self::{build::Snapshot, session::Session};
+use self::{
+    build::Snapshot,
+    session::{Opened, Session},
+};
 pub use report::{
     BuildProof, ConsoleProof, ExpectedResult, Observation, Reason, ReasonCode, Report, Screenshot,
     ScriptError, SlotUse, StepReport, StepState, Times, Verdict,
@@ -43,6 +48,7 @@ pub struct Request {
 pub(crate) struct KeptSession {
     game: PathBuf,
     pid: u32,
+    opened: Opened,
 }
 
 impl KeptSession {
@@ -56,7 +62,7 @@ impl KeptSession {
             &mut |_| {},
         )?;
         if forge::guard(&self.game)? == Some(self.pid) {
-            forge::down(&self.game)?;
+            self.opened.close(&self.game)?;
         }
         Ok(())
     }
@@ -162,19 +168,25 @@ pub(crate) fn replay_with_session(
                     Ok(slot) => {
                         let taken_utc = stamp();
                         let mut session = Session::default();
-                        if let Err(reason) =
-                            play(&scenario, &mut report, &mut session, &mut |step| {
+                        // A panic must not skip the close below and leave Studio open.
+                        let played = panic::catch_unwind(AssertUnwindSafe(|| {
+                            play(&scenario, &mut report, &mut session, &slot, &mut |step| {
                                 progress(Progress::Step(step))
                             })
-                        {
+                        }))
+                        .unwrap_or_else(|panic| Err(internal_error(panic.as_ref())));
+                        if let Err(reason) = played {
                             report.reasons.push(reason);
                         }
                         report.session_started = session.started;
                         report.session_kept = session.started && request.keep;
                         if report.session_kept {
-                            kept = session.studio_pid.map(|pid| KeptSession {
-                                game: report.game.clone(),
-                                pid,
+                            kept = session.studio_pid.zip(session.opened).map(|(pid, opened)| {
+                                KeptSession {
+                                    game: report.game.clone(),
+                                    pid,
+                                    opened,
+                                }
                             });
                         }
                         let phase = Instant::now();
@@ -226,10 +238,11 @@ fn play(
     scenario: &Scenario,
     report: &mut Report,
     session: &mut Session,
+    slot: &queue::Slot,
     progress: &mut impl FnMut(&StepReport),
 ) -> Result<(), Reason> {
     let phase = Instant::now();
-    let opened = session.open(&report.game);
+    let opened = session.open(&report.game, slot);
     report.times.open_ms = phase.elapsed().as_millis();
     opened?;
 
@@ -311,6 +324,18 @@ fn play(
     Ok(())
 }
 
+fn internal_error(panic: &(dyn Any + Send)) -> Reason {
+    let message = panic
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("The panic carried no message.");
+    Reason::new(
+        ReasonCode::SessionFailed,
+        format!("The replay stopped on an internal error. {message}"),
+    )
+}
+
 fn stamp() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Micros, true)
 }
@@ -332,4 +357,21 @@ fn write_report(report: &Report) -> io::Result<()> {
     let bytes = serde_json::to_vec_pretty(report)?;
     fs::write(&temporary, bytes)?;
     fs::rename(temporary, &report.report_file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_becomes_a_reason_with_its_message() {
+        let caught = panic::catch_unwind(|| panic!("step {} broke", 3)).unwrap_err();
+        let reason = internal_error(caught.as_ref());
+        assert_eq!(reason.code, ReasonCode::SessionFailed);
+        assert!(
+            reason.message.ends_with("step 3 broke"),
+            "{}",
+            reason.message
+        );
+    }
 }
