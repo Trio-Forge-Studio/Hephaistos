@@ -15,6 +15,8 @@ template/           The game template and the scripts around it
   check.ts          Checks a new game and times each step
   rules.ts          Proves that lint and the compiler reject bad code
   fixtures/         The bad files that rules.ts uses
+  lint-cost.ts      Measures the cost of a lint run
+  results/          Output of lint-cost.ts, ignored by git
   lib/              Helpers for the scripts
 trials/             Scripts that run the game in a hidden Roblox Studio
   play.ts           Plays one scenario in a playtest and gives a verdict
@@ -39,6 +41,7 @@ Run these in `template/`:
 - `node check.ts` creates a new game in a temp folder, then installs, compiles, lints and tests it. It prints the time of each step and needs no Studio.
 - `node check.ts <folder>` compiles, lints and tests a game that exists.
 - `node rules.ts` creates a new game, adds each file of `fixtures/` to it, and checks that lint or the compiler rejects it.
+- `node lint-cost.ts` measures a lint run on a new game and on the source of Nest Raid. It reads `game/src` and never writes to it.
 - `bun x tsc --noEmit -p .` type-checks the template scripts. Run `bun install` first.
 
 Run these in `trials/`:
