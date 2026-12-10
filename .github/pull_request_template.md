@@ -16,8 +16,7 @@ say why the fix needs both. -->
 
 ## Scope
 
-<!-- Link the issue that shows the bug, or the request of a maintainer. A small fix
-for an obvious bug needs no issue. Say what the pull request leaves out on purpose. -->
+<!-- Say what the pull request covers and what it leaves out on purpose. -->
 
 ## Blast Radius
 

@@ -46,7 +46,7 @@ Every tool has a fixed version, in `game/package.json`, `game/rokit.toml` and `t
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open an issue or a pull request. Agents also read [AGENTS.md](AGENTS.md), which lists the commands and the rules of the repository.
+Hephaistos takes no outside pull requests and no outside issues. [CONTRIBUTING.md](CONTRIBUTING.md) holds the rules for the agents that work on it, and [AGENTS.md](AGENTS.md) lists the commands and the rules of the repository.
 
 ## License
 
