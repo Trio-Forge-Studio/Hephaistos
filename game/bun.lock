@@ -8,8 +8,10 @@
         "@flamework/core": "1.3.2",
         "@rbxts/charm": "0.11.1",
         "@rbxts/charm-sync": "0.4.1",
+        "@rbxts/dataforge": "0.4.1",
         "@rbxts/destroyable": "1.0.9",
         "@rbxts/janitor": "1.18.3-ts.0",
+        "@rbxts/profile-store": "1.0.3",
         "@rbxts/ripple": "0.10.2",
         "@rbxts/services": "1.6.0",
         "@rbxts/tether": "1.4.21",
@@ -218,6 +220,8 @@
 
     "@rbxts/compiler-types": ["@rbxts/compiler-types@3.0.0-types.0", "", {}, "sha512-VGOHJPoL7+56NTatMGqQj3K7xWuzEV+aP4QD5vZiHu+bcff3kiTmtoadaF6NkJrmwfFAvbsd4Dg764ZjWNceag=="],
 
+    "@rbxts/dataforge": ["@rbxts/dataforge@0.4.1", "", {}, "sha512-XgFPkHABREbJmVGMzxYE6hThIxJUG1TgdyeA69tMkM3rjGd6JwLX53ML+SBUDcPF8qPYdWhdGSXq7Fp3/wyC6w=="],
+
     "@rbxts/destroyable": ["@rbxts/destroyable@1.0.9", "", { "dependencies": { "@rbxts/trash": "^1.0.8" } }, "sha512-gVTDDnpyPqbp1u1ak9pqmsPhC2B0NigRCE7UexWpIDKK81SJsqbvC7k8aKmY0Fjn0w8fjBn/ReY3HLinMAsxeg=="],
 
     "@rbxts/emittery": ["@rbxts/emittery@3.16.0-ts.2", "", { "dependencies": { "@rbxts-js/emittery": "3.16.0-ts.1" } }, "sha512-toyHM4HrAPPqsOJaa8ffF69HMAQnbGRcKSXzyqJfucqmViiNa9tQLTADMWBpoZ9c0mOg2Trzlff6T6NLDt+9NA=="],
@@ -235,6 +239,8 @@
     "@rbxts/object-utils": ["@rbxts/object-utils@1.0.4", "", {}, "sha512-dLLhf022ipV+9i910sOE7kl9losKHoon0WgeerHqVMQA5EYsLUsVT2AxhJuhk8MiDn5oJ2GiFofE/LadY9TpJQ=="],
 
     "@rbxts/pretty-format": ["@rbxts/pretty-format@3.16.0-ts.2", "", { "dependencies": { "@rbxts-js/pretty-format": "3.16.0-ts.1" } }, "sha512-EDyn1hQOCIE0JVC6iI0NGUemRzvRQdgN174kNzaFMdqq7h/sYs0BmUKJUPg0k2+CCb8QztXa3gozG0qfqOyp1g=="],
+
+    "@rbxts/profile-store": ["@rbxts/profile-store@1.0.3", "", {}, "sha512-hhaBnE7iabydxMMlun9ezD1oFCfETFXp95r2hjmQUip5GrGLGugAbrzdUhEaqRpdDaM+c4qsj2JfskdAUfz/mw=="],
 
     "@rbxts/repr": ["@rbxts/repr@1.0.3", "", {}, "sha512-5CnUheadvAF97F1gDK9Vo42vthCInCLlHGOLSB5qJit72GKoPCYZqTnKEDfhqLy5Cp28cQCdhUmB2fdKTvuGtg=="],
 
