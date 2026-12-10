@@ -321,7 +321,7 @@ At each step the server sends its world to both clients through a remote event o
 
 ### Result on 10 December 2026
 
-E7 passed in three runs of three, in five calls of the script, with ree 0.20.0. The fifteen runs took 365 to 482 ms, and the medians of the calls ran from 374 ms to 444 ms. Each time runs from the start of ree to a checked report, and the compile is not in it. ree runs on its own clock, so the 20 s of the lock pass in a fraction of a second. Other agent work ran on the laptop during the runs.
+E7 passed in three runs of three, in three calls of the script on this code, with ree 0.20.0. The nine runs took 376 to 482 ms, and the medians of the calls ran from 383 ms to 444 ms. Each time runs from the start of ree to a checked report, and the compile is not in it. ree runs on its own clock, so the 20 s of the lock pass in a fraction of a second. Other agent work ran on the laptop during the runs.
 
 - **Tether tells two clients apart.** The Lock message of one client locked the nest of that player only. The Sell message of the other client paid that player only. With the server changed to send every toast to every player, the trial fails in every run.
 - **charm-sync gives both clients the world of the server.** With the server changed to leave player 93 out of the sync, the trial fails in every run at the first step.
