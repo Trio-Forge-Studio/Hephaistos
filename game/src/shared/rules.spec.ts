@@ -29,6 +29,11 @@ function raided(): World {
 	return act(joined(), { type: "steal", player, egg: 1 });
 }
 
+function raidedByNeighbor(home: World): World {
+	const neighbors = act(home, { type: "join", player: neighbor });
+	return act(neighbors, { type: "steal", player: neighbor, egg: slotEggs(neighbors, 3)[0].id });
+}
+
 function coins(world: World, id = player): number {
 	const nest = world.nests.find(({ owner }) => owner.kind === "player" && owner.id === id);
 	assert(nest?.owner.kind === "player", "expected a player nest");
@@ -67,10 +72,53 @@ describe("Nest Raid rules", () => {
 		expect(saveFor(world, neighbor)).toEqual(save);
 	});
 
-	it("saves the balance and nest eggs while excluding carried eggs and other nests", () => {
+	it("saves the balance and the eggs of the nest, without an egg that the player is stealing", () => {
 		const world = act(deposited(), { type: "steal", player, egg: 1 });
 		expect(saveFor(world, player)).toEqual({ coins: 25, eggs: { "1": "plain" } });
 		expect(saveFor(world, neighbor)).toBeUndefined();
+	});
+
+	it("saves a bought egg that its owner still carries, in the first free slot", () => {
+		expect(saveFor(bought(), player)).toEqual({ coins: 25, eggs: { "1": "plain" } });
+	});
+
+	it("saves an egg in a raider's hands with the nest it came from, until the raider deposits it", () => {
+		const raid = raidedByNeighbor(deposited());
+		expect(saveFor(raid, player)).toEqual({ coins: 25, eggs: { "1": "plain" } });
+		expect(saveFor(raid, neighbor)).toEqual({ coins: 50, eggs: {} });
+		const secured = act(raid, { type: "deposit", player: neighbor });
+		expect(saveFor(secured, player)).toEqual({ coins: 25, eggs: {} });
+		expect(saveFor(secured, neighbor)).toEqual({ coins: 50, eggs: { "1": "plain" } });
+	});
+
+	it("saves an unplaced egg in the first slot that no raided egg comes back to", () => {
+		const open = act(initialWorld(0), { type: "tick" });
+		const home = act(open, { type: "join", player, save: { coins: 500, eggs: { "1": "jade" } } });
+		const world = act(raidedByNeighbor(home), { type: "buy", player, stall: 1 });
+		expect(saveFor(world, player)).toEqual({ coins: 475, eggs: { "1": "jade", "2": "plain" } });
+	});
+
+	it("gives a player who left with an unplaced egg that egg in their nest when they join again", () => {
+		const carrying = bought();
+		const left = act(carrying, { type: "leave", player });
+		expect(left.eggs.some(({ location }) => location.at === "carried")).toBe(false);
+		const back = act(left, { type: "join", player, save: saveFor(carrying, player) });
+		expect(coins(back)).toBe(25);
+		expect(slotEggs(back, 3)).toEqual([
+			{ id: left.nextEggId, kind: "plain", location: { at: "slot", nest: 3, slot: 1 } },
+		]);
+	});
+
+	it("gives a player who left during a raid on their nest the raided egg when they join again", () => {
+		const raid = raidedByNeighbor(deposited());
+		const left = act(raid, { type: "leave", player });
+		expect(left.eggs.some(({ location }) => location.at === "carried")).toBe(false);
+		expect(saveFor(left, neighbor)).toEqual({ coins: 50, eggs: {} });
+		const back = act(left, { type: "join", player, save: saveFor(raid, player) });
+		expect(coins(back)).toBe(25);
+		expect(slotEggs(back, 3)).toEqual([
+			{ id: left.nextEggId, kind: "plain", location: { at: "slot", nest: 3, slot: 1 } },
+		]);
 	});
 
 	it("charges for an egg and puts it in the buyer's hands", () => {
