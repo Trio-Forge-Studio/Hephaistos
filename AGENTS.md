@@ -9,6 +9,11 @@ game/               The test game, a roblox-ts project
   src/shared/       Code for the server and the client
   src/server/       Server code
   src/client/       Client code
+template/           The game template and the scripts around it
+  game/             The files of a new game
+  create.ts         Creates a new game from the template
+  check.ts          Checks a new game and times each step
+  lib/              Helpers for the scripts
 trials/             Scripts that run the game in a hidden Roblox Studio
   play.ts           Plays one scenario in a playtest and gives a verdict
   e1.ts to e5.ts    One script per trial
@@ -25,6 +30,13 @@ Run these in `game/`:
 - `bun x forge compile --json` compiles the game once and prints the errors of roblox-ts.
 - `bun x forge down --json` stops the session that a trial left running.
 - `ree run --harness test/run-jest.luau --rojo test.project.json --mode edit --run-context edit --load-module --seconds 60` runs the compiled Jest specs with Studio closed. Run `rokit install` first to install the pinned ree binary.
+
+Run these in `template/`:
+
+- `node create.ts <folder>` creates a new game in an empty folder, then installs its dependencies and its tools.
+- `node check.ts` creates a new game in a temp folder, then installs, compiles and tests it. It prints the time of each step and needs no Studio.
+- `node check.ts <folder>` compiles and tests a game that exists.
+- `bun x tsc --noEmit -p .` type-checks the template scripts. Run `bun install` first.
 
 Run these in `trials/`:
 
@@ -43,6 +55,7 @@ Run these in `trials/`:
 - Stop the session with `bun x forge down --json` when you finish.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
 - Scenarios drive the running game from outside. Put no scenario code or test hooks in `game/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
+- A change in `template/game/` reaches every new game. Run `node check.ts` in `template/` after such a change.
 - Game code never calls a save library. Only the adapters in `game/src/server/saves/` do, and only `game/src/server/saves-service.ts` uses an adapter.
 - Fix the version of every dependency. `bunfig.toml` sets `exact = true`.
 - `trials/results/` holds screenshots that show a real Roblox account. Never commit it, and never copy its files to another folder of the repository.
