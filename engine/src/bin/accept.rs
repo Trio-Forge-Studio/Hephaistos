@@ -1,9 +1,12 @@
 use std::{
+    collections::BTreeSet,
     env, fs,
     num::NonZeroUsize,
     path::{Path, PathBuf},
-    process::{Command, ExitCode},
-    time::Duration,
+    process::{Command, ExitCode, Output},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
 use chrono::Utc;
@@ -17,6 +20,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 const EDIT_TIMEOUT: Duration = Duration::from_secs(10);
+const SAMPLE_INTERVAL: Duration = Duration::from_millis(250);
 const EDIT_SCRIPT: &str = include_str!("accept_edit.luau");
 const STALE_PATH: &str = r#"["ReplicatedStorage", "TS", "rules"]"#;
 
@@ -38,6 +42,8 @@ enum Mode {
     },
     /// Check false observations, runtime errors, input, and stale script source.
     Faults,
+    /// Start two replays together and count the Studio processes while they run.
+    Queue,
 }
 
 #[derive(Clone, Copy)]
@@ -90,7 +96,17 @@ struct Summary {
     passed: bool,
     cases: Vec<Case>,
     totals: Vec<TotalTimes>,
+    studio_samples: Option<StudioSamples>,
     problems: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct StudioSamples {
+    samples: usize,
+    samples_with_studio: usize,
+    longest_gap_ms: u128,
+    most_at_once: usize,
+    studio_pids: BTreeSet<u32>,
 }
 
 #[derive(Serialize)]
@@ -128,6 +144,7 @@ fn run(mode: Mode) -> Result<bool> {
     let name = match mode {
         Mode::Pass { .. } => "pass",
         Mode::Faults => "faults",
+        Mode::Queue => "queue",
     };
     let mut suite = Suite {
         engine,
@@ -139,6 +156,7 @@ fn run(mode: Mode) -> Result<bool> {
             passed: false,
             cases: Vec::new(),
             totals: Vec::new(),
+            studio_samples: None,
             problems: Vec::new(),
         },
     };
@@ -180,10 +198,11 @@ impl Suite {
         let run = (|| {
             self.heph = build_heph(&self.engine)?;
             println!(
-                "{:<24} {:<12} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7}",
+                "{:<24} {:<12} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7}",
                 "Check",
                 "Verdict",
                 "Total",
+                "Queue",
                 "Open",
                 "Proof",
                 "Start",
@@ -196,6 +215,7 @@ impl Suite {
             match mode {
                 Mode::Pass { runs } => self.pass(runs.get()),
                 Mode::Faults => self.faults(),
+                Mode::Queue => self.queue(),
             }
         })();
         if let Err(error) = self.close() {
@@ -375,6 +395,95 @@ impl Suite {
         Ok(())
     }
 
+    /// Neither replay keeps its session, so each one starts and closes its own Studio.
+    fn queue(&mut self) -> Result<()> {
+        let done = AtomicBool::new(false);
+        let suite = &*self;
+        let (samples, outputs) = thread::scope(|scope| {
+            let sampler = scope.spawn(|| {
+                let mut samples = Vec::new();
+                while !done.load(Ordering::Relaxed) {
+                    samples.push((Instant::now(), forge::pids(forge::STUDIO_IMAGE)));
+                    thread::sleep(SAMPLE_INTERVAL);
+                }
+                samples
+            });
+            let replays = ["scenarios/boot.toml", "scenarios/loop.toml"]
+                .map(|scenario| scope.spawn(move || suite.heph(scenario, false).output()));
+            let outputs = replays.map(|replay| replay.join());
+            done.store(true, Ordering::Relaxed);
+            (sampler.join(), outputs)
+        });
+        let mut held = Vec::new();
+        for (label, output) in ["queued boot", "queued loop"].into_iter().zip(outputs) {
+            let mut case = Case {
+                label: label.to_owned(),
+                expected: Verdict::Pass,
+                expected_reason: None,
+                problems: Vec::new(),
+                report: None,
+            };
+            let output = output.map_err(|_| "A replay thread panicked.")??;
+            match self.judge(&output, false, Expected::pass(true), &mut case.problems) {
+                Ok(report) => {
+                    match &report.slot {
+                        Some(slot) => {
+                            held.push((slot.taken_utc.clone(), slot.released_utc.clone()));
+                        }
+                        None => case.problems.push("The replay held no slot.".into()),
+                    }
+                    case.report = Some(report);
+                }
+                Err(error) => case.problems.push(error.to_string()),
+            }
+            self.record(case);
+        }
+        held.sort();
+        if let [(_, first_released), (second_taken, _)] = held.as_slice() {
+            println!("The first replay released the slot at {first_released}.");
+            println!("The second replay took the slot at {second_taken}.");
+            if first_released > second_taken {
+                self.summary
+                    .problems
+                    .push("The two replays held the slot at the same time.".into());
+            }
+        }
+        let samples = samples.map_err(|_| "The Studio sampler panicked.")?;
+        let mut evidence = StudioSamples {
+            samples: samples.len(),
+            samples_with_studio: 0,
+            longest_gap_ms: 0,
+            most_at_once: 0,
+            studio_pids: BTreeSet::new(),
+        };
+        for pair in samples.windows(2) {
+            evidence.longest_gap_ms = evidence
+                .longest_gap_ms
+                .max(pair[1].0.duration_since(pair[0].0).as_millis());
+        }
+        for (_, pids) in samples {
+            let pids = pids?;
+            evidence.samples_with_studio += usize::from(!pids.is_empty());
+            evidence.most_at_once = evidence.most_at_once.max(pids.len());
+            evidence.studio_pids.extend(pids);
+        }
+        println!(
+            "{} samples, {} with Studio, longest gap {} ms, {} Studio at most, Studio PIDs {:?}.",
+            evidence.samples,
+            evidence.samples_with_studio,
+            evidence.longest_gap_ms,
+            evidence.most_at_once,
+            evidence.studio_pids
+        );
+        if evidence.most_at_once != 1 || evidence.studio_pids.len() != 2 {
+            self.summary.problems.push(
+                "Expected two Studio processes, one after the other, and never two at once.".into(),
+            );
+        }
+        self.summary.studio_samples = Some(evidence);
+        Ok(())
+    }
+
     fn case(&mut self, label: &str, scenario: &str, keep: bool, expected: Expected) {
         let mut case = Case {
             label: label.to_owned(),
@@ -384,28 +493,47 @@ impl Suite {
             report: None,
         };
         match self.replay_case(scenario, keep, expected, &mut case.problems) {
-            Ok(report) => {
-                let time = &report.times;
-                println!(
-                    "{label:<24} {:<12} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7}",
-                    report.verdict,
-                    time.total_ms,
-                    time.open_ms,
-                    time.build_proof_ms,
-                    time.playtest_start_ms,
-                    time.steps_ms,
-                    time.consoles_ms,
-                    time.playtest_stop_ms,
-                    time.close_ms
-                );
-                case.report = Some(report);
-            }
+            Ok(report) => case.report = Some(report),
             Err(error) => case.problems.push(error.to_string()),
+        }
+        self.record(case);
+    }
+
+    fn record(&mut self, case: Case) {
+        let label = &case.label;
+        if let Some(report) = &case.report {
+            let time = &report.times;
+            println!(
+                "{label:<24} {:<12} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7}",
+                report.verdict,
+                time.total_ms,
+                time.queue_ms,
+                time.open_ms,
+                time.build_proof_ms,
+                time.playtest_start_ms,
+                time.steps_ms,
+                time.consoles_ms,
+                time.playtest_stop_ms,
+                time.close_ms
+            );
         }
         for problem in &case.problems {
             eprintln!("{label}: {problem}");
         }
         self.summary.cases.push(case);
+    }
+
+    fn heph(&self, scenario: &str, keep: bool) -> Command {
+        let mut child = Command::new(&self.heph);
+        child
+            .current_dir(&self.engine)
+            .args(["replay", scenario, "--game"])
+            .arg(&self.game)
+            .arg("--json");
+        if keep {
+            child.arg("--keep");
+        }
+        child
     }
 
     fn replay_case(
@@ -416,25 +544,27 @@ impl Suite {
         problems: &mut Vec<String>,
     ) -> Result<Report> {
         self.guard_studio()?;
-        let mut child = Command::new(&self.heph);
-        child
-            .current_dir(&self.engine)
-            .args(["replay", scenario, "--game"])
-            .arg(&self.game)
-            .arg("--json");
-        if keep {
-            child.arg("--keep");
+        let output = self.heph(scenario, keep).output()?;
+        let report = self.judge(&output, keep, expected, problems)?;
+        if report.session_started {
+            self.studio = forge::guard(&self.game)?;
         }
-        let output = child.output()?;
+        Ok(report)
+    }
+
+    fn judge(
+        &self,
+        output: &Output,
+        keep: bool,
+        expected: Expected,
+        problems: &mut Vec<String>,
+    ) -> Result<Report> {
         let report: Report = serde_json::from_slice(&output.stdout).map_err(|error| {
             format!(
                 "heph did not return a JSON report. {error}\n{}",
                 String::from_utf8_lossy(&output.stderr)
             )
         })?;
-        if report.session_started {
-            self.studio = forge::guard(&self.game)?;
-        }
         if report.verdict != expected.verdict
             || output.status.code() != Some(i32::from(expected.verdict.exit_code()))
         {

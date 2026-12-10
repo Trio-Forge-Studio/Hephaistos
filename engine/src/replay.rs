@@ -13,15 +13,24 @@ use std::{
     time::Instant,
 };
 
-use chrono::Utc;
+use chrono::{SecondsFormat, Utc};
 
-use crate::scenario::{Action, Scenario};
+use crate::{
+    queue,
+    scenario::{Action, Scenario},
+};
 
 use self::{build::Snapshot, session::Session};
 pub use report::{
     BuildProof, ExpectedResult, Observation, Reason, ReasonCode, Report, Screenshot, ScriptError,
-    StepReport, StepState, Times, Verdict,
+    SlotUse, StepReport, StepState, Times, Verdict,
 };
+
+pub enum Progress<'a> {
+    /// Another request holds the playtest slot, or stands ahead in the queue.
+    Waiting(&'a queue::Status),
+    Step(&'a StepReport),
+}
 
 /// A scenario path or bare name, the game project, and the session retention choice.
 pub struct Request {
@@ -30,8 +39,9 @@ pub struct Request {
     pub keep: bool,
 }
 
-/// Replay one scenario synchronously and write its report. Progress runs once per step.
-pub fn replay(request: Request, mut progress: impl FnMut(&StepReport)) -> Report {
+/// Replay one scenario synchronously and write its report. The replay holds the
+/// machine's playtest slot from before it looks for Studio until Studio is closed or kept.
+pub fn replay(request: Request, mut progress: impl FnMut(Progress<'_>)) -> Report {
     let started = Instant::now();
     let now = Utc::now();
     let game = absolute(request.game);
@@ -68,7 +78,7 @@ pub fn replay(request: Request, mut progress: impl FnMut(&StepReport)) -> Report
         scenario: name.to_owned(),
         scenario_file: file,
         game,
-        utc: now.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true),
+        utc: now.to_rfc3339_opts(SecondsFormat::AutoSi, true),
         verdict: Verdict::Inconclusive,
         reasons: Vec::new(),
         build: BuildProof::default(),
@@ -78,6 +88,7 @@ pub fn replay(request: Request, mut progress: impl FnMut(&StepReport)) -> Report
         arrange_steps: 0,
         script_errors: Vec::new(),
         screenshots: Vec::new(),
+        slot: None,
         times: Times::default(),
         report_file: directory.join("report.json"),
     };
@@ -105,17 +116,45 @@ pub fn replay(request: Request, mut progress: impl FnMut(&StepReport)) -> Report
                 .filter(|step| matches!(step.action, Some(Action::Arrange { .. })))
                 .count();
             if directory_ready {
-                let mut session = Session::default();
-                if let Err(reason) = play(&scenario, &mut report, &mut session, &mut progress) {
-                    report.reasons.push(reason);
-                }
-                report.session_started = session.started;
-                report.session_kept = session.started && request.keep;
                 let phase = Instant::now();
-                if let Err(reason) = session.close(&report.game, request.keep) {
-                    report.reasons.push(reason);
+                let slot = queue::acquire(
+                    &queue::home(),
+                    &queue::Request {
+                        label: format!("replay {}", report.scenario),
+                        dir: report.game.clone(),
+                    },
+                    &mut |status| progress(Progress::Waiting(status)),
+                );
+                report.times.queue_ms = phase.elapsed().as_millis();
+                match slot {
+                    Ok(slot) => {
+                        let taken_utc = stamp();
+                        let mut session = Session::default();
+                        if let Err(reason) =
+                            play(&scenario, &mut report, &mut session, &mut |step| {
+                                progress(Progress::Step(step))
+                            })
+                        {
+                            report.reasons.push(reason);
+                        }
+                        report.session_started = session.started;
+                        report.session_kept = session.started && request.keep;
+                        let phase = Instant::now();
+                        if let Err(reason) = session.close(&report.game, request.keep) {
+                            report.reasons.push(reason);
+                        }
+                        report.times.close_ms = phase.elapsed().as_millis();
+                        report.slot = Some(SlotUse {
+                            taken_utc,
+                            released_utc: stamp(),
+                        });
+                        drop(slot);
+                    }
+                    Err(error) => report.reasons.push(Reason::new(
+                        ReasonCode::QueueFailed,
+                        format!("Cannot take the playtest slot. {error}"),
+                    )),
                 }
-                report.times.close_ms = phase.elapsed().as_millis();
             }
         }
         Err(error) => report.reasons.extend(
@@ -130,7 +169,7 @@ pub fn replay(request: Request, mut progress: impl FnMut(&StepReport)) -> Report
         .iter()
         .filter(|step| step.state == StepState::Skipped)
     {
-        progress(step);
+        progress(Progress::Step(step));
     }
     report.times.total_ms = started.elapsed().as_millis();
     (report.verdict, report.reasons) =
@@ -233,6 +272,10 @@ fn play(
     }
     report.times.build_proof_ms += phase.elapsed().as_millis();
     Ok(())
+}
+
+fn stamp() -> String {
+    Utc::now().to_rfc3339_opts(SecondsFormat::Micros, true)
 }
 
 fn absolute(path: PathBuf) -> PathBuf {

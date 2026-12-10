@@ -46,6 +46,7 @@ fn prioritize(reasons: &[Reason]) -> Verdict {
         .iter()
         .map(|reason| match reason.code {
             ReasonCode::ScenarioInvalid
+            | ReasonCode::QueueFailed
             | ReasonCode::ForeignStudio
             | ReasonCode::StudioUpdating
             | ReasonCode::SessionFailed
@@ -84,6 +85,7 @@ mod tests {
             (&[StepDidNotFinish, ScriptError], Verdict::Fail),
             (&[ConsolesNotRead, ExpectationFalse], Verdict::Fail),
             (&[ExpectationFalse, ScenarioInvalid], Verdict::Inconclusive),
+            (&[QueueFailed], Verdict::Inconclusive),
             (&[ScriptError, ToolsNotConnected], Verdict::Inconclusive),
             (&[ScriptError, PlaytestDidNotStart], Verdict::Inconclusive),
             (&[ScriptError, PlaceNotCurrentBuild], Verdict::Inconclusive),
