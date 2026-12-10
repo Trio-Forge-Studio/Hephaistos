@@ -69,6 +69,7 @@ Run these in `engine/`:
 - `./target/debug/heph check <FILE>...` validates scenario files. It exits with 0 when every file is valid and with 2 otherwise.
 - `./target/debug/heph replay scenarios/<name>.toml --game ../game` replays one scenario in a hidden Studio. It exits with 0 for PASS, 1 for FAIL and 2 for INCONCLUSIVE. With `--keep` it leaves the session running, and `--json` prints the report.
 - `./target/debug/accept pass` replays `boot` and `loop` from a closed Studio and on a kept session. `./target/debug/accept faults` checks the FAIL and INCONCLUSIVE verdicts. `./target/debug/accept queue` starts two replays together and counts the Studio processes. All three need Studio closed and no rbx-forge session.
+- `./target/debug/heph mcp` serves the tool `scenario` over MCP on stdin and stdout. `./target/debug/accept mcp` calls that tool on a closed Studio and on a kept session, and needs Studio closed like the other checks.
 - `./target/debug/heph queue status` shows who holds the playtest slot of the machine and who waits. `./target/debug/heph queue run -- <COMMAND>` runs a command while it holds the slot.
 
 ## Rules
