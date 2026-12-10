@@ -11,7 +11,7 @@ game/               The test game, a roblox-ts project
   src/client/       Client code
 trials/             Scripts that run the game in a hidden Roblox Studio
   play.ts           Plays one scenario in a playtest and gives a verdict
-  e1.ts to e4.ts    One script per trial
+  e1.ts to e5.ts    One script per trial
   scenarios/        One file per scenario
   lib/              Helpers for rbx-forge, Studio and the screen
   results/          Output of the trials, ignored by git
@@ -34,6 +34,7 @@ Run these in `trials/`:
 - `node e2.ts` measures the build of the game. It needs Studio closed and no rbx-forge session.
 - `node e3.ts` compiles the game, then measures the same Jest specs in ree and hidden Studio. Close Studio and stop rbx-forge before running it.
 - `node e4.ts` measures the memory of Studio. Close Studio and stop rbx-forge before running it.
+- `node e5.ts` compiles the game, then loads, saves and reloads a profile through each save adapter in ree. It needs no Studio.
 
 ## Rules
 
@@ -42,6 +43,7 @@ Run these in `trials/`:
 - Stop the session with `bun x forge down --json` when you finish.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
 - Scenarios drive the running game from outside. Put no scenario code or test hooks in `game/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
+- Game code never calls a save library. Only the adapters in `game/src/server/saves/` do, and only `game/src/server/saves-service.ts` uses an adapter.
 - Fix the version of every dependency. `bunfig.toml` sets `exact = true`.
 - `trials/results/` holds screenshots that show a real Roblox account. Never commit it, and never copy its files to another folder of the repository.
 - This repository is public. Never commit a secret, a token or personal data.
