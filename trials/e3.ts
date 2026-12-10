@@ -19,7 +19,7 @@ import { processes, studioProcesses, until } from "./lib/processes.ts";
 const TRIALS = dirname(fileURLToPath(import.meta.url));
 const GAME = join(TRIALS, "../game");
 const RESULTS = join(TRIALS, "results");
-const EXPECTED_TESTS = 15;
+const EXPECTED_TESTS = (readFileSync(join(GAME, "src", "shared", "rules.spec.ts"), "utf8").match(/^\s*it\(/gm) ?? []).length;
 const FAST_MS = 5_000;
 const JEST_CLI = "node_modules/@isentinel/jest-roblox/bin/jest-roblox.js";
 const JEST_PLUGIN = /^JestRobloxRunner\.cli-g\d+-0\.4\.12-[a-f\d]+\.rbxm$/i;

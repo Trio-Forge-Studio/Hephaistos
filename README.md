@@ -47,12 +47,16 @@ The game exists to give the trials something real to measure. It uses the librar
 | UI | Vide, with vide-charm | 0.6.1 and 0.4.1 |
 | Motion | Ripple, with vide-ripple | 0.10.2 |
 | Cleanup | Janitor | 1.18.3-ts.0 |
+| Saves | ProfileStore, from the npm package `@rbxts/profile-store` | 1.0.3 |
 
-The code keeps three properties:
+The code keeps four properties:
 
 - **One store owns the game state.** A Charm atom on the server holds the world, and charm-sync sends it to each client through a Tether message.
 - **One pure module holds the rules.** `game/src/shared/rules.ts` takes a world and a command and returns the next world. It touches no Instance and no clock.
 - **An egg has exactly one location.** It is in a slot of a nest or in the hands of a player, never both.
+- **One service knows the save library.** `game/src/server/saves-service.ts` loads the save of a player who arrives and writes it when it changes. The library sits behind an adapter in `game/src/server/saves/`.
+
+A player keeps their coins and the eggs in their nest from one visit to the next. In a Studio playtest, the saves stay in memory and end with the playtest.
 
 The game builds every Instance in code and uses no asset.
 
@@ -172,7 +176,7 @@ Each time below is the median of five runs with the range, on a Ryzen 9 5900HS w
 How to read these numbers:
 
 - **A build costs about 3 s plus 21 ms per file.** The three sizes fit that line.
-- **TypeScript itself is the limit.** In a profile of one full build, the code of the TypeScript package takes 63 % of the sampled time for the game and 72 % with 40 copies. roblox-ts takes 4 % and 10 %. With 40 copies, the profile counts 1.5 % for the Flamework transformer, and the type queries that it sends to TypeScript count as TypeScript. The compiler works on one thread, so more cores do not help.
+- **TypeScript itself is the limit.** In two profiles of a full build, the code of the TypeScript package takes 59 % and 63 % of the sampled time for the game, and 71 % and 72 % with 40 copies. roblox-ts takes 4 % and 10 %. With 40 copies, the profile counts 1.5 % and 2 % for the Flamework transformer, and the type queries that it sends to TypeScript count as TypeScript. These shares depend on where the repository is. In a copy under the Windows temp folder, the code of Node.js itself took twice the share, and TypeScript took 44 % and 63 %. The trial did not look for the cause. The compiler works on one thread, so more cores do not help.
 - **The larger games are synthetic.** Each copy holds the same code, and every copy imports the shared files of the original. An edit of the most imported file therefore rebuilds every copy, which is the worst case.
 - **Each rebuild was checked.** A build counts only when the compiler reports no error and the new line is in the Luau file.
 
@@ -187,7 +191,7 @@ The versions in the table above work together. Four things did not work at the f
 
 ## Trial E3, the tests
 
-E3 looks for a way to run Jest tests that gives a JSON report in a few seconds. The same 15 specs for the rules of the game run in two ways:
+E3 looks for a way to run Jest tests that gives a JSON report in a few seconds. The same specs for the rules of the game run in two ways:
 
 - **Inside ree.** [ree](https://github.com/Anime-Vanguards/roblox-engine-emulator) emulates the Roblox engine outside Studio. Its `--load-module` flag lets Jest Lua load the test modules.
 - **In a hidden Studio.** [jest-roblox](https://www.npmjs.com/package/@isentinel/jest-roblox) starts its own Studio for each run, runs the specs there and closes it.
@@ -199,11 +203,11 @@ node e3.ts    # compiles the game, then five runs in ree and three in Studio
 
 The specs are in `game/src/shared/rules.spec.ts`, next to the module they test. `test.project.json` gives them to both runners. The Rojo project of the game leaves them out, so the place of the game holds no spec.
 
-A run counts when its report lists all 15 tests by name and none failed. A way passes when its median is 5 s or less.
+A run counts when its report lists every test of the spec file by name and none failed. A way passes when its median is 5 s or less.
 
 ### Result on 10 December 2026
 
-E3 passed, with ree.
+E3 passed, with ree. The spec file held 15 tests on that day.
 
 | Way | Runs that passed | Median | Range |
 |---|---|---|---|
@@ -249,6 +253,44 @@ These are the values of four runs, on 15.4 GB of memory with the usual apps open
 - **The first Studio stayed fast until then.** It answered a Luau call in 3 to 4 ms and took a screenshot in about 1 s in every state.
 
 The trial did not measure the Studio that jest-roblox starts for tests. Trial E3 made that less important, because ree runs the tests with no Studio.
+
+## Trial E5, saves
+
+E5 checks that a save library can load, save and release a profile outside Studio. If it can, save code gets tests that need no Studio. The trial runs two libraries, each behind the same adapter:
+
+- **ProfileStore.** [ProfileStore](https://github.com/MadStudioRoblox/ProfileStore) comes from the npm package `@rbxts/profile-store` 1.0.3. The game uses this library.
+- **DataForge.** [DataForge](https://pepeeltoro41.github.io/dataforge) comes from the npm package `@rbxts/dataforge` 0.4.1. Only the trial uses it.
+
+```sh
+cd trials
+node e5.ts    # compiles the game, then three runs of each adapter in ree
+```
+
+Each run is a new server run of ree with an empty store. The harness `game/test/run-e5.luau` works through the adapter. It loads the profile of a new player, writes a changed save, releases the profile, loads it again and reads the save back. ree emulates `DataStoreService` in memory, and both libraries write to it as they do on a Roblox server. The trial passes when both adapters do every step.
+
+### Result on 10 December 2026
+
+E5 passed.
+
+| Library | Runs that passed | Median | Second load of a held profile |
+|---|---|---|---|
+| ProfileStore, npm package 1.0.3 | 3 of 3 | 108 ms | Refused |
+| DataForge 0.4.1 | 3 of 3 | 108 ms | Refused |
+
+Each time runs from the start of ree to a checked report. The compile is not in it.
+
+- **Both libraries run in ree with no change.** Each one wrote a record to the emulated `DataStoreService` and read it back after a release.
+- **The trial proves less than a Roblox server does.** One ree process holds the store in memory. So the trial does not cover a profile that another server holds, a server that crashes, the limits of the real data stores, or a save that outlives the server.
+- **No test makes a player leave and join again.** Two Jest specs cover the rules of a save, and the `loop` scenario passes with the saves service on. The path from the service to a restored nest has no test of its own.
+- **The npm package of ProfileStore holds a copy from November 2024.** A third party publishes it. ProfileStore changed its code once since then, on 25 March 2025, so that a `MessagingService` call no longer blocks. The copy does not have that change.
+- **DataForge is three months old.** Its first npm release is from 2 September 2026.
+- **Each adapter uses its own store name.** A later change of library needs a migration of the saves.
+
+The saves service makes three choices:
+
+- **A player gets a nest only after their save loads.** If the load fails, the service kicks the player with a message that asks them to join again. Nobody plays on an empty save that could replace the real one.
+- **A save holds the coins and the kind of egg in each slot.** It leaves out an egg in the hands of a player. So a player who leaves loses an egg that they bought and did not place yet, and an egg that a thief carries away from their nest at that moment.
+- **In Studio, ProfileStore uses its mock store.** A playtest never touches a real data store.
 
 ## Ownership
 
