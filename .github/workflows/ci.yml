@@ -29,6 +29,7 @@ jobs:
           node-version: 24.14.0
       - uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
         with:
+          version: v1.2.0
           path: games/nest-raid
           cache: true
       - name: Install Nest Raid
@@ -72,6 +73,7 @@ jobs:
           node-version: 24.14.0
       - uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
         with:
+          version: v1.2.0
           path: template/game
           cache: true
       - name: Trust the tools of the template
