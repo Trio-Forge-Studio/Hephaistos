@@ -26,7 +26,6 @@ export class CharacterService implements OnStart {
 		Players.PlayerRemoving.Connect((player) => {
 			this.players.get(player)?.Destroy();
 			this.players.delete(player);
-			this.store.dispatch({ type: "leave", player: playerId(player.UserId) });
 		});
 		for (const player of Players.GetPlayers()) this.join(player);
 
@@ -50,7 +49,6 @@ export class CharacterService implements OnStart {
 	private join(player: Player) {
 		if (this.players.has(player)) return;
 		const id = playerId(player.UserId);
-		this.store.dispatch({ type: "join", player: id });
 		const lifetime = new Janitor();
 		const characterLifetime = lifetime.Add(new Janitor(), "Destroy");
 		this.players.set(player, lifetime);
