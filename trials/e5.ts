@@ -2,7 +2,6 @@
  * Trial E5, a save and reload through each adapter in a fresh offline ree server.
  * Run from trials/ with `node e5.ts`. Compiling the game is outside the timings.
  * Each adapter runs three times, and each run is a new ree process with an empty store.
- * One more run checks that ProfileStore loads a profile while MessagingService:SubscribeAsync does not return.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
