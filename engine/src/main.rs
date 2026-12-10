@@ -5,11 +5,14 @@ use std::{
 };
 
 use clap::{Parser, Subcommand};
-use heph::scenario::{Action, Scenario, Step};
+use heph::{
+    replay::{self, Request, StepReport as ReplayStep},
+    scenario::{Action, Scenario, Step},
+};
 use serde::Serialize;
 
 #[derive(Parser)]
-#[command(version, about = "Validate Hephaistos replay scenarios")]
+#[command(version, about = "Validate and replay Hephaistos scenarios")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -23,6 +26,15 @@ enum Command {
     Check {
         #[arg(required = true, value_name = "FILE")]
         files: Vec<PathBuf>,
+    },
+    /// Replay one scenario in Roblox Studio.
+    Replay {
+        #[arg(value_name = "SCENARIO")]
+        scenario: PathBuf,
+        #[arg(long, default_value = ".", value_name = "DIR")]
+        game: PathBuf,
+        #[arg(long)]
+        keep: bool,
     },
 }
 
@@ -61,10 +73,25 @@ struct StepReport {
 }
 
 fn main() -> ExitCode {
-    let Cli {
-        command: Command::Check { files },
-        json,
-    } = Cli::parse();
+    let Cli { command, json } = Cli::parse();
+    match command {
+        Command::Check { files } => check(files, json),
+        Command::Replay {
+            scenario,
+            game,
+            keep,
+        } => run_replay(
+            Request {
+                scenario,
+                game,
+                keep,
+            },
+            json,
+        ),
+    }
+}
+
+fn check(files: Vec<PathBuf>, json: bool) -> ExitCode {
     let report = CheckReport {
         files: files.iter().map(|path| FileReport::check(path)).collect(),
     };
@@ -82,6 +109,56 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     ExitCode::SUCCESS
+}
+
+fn run_replay(request: Request, json: bool) -> ExitCode {
+    fn line(step: &ReplayStep, mut output: impl Write) {
+        let note = step
+            .note
+            .as_deref()
+            .unwrap_or_default()
+            .replace(['\r', '\n'], " ");
+        let _ = writeln!(output, "{} {} ({} ms) {note}", step.state, step.id, step.ms);
+    }
+    let report = replay::replay(request, |step| {
+        if json {
+            line(step, io::stderr().lock());
+        } else {
+            line(step, io::stdout().lock());
+        }
+    });
+    let mut stdout = io::stdout().lock();
+    let written = if json {
+        serde_json::to_writer(&mut stdout, &report)
+            .map_err(io::Error::from)
+            .and_then(|()| writeln!(stdout))
+    } else {
+        (|| {
+            writeln!(stdout, "{} {}", report.verdict, report.scenario)?;
+            for reason in &report.reasons {
+                writeln!(stdout, "  {}", reason.message)?;
+            }
+            let time = &report.times;
+            writeln!(
+                stdout,
+                "  {} ms total (open {}, build proof {}, playtest start {}, steps {}, consoles {}, playtest stop {}, close {})",
+                time.total_ms,
+                time.open_ms,
+                time.build_proof_ms,
+                time.playtest_start_ms,
+                time.steps_ms,
+                time.consoles_ms,
+                time.playtest_stop_ms,
+                time.close_ms
+            )?;
+            writeln!(stdout, "Report at {}", report.report_file.display())
+        })()
+    };
+    if let Err(error) = written {
+        let _ = writeln!(io::stderr(), "Cannot print the replay report. {error}");
+        return ExitCode::from(2);
+    }
+    ExitCode::from(report.verdict.exit_code())
 }
 
 impl CheckReport {

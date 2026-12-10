@@ -1,0 +1,6 @@
+format = 1
+summary = "A client console error fails the replay."
+
+[[step]]
+id = "client-logs-error"
+arrange = { client = 'task.spawn(error, "heph acceptance client error")' }

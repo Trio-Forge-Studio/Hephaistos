@@ -1,0 +1,7 @@
+format = 1
+summary = "A false wait fails at its deadline."
+
+[[step]]
+id = "never-ready"
+timeout = 0.3
+wait_for = [{ server = "false" }]
