@@ -14,8 +14,8 @@ const GAME = fileURLToPath(new URL("../game/", import.meta.url));
 const RESULTS = fileURLToPath(new URL("./results/", import.meta.url));
 const RUNS = 3;
 const ADAPTERS = [
-	{ id: "profile-store", package: "@rbxts/profile-store@1.0.3" },
-	{ id: "data-forge", package: "@rbxts/dataforge@0.4.1" },
+	{ id: "profile-store", label: "ProfileStore@9580f7c" },
+	{ id: "data-forge", label: "@rbxts/dataforge@0.4.1" },
 ];
 
 function object(value: unknown): Record<string, unknown> {
@@ -83,12 +83,12 @@ function runOnce(adapter: (typeof ADAPTERS)[number]): Run {
 	}
 	const ms = performance.now() - start;
 	if (issue) {
-		console.error(`${adapter.package} ${issue}`);
+		console.error(`${adapter.label} ${issue}`);
 		if (child.stdout?.trim()) console.error(child.stdout.trim());
 		if (child.stderr?.trim()) console.error(child.stderr.trim());
 		return { ms, issue };
 	}
-	console.log(`${adapter.package} ${report}`);
+	console.log(`${adapter.label} ${report}`);
 	return { ms, report: JSON.parse(report!) };
 }
 
@@ -96,7 +96,7 @@ function runAdapter(adapter: (typeof ADAPTERS)[number]) {
 	const runs = Array.from({ length: RUNS }, () => runOnce(adapter));
 	const passed = runs.filter((run) => !run.issue);
 	const times = passed.map((run) => run.ms).sort((a, b) => a - b);
-	return { adapter: adapter.package, pass: passed.length === RUNS, passed: passed.length, medianMs: times[Math.floor(times.length / 2)], runs };
+	return { adapter: adapter.label, pass: passed.length === RUNS, passed: passed.length, medianMs: times[Math.floor(times.length / 2)], runs };
 }
 
 async function main(): Promise<void> {

@@ -1,7 +1,7 @@
-import ProfileStore from "@rbxts/profile-store";
 import { RunService } from "@rbxts/services";
 import { DEFAULT_PLAYER_SAVE, PlayerSave } from "shared/world";
 import { SaveAdapter, isPlayerSave } from "./adapter";
+import ProfileStore from "./vendor/profile-store/ProfileStore";
 
 const LOAD_TIMEOUT = 120;
 
