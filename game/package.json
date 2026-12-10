@@ -23,7 +23,6 @@
 		"@rbxts/dataforge": "0.4.1",
 		"@rbxts/destroyable": "1.0.9",
 		"@rbxts/janitor": "1.18.3-ts.0",
-		"@rbxts/profile-store": "1.0.3",
 		"@rbxts/ripple": "0.10.2",
 		"@rbxts/services": "1.6.0",
 		"@rbxts/tether": "1.4.21",

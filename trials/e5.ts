@@ -14,8 +14,8 @@ const GAME = fileURLToPath(new URL("../game/", import.meta.url));
 const RESULTS = fileURLToPath(new URL("./results/", import.meta.url));
 const RUNS = 3;
 const ADAPTERS = [
-	{ id: "profile-store", package: "@rbxts/profile-store@1.0.3" },
-	{ id: "data-forge", package: "@rbxts/dataforge@0.4.1" },
+	{ id: "profile-store", label: "ProfileStore@9580f7c" },
+	{ id: "data-forge", label: "@rbxts/dataforge@0.4.1" },
 ];
 
 function object(value: unknown): Record<string, unknown> {
@@ -83,20 +83,35 @@ function runOnce(adapter: (typeof ADAPTERS)[number]): Run {
 	}
 	const ms = performance.now() - start;
 	if (issue) {
-		console.error(`${adapter.package} ${issue}`);
+		console.error(`${adapter.label} ${issue}`);
 		if (child.stdout?.trim()) console.error(child.stdout.trim());
 		if (child.stderr?.trim()) console.error(child.stderr.trim());
 		return { ms, issue };
 	}
-	console.log(`${adapter.package} ${report}`);
+	console.log(`${adapter.label} ${report}`);
 	return { ms, report: JSON.parse(report!) };
+}
+
+function loadWhileSubscribing(): string | undefined {
+	const args = ["run", "--harness", "test/run-e5-subscribe.luau", "--rojo", "default.project.json",
+		"--mode", "play", "--run-context", "server", "--studio", "false", "--load-module", "--offline", "--seconds", "2"];
+	const child = spawnSync("ree", args, { cwd: GAME, encoding: "utf8", windowsHide: true, timeout: 30_000 });
+	try {
+		if (child.error) throw child.error;
+		const run = object(JSON.parse(child.stdout));
+		if (child.status === 0 && run.status === "ok" && run.errors === 0 && run.done === true) return undefined;
+		const lines = Array.isArray(run.output) ? run.output.map((entry) => String(object(entry).message)) : [];
+		return lines.join(" ") || `ree exited with ${child.signal ?? child.status}`;
+	} catch (error) {
+		return String(error);
+	}
 }
 
 function runAdapter(adapter: (typeof ADAPTERS)[number]) {
 	const runs = Array.from({ length: RUNS }, () => runOnce(adapter));
 	const passed = runs.filter((run) => !run.issue);
 	const times = passed.map((run) => run.ms).sort((a, b) => a - b);
-	return { adapter: adapter.package, pass: passed.length === RUNS, passed: passed.length, medianMs: times[Math.floor(times.length / 2)], runs };
+	return { adapter: adapter.label, pass: passed.length === RUNS, passed: passed.length, medianMs: times[Math.floor(times.length / 2)], runs };
 }
 
 async function main(): Promise<void> {
@@ -113,14 +128,20 @@ async function main(): Promise<void> {
 		"Median wall time": row.medianMs === undefined ? "none" : `${row.medianMs.toFixed(0)} ms`,
 		"Second load of a held profile": [...new Set(row.runs.map((run) => held(run.report)))].join(", "),
 	})));
-	const pass = adapters.every((row) => row.pass);
+	const subscribeIssue = loadWhileSubscribing();
+	console.log(subscribeIssue === undefined
+		? "ProfileStore loaded a profile while MessagingService:SubscribeAsync did not return."
+		: `ProfileStore did not load a profile while MessagingService:SubscribeAsync did not return. ${subscribeIssue}`);
+	const adaptersPass = adapters.every((row) => row.pass);
+	const pass = adaptersPass && subscribeIssue === undefined;
 	const at = new Date().toISOString();
 	mkdirSync(RESULTS, { recursive: true });
 	const file = join(RESULTS, `E5-saves-${at.replace(/[:.]/g, "-")}.json`);
-	writeFileSync(file, JSON.stringify({ trial: "E5", at, pass, ree: version.stdout.trim(), store: "DataStoreService of ree, in memory", adapters }, undefined, "\t"));
+	writeFileSync(file, JSON.stringify({ trial: "E5", at, pass, ree: version.stdout.trim(), store: "DataStoreService of ree, in memory", adapters, loadWhileSubscribing: { pass: subscribeIssue === undefined, issue: subscribeIssue } }, undefined, "\t"));
 	console.log(`Result written to ${file}`);
 	console.log(pass ? "E5 PASS. Both adapters loaded, saved, reloaded and released profiles outside Studio."
-		: "E5 FAIL. Under the trial rule, save tests run only in Studio.");
+		: adaptersPass ? "E5 FAIL. A MessagingService call that does not return blocks the load of a profile."
+			: "E5 FAIL. Under the trial rule, save tests run only in Studio.");
 	process.exitCode = pass ? 0 : 1;
 }
 
