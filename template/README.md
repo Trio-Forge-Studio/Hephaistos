@@ -1,6 +1,6 @@
 # The game template
 
-`template/game/` holds the files of a new game. A new game is a copy of that folder. It uses the libraries of [Nest Raid](../game/README.md) at the same versions, without the two save libraries. It adds [rbx-log](https://github.com/roblox-aurora/rbx-log) 0.6.3 for logs.
+`template/game/` holds the files of a new game. A new game is a copy of that folder. It uses the libraries of [Nest Raid](../games/nest-raid/README.md) at the same versions, without the two save libraries. It adds [rbx-log](https://github.com/roblox-aurora/rbx-log) 0.6.3 for logs.
 
 ```sh
 cd template
@@ -54,7 +54,7 @@ A new game compiles with no error, passes lint with 0 findings in 14 files, and 
 - **The Windows temp folder is about three times slower.** `check.ts` creates its game there by default. `install`, `compile`, `lint` and `test` all take longer there. The run did not look for the cause. `--dir` chooses another folder.
 - **`install` ran with a warm cache.** Bun already held every package. A first install on another computer downloads them.
 - **Without `test/jest-setup.luau`, only the first spec file passes.** Jest gives each spec file a new roblox-ts runtime. A runtime refuses a module that an earlier runtime registered in `_G`, with `Invalid module access! Do you have multiple TS runtimes trying to import this?`. Every spec imports `@rbxts/jest-globals`, so each spec file after the first fails at that import. With the set-up file taken out of the harness, 1 of the 3 spec files of a new game passed. The set-up file clears those entries of `_G` before each spec file.
-- **Nest Raid has the same harness without the set-up file.** It has one spec file, so [trial E3](../trials/README.md#trial-e3-the-tests) did not meet the error. In a scratch copy of Nest Raid with three spec files, the first passed and the two others failed with this error. The run did not change `game/`.
+- **Nest Raid has the same harness without the set-up file.** It has one spec file, so [trial E3](../trials/README.md#trial-e3-the-tests) did not meet the error. In a scratch copy of Nest Raid with three spec files, the first passed and the two others failed with this error. The run did not change `games/nest-raid/`.
 - **`bun run test` fails when a test fails.** The harness of the template raises an error when a test fails or when no test ran, and ree then exits with 1.
 - **A broken game fails the check.** A wrong expected value in a spec failed `test`, a text written directly in the HUD failed `lint`, and a type error failed `compile`. Each time the check exited with 1.
 - **A step needs more than an exit code.** A wrong `ree` first on the path failed `tools`. A source file that `tsconfig.json` excludes failed `compile`. A suite with another name than its spec file failed `test`. A `src` folder that the lint configuration ignores failed `lint`.
@@ -95,7 +95,7 @@ node lint-cost.ts                  # 10 rounds of each variant, on four sizes of
 node lint-cost.ts --dir <folder>   # the same in an empty folder that you choose
 ```
 
-`lint-cost.ts` creates one game from the template and lints it. It then replaces `src/` with a copy of the source of Nest Raid, and then adds 10 and 40 more copies of that source, as [trial E2](../trials/README.md#trial-e2-the-compiler-and-the-libraries) does. Nest Raid has no lint configuration, so its source runs under the rules of the template. The script reads `game/src` and never writes to it. A run counts only when its report parses, and every run of one variant must report the same files and the same findings. The script writes its result to `template/results/`, which git ignores. The result holds the folder of the run and says whether Studio ran at the start and at the end.
+`lint-cost.ts` creates one game from the template and lints it. It then replaces `src/` with a copy of the source of Nest Raid, and then adds 10 and 40 more copies of that source, as [trial E2](../trials/README.md#trial-e2-the-compiler-and-the-libraries) does. Nest Raid has no lint configuration, so its source runs under the rules of the template. The script reads `games/nest-raid/src` and never writes to it. A run counts only when its report parses, and every run of one variant must report the same files and the same findings. The script writes its result to `template/results/`, which git ignores. The result holds the folder of the run and says whether Studio ran at the start and at the end.
 
 Each time is the median of 10 runs with the range, on the laptop of the trials, on drive D. Studio was closed at the start and at the end of the measurement.
 

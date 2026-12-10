@@ -18,6 +18,7 @@ import { countColours } from "./lib/png.ts";
 import { processes, studioProcesses, until } from "./lib/processes.ts";
 import { connectStudioTools, serverEntry, type StudioTools } from "./lib/studio.ts";
 import { watchStudioWindows, type WindowWatch } from "./lib/windows.ts";
+import { GAME } from "./lib/game.ts";
 
 type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE";
 type Mode = "setup" | "hidden";
@@ -52,7 +53,6 @@ interface Check {
 }
 
 const TRIALS = dirname(fileURLToPath(import.meta.url));
-const GAME = join(TRIALS, "..", "game");
 const RESULTS = join(TRIALS, "results");
 const MARKER_FILE = join(GAME, "src", "shared", "e1-marker.ts");
 const PLACE_LOCK = join(GAME, "game.rbxl.lock");

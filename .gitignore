@@ -16,13 +16,13 @@ include/
 .forge/
 
 # Files that a trial writes while it runs
-game/src/shared/e1-marker.ts
+games/nest-raid/src/shared/e1-marker.ts
 trials/results/
 template/results/
 
 # Decision logs of agent runs
 .audit/
-game/flamework.build
+games/nest-raid/flamework.build
 
 # Jest Roblox's generated Studio place and logs
-game/.jest-roblox/
+games/nest-raid/.jest-roblox/

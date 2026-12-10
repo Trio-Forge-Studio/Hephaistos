@@ -18,9 +18,9 @@ import { fileURLToPath } from "node:url";
 import { forge } from "./lib/forge.ts";
 import { studioProcesses, until } from "./lib/processes.ts";
 import { openSession, type GameSession } from "./lib/session.ts";
+import { GAME } from "./lib/game.ts";
 
 const TRIALS = dirname(fileURLToPath(import.meta.url));
-const GAME = join(TRIALS, "..", "game");
 const RESULTS = join(TRIALS, "results");
 
 const args = process.argv.slice(2);

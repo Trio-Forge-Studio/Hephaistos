@@ -5,10 +5,11 @@ Hephaistos is a personal app that lets coding agents build Roblox games and chec
 ## Layout
 
 ```text
-game/               The test game, a roblox-ts project
-  src/shared/       Code for the server and the client
-  src/server/       Server code
-  src/client/       Client code
+games/              One folder per game, each a standalone roblox-ts project
+  nest-raid/        Nest Raid, the test game
+    src/shared/     Code for the server and the client
+    src/server/     Server code
+    src/client/     Client code
 template/           The game template and the scripts around it
   game/             The files of a new game
   create.ts         Creates a new game from the template
@@ -20,15 +21,15 @@ template/           The game template and the scripts around it
   lib/              Helpers for the scripts
 trials/             Scripts that run the game in a hidden Roblox Studio
   play.ts           Plays one scenario in a playtest and gives a verdict
-  e1.ts to e5.ts    One script per trial
+  e1.ts to e7.ts    One script per trial
   scenarios/        One file per scenario
-  lib/              Helpers for rbx-forge, Studio and the screen
+  lib/              Helpers for rbx-forge, Studio and the screen, and the path of the game
   results/          Output of the trials, ignored by git
 ```
 
 ## Commands
 
-Run these in `game/`:
+Run these in `games/nest-raid/`:
 
 - `bun install` installs the dependencies.
 - `bun x forge compile --json` compiles the game once and prints the errors of roblox-ts.
@@ -41,7 +42,7 @@ Run these in `template/`:
 - `node check.ts` creates a new game in a temp folder, then installs, compiles, lints and tests it. It prints the time of each step and needs no Studio.
 - `node check.ts <folder>` compiles, lints and tests a game that exists.
 - `node rules.ts` creates a new game, adds each file of `fixtures/` to it, and checks that lint or the compiler rejects it.
-- `node lint-cost.ts` measures a lint run on a new game and on the source of Nest Raid. It reads `game/src` and never writes to it.
+- `node lint-cost.ts` measures a lint run on a new game and on the source of Nest Raid. It reads `games/nest-raid/src` and never writes to it.
 - `bun x tsc --noEmit -p .` type-checks the template scripts. Run `bun install` first.
 
 Run these in `trials/`:
@@ -60,9 +61,9 @@ Run these in `trials/`:
 - Only one Roblox Studio runs on this laptop at a time. One Studio uses about 6 GB of the 15 GB of memory. Never start Studio yourself. `play.ts` starts and stops it through rbx-forge. E3 uses the Jest CLI to start and stop its own hidden Studio.
 - Stop the session with `bun x forge down --json` when you finish.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
-- Scenarios drive the running game from outside. Put no scenario code or test hooks in `game/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
+- Scenarios drive the running game from outside. Put no scenario code or test hooks in `games/nest-raid/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
 - A change in `template/game/` reaches every new game. Run `node check.ts` in `template/` after such a change, and `node rules.ts` after a change of a lint rule.
-- Game code never calls a save library. Only the adapters in `game/src/server/saves/` do, and only `game/src/server/saves-service.ts` uses an adapter.
+- Game code never calls a save library. Only the adapters in `games/nest-raid/src/server/saves/` do, and only `games/nest-raid/src/server/saves-service.ts` uses an adapter.
 - Fix the version of every dependency. `bunfig.toml` sets `exact = true`.
 - `trials/results/` holds screenshots that show a real Roblox account. Never commit it, and never copy its files to another folder of the repository.
 - This repository is public. Never commit a secret, a token or personal data.

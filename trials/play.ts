@@ -14,6 +14,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { openSession, type Frame, type GameSession, type LogEntry } from "./lib/session.ts";
+import { GAME } from "./lib/game.ts";
 
 export interface Game extends Pick<GameSession, "server" | "client" | "logs" | "tool"> {
 	/** Runs one named step. A step fails when it throws, and the scenario stops there. */
@@ -33,7 +34,6 @@ interface StepResult {
 }
 
 const TRIALS = dirname(fileURLToPath(import.meta.url));
-const GAME = join(TRIALS, "..", "game");
 const RESULTS = join(TRIALS, "results");
 
 class StepFailed extends Error {}

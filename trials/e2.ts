@@ -4,7 +4,7 @@
  * It measures what standard roblox-ts costs on this machine for the game:
  * a full build, a build with nothing changed, and a rebuild in watch mode after one edit.
  *
- *   node e2.ts                  Measures the game in ../game, five runs of each kind.
+ *   node e2.ts                  Measures Nest Raid in ../games/nest-raid, five runs of each kind.
  *   node e2.ts --runs 3         Does three runs of each kind.
  *   node e2.ts --copies 10      Measures a larger game. It first copies the source of the game ten times
  *                               into src/shared/bulk, and removes the copies at the end. Nothing runs the copies.
@@ -24,6 +24,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { forge, type ForgeStatus } from "./lib/forge.ts";
 import { studioProcesses } from "./lib/processes.ts";
+import { GAME as NEST_RAID } from "./lib/game.ts";
 
 const TRIALS = dirname(fileURLToPath(import.meta.url));
 const RESULTS = join(TRIALS, "results");
@@ -31,7 +32,7 @@ const PRELOAD = join(TRIALS, "lib", "usage-preload.cjs");
 
 const args = process.argv.slice(2);
 const option = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const GAME = resolve(option("--game") ?? join(TRIALS, "..", "game"));
+const GAME = resolve(option("--game") ?? NEST_RAID);
 const RUNS = Number(option("--runs") ?? 5);
 const COPIES = Number(option("--copies") ?? 0);
 const SRC = join(GAME, "src");

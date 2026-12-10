@@ -145,7 +145,7 @@ cd trials
 node e3.ts    # compiles the game, then five runs in ree and three in Studio
 ```
 
-The specs are in `game/src/shared/rules.spec.ts`, next to the module they test. `test.project.json` gives them to both runners. The Rojo project of the game leaves them out, so the place of the game holds no spec.
+The specs are in `games/nest-raid/src/shared/rules.spec.ts`, next to the module they test. `test.project.json` gives them to both runners. The Rojo project of the game leaves them out, so the place of the game holds no spec.
 
 A run counts when its report lists every test of the spec file by name and none failed. A way passes when every run passes and its median is 5 s or less.
 
@@ -173,7 +173,7 @@ E4 measures what Roblox Studio costs in memory, to know how many Studios can run
 ```sh
 cd trials
 node e4.ts                             # one Studio: closed, open and hidden, in a playtest
-node e4.ts --second ../../other/game   # then a second hidden Studio from another worktree
+node e4.ts --second ../../other/games/nest-raid   # then a second hidden Studio from another worktree
 ```
 
 Each state rests for 20 s, and the script then takes the median of five readings. With `--second`, it reads the memory every two seconds and stops the second Studio when the available memory stays under 600 MB for three readings.
@@ -203,7 +203,7 @@ The trial did not measure the Studio that jest-roblox starts for tests. Trial E3
 
 E5 checks that a save library can load, save and release a profile outside Studio. If it can, save code gets tests that need no Studio. The trial runs two libraries, each behind the same adapter:
 
-- **ProfileStore.** [ProfileStore](https://github.com/MadStudioRoblox/ProfileStore) is a copy of the module at commit `9580f7c` of 25 March 2025, the last commit that changes it. The copy, its licence and the full commit id are in `game/src/server/saves/vendor/profile-store/`. The game uses this library. Until 10 December 2026 it came from the npm package `@rbxts/profile-store` 1.0.3.
+- **ProfileStore.** [ProfileStore](https://github.com/MadStudioRoblox/ProfileStore) is a copy of the module at commit `9580f7c` of 25 March 2025, the last commit that changes it. The copy, its licence and the full commit id are in `games/nest-raid/src/server/saves/vendor/profile-store/`. The game uses this library. Until 10 December 2026 it came from the npm package `@rbxts/profile-store` 1.0.3.
 - **DataForge.** [DataForge](https://pepeeltoro41.github.io/dataforge) comes from the npm package `@rbxts/dataforge` 0.4.1. Only the trial uses it.
 
 ```sh
@@ -211,7 +211,7 @@ cd trials
 node e5.ts    # compiles the game, then three runs of each adapter and one more ProfileStore run, in ree
 ```
 
-Each run is a new server run of ree with an empty store. The harness `game/test/run-e5.luau` works through the adapter. It loads the profile of a new player, writes a changed save, releases the profile, loads it again and reads the save back. ree emulates `DataStoreService` in memory, and both libraries write to it as they do on a Roblox server. One more run holds `MessagingService:SubscribeAsync` open and loads a profile through the ProfileStore adapter. The trial passes when both adapters do every step and that load returns.
+Each run is a new server run of ree with an empty store. The harness `games/nest-raid/test/run-e5.luau` works through the adapter. It loads the profile of a new player, writes a changed save, releases the profile, loads it again and reads the save back. ree emulates `DataStoreService` in memory, and both libraries write to it as they do on a Roblox server. One more run holds `MessagingService:SubscribeAsync` open and loads a profile through the ProfileStore adapter. The trial passes when both adapters do every step and that load returns.
 
 ### Result on 10 December 2026, with the npm package
 
@@ -234,7 +234,7 @@ Each time runs from the start of ree to a checked report. The compile is not in 
 The saves service makes three choices:
 
 - **A player gets a nest only after their save loads.** If the load fails, the service kicks the player with a message that asks them to join again. Nobody plays on an empty save that could replace the real one.
-- **A save holds the coins and the kind of egg in each slot.** An egg in the hands of a player counts in the slot of the nest it belongs to, by the rule in the [README of the game](../game/README.md). The shape of a save is the same as before that rule, so an older save still loads.
+- **A save holds the coins and the kind of egg in each slot.** An egg in the hands of a player counts in the slot of the nest it belongs to, by the rule in the [README of the game](../games/nest-raid/README.md). The shape of a save is the same as before that rule, so an older save still loads.
 - **In Studio, ProfileStore uses its mock store.** A playtest never touches a real data store.
 
 ### Result on 10 December 2026, with ProfileStore from its repository
@@ -248,8 +248,8 @@ E5 passed again after the game left the npm package.
 
 Each time runs from the start of ree to a checked report. The compile is not in it. Other agent work ran on the laptop during the runs, so the times say nothing against the earlier result.
 
-- **The copy is the file of the ProfileStore repository.** `ProfileStore.luau` and `LICENSE` are the files of commit `9580f7c`, byte for byte. `git rev-parse HEAD:game/src/server/saves/vendor/profile-store/ProfileStore.luau` prints the blob id that `gh api "repos/MadStudioRoblox/ProfileStore/contents/ProfileStore.luau?ref=9580f7c" --jq .sha` prints. The licence is Apache-2.0, which allows the copy when the licence text stays with it. The type declaration next to the module is new and covers what the adapter calls, and no more.
-- **The trial now fails on the old copy.** One more run of ree, with the harness `game/test/run-e5-subscribe.luau`, holds `MessagingService:SubscribeAsync` open and loads a profile through the adapter. With the npm copy, the load did not return and `node e5.ts` failed. With the new copy, the adapter returned a profile with 50 coins while the call was still open. The change of 25 March 2025 does that.
+- **The copy is the file of the ProfileStore repository.** `ProfileStore.luau` and `LICENSE` are the files of commit `9580f7c`, byte for byte. `git rev-parse HEAD:games/nest-raid/src/server/saves/vendor/profile-store/ProfileStore.luau` prints the blob id that `gh api "repos/MadStudioRoblox/ProfileStore/contents/ProfileStore.luau?ref=9580f7c" --jq .sha` prints. The licence is Apache-2.0, which allows the copy when the licence text stays with it. The type declaration next to the module is new and covers what the adapter calls, and no more.
+- **The trial now fails on the old copy.** One more run of ree, with the harness `games/nest-raid/test/run-e5-subscribe.luau`, holds `MessagingService:SubscribeAsync` open and loads a profile through the adapter. With the npm copy, the load did not return and `node e5.ts` failed. With the new copy, the adapter returned a profile with 50 coins while the call was still open. The change of 25 March 2025 does that.
 - **A save of the old copy still loads.** The adapter keeps the store name `NestRaidPlayerSaves`. In one server run of ree, the new copy loaded a record that the npm copy had written. That run is not part of the trial.
 - **Trial E6 passed on the new copy.** `SavesService` restored the four nests of that trial through the new copy, in three runs of three.
 - **The trial proves no more about a Roblox server than before.** One held `SubscribeAsync` call in ree is not a slow Roblox service. A profile that another server holds, a server that crashes and the limits of the real data stores stay outside the trial. In Studio the adapter uses the mock store of the new copy. One ree run with `IsStudio` set to true loaded, saved and reloaded a profile through that mock store, and wrote no record to the data store. That run is not part of the trial, and no Studio playtest ran with the new copy.
@@ -263,7 +263,7 @@ cd trials
 node e6.ts    # compiles the game, then three server runs in ree
 ```
 
-Each run is a new server run of ree with an empty store. The harness `game/test/run-e6.luau` starts the compiled server, lets a player in with `Context.Join` and lets them go with `Context.Leave`. It plays the game from outside, as a scenario does. It sets the stock of a stall, moves a character, and raises the `Triggered` event of a prompt in the name of a player. It reads each result from the world of the server.
+Each run is a new server run of ree with an empty store. The harness `games/nest-raid/test/run-e6.luau` starts the compiled server, lets a player in with `Context.Join` and lets them go with `Context.Leave`. It plays the game from outside, as a scenario does. It sets the stock of a stall, moves a character, and raises the `Triggered` event of a prompt in the name of a player. It reads each result from the world of the server.
 
 A run plays five cases, each with its own players:
 
@@ -296,7 +296,7 @@ cd trials
 node e7.ts    # compiles the game, then three loopback runs in ree
 ```
 
-Each run is a new ree process. The harness `game/test/run-e7.luau` starts the server of the game and copies the client scripts of the game into each player. Each client then runs the Flamework start, the Tether messages, charm-sync and the Vide HUD of the game. Player 41 owns the nest that is raided, and player 93 is the raider.
+Each run is a new ree process. The harness `games/nest-raid/test/run-e7.luau` starts the server of the game and copies the client scripts of the game into each player. Each client then runs the Flamework start, the Tether messages, charm-sync and the Vide HUD of the game. Player 41 owns the nest that is raided, and player 93 is the raider.
 
 A run plays one raid in nine steps:
 
