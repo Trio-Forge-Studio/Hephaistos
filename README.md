@@ -218,6 +218,38 @@ Each time runs from the start of the command to a parsed report. The compile is 
 - **jest-roblox adds a plugin to the Studio plugins folder.** `e3.ts` removes it after its runs and checks that the three other plugins did not change.
 - **ree has a GPL licence.** The trial starts its binary and holds none of its code.
 
+## Trial E4, memory
+
+E4 measures what Roblox Studio costs in memory, to know how many Studios can run at once on the laptop.
+
+```sh
+cd trials
+node e4.ts                             # one Studio: closed, open and hidden, in a playtest
+node e4.ts --second ../../other/game   # then a second hidden Studio from another worktree
+```
+
+Each state rests for 20 s, and the script then takes the median of five readings. With `--second`, it reads the memory every two seconds and stops the second Studio when the available memory stays under 600 MB for three readings.
+
+### Result on 10 December 2026
+
+One Studio fits on the laptop, and a second one does not.
+
+These are the values of four runs, on 15.4 GB of memory with the usual apps open. Two of the runs started a second Studio, and the script stopped it both times.
+
+| State | Available memory | Working set of Studio | Private memory of Studio |
+|---|---|---|---|
+| No Studio | 8.9 to 9.4 GB | | |
+| One Studio, open and hidden | 2.9 to 3.3 GB | 5.5 GB | 2.7 to 2.9 GB |
+| One Studio in a playtest | 2.2 to 2.6 GB | 6.3 GB | 3.6 to 3.7 GB |
+| A second Studio starts next to the playtest | 0.4 GB after 5 s | 1.7 GB and rising | |
+
+- **One Studio takes 6 GB of available memory.** The rbx-forge session with its watch-mode compiler and Rojo is part of that figure.
+- **A second Studio runs out of memory while it starts.** Five seconds after its launch, the available memory was at 0.4 GB, and the second Studio held 1.7 GB of the 5.5 GB that an open Studio needs. The script stopped it after 15 s.
+- **The trial did not go further.** Windows may page memory out and let both Studios run slowly. The script stops before that, because the laptop also runs the agents.
+- **The first Studio stayed fast until then.** It answered a Luau call in 3 to 4 ms and took a screenshot in about 1 s in every state.
+
+The trial did not measure the Studio that jest-roblox starts for tests. Trial E3 made that less important, because ree runs the tests with no Studio.
+
 ## Ownership
 
 - rbx-forge is the only program that starts and stops Studio. The trial never calls `manage_instance` of robloxstudio-mcp.

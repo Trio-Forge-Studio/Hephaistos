@@ -30,6 +30,8 @@ export interface GameSession {
 	readonly started: boolean;
 	/** The time from the start of `openSession` to a synced Studio with its tools connected. */
 	readonly openMs: number;
+	/** The id that robloxstudio-mcp gives to the Studio of this session. */
+	readonly instanceId: string | undefined;
 	forge(...args: string[]): Promise<ForgeResult>;
 	tool(name: string, args?: Record<string, unknown>): Promise<ToolReply>;
 	startPlaytest(): Promise<void>;
@@ -117,7 +119,7 @@ export async function openSession(gameDir: string): Promise<GameSession> {
 	const first = rows[0];
 	const instanceId = [first.id, first.instance_id, first.instanceId].find((value) => typeof value === "string") as string | undefined;
 	const target = instanceId ? { instance_id: instanceId } : {};
-	const tool = (name: string, args: Record<string, unknown> = {}) => tools.call(name, { ...args, ...target });
+	const tool = (name: string, args: Record<string, unknown> = {}) => tools.call(name, { ...target, ...args });
 
 	const evaluate = async (peer: "server" | "client", code: string, options: EvalOptions = {}) => {
 		const reply = await tool(`eval_${peer}_runtime`, {
@@ -131,6 +133,7 @@ export async function openSession(gameDir: string): Promise<GameSession> {
 	return {
 		started,
 		openMs: Date.now() - begun,
+		instanceId,
 		forge: run,
 		tool,
 		async startPlaytest() {
