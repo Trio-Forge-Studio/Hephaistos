@@ -108,6 +108,8 @@ const readPage = (parent: string | undefined) => `(async () => {
     if(!button)throw new Error("Missing staging review action");
     button.click();
     await waitFor(()=>find(modal+' [name="placeId"]') || find('[role="alert"]'));
+    const reviewError = find('[role="alert"]');
+    if (reviewError) throw new Error("Cannot review the game: " + reviewError.textContent);
     if(!find(modal+' [name="apiKey"]') || !/^[a-f0-9]{40,64}$/.test(find(modal+" .font-mono").innerText)) throw new Error("The staging review did not show a commit");
     find(modal+' button[aria-label="Close"]').click();
     await waitFor(()=>!find(modal));

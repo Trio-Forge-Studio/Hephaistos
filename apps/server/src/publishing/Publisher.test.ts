@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +74,22 @@ it(
     );
   },
 );
+
+it("reviews a clean Windows worktree after Git needs to recheck CRLF contents", async () => {
+  const { folder, dataDirectory, save, git } = game();
+  git("config", "core.autocrlf", "true");
+  writeFileSync(join(folder, "game.ts"), "starter\n");
+  const commit = save();
+  const worktree = join(dataDirectory, "thread");
+  git("worktree", "add", "--detach", worktree, commit);
+  const file = join(worktree, "game.ts");
+  writeFileSync(file, "starter\r\n");
+  utimesSync(file, 1, 1);
+  expect(await Effect.runPromise(review({ folder: worktree }))).toEqual({ commit, diff: "" });
+  writeFileSync(file, "changed\r\n");
+  const error = await Effect.runPromise(Effect.flip(review({ folder: worktree })));
+  expect(error.message).toContain("Commit all");
+});
 
 it("ignores inherited Git overrides and repository helpers when reviewing", async () => {
   const { folder, save, git } = game();

@@ -118,9 +118,13 @@ export const review = Effect.fn("Publisher.review")(function* ({ folder, previou
   const { run, path } = yield* repository(folder);
   yield* run(folder, ["update-ref", "--no-deref", "HEAD", commit]);
   if (
-    yield* run(folder, ["status", "--porcelain", "--untracked-files=all", ...files], {
-      GIT_INDEX_FILE: yield* path("index"),
-    })
+    yield* run(
+      folder,
+      ["-c", "core.autocrlf=input", "status", "--porcelain", "--untracked-files=all", ...files],
+      {
+        GIT_INDEX_FILE: yield* path("index"),
+      },
+    )
   )
     return yield* failure("Commit all game changes before requesting publication.");
   const base =
