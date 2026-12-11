@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { listenCompanion, StudioError, type StudioQuery } from "./Companion.ts";
+import { companionVersion, listenCompanion, StudioError, type StudioQuery } from "./Companion.ts";
 
 export interface StudioOptions {
   readonly threadId: string;
@@ -160,7 +160,10 @@ export async function createStudio(options: StudioOptions) {
       studio,
       rojo,
       rojoSessionId,
-      companionVersion: "1.0.0",
+      companionVersion,
+      run: bridge.run,
+      logs: bridge.logs,
+      screenshot: bridge.screenshot,
       query: (request: StudioQuery) => bridge.query(request),
       close,
     };
@@ -175,8 +178,11 @@ export const scopedStudio = (options: StudioOptions) =>
     Effect.tryPromise({ try: () => createStudio(options), catch: wrap }),
     (studio) => Effect.promise(studio.close),
   ).pipe(
-    Effect.map(({ query, close: _close, ...metadata }) =>
+    Effect.map(({ query, run, logs, screenshot, close: _close, ...metadata }) =>
       Object.assign({}, metadata, {
+        run: (code: string) => Effect.tryPromise({ try: () => run(code), catch: wrap }),
+        logs: (limit?: number) => Effect.tryPromise({ try: () => logs(limit), catch: wrap }),
+        screenshot: () => Effect.tryPromise({ try: screenshot, catch: wrap }),
         query: (request: StudioQuery) =>
           Effect.tryPromise({ try: () => query(request), catch: wrap }),
       }),

@@ -24,6 +24,62 @@ try {
   const read = (path) => readFileSync(join(cwd, path), "utf8");
   assert.equal(run("bun", ["--version"]), "1.4.5");
   run("bun", ["install", "--frozen-lockfile"]);
+  run("git", ["init", "--initial-branch=main"]);
+  run("git", ["add", "--all"]);
+  run("git", [
+    "-c",
+    "user.name=Hephaistos",
+    "-c",
+    "user.email=hephaistos@localhost",
+    "commit",
+    "--no-gpg-sign",
+    "-m",
+    "Create game",
+  ]);
+  run("git", ["worktree", "add", "--detach", "thread"]);
+  assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
+  assert.match(read("thread/AGENTS.md"), /^# Hephaistos game pack 1\.0\.0\r?\n/);
+  const skills = [
+    "game-engineering",
+    "game-verification",
+    "luau-best-practices",
+    "roblox-best-practices",
+    "roblox-discovery",
+    "roblox-monetization",
+    "roblox-niches",
+    "roblox-principle-leave-publishing-to-the-human",
+    "roblox-principle-never-invent-player-numbers",
+    "roblox-principle-platform-rules-win",
+    "roblox-principle-protect-player-saves",
+    "roblox-principle-server-authority",
+    "roblox-progression",
+    "roblox-retention",
+    "roblox-thumbnail",
+    "tdd",
+    "typescript-best-practices",
+  ];
+  for (const agent of [".agents", ".claude"]) {
+    const root = join("thread", agent, "skills");
+    assert.deepEqual(readdirSync(join(cwd, root)).toSorted(), skills);
+    for (const name of skills) {
+      const path = join(root, name, "SKILL.md");
+      const content = read(path).replaceAll("\r\n", "\n");
+      assert.equal(
+        content,
+        read(join(".agents/skills", name, "SKILL.md")).replaceAll("\r\n", "\n"),
+        path,
+      );
+      const [, header, body] = content.split(/^---$/m);
+      const metadata = Bun.YAML.parse(header);
+      assert.equal(metadata.name, name);
+      assert.ok(metadata.description?.trim() && body.trim(), path);
+    }
+  }
+  console.log(
+    "PASS: game instructions and",
+    skills.length,
+    "skills for both agents in a Git worktree",
+  );
   assert.equal(run("bun", ["x", "forge", "--version"]), "2.4.1");
   assert.equal(run("bun", ["x", "rbxtsc", "--version"]), "3.0.0");
   assert.equal(run("rojo", ["--version"]), "Rojo 7.7.1");
