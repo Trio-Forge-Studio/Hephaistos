@@ -21,7 +21,7 @@ A scenario is a file in `trials/scenarios/`. It drives the running game from out
 
 The `loop` scenario triggers the two prompts from the client and clicks the two buttons with simulated mouse input. It reads the result from the server store.
 
-A first play of `loop` takes 32 to 35 s before Studio stops, and 20 s of that is the start of Studio. On a kept session, `loop` took 15 s and 19 s in two plays, and `boot` takes 8 to 10 s. A play fails when the playtest does not stop, or when Studio still runs after a play that started it. Studio uses 6.3 to 6.5 GB of memory during a playtest of this game.
+A first play of `loop` takes 32 to 35 s before Studio stops, and 20 s of that is the start of Studio. On a kept session, `loop` took 15 s and 19 s in two plays, and `boot` takes 8 to 10 s. A play fails when the playtest does not stop, or when Studio still runs after a play that started it. Studio holds about 2.9 GB as working set during a playtest of this game, as trial E4 measured.
 
 ## Trial E1, the Studio loop
 
@@ -76,6 +76,8 @@ E1 passed in three hidden runs out of three, on one Windows 11 laptop with 15.4 
 | `forge down`, from the command to no process left | 2 s |
 | Memory of the hidden Studio with this game open, as working set | 5.6 GB |
 | Memory of the same Studio during a playtest, as working set | 6.2 GB |
+
+The two memory values include about 3.4 GB of an oversized NVIDIA shader cache that the driver mapped into Studio. Trial E4 explains it and gives the values without it.
 
 Both screenshots came from `CaptureService` inside Studio. The capture of the Studio window by the operating system, which robloxstudio-mcp keeps as a fallback, was not needed.
 
@@ -178,26 +180,38 @@ node e4.ts --second ../../other/games/nest-raid   # then a second hidden Studio 
 
 Each state rests for 20 s, and the script then takes the median of five readings. With `--second`, it reads the memory every two seconds and stops the second Studio when the available memory stays under 600 MB for three readings.
 
-### Result on 10 December 2026
+The script also prints the size of the NVIDIA shader cache on disk, and it splits the working set of each Studio by where its pages come from: private memory, images (the exe and dll files) and mapped files. It names the mapped file that holds the most memory. `lib/working-set.ps1` reads that split from the page list of the process.
 
-One Studio fits on the laptop, and a second one does not.
+### Result on 11 December 2026
 
-These are the values of five runs, on 15.4 GB of memory with the usual apps open. Two of the runs started a second Studio, and the script stopped it both times. The result file of the second of them holds the readings. The result file of the first only says that the second Studio did not start, because the script did not record its own stop yet.
+Two Studios fit on the laptop, both in a playtest.
 
-| State | Available memory | Working set of Studio | Private memory of Studio |
+These are the values of two runs with `--second`, on 15.4 GB of memory with the usual apps open. The NVIDIA shader cache held 2.7 GB on disk, after the files of Studio had been deleted.
+
+| State | Available memory | Working set of each Studio | Private memory of each Studio |
 |---|---|---|---|
-| No Studio | 8.9 to 9.7 GB | | |
-| One Studio, open and hidden | 2.9 to 3.6 GB | 5.5 to 5.6 GB | 2.7 to 3.0 GB |
-| One Studio in a playtest | 2.2 to 2.8 GB | 6.3 GB | 3.6 to 3.7 GB |
-| A second Studio starts next to the playtest | 0.4 GB after 11 s | 1.7 GB and rising | |
+| No Studio | 8.8 to 9.0 GB | | |
+| One Studio, open and hidden | 6.2 to 6.4 GB | 2.1 to 2.2 GB | 2.7 to 2.9 GB |
+| One Studio in a playtest | 5.4 to 5.8 GB | 2.8 to 2.9 GB | 3.6 to 3.7 GB |
+| First in a playtest, second open | 3.0 to 3.2 GB | 2.8 to 2.9 GB and 2.2 GB | 3.6 to 3.7 GB and 2.7 to 2.9 GB |
+| Both in a playtest | 2.3 to 2.7 GB | 2.8 to 2.9 GB | 3.6 to 3.7 GB |
 
-- **One Studio takes 6 GB of available memory.** The rbx-forge session with its watch-mode compiler and Rojo is part of that figure.
-- **A second Studio runs out of memory while it starts.** The process of the second Studio appeared 6.5 s after the launch command. At 11 s, the available memory was at 0.4 GB, and the second Studio held 1.7 GB of the 5.5 GB that an open Studio needs. The script stopped it at 15 s.
-- **The limit of one Studio covers jest-roblox too.** It starts its own Studio, so it needs the same slot as a playtest.
-- **The trial did not go further.** Windows may page memory out and let both Studios run slowly. The script stops before that, because the laptop also runs the agents.
-- **The first Studio stayed fast until then.** It answered a Luau call in 3 to 4 ms and took a screenshot in about 1 s in every state.
+- **One Studio takes 2.5 to 2.6 GB of available memory when open, and 3.2 to 3.4 GB in a playtest.** The rbx-forge session with its watch-mode compiler and Rojo is part of that figure.
+- **The working set of Studio is its own memory.** Private pages hold 2.0 to 2.8 GB of it, images 0.16 to 0.18 GB, and mapped files under 10 MB.
+- **Two Studios in a playtest leave 2.3 to 2.7 GB available.** The available memory never went under 2.2 GB while the second Studio ran, so the guard never stopped it.
+- **Both Studios stayed fast.** The first one answered a Luau call in 2 to 4 ms and took a screenshot in 0.65 to 1.2 s in every state.
 
 The trial did not measure the Studio that jest-roblox starts for tests. Trial E3 made that less important, because ree runs the tests with no Studio.
+
+### Why the result of 10 December was wrong
+
+On 10 December, five runs found that one Studio took 6 GB of available memory, with a working set of 5.5 GB when open and 6.3 GB in a playtest. A second Studio drove the available memory to 0.4 GB within 11 s, and the script stopped it.
+
+The split of the working set showed that 3.4 GB of those 5.5 GB came from one mapped file, `%LOCALAPPDATA%\NVIDIA\DXCache\3039a9d963b1de42.nvph`. That file is the DirectX shader cache that the NVIDIA driver keeps for Studio. It had grown to 8 GB since September, over many launches and weekly updates of Studio. The driver maps the whole file into Studio and reads 3.4 GB of it at the start. Each Studio that runs beside it gets the next file, such as `…de43`, which had grown to 2 GB. These files together held 11.25 GB.
+
+A plain Studio opened on the same place, with no rbx-forge, had the same working set, so rbx-forge was not the cause. With the files of Studio moved out of the cache folder, the same Studio held 2.2 GB, and the driver started new files of 16 MB. The files were then deleted.
+
+The cache grows again as Studio updates. If E4 shows a mapped file in `DXCache` with more than a few hundred MB, close Studio and delete the `.nvph` files of Studio, or set a lower Shader Cache Size in the NVIDIA Control Panel. The first launches after a delete compile the shaders again.
 
 ## Trial E5, saves
 

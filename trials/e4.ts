@@ -19,6 +19,7 @@ import { forge } from "./lib/forge.ts";
 import { studioProcesses, until } from "./lib/processes.ts";
 import { openSession, type GameSession } from "./lib/session.ts";
 import { GAME } from "./lib/game.ts";
+import { nvidiaShaderCacheMb, workingSetSplit, type WorkingSetSplit } from "./lib/working-set.ts";
 
 const TRIALS = dirname(fileURLToPath(import.meta.url));
 const RESULTS = join(TRIALS, "results");
@@ -39,6 +40,8 @@ interface StudioMemory {
 	workingSetMb: number;
 	/** The memory that only this process uses, in RAM or in the page file. */
 	privateMb: number;
+	/** Where the working set comes from, read once per state after the five samples. */
+	split?: WorkingSetSplit;
 }
 
 interface Memory {
@@ -114,6 +117,14 @@ async function measure(label: string, probe?: () => Promise<{ answerMs: number; 
 		})),
 	};
 
+	for (const studio of state.studios) {
+		try {
+			studio.split = workingSetSplit(studio.pid);
+		} catch {
+			// The process may end between the samples and this read, as the second Studio does when the guard stops it.
+		}
+	}
+
 	if (probe) {
 		const probes = [await probe(), await probe(), await probe()];
 		state.answerMs = median(probes.map((row) => row.answerMs));
@@ -124,6 +135,12 @@ async function measure(label: string, probe?: () => Promise<{ answerMs: number; 
 	const studios = state.studios.map((studio) => `${studio.workingSetMb} MB working set, ${studio.privateMb} MB private`).join(" and ");
 	const answer = state.answerMs === undefined ? "" : `, answer ${Math.round(state.answerMs)} ms, screenshot ${Math.round(state.screenshotMs ?? 0)} ms`;
 	console.log(`  ${label.padEnd(46)} available ${String(state.availableMb).padStart(5)} MB, commit ${state.commitUsedMb} MB${studios ? `, Studio ${studios}` : ""}${answer}`);
+	for (const studio of state.studios) {
+		if (!studio.split) continue;
+		const { residentMb, mappedFiles } = studio.split;
+		const largest = mappedFiles[0] ? `, largest mapped file ${mappedFiles[0].file} with ${mappedFiles[0].residentMb} MB` : "";
+		console.log(`  ${"".padEnd(46)} Studio ${studio.pid}: resident private ${residentMb.private} MB, images ${residentMb.image} MB, mapped files ${residentMb.mapped} MB${largest}`);
+	}
 	return state;
 }
 
@@ -204,7 +221,9 @@ async function main(): Promise<void> {
 	if (SECOND && (await forge(SECOND, ["status"])).ok) throw new Error(`An rbx-forge session runs in ${SECOND}. Stop it first.`);
 	mkdirSync(RESULTS, { recursive: true });
 
+	const shaderCacheMb = nvidiaShaderCacheMb();
 	console.log(`E4 memory${SECOND ? `, with a second Studio from ${SECOND}` : ""}`);
+	if (shaderCacheMb !== undefined) console.log(`  NVIDIA shader cache on disk: ${shaderCacheMb} MB`);
 	await measure("no Studio");
 
 	const session = await openSession(GAME);
@@ -234,7 +253,7 @@ async function main(): Promise<void> {
 
 	const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 	const file = join(RESULTS, `E4-memory-${stamp}.json`);
-	writeFileSync(file, JSON.stringify({ trial: "E4", at: new Date().toISOString(), secondGame: SECOND ?? null, second, failure, states }, null, "\t"));
+	writeFileSync(file, JSON.stringify({ trial: "E4", at: new Date().toISOString(), secondGame: SECOND ?? null, nvidiaShaderCacheMb: shaderCacheMb ?? null, second, failure, states }, null, "\t"));
 	console.log(`Result: ${file}`);
 	process.exit(failure ? 1 : 0);
 }

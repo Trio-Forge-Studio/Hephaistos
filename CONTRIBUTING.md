@@ -23,7 +23,7 @@ Put every change that the fix needs in the pull request, in `games/nest-raid/`, 
 
 Name each command that you ran and what it printed. A gameplay change needs a scenario that passes, such as `node play.ts loop`. A build that compiles proves nothing about the game, and "tests pass" is not evidence.
 
-The trials need Windows, Roblox Studio and about 6 GB of free memory. If you could not run a check, say which check and why.
+The trials need Windows, Roblox Studio and about 4 GB of free memory. If you could not run a check, say which check and why.
 
 The [CI workflow](.github/workflows/ci.yml) runs the checks that need no Studio on every pull request. It compiles Nest Raid, runs its Jest specs and trials E5 to E7 in ree, type-checks the scripts, runs `check.ts` and `rules.ts` of the template, and checks the engine with `cargo fmt`, `cargo test` and `cargo clippy`. A green CI does not prove a gameplay change.
 
