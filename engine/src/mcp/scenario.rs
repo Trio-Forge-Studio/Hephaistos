@@ -71,11 +71,9 @@ fn run(arguments: Value, context: &mut CallContext<'_>) -> Reply {
         },
         |event| {
             context.progress(|| match event {
-                Progress::Waiting(status) => match &status.holder {
-                    Some(holder) => {
-                        format!("Waiting for the playtest slot held by {}", holder.label)
-                    }
-                    None => "Waiting for the playtest slot".into(),
+                Progress::Waiting(status) => match &status.wait {
+                    Some(wait) => format!("Waiting for a Studio slot: {wait}"),
+                    None => "Waiting for a Studio slot".into(),
                 },
                 Progress::Step(step) => format!("{} {}", step.id, step.state),
             });

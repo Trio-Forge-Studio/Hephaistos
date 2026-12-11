@@ -1,7 +1,7 @@
 use std::{
-    env, fmt,
+    fmt,
     io::{BufRead, BufReader, Write},
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Stdio},
     sync::mpsc::{self, Receiver, Sender},
     thread,
@@ -217,26 +217,54 @@ impl From<std::io::Error> for ToolError {
     }
 }
 
-/// An MCP connection bound to the single registered Studio instance.
+/// How long a Studio may take to register with the bridge.
+const REGISTER: Duration = Duration::from_secs(90);
+
+/// How long a replay looks for the tag of its session before it takes the only untagged
+/// Studio. A plugin connects again within a few seconds after the bridge restarts.
+const TAG_SEARCH: Duration = Duration::from_secs(15);
+
+/// The name of the object that marks the Studio of one Forge session. It is not archivable,
+/// so a save of the place drops it, and a playtest does not copy it.
+const TAG: &str = "HEPH_SESSION";
+
+/// An MCP connection bound to the Studio of one Forge session. Several Studios can run
+/// at once, and each replay drives only its own.
 pub struct Studio {
     rpc: Rpc,
     instance: String,
 }
 
 impl Studio {
-    pub fn connect() -> Result<Self, ToolError> {
-        let entry = env::var_os("HEPH_STUDIO_MCP")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("node_modules/@chrrxs/robloxstudio-mcp/dist/index.js")
-            });
-        if !entry.is_file() {
-            return Err(ToolError::Tool(format!(
-                "Cannot find robloxstudio-mcp at {}. Run bun install in engine/.",
-                entry.display()
-            )));
-        }
+    /// Start a robloxstudio-mcp server for this process, through the shared bridge, bound to
+    /// no Studio yet.
+    pub fn start() -> Result<Self, ToolError> {
+        let entry = crate::bridge::entry()?;
+        crate::bridge::ensure();
+        Ok(Self {
+            rpc: Rpc::start(&entry)?,
+            instance: String::new(),
+        })
+    }
+
+    /// Bind to the Studio of the game's running Forge session.
+    pub fn connect(game: &Path) -> Result<Self, ToolError> {
+        let session = crate::forge::status(game)
+            .map_err(|error| ToolError::Tool(error.to_string()))?
+            .and_then(|status| status.session_id)
+            .ok_or_else(|| ToolError::Tool("No Forge session runs for this game.".into()))?;
+        let mut studio = Self::start()?;
+        studio.bind_existing(&session)?;
+        Ok(studio)
+    }
+
+    /// The robloxstudio-mcp id of the Studio this connection drives, empty while unbound.
+    pub fn instance(&self) -> &str {
+        &self.instance
+    }
+
+    /// The ids of the Studios that are connected to the bridge now.
+    pub fn instance_ids(&mut self) -> Result<Vec<String>, ToolError> {
         #[derive(Deserialize)]
         struct Instances {
             instances: Vec<Instance>,
@@ -245,46 +273,124 @@ impl Studio {
         struct Instance {
             id: String,
         }
-        let mut studio = Self {
-            rpc: Rpc::start(&entry)?,
-            instance: String::new(),
-        };
+        let rows: Instances =
+            self.call_json("get_connected_instances", json!({}), REQUEST_TIMEOUT)?;
+        Ok(rows.instances.into_iter().map(|row| row.id).collect())
+    }
+
+    /// Bind to the one untagged Studio that registered since `before` was read, and tag it
+    /// with the Forge session. The caller holds the launch of the queue, so no other replay
+    /// starts a Studio meanwhile. A Studio that carries a tag belongs to another session: it
+    /// connected again after the bridge restarted, and the replay leaves it alone.
+    pub fn bind_new(&mut self, before: &[String], session: &str) -> Result<(), ToolError> {
         let start = Instant::now();
-        let timeout = Duration::from_secs(90);
-        while start.elapsed() < timeout {
-            let remaining = timeout.saturating_sub(start.elapsed());
-            let rows: Instances = studio.call_json(
-                "get_connected_instances",
-                json!({}),
-                remaining.min(REQUEST_TIMEOUT),
-            )?;
-            match rows.instances.as_slice() {
-                [] => thread::sleep(Duration::from_millis(250)),
-                [instance] => {
-                    studio.instance.clone_from(&instance.id);
-                    return Ok(studio);
+        let mut tagged: Vec<String> = Vec::new();
+        while start.elapsed() < REGISTER {
+            let mut new = Vec::new();
+            for id in self.instance_ids()? {
+                if before.contains(&id) || tagged.contains(&id) {
+                    continue;
                 }
-                instances => {
+                // A Studio that does not answer yet is read again on the next round.
+                match self.execute_on(Some(&id), "edit", &read_tag(), REQUEST_TIMEOUT) {
+                    Ok(tag) if tag.is_empty() => new.push(id),
+                    Ok(_) => tagged.push(id),
+                    Err(_) => {}
+                }
+            }
+            match new.as_slice() {
+                [] => thread::sleep(Duration::from_millis(250)),
+                [id] => {
+                    self.instance.clone_from(id);
+                    return self.tag(session);
+                }
+                ids => {
                     return Err(ToolError::Tool(format!(
-                        "Expected one Studio instance. {} registered.",
-                        instances.len()
+                        "{} Studios registered during the launch, so the replay cannot tell which one it started. Close the Studios that no replay started.",
+                        ids.len()
                     )));
                 }
             }
         }
         Err(ToolError::Tool(
-            "No Studio registered within 90 seconds.".into(),
+            "The launched Studio did not register within 90 seconds.".into(),
         ))
     }
 
-    fn call(
+    /// Bind to the Studio that carries the tag of the Forge session. A Studio that Forge
+    /// opened outside heph has no tag, and the replay takes it when it is the only Studio.
+    pub fn bind_existing(&mut self, session: &str) -> Result<(), ToolError> {
+        let start = Instant::now();
+        let mut seen = 0;
+        while start.elapsed() < REGISTER {
+            let ids = self.instance_ids()?;
+            seen = ids.len();
+            let mut untagged = Vec::new();
+            for id in &ids {
+                // A Studio that closed a moment ago stays listed until the bridge drops it,
+                // and does not answer. Its round is skipped.
+                let Ok(tag) = self.execute_on(Some(id), "edit", &read_tag(), REQUEST_TIMEOUT)
+                else {
+                    continue;
+                };
+                if tag == session {
+                    self.instance.clone_from(id);
+                    return Ok(());
+                }
+                if tag.is_empty() {
+                    untagged.push(id.clone());
+                }
+            }
+            if start.elapsed() >= TAG_SEARCH
+                && let ([id], 1) = (untagged.as_slice(), ids.len())
+            {
+                self.instance.clone_from(id);
+                return self.tag(session);
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+        Err(ToolError::Tool(format!(
+            "No Studio carries the tag of Forge session {session}, and {seen} Studios are connected. Close the Studio of this game and replay again."
+        )))
+    }
+
+    fn tag(&mut self, session: &str) -> Result<(), ToolError> {
+        if !session
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+        {
+            return Err(ToolError::Tool(format!(
+                "Unexpected Forge session id {session:?}."
+            )));
+        }
+        let code = format!(
+            "local tag = game:FindFirstChild(\"{TAG}\")\n\
+             if tag == nil then\n\
+             \ttag = Instance.new(\"Configuration\")\n\
+             \ttag.Name = \"{TAG}\"\n\
+             \ttag.Archivable = false\n\
+             \ttag.Parent = game\n\
+             end\n\
+             tag:SetAttribute(\"SessionId\", \"{session}\")\n\
+             return \"tagged\""
+        );
+        self.execute("edit", &code, REQUEST_TIMEOUT).map(drop)
+    }
+
+    fn call(&mut self, tool: &str, args: Value, timeout: Duration) -> Result<ToolReply, ToolError> {
+        let instance = (!self.instance.is_empty()).then(|| self.instance.clone());
+        self.call_on(instance.as_deref(), tool, args, timeout)
+    }
+
+    fn call_on(
         &mut self,
+        instance: Option<&str>,
         tool: &str,
         mut args: Value,
         timeout: Duration,
     ) -> Result<ToolReply, ToolError> {
-        if !self.instance.is_empty() {
-            args["instance_id"] = json!(self.instance);
+        if let Some(instance) = instance {
+            args["instance_id"] = json!(instance);
         }
         self.rpc
             .request(
@@ -342,11 +448,29 @@ impl Studio {
         code: &str,
         timeout: Duration,
     ) -> Result<String, ToolError> {
-        let value: Value = self.call_json(
-            "execute_luau",
+        let instance = (!self.instance.is_empty()).then(|| self.instance.clone());
+        self.execute_on(instance.as_deref(), target, code, timeout)
+    }
+
+    fn execute_on(
+        &mut self,
+        instance: Option<&str>,
+        target: &str,
+        code: &str,
+        timeout: Duration,
+    ) -> Result<String, ToolError> {
+        let tool = "execute_luau";
+        let reply = self.call_on(
+            instance,
+            tool,
             json!({"target": target, "code": code}),
             timeout,
         )?;
+        if reply.is_error {
+            return Err(ToolError::Tool(format!("{tool}: {}", reply.text())));
+        }
+        let value: Value = serde_json::from_value(reply.value(tool)?)
+            .map_err(|error| ToolError::Tool(format!("Invalid {tool} reply. {error}")))?;
         require_success("execute_luau", &value)?;
         value["returnValue"]
             .as_str()
@@ -386,6 +510,13 @@ pub(crate) struct LogEntry {
     pub message: String,
     pub level: String,
     pub ts: f64,
+}
+
+fn read_tag() -> String {
+    format!(
+        "local tag = game:FindFirstChild(\"{TAG}\")\n\
+         return if tag then tostring(tag:GetAttribute(\"SessionId\") or \"\") else \"\""
+    )
 }
 
 fn require_success(tool: &str, value: &Value) -> Result<(), ToolError> {

@@ -40,11 +40,14 @@ enum Command {
     },
     /// Serve scenario tools over MCP on stdin and stdout.
     Mcp,
-    /// Share the machine's playtest slot.
+    /// Share the machine's Studio slots.
     Queue {
         #[command(subcommand)]
         command: queue_cli::QueueCommand,
     },
+    /// Own the port of the Studio plugins until the queue is idle. Replays start it.
+    #[command(hide = true)]
+    Bridge,
 }
 
 #[derive(Serialize)]
@@ -102,6 +105,13 @@ fn main() -> ExitCode {
             heph::mcp::serve();
             ExitCode::SUCCESS
         }
+        Command::Bridge => match heph::bridge::serve() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                let _ = writeln!(io::stderr(), "The bridge stopped. {error}");
+                ExitCode::from(1)
+            }
+        },
     }
 }
 
@@ -128,13 +138,9 @@ fn check(files: Vec<PathBuf>, json: bool) -> ExitCode {
 fn run_replay(request: Request, json: bool) -> ExitCode {
     fn line(progress: Progress<'_>, mut output: impl Write) {
         let _ = match progress {
-            Progress::Waiting(status) => match &status.holder {
-                Some(holder) => writeln!(
-                    output,
-                    "waiting for the playtest slot, held by {:?} (pid {})",
-                    holder.label, holder.pid
-                ),
-                None => writeln!(output, "waiting for the playtest slot"),
+            Progress::Waiting(status) => match &status.wait {
+                Some(wait) => writeln!(output, "waiting for a Studio slot: {wait}"),
+                None => writeln!(output, "waiting for a Studio slot"),
             },
             Progress::Step(step) => {
                 let note = step

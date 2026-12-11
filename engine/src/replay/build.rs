@@ -16,6 +16,11 @@ use super::{BuildProof, Reason, ReasonCode, luau};
 const EDIT_SYNC: Duration = Duration::from_secs(10);
 const TOOL_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The least time one comparison of the edit peer gets. The last comparison before
+/// `EDIT_SYNC` ends would otherwise get only the time left, end on its deadline, and hide
+/// the difference that it was about to report.
+const COMPARE_AT_LEAST: Duration = Duration::from_secs(3);
+
 /// The class and the source hash of one script. A `Script` that replaces a `ModuleScript`
 /// with the same name and source is a different script.
 #[derive(Deserialize, Eq, PartialEq, Serialize)]
@@ -88,7 +93,7 @@ impl Snapshot {
         let start = Instant::now();
         loop {
             let remaining = EDIT_SYNC.saturating_sub(start.elapsed());
-            match self.compare(studio, "edit", remaining, true) {
+            match self.compare(studio, "edit", remaining.max(COMPARE_AT_LEAST), true) {
                 Err(reason) if start.elapsed() < EDIT_SYNC => {
                     let remaining = EDIT_SYNC.saturating_sub(start.elapsed());
                     if remaining <= Duration::from_millis(150) {

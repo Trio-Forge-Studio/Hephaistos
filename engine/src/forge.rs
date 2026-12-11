@@ -42,6 +42,9 @@ struct Reply {
 #[derive(Deserialize)]
 pub struct Status {
     pub services: Services,
+    /// Forge names each session. heph tags the Studio of a session with this name.
+    #[serde(rename = "sessionId", default)]
+    pub session_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -157,7 +160,8 @@ pub fn pids(image: &str) -> io::Result<Vec<u32>> {
 
 pub const STUDIO_IMAGE: &str = "RobloxStudioBeta.exe";
 
-/// Verify that every running Studio belongs to this game's Forge session.
+/// Return the Studio that this game's Forge session started, and refuse a Studio of this
+/// game that Forge did not start. Studios of other games may run beside it.
 pub fn guard(game: &Path) -> Result<Option<u32>, Error> {
     preflight(game).map(|(_, owned)| owned)
 }
@@ -174,13 +178,14 @@ pub(crate) fn preflight(game: &Path) -> Result<(Option<Status>, Option<u32>), Er
         .filter(|studio| studio.status == "open" && studio.origin.as_deref() == Some("forge"))
         .and_then(|studio| studio.pid)
         .filter(|pid| pids.contains(pid));
-    if pids.iter().any(|pid| Some(*pid) != owned)
-        || studio.is_some_and(|studio| studio.origin.as_deref() == Some("found"))
-    {
+    // Forge found the place of this game open in a Studio that it did not start.
+    if studio.is_some_and(|studio| studio.origin.as_deref() == Some("found")) {
         let reported = studio.and_then(|studio| studio.pid);
         return Err(Error::new(
             "foreign-studio",
-            format!("Running Studio PIDs are {pids:?}. Forge reports Studio PID {reported:?}."),
+            format!(
+                "Forge found this game open in Studio PID {reported:?}, which it did not start. Running Studio PIDs are {pids:?}."
+            ),
         ));
     }
     Ok((session?, owned))

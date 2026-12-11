@@ -46,8 +46,14 @@ enum Mode {
     /// Check a compiler-only session, false observations, runtime errors, input, and
     /// stale script source.
     Faults,
-    /// Start two replays together and count the Studio processes while they run.
+    /// Start two replays of one game together and count the Studio processes while they run.
     Queue,
+    /// Start replays of two games together. Each one opens its own Studio beside the other.
+    Parallel {
+        /// The game folder of another worktree, with its packages installed.
+        #[arg(long, value_name = "DIR")]
+        second: PathBuf,
+    },
     /// Call the scenario tool over stdio on cold and kept sessions.
     Mcp,
 }
@@ -143,6 +149,7 @@ struct TotalTimes {
 struct Suite {
     engine: PathBuf,
     game: PathBuf,
+    second: Option<PathBuf>,
     heph: PathBuf,
     studio: Option<u32>,
     summary: Summary,
@@ -166,11 +173,17 @@ fn run(mode: Mode) -> Result<bool> {
         Mode::Pass { .. } => "pass",
         Mode::Faults => "faults",
         Mode::Queue => "queue",
+        Mode::Parallel { .. } => "parallel",
         Mode::Mcp => "mcp",
+    };
+    let second = match &mode {
+        Mode::Parallel { second } => Some(second.canonicalize()?),
+        _ => None,
     };
     let mut suite = Suite {
         engine,
         game,
+        second,
         heph: PathBuf::new(),
         studio: None,
         summary: Summary {
@@ -212,10 +225,14 @@ impl Suite {
         if let Some(pid) = forge::guard(&self.game)? {
             return Err(format!("Acceptance needs a cold start. Studio PID {pid} already runs in this game's Forge session.").into());
         }
-        if forge::status(&self.game)?.is_some() {
-            return Err(
-                "Acceptance needs a cold start. A Forge session already runs for this game.".into(),
-            );
+        for game in self.games() {
+            if forge::status(&game)?.is_some() {
+                return Err(format!(
+                    "Acceptance needs a cold start. A Forge session already runs for {}.",
+                    game.display()
+                )
+                .into());
+            }
         }
         let run = (|| {
             self.heph = build_heph(&self.engine)?;
@@ -238,6 +255,7 @@ impl Suite {
                 Mode::Pass { runs } => self.pass(runs.get()),
                 Mode::Faults => self.faults(),
                 Mode::Queue => self.queue(),
+                Mode::Parallel { .. } => self.parallel(),
                 Mode::Mcp => self.mcp(),
             }
         })();
@@ -249,25 +267,35 @@ impl Suite {
         run
     }
 
-    /// Take the playtest slot, so that a step of this run never cuts a replay of another
-    /// process in the same game.
+    /// Hold the machine alone, so that a step of this run never cuts a replay of another
+    /// process.
     fn slot(&self, label: &str) -> Result<queue::Slot> {
         let request = queue::Request {
             label: format!("accept {label}"),
             dir: self.game.clone(),
+            shared: false,
         };
         Ok(queue::acquire(&queue::home(), &request, &mut |_| {})?)
+    }
+
+    fn games(&self) -> Vec<PathBuf> {
+        std::iter::once(self.game.clone())
+            .chain(self.second.clone())
+            .collect()
     }
 
     fn close(&mut self) -> Result<()> {
         let _slot = self.slot("cleanup")?;
         self.guard_studio()?;
-        forge::down(&self.game)?;
-        let pids = forge::pids(forge::STUDIO_IMAGE)?;
-        if !pids.is_empty() || forge::status(&self.game)?.is_some() {
-            return Err(
-                format!("Expected no Studio and no Forge session. Studio PIDs: {pids:?}.").into(),
-            );
+        for game in self.games() {
+            forge::down(&game)?;
+            if forge::guard(&game)?.is_some() || forge::status(&game)?.is_some() {
+                return Err(format!(
+                    "Expected no Studio and no Forge session for {}.",
+                    game.display()
+                )
+                .into());
+            }
         }
         self.studio = None;
         Ok(())
@@ -421,7 +449,7 @@ impl Suite {
         if self.guard_studio()?.is_none() {
             return Err("The stale-place check needs the kept Forge Studio.".into());
         }
-        let mut studio = Studio::connect()?;
+        let mut studio = Studio::connect(&self.game)?;
         let slot = self.slot("stale-place edit")?;
         let original = edit(&mut studio, "read", None)?;
         let changed = edit(&mut studio, "change", None);
@@ -457,8 +485,102 @@ impl Suite {
         Ok(())
     }
 
-    /// Neither replay keeps its session, so each one starts and closes its own Studio.
+    /// Neither replay keeps its session, so each one starts and closes its own Studio. The
+    /// two replays play one game, so they run one after the other.
     fn queue(&mut self) -> Result<()> {
+        let game = self.game.clone();
+        let (held, evidence) = self.together(
+            [
+                ("queued boot", &game, "scenarios/boot.toml"),
+                ("queued loop", &game, "scenarios/loop.toml"),
+            ],
+            false,
+        )?;
+        if let [(_, first_released), (second_taken, _)] = held.as_slice() {
+            println!("The first replay released its slot at {first_released}.");
+            println!("The second replay took its slot at {second_taken}.");
+            if first_released > second_taken {
+                self.summary
+                    .problems
+                    .push("The two replays of one game held slots at the same time.".into());
+            }
+        }
+        if evidence.most_at_once != 1 || evidence.studio_pids.len() != 2 {
+            self.summary.problems.push(
+                "Expected two Studio processes, one after the other, and never two at once.".into(),
+            );
+        }
+        self.summary.studio_samples = Some(evidence);
+        Ok(())
+    }
+
+    /// Two games replay together. When the memory covers two Studios, each replay opens its
+    /// own Studio beside the other and drives only its own.
+    fn parallel(&mut self) -> Result<()> {
+        let first = self.game.clone();
+        let second = self
+            .second
+            .clone()
+            .ok_or("The parallel check needs --second.")?;
+        if let Some(available) = queue::available_mb() {
+            println!("{available} MB of memory is available before the replays.");
+        }
+        // The replays keep their sessions, so that the check can ask which Studio each
+        // session tagged. Two worktrees of one game have the same code, so a replay that
+        // drove the other Studio would still pass.
+        let (held, evidence) = self.together(
+            [
+                ("parallel boot", &first, "scenarios/boot.toml"),
+                ("parallel loop", &second, "scenarios/loop.toml"),
+            ],
+            true,
+        )?;
+        let mut instances = Vec::new();
+        for game in [&first, &second] {
+            match Studio::connect(game) {
+                Ok(studio) => instances.push(studio.instance().to_owned()),
+                Err(error) => self.summary.problems.push(format!(
+                    "Cannot find the tagged Studio of {}. {error}",
+                    game.display()
+                )),
+            }
+        }
+        println!("Studio instances by game: {instances:?}.");
+        if let [one, two] = instances.as_slice()
+            && one == two
+        {
+            self.summary
+                .problems
+                .push("Both sessions tagged the same Studio.".into());
+        }
+        for game in [&first, &second] {
+            forge::down(game)?;
+        }
+        if let [(_, first_released), (second_taken, _)] = held.as_slice() {
+            println!("The first replay released its slot at {first_released}.");
+            println!("The second replay took its slot at {second_taken}.");
+            if first_released <= second_taken {
+                self.summary.problems.push(
+                    "The replays of two games did not overlap. Their output shows why the second one waited.".into(),
+                );
+            }
+        }
+        if evidence.most_at_once != 2 || evidence.studio_pids.len() != 2 {
+            self.summary
+                .problems
+                .push("Expected two Studio processes running at the same time.".into());
+        }
+        self.summary.studio_samples = Some(evidence);
+        Ok(())
+    }
+
+    /// Start two replays at the same moment, judge each one, and sample the Studio processes
+    /// until both end. Returns the slot intervals in order of taking.
+    fn together(
+        &mut self,
+        runs: [(&str, &Path, &'static str); 2],
+        keep: bool,
+    ) -> Result<(Vec<(String, String)>, StudioSamples)> {
         let done = AtomicBool::new(false);
         let suite = &*self;
         let (samples, outputs) = thread::scope(|scope| {
@@ -470,17 +592,18 @@ impl Suite {
                 }
                 samples
             });
-            let replays = ["scenarios/boot.toml", "scenarios/loop.toml"]
-                .map(|scenario| scope.spawn(move || suite.heph(scenario, false).output()));
+            let replays = runs.map(|(_, game, scenario)| {
+                scope.spawn(move || suite.heph_in(game, scenario, keep).output())
+            });
             let outputs = replays.map(|replay| replay.join());
             done.store(true, Ordering::Relaxed);
             (sampler.join(), outputs)
         });
         let mut held = Vec::new();
-        for (label, output) in ["queued boot", "queued loop"].into_iter().zip(outputs) {
+        for ((label, _, _), output) in runs.into_iter().zip(outputs) {
             let mut case = Case::new(label, Expected::pass(true));
             let output = output.map_err(|_| "A replay thread panicked.")??;
-            match self.judge(&output, false, Expected::pass(true), &mut case.problems) {
+            match self.judge(&output, keep, Expected::pass(true), &mut case.problems) {
                 Ok(report) => {
                     match &report.slot {
                         Some(slot) => {
@@ -492,18 +615,15 @@ impl Suite {
                 }
                 Err(error) => case.problems.push(error.to_string()),
             }
+            for line in String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .filter(|line| line.starts_with("waiting"))
+            {
+                println!("{label}: {line}");
+            }
             self.record(case);
         }
         held.sort();
-        if let [(_, first_released), (second_taken, _)] = held.as_slice() {
-            println!("The first replay released the slot at {first_released}.");
-            println!("The second replay took the slot at {second_taken}.");
-            if first_released > second_taken {
-                self.summary
-                    .problems
-                    .push("The two replays held the slot at the same time.".into());
-            }
-        }
         let samples = samples.map_err(|_| "The Studio sampler panicked.")?;
         let mut evidence = StudioSamples {
             samples: samples.len(),
@@ -531,13 +651,7 @@ impl Suite {
             evidence.most_at_once,
             evidence.studio_pids
         );
-        if evidence.most_at_once != 1 || evidence.studio_pids.len() != 2 {
-            self.summary.problems.push(
-                "Expected two Studio processes, one after the other, and never two at once.".into(),
-            );
-        }
-        self.summary.studio_samples = Some(evidence);
-        Ok(())
+        Ok((held, evidence))
     }
 
     fn case(&mut self, label: &str, scenario: &str, keep: bool, expected: Expected) {
@@ -574,11 +688,15 @@ impl Suite {
     }
 
     fn heph(&self, scenario: &str, keep: bool) -> Command {
+        self.heph_in(&self.game, scenario, keep)
+    }
+
+    fn heph_in(&self, game: &Path, scenario: &str, keep: bool) -> Command {
         let mut child = Command::new(&self.heph);
         child
             .current_dir(&self.engine)
             .args(["replay", scenario, "--game"])
-            .arg(&self.game)
+            .arg(game)
             .arg("--json");
         if keep {
             child.arg("--keep");

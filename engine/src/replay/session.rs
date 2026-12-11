@@ -26,13 +26,37 @@ pub(super) struct Session {
     pub started: bool,
     pub studio_pid: Option<u32>,
     pub opened: Option<Opened>,
+    /// The launch of a Studio that has not been bound yet. A launch that failed keeps it
+    /// until the close, so no other replay binds a Studio that is about to close.
+    launch: Option<queue::Launch>,
 }
 
 impl Session {
-    pub(super) fn open(&mut self, game: &Path, slot: &queue::Slot) -> Result<(), Reason> {
+    /// Start the robloxstudio-mcp server of this replay, through the shared bridge.
+    pub(super) fn tools() -> Result<Studio, Reason> {
+        Studio::start().map_err(|error| Reason::new(ReasonCode::ToolsNotConnected, error))
+    }
+
+    /// Open the Studio of the game, or find the one that its session kept, and bind `studio`
+    /// to it. Other games may run their own Studios meanwhile.
+    pub(super) fn open(
+        &mut self,
+        game: &Path,
+        slot: &queue::Slot,
+        studio: &mut Studio,
+        on_wait: &mut dyn FnMut(&queue::Wait),
+    ) -> Result<(), Reason> {
         let (previous, owned) = forge::preflight(game).map_err(open_error)?;
         if owned.is_some() {
-            return Ok(());
+            let session = previous
+                .and_then(|status| status.session_id)
+                .ok_or_else(|| {
+                    Reason::new(
+                        ReasonCode::SessionFailed,
+                        "Forge reported no session id for its Studio.",
+                    )
+                })?;
+            return studio.bind_existing(&session).map_err(not_connected);
         }
         if installer_running().map_err(|error| Reason::new(ReasonCode::SessionFailed, error))? {
             return Err(Reason::new(
@@ -40,12 +64,13 @@ impl Session {
                 "The Roblox Studio installer is running.",
             ));
         }
-        slot.launch_begins().map_err(|error| {
+        self.launch = Some(slot.launch(on_wait).map_err(|error| {
             Reason::new(
                 ReasonCode::QueueFailed,
                 format!("Cannot record the Studio launch in the queue. {error}"),
             )
-        })?;
+        })?);
+        let before = studio.instance_ids().map_err(not_connected)?;
         // Set before the launch, so that a start that fails half way is closed too.
         self.opened = Some(if previous.is_none() {
             Opened::Session
@@ -53,8 +78,7 @@ impl Session {
             Opened::Studio
         });
         let up = forge::run(game, &["up", "--studio", "--desktop", "hidden"]);
-        slot.launch_ended();
-        match up {
+        let session_id = match up {
             Ok(data) => {
                 let added_studio = data["added"]
                     .as_array()
@@ -67,6 +91,7 @@ impl Session {
                     None
                 };
                 self.started = self.opened.is_some();
+                data["sessionId"].as_str().map(str::to_owned)
             }
             Err(error) => {
                 if installer_running().unwrap_or(false) {
@@ -80,7 +105,7 @@ impl Session {
                 }
                 return Err(open_error(error));
             }
-        }
+        };
         self.studio_pid = forge::guard(game).map_err(open_error)?;
         if self.studio_pid.is_none() {
             return Err(Reason::new(
@@ -88,19 +113,29 @@ impl Session {
                 "Forge did not report a live Studio that it owns after startup.",
             ));
         }
+        let session_id = session_id.ok_or_else(|| {
+            Reason::new(
+                ReasonCode::SessionFailed,
+                "forge up reported no session id.",
+            )
+        })?;
+        studio
+            .bind_new(&before, &session_id)
+            .map_err(not_connected)?;
+        self.launch = None;
         Ok(())
     }
 
-    pub(super) fn connect() -> Result<Studio, Reason> {
-        Studio::connect().map_err(|error| Reason::new(ReasonCode::ToolsNotConnected, error))
-    }
-
-    /// Close what this replay opened. A start that failed is closed even with `keep`.
-    pub(super) fn close(&self, game: &Path, keep: bool) -> Result<(), Reason> {
+    /// Close what this replay opened. A start that failed is closed even with `keep`, and
+    /// the launch it held ends after that.
+    pub(super) fn close(&mut self, game: &Path, keep: bool) -> Result<(), Reason> {
+        let launch = self.launch.take();
         let Some(opened) = self.opened.filter(|_| !keep || !self.started) else {
             return Ok(());
         };
-        opened.close(game).map_err(|error| {
+        let closed = opened.close(game);
+        drop(launch);
+        closed.map_err(|error| {
             let code = if error.code == "foreign-studio" {
                 ReasonCode::ForeignStudio
             } else {
@@ -109,6 +144,10 @@ impl Session {
             Reason::new(code, error)
         })
     }
+}
+
+fn not_connected(error: crate::studio::ToolError) -> Reason {
+    Reason::new(ReasonCode::ToolsNotConnected, error)
 }
 
 fn open_error(error: forge::Error) -> Reason {

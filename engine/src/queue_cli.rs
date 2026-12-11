@@ -13,12 +13,17 @@ use serde::Serialize;
 
 #[derive(Subcommand)]
 pub(crate) enum QueueCommand {
-    /// Show the holder and waiting requests.
+    /// Show the holders and the waiting requests.
     Status,
-    /// Run a command while holding the playtest slot.
+    /// Run a command while it holds the machine alone, or one Studio slot with --shared.
     Run {
         #[arg(long)]
         label: Option<String>,
+        /// Share the machine with replays of other games. Use it only for a command that
+        /// finds its own Studio among several and starts none: a Studio that it starts
+        /// would skip the launch lock, and a replay that launches meanwhile could take it.
+        #[arg(long)]
+        shared: bool,
         #[arg(last = true, required = true, num_args = 1.., value_name = "COMMAND")]
         command: Vec<OsString>,
     },
@@ -26,7 +31,7 @@ pub(crate) enum QueueCommand {
 
 #[derive(Serialize)]
 struct StatusReport<'a> {
-    holder: Option<EntryReport<'a>>,
+    holders: Vec<EntryReport<'a>>,
     waiting: Vec<EntryReport<'a>>,
 }
 
@@ -35,6 +40,7 @@ struct EntryReport<'a> {
     pid: u32,
     label: &'a str,
     dir: &'a Path,
+    shared: bool,
     age_ms: u128,
 }
 
@@ -44,7 +50,11 @@ pub(crate) fn dispatch(command: QueueCommand, json: bool) -> ! {
         QueueCommand::Status => queue::status(&home)
             .and_then(|status| write_status(&status, json, &mut io::stdout().lock()))
             .map(|()| 0),
-        QueueCommand::Run { label, command } => run(&home, label, &command),
+        QueueCommand::Run {
+            label,
+            shared,
+            command,
+        } => run(&home, label, shared, &command),
     };
     match result {
         Ok(code) => process::exit(code),
@@ -55,7 +65,7 @@ pub(crate) fn dispatch(command: QueueCommand, json: bool) -> ! {
     }
 }
 
-fn run(home: &Path, label: Option<String>, command: &[OsString]) -> io::Result<i32> {
+fn run(home: &Path, label: Option<String>, shared: bool, command: &[OsString]) -> io::Result<i32> {
     let [program, args @ ..] = command else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -65,17 +75,15 @@ fn run(home: &Path, label: Option<String>, command: &[OsString]) -> io::Result<i
     let request = Request {
         label: label.unwrap_or_else(|| program.to_string_lossy().into_owned()),
         dir: env::current_dir()?,
+        shared,
     };
-    let mut reported_wait = false;
+    let mut reported = None;
     let slot = queue::acquire(home, &request, &mut |status| {
-        if !reported_wait && let Some(holder) = &status.holder {
-            let _ = writeln!(
-                io::stderr().lock(),
-                "Waiting for {:?} (pid {}) to release the playtest slot.",
-                holder.label,
-                holder.pid
-            );
-            reported_wait = true;
+        if let Some(wait) = &status.wait
+            && reported != Some(wait.key())
+        {
+            let _ = writeln!(io::stderr().lock(), "Waiting: {wait}.");
+            reported = Some(wait.key());
         }
     })?;
     let result = Command::new(program).args(args).status();
@@ -101,10 +109,11 @@ fn exit_code(status: ExitStatus) -> i32 {
 fn write_status(status: &Status, json: bool, output: &mut impl Write) -> io::Result<()> {
     let now = SystemTime::now();
     let report = StatusReport {
-        holder: status
-            .holder
-            .as_ref()
-            .map(|entry| EntryReport::new(entry, now)),
+        holders: status
+            .holders
+            .iter()
+            .map(|entry| EntryReport::new(entry, now))
+            .collect(),
         waiting: status
             .waiting
             .iter()
@@ -115,10 +124,11 @@ fn write_status(status: &Status, json: bool, output: &mut impl Write) -> io::Res
         serde_json::to_writer(&mut *output, &report)?;
         return writeln!(output);
     }
-    if let Some(holder) = &report.holder {
+    if report.holders.is_empty() {
+        writeln!(output, "No request holds a Studio slot.")?;
+    }
+    for holder in &report.holders {
         holder.write("Holder", output)?;
-    } else {
-        writeln!(output, "The playtest slot is free.")?;
     }
     for entry in &report.waiting {
         entry.write("Waiting", output)?;
@@ -132,6 +142,7 @@ impl<'a> EntryReport<'a> {
             pid: entry.pid,
             label: &entry.label,
             dir: &entry.dir,
+            shared: entry.shared,
             age_ms: now
                 .duration_since(entry.since)
                 .unwrap_or_default()
@@ -142,10 +153,11 @@ impl<'a> EntryReport<'a> {
     fn write(&self, role: &str, output: &mut impl Write) -> io::Result<()> {
         writeln!(
             output,
-            "{role} {:?} (pid {}, {}, age {} ms)",
+            "{role} {:?} (pid {}, {}, {}, age {} ms)",
             self.label,
             self.pid,
             self.dir.display(),
+            if self.shared { "shared" } else { "alone" },
             self.age_ms
         )
     }

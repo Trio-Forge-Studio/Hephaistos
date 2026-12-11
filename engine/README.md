@@ -52,12 +52,12 @@ FAIL means that the game is wrong. An expected result is false, or a console hol
 | Reason | Verdict | Meaning |
 |---|---|---|
 | `scenario-invalid` | INCONCLUSIVE | The file does not pass `heph check`. |
-| `queue-failed` | INCONCLUSIVE | The engine could not read or write the files of the playtest queue. |
-| `foreign-studio` | INCONCLUSIVE | A Studio runs that the rbx-forge session of this game did not start. The engine starts nothing and closes nothing. |
+| `queue-failed` | INCONCLUSIVE | The engine could not read or write the files of the Studio queue. |
+| `foreign-studio` | INCONCLUSIVE | rbx-forge found this game open in a Studio that it did not start. The engine starts nothing and closes nothing. Studios of other games are no reason. |
 | `studio-updating` | INCONCLUSIVE | The Roblox installer runs. The engine does not wait for it. |
 | `session-failed` | INCONCLUSIVE | rbx-forge could not open the session or report its state. |
 | `build-has-errors` | INCONCLUSIVE | The last build has errors, or no build is finished. |
-| `tools-not-connected` | INCONCLUSIVE | robloxstudio-mcp did not find exactly one Studio. |
+| `tools-not-connected` | INCONCLUSIVE | robloxstudio-mcp could not tell which Studio belongs to this replay, or that Studio did not register within 90 s. |
 | `place-not-current-build` | INCONCLUSIVE | A script in Studio differs from the build on disk. The reason names up to three such scripts. |
 | `build-changed-during-replay` | INCONCLUSIVE | A new build started, or a built file changed, before the replay ended. |
 | `playtest-did-not-start` | INCONCLUSIVE | Studio did not start the playtest. |
@@ -79,7 +79,7 @@ cd engine
 ./target/debug/accept faults          # a session with no Studio, seven small scenarios with a known outcome, then a stale place
 ```
 
-Both commands need Studio closed and no rbx-forge session. Run one acceptance check at a time. A check takes the playtest slot before it closes Studio or edits the place, so it never cuts a replay of another process, but it expects to find the session as it left it. Each prints one row per replay, writes its result to `engine/results/`, which git ignores, and closes Studio at the end. Each exits with 0 when every replay gave the expected verdict.
+Both commands need Studio closed and no rbx-forge session. Run one acceptance check at a time. A check holds the machine alone before it closes Studio or edits the place, so it never cuts a replay of another process, but it expects to find the session as it left it. Each prints one row per replay, writes its result to `engine/results/`, which git ignores, and closes Studio at the end. Each exits with 0 when every replay gave the expected verdict.
 
 ### Result on 10 December 2026
 
@@ -148,63 +148,102 @@ The checks found these limits:
 - **The numbers come from one laptop.** Each timing has 3 runs, and each fault ran once in this run.
 - **No test makes the engine panic during a replay.** The engine catches a panic of a replay, reports `session-failed` and still closes the Studio that it opened. One test covers the report of the panic, and none covers the close.
 
-## The playtest queue
+## The Studio queue
 
-This laptop holds one Studio in memory, and several agents can ask for a replay at the same time. `heph replay` therefore takes the playtest slot of the machine before it looks for Studio. It releases the slot when Studio is closed or kept. Requests that arrive together run one after the other, in the order of arrival.
+Several agents can ask for a replay at the same time, and the laptop holds more than one Studio. `heph replay` therefore takes a Studio slot of the machine before it looks for Studio, and releases it when Studio is closed or kept. Replays of different games run side by side as long as memory allows. Replays of the same game folder run one after the other, because rbx-forge runs one session per folder.
 
 ```sh
 cd trials
-../engine/target/debug/heph queue status                       # who holds the slot, and who waits
-../engine/target/debug/heph queue run -- node play.ts loop     # runs any command while it holds the slot
+../engine/target/debug/heph queue status                         # who holds a slot, and who waits
+../engine/target/debug/heph queue run -- node play.ts loop       # runs a command while it holds the machine alone
 ```
 
-A replay that waits prints who holds the slot. Its report gives the wait as `queue_ms`, and the two moments between which it held the slot.
+A request takes a slot when all of these hold:
 
-The slot is a file that the holder keeps locked with an exclusive lock of the operating system. The operating system releases the lock when the process ends, so a crash never leaves the slot taken. Each request also publishes a ticket, named by its time of arrival, and a request takes the slot only when no older ticket is alive. The files are in `%LOCALAPPDATA%\heph\queue`, or under `HEPH_HOME` when it is set.
+- **No request holds the machine alone.** `heph queue run` holds it alone, and so does a `heph` built before parallel Studios.
+- **No replay of the same game folder holds a slot.**
+- **No older request can go first.** An older request goes first unless a replay of its own game holds a slot, so a request for another game can pass it.
+- **Fewer than `HEPH_MAX_STUDIOS` slots are taken.** The default is 4.
+- **The memory covers one more Studio.** The available memory must reach `HEPH_STUDIO_MB` for this Studio and for each Studio that took its slot less than 90 s ago, plus `HEPH_RESERVE_MB` for the system and the agents. The defaults are 3,500 MB and 1,500 MB. Trial E4 measured 3.2 to 3.4 GB for one Studio in a playtest, with its rbx-forge session. On this laptop, with about 8.8 GB available and no Studio, the rule admits two Studios.
 
-Two rules together keep one Studio at most. The slot lets one replay run at a time. A replay also starts no Studio while another Studio runs, and ends with the reason `foreign-studio` when that Studio is not the session of its own game.
+The first request always runs, whatever the memory, so the queue never stalls. A request that waits prints why, and its report gives the wait as `queue_ms` and the two moments between which it held its slot.
 
-A third rule covers a `heph` that is killed while rbx-forge starts Studio for it. rbx-forge runs on and still opens that Studio, and the slot is free before the Studio process exists. A replay therefore records the launch in the queue folder before it asks for Studio, and removes the record when rbx-forge answers. A record that stays delays the next request of another game until the record is 120 s old. A cold start of Studio took 20 to 23 s in the acceptance checks.
+Each request publishes a ticket, named by its time of arrival, and keeps it locked with an exclusive lock of the operating system. A holder also writes a record next to its ticket. The operating system releases the lock when the process ends, and the next reader removes the record, so a crash never leaves a slot taken. A request that holds the machine alone also takes the slot lock of the older `heph`, so the two versions exclude each other. The files are in `%LOCALAPPDATA%\heph\queue`, or under `HEPH_HOME` when it is set.
 
-`heph queue run` exists for a tool that starts Studio without `heph`, such as `trials/play.ts` and the trials E1, E3 and E4. Such a tool does not take the slot by itself.
+### Which Studio is mine
+
+Every Studio connects to one robloxstudio-mcp server, so each replay sees all of them. A replay binds to its own Studio in one of two ways:
+
+- **It starts Studio.** Launches run one at a time. The replay reads the list of connected Studios, runs `forge up --studio`, and takes the one untagged Studio that appears. It then adds a `HEPH_SESSION` object to the place, which holds the id of the rbx-forge session. The object is not archivable, so a save drops it and a playtest does not copy it. A Studio that appears with a tag is a kept Studio that connected again after the bridge restarted, and the replay leaves it alone. If two untagged Studios appear during the launch, the replay ends with `tools-not-connected` and does not guess.
+- **It finds a kept Studio.** The replay takes the Studio whose `HEPH_SESSION` holds the id of its game's session. A Studio that does not answer, such as one that closed a moment ago, is skipped and asked again. A Studio that rbx-forge opened outside `heph` has no tag. The replay takes it after 15 s only when it is the only Studio connected.
+
+A launch that fails holds the launch until its Studio is closed, so another replay never binds a Studio that is about to close. A launch also leaves a record in the queue folder until rbx-forge answers. A `heph` that is killed while rbx-forge starts Studio leaves that record, and its Studio can still appear. The next launch of another game waits until the record is 120 s old, so it never takes that Studio for its own. A cold start of Studio took 20 to 23 s in the acceptance checks.
+
+### The bridge
+
+The plugin of robloxstudio-mcp connects to one port, 58741. The first server takes the port, and every later server forwards its calls to it. When the first server stopped, the calls of the others failed for 3.5 s until one of them took the port and the plugins connected again. That was measured on 11 December 2026. A playtest start in that window would fail.
+
+A replay therefore starts `heph bridge` in the background when the port is free. The bridge runs robloxstudio-mcp, keeps the port while the queue is busy, and exits after ten idle minutes. Replays that find the port free together start one bridge, under a lock. The bridge runs from a copy of `heph` in `%LOCALAPPDATA%\heph\bridge`, and in that folder, so a build of `heph` can replace the executable and a worktree can be removed meanwhile. It inherits no handle from the replay, so a program that reads the output of `heph` does not wait for the bridge. The server that each replay starts forwards to the bridge.
+
+### Checks
 
 ```sh
 cd engine
-./target/debug/accept queue   # boot and loop started together, from a closed Studio
+./target/debug/accept queue                                         # boot and loop of one game, started together
+./target/debug/accept parallel --second ../../other/games/nest-raid # boot here and loop in another worktree, started together
 ```
 
-`accept queue` starts two replays at the same moment and reads the list of Studio processes until both end, with a pause of 0.25 s between two readings. It expects PASS twice, two Studio processes one after the other, never two in one reading, and two slot intervals that do not overlap.
+Both read the list of Studio processes every 0.25 s until both replays end. `accept queue` expects PASS twice, two Studio processes one after the other, never two at once, and slot intervals that do not overlap. `accept parallel` expects PASS twice, two Studio processes running at the same time, and slot intervals that overlap. `--second` names the game folder of another worktree, with its packages installed.
 
-### Result on 10 December 2026
+### Result on 11 December 2026
 
-`accept queue` passed, from a closed Studio.
+`accept parallel` ran four times from a closed Studio with 9.2 to 9.5 GB of memory available, after the fixes of an independent review. Three runs passed. In one run, `loop` ended INCONCLUSIVE because robloxstudio-mcp could not take a screenshot: "Failed to load texture rbxtemp://239", and no visible Studio window was found for the fallback. Its Studio ran beside the other one. One Studio alone never showed this error, so it counts as a limit below.
 
-| Measurement | Value |
+| Measurement | The three runs that passed |
 |---|---|
-| Verdict of the two replays | PASS and PASS |
-| Wait of the first replay for the slot | 3 ms |
-| Wait of the second replay for the slot | 32.7 s |
-| From the release of the slot by the first replay to its take by the second | 34 ms |
-| Readings of the list of Studio processes | 223 in 80 s, at most 0.7 s apart |
-| Readings that show one Studio | 191 |
-| Readings that show two Studios | 0 |
+| Wait of each replay for its slot | 9 to 19 ms |
+| Open of the first launch | 17.8 to 21.4 s |
+| Open of the second launch, which waits for the first | 37.0 to 43.1 s |
+| Total of the two replays together | 54 to 57 s, against about 70 s one after the other |
+| Readings that show two Studios | yes, 2 Studios at most |
 | Different Studio processes seen | 2, one per replay |
+| Studio tagged by each session | a different one each time |
 
-The check also passed in its three earlier runs that day, with a wait of 43.2 s, of 32.7 s and of 33.3 s for the second replay. In the 12 replays of `accept pass`, where the slot is free, a replay waits 3 to 6 ms for it.
+The second launch waits for the first, so the gain grows with the length of the scenarios.
 
-The queue itself has 12 tests that use no Studio. 9 of them use ordinary processes. They cover two and eight requests that start together, four requests in order of arrival, a holder that is killed and a waiting request that is killed. The 3 others cover the record of a launch, with a limit of 0.6 s in place of 120 s. A request of another game waits for a record that stayed, a request of the same game does not, and a launch that ended leaves no record. The 12 tests passed in three runs of `cargo test` out of three. No test kills a `heph` during a real start of Studio.
+The older checks ran again after the fixes, one after the other:
 
-`../engine/target/debug/heph queue run -- node play.ts boot` passed in its two runs, so `trials/play.ts` still works next to the engine.
+| Check | Result |
+|---|---|
+| `accept pass` | PASS in 4 replays out of 4: 30.6 s and 38.8 s from a closed Studio, 10.5 s and 21.4 s on the kept session |
+| `accept queue` | PASS. The second replay waited 30.6 s for the first one, which plays the same game, and took its slot 182 ms after the release. No reading showed two Studios. |
+| `accept faults` | The expected verdict and reason in 10 replays out of 10 |
+| `accept mcp` | PASS, on a closed Studio and on the kept session |
+
+An earlier run of `accept faults` gave `stale-place` the right verdict with the wrong reason. The last comparison of the place before the 10 s limit had only the time left, ended on its deadline, and hid the difference that it found. Each comparison now gets at least 3 s.
+
+The queue has 28 tests that use no Studio:
+
+- **11 use ordinary processes.** They cover two and eight requests that start together, four requests in order of arrival, a holder and a waiter that are killed, two games that hold slots together, and a game that waits for its own replay while another game passes it.
+- **10 test the rules alone.** They cover memory, a Studio that still starts, the cap, the same game and its spellings, the order of arrival, exclusive requests, and the lock of an older `heph`.
+- **7 use the queue files in one process.** They cover two games together, an exclusive request that waits, the lock of an older `heph`, the record of a holder that ended, and three launch cases: launches one at a time, a dead launch with a grace of 0.6 s in place of 120 s, and the same game.
+
+### Result on 10 December 2026, one Studio at a time
+
+Before parallel Studios, `accept queue` passed four times. The second replay waited 32.7 to 43.2 s for the slot, and no reading showed two Studios. `../engine/target/debug/heph queue run -- node play.ts boot` passed twice.
 
 The queue has these limits:
 
-- **The slot covers a replay, not a kept session.** After `--keep`, Studio stays open with no holder. A replay of the same game reuses it. A replay of another game ends with `foreign-studio` until `bun x forge down --json` closes the session. The engine never closes a session that it did not start.
-- **A tool that does not ask is not held back.** `trials/play.ts` and the trials start Studio whether the slot is free or not. Run them through `heph queue run` when another agent may replay.
-- **A killed `heph queue run` frees the slot too early.** The command that it started runs on, without the slot.
-- **A killed launch is covered for 120 s.** rbx-forge gives a first build up to 300 s, and a Studio that appears later than 120 s after its `heph` was killed can meet the Studio of another game. The request that waits for a killed launch waits the full 120 s, even when that Studio appears sooner, and then ends with `foreign-studio`.
-- **One queue per value of `HEPH_HOME`.** Two processes with different values do not see the slot of each other. Only the `foreign-studio` rule then separates them, and it does not see a Studio that is still starting.
-- **Two requests in the same instant can swap places.** They never hold the slot together.
-- **The live check uses two requests.** The tests with eight requests use processes that only write a file.
+- **A kept session holds no slot.** After `--keep`, Studio stays open with no holder, and its memory counts only through the available memory. A replay of the same game reuses it.
+- **A tool that does not ask is not held back.** `trials/play.ts` and the trials start Studio whether a slot is free or not, and they take the first Studio that they see. Run them through `heph queue run`, which holds the machine alone.
+- **`heph queue run --shared` is for a command that finds its own Studio and starts none.** A Studio that it starts skips the launch lock, and a replay that launches meanwhile could take it. No tool of the repository fits yet.
+- **A killed `heph queue run` frees its slot too early.** The command that it started runs on without the slot.
+- **A killed launch is covered for 120 s.** rbx-forge gives a first build up to 300 s, and a Studio that appears later can still meet the launch of another game. That launch then ends with `tools-not-connected`, because two Studios appear.
+- **A Studio that a person opens during a launch stops that launch.** The replay ends with `tools-not-connected`.
+- **One queue per value of `HEPH_HOME`.** Two processes with different values do not see each other.
+- **The memory rule uses numbers from one laptop.** Set `HEPH_STUDIO_MB` and `HEPH_RESERVE_MB` on another machine.
+- **Two requests in the same instant can swap places.**
+- **A screenshot can fail beside another Studio.** One `loop` out of eight parallel replays ended INCONCLUSIVE because robloxstudio-mcp could not load the image of its screenshot. A replay of it alone passed.
 
 ## The MCP server
 

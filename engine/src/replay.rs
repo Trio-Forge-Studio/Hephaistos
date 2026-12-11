@@ -58,6 +58,7 @@ impl KeptSession {
             &queue::Request {
                 label: "close disconnected MCP session".into(),
                 dir: self.game.clone(),
+                shared: true,
             },
             &mut |_| {},
         )?;
@@ -160,6 +161,7 @@ pub(crate) fn replay_with_session(
                     &queue::Request {
                         label: format!("replay {}", report.scenario),
                         dir: report.game.clone(),
+                        shared: true,
                     },
                     &mut |status| progress(Progress::Waiting(status)),
                 );
@@ -170,9 +172,7 @@ pub(crate) fn replay_with_session(
                         let mut session = Session::default();
                         // A panic must not skip the close below and leave Studio open.
                         let played = panic::catch_unwind(AssertUnwindSafe(|| {
-                            play(&scenario, &mut report, &mut session, &slot, &mut |step| {
-                                progress(Progress::Step(step))
-                            })
+                            play(&scenario, &mut report, &mut session, &slot, &mut progress)
                         }))
                         .unwrap_or_else(|panic| Err(internal_error(panic.as_ref())));
                         if let Err(reason) = played {
@@ -239,12 +239,23 @@ fn play(
     report: &mut Report,
     session: &mut Session,
     slot: &queue::Slot,
-    progress: &mut impl FnMut(&StepReport),
+    progress: &mut impl FnMut(Progress<'_>),
 ) -> Result<(), Reason> {
     let phase = Instant::now();
-    let opened = session.open(&report.game, slot);
+    let opened = Session::tools().and_then(|mut studio| {
+        session
+            .open(&report.game, slot, &mut studio, &mut |wait| {
+                let status = queue::Status {
+                    holders: Vec::new(),
+                    waiting: Vec::new(),
+                    wait: Some(wait.clone()),
+                };
+                progress(Progress::Waiting(&status));
+            })
+            .map(|()| studio)
+    });
     report.times.open_ms = phase.elapsed().as_millis();
-    opened?;
+    let mut studio = opened?;
 
     let phase = Instant::now();
     let snapshot = Snapshot::read(&report.game);
@@ -252,10 +263,6 @@ fn play(
     let snapshot = snapshot?;
     report.build = snapshot.describe()?;
 
-    let phase = Instant::now();
-    let connecting = Session::connect();
-    report.times.open_ms += phase.elapsed().as_millis();
-    let mut studio = connecting?;
     let phase = Instant::now();
     let stopped = studio
         .playtest_running()
@@ -294,7 +301,9 @@ fn play(
                 Ok(()) => {
                     report.build.play_matches = true;
                     let phase = Instant::now();
-                    steps::run(&mut studio, scenario, report, progress);
+                    steps::run(&mut studio, scenario, report, &mut |step| {
+                        progress(Progress::Step(step))
+                    });
                     report.times.steps_ms = phase.elapsed().as_millis();
                 }
                 Err(reason) => report.reasons.push(reason),

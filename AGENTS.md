@@ -72,16 +72,17 @@ Run these in `engine/`:
 - `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` are the bar for a change. They need no Studio.
 - `./target/debug/heph check <FILE>...` validates scenario files. It exits with 0 when every file is valid and with 2 otherwise.
 - `./target/debug/heph replay scenarios/<name>.toml --game ../games/nest-raid` replays one scenario in a hidden Studio. It exits with 0 for PASS, 1 for FAIL and 2 for INCONCLUSIVE. With `--keep` it leaves the session running, and `--json` prints the report.
-- `./target/debug/accept pass` replays `boot` and `loop` from a closed Studio and on a kept session. `./target/debug/accept faults` checks the FAIL and INCONCLUSIVE verdicts. `./target/debug/accept queue` starts two replays together and counts the Studio processes. All three need Studio closed and no rbx-forge session.
+- `./target/debug/accept pass` replays `boot` and `loop` from a closed Studio and on a kept session. `./target/debug/accept faults` checks the FAIL and INCONCLUSIVE verdicts. `./target/debug/accept queue` starts two replays of one game together and checks that they run one after the other. `./target/debug/accept parallel --second <DIR>` starts replays of this game and of the game in `<DIR>`, another worktree, and checks that they run side by side. All of them need Studio closed and no rbx-forge session.
 - `./target/debug/heph mcp` serves the tool `scenario` over MCP on stdin and stdout. `./target/debug/accept mcp` calls that tool on a closed Studio and on a kept session, and needs Studio closed like the other checks.
-- `./target/debug/heph queue status` shows who holds the playtest slot of the machine and who waits. `./target/debug/heph queue run -- <COMMAND>` runs a command while it holds the slot.
+- `./target/debug/heph queue status` shows who holds the Studio slots of the machine and who waits. `./target/debug/heph queue run -- <COMMAND>` runs a command while it holds the machine alone.
 
 ## Rules
 
 - Prove a gameplay change with a scenario that passes. A build that compiles proves nothing about the game.
-- Only one Roblox Studio runs on this laptop at a time. One Studio uses about 6 GB of the 15 GB of memory. Never start Studio yourself. `play.ts` and `heph replay` start and stop it through rbx-forge. E3 uses the Jest CLI to start and stop its own hidden Studio.
-- `heph replay` waits for the playtest slot of the machine by itself. A tool that starts Studio without `heph`, such as `node play.ts`, does not. Run it as `../engine/target/debug/heph queue run -- node play.ts <scenario>` when another agent may replay at the same time.
-- Stop the session with `bun x forge down --json` when you finish. A kept session blocks every replay of another game.
+- Never start Studio yourself. `play.ts` and `heph replay` start and stop it through rbx-forge. E3 uses the Jest CLI to start and stop its own hidden Studio.
+- `heph replay` runs replays of different games side by side, as many as memory allows: two on this laptop. One Studio takes about 2.6 GB of the 15 GB of memory when open and 3.4 GB in a playtest, as trial E4 measured. Replays of the same game folder run one after the other. Another worktree is another game folder.
+- `heph replay` waits for a Studio slot by itself. A tool that starts Studio without `heph`, such as `node play.ts` or a trial, does not, and it takes the first Studio that it sees. Run it as `../engine/target/debug/heph queue run -- node play.ts <scenario>` when another agent may replay at the same time. It then waits until no replay runs, and holds the machine alone.
+- Stop the session with `bun x forge down --json` when you finish. A kept session holds no slot but keeps its memory, so it leaves less room for the replays of other games.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
 - Scenarios drive the running game from outside. Put no scenario code or test hooks in `games/nest-raid/src/`. Jest specs can live beside the modules they test. The default Rojo project excludes them, and `test.project.json` mounts them for the Jest runners.
 - A change in `template/game/` reaches every new game. Run `node check.ts` in `template/` after such a change, and `node rules.ts` after a change of a lint rule.

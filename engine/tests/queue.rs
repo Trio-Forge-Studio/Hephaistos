@@ -101,7 +101,7 @@ fn status_reports_the_holder_waiters_and_an_empty_queue() {
     let mut second = fixture.start("waiting-b", false);
     let report = fixture.await_status(Some("working"), &["waiting-a", "waiting-b"]);
     for (entry, process) in [
-        (&report["holder"], &holder),
+        (&report["holders"][0], &holder),
         (&report["waiting"][0], &first),
         (&report["waiting"][1], &second),
     ] {
@@ -119,7 +119,7 @@ fn status_reports_the_holder_waiters_and_an_empty_queue() {
 
     eventually("wait message naming the holder", || {
         let stderr = first.stderr();
-        stderr.contains("Waiting for \"working\"").then_some(())
+        stderr.contains("\"working\"").then_some(())
     });
     fixture.release();
     for process in [&mut holder, &mut first, &mut second] {
@@ -141,9 +141,10 @@ fn acquire_reports_a_position_change_with_the_same_holder() {
     let request = Request {
         label: "local".into(),
         dir: fixture.dir.clone(),
+        shared: false,
     };
     let slot = queue::acquire(&fixture.dir, &request, &mut |status| {
-        let holder = status.holder.as_ref().map(|entry| entry.label.clone());
+        let holder = status.holders.first().map(|entry| entry.label.clone());
         let waiting = status
             .waiting
             .iter()
@@ -170,6 +171,44 @@ fn acquire_reports_a_position_change_with_the_same_holder() {
         "queue updates: {updates:?}"
     );
     holder.finish();
+    fixture.assert_idle();
+}
+
+#[test]
+fn shared_requests_of_two_games_run_together() {
+    let fixture = Fixture::new();
+    let mut first = fixture.start_shared("game-a", "a", true);
+    fixture.await_holders(&["a"], &[]);
+    let mut second = fixture.start_shared("game-b", "b", true);
+    fixture.await_holders(&["a", "b"], &[]);
+    eventually("both commands to start", || {
+        let events = fixture.events();
+        (events.contains("start a") && events.contains("start b")).then_some(())
+    });
+    fixture.release();
+    first.finish();
+    second.finish();
+    fixture.assert_idle();
+}
+
+#[test]
+fn a_shared_request_waits_for_its_own_game() {
+    let fixture = Fixture::new();
+    let mut first = fixture.start_shared("game-a", "first", true);
+    fixture.await_holders(&["first"], &[]);
+    let mut same = fixture.start_shared("game-a", "same", false);
+    // `same` must wait before `other` asks, so that `other` has an older request to pass.
+    fixture.await_holders(&["first"], &["same"]);
+    let mut other = fixture.start_shared("game-b", "other", false);
+    // The request of another game passes the one that waits for its game.
+    other.finish();
+    fixture.await_holders(&["first"], &["same"]);
+    eventually("wait message naming the same game", || {
+        same.stderr().contains("plays the same game").then_some(())
+    });
+    fixture.release();
+    first.finish();
+    same.finish();
     fixture.assert_idle();
 }
 
@@ -212,21 +251,23 @@ fn record_command() {
         std::process::exit(code.to_str().unwrap().parse().unwrap());
     }
     let dir = env::current_dir().unwrap();
+    let path =
+        |name: &str, file: &str| env::var_os(name).map_or_else(|| dir.join(file), PathBuf::from);
+    let events = path("HEPH_QUEUE_TEST_EVENTS", "events");
+    let release = path("HEPH_QUEUE_TEST_RELEASE", "release");
     let label = env::var("HEPH_QUEUE_TEST_LABEL").unwrap();
     let append = |phase| {
         let mut file = File::options()
             .append(true)
             .create(true)
-            .open(dir.join("events"))
+            .open(&events)
             .unwrap();
         file.write_all(format!("{phase} {label}\n").as_bytes())
             .unwrap();
     };
     append("start");
     if env::var("HEPH_QUEUE_TEST_HOLD").unwrap() == "1" {
-        eventually("release marker", || {
-            dir.join("release").exists().then_some(())
-        });
+        eventually("release marker", || release.exists().then_some(()));
     }
     thread::sleep(Duration::from_millis(35));
     append("end");
@@ -279,6 +320,50 @@ impl Fixture {
         RequestProcess { child, stderr }
     }
 
+    /// Start a shared request from a game folder inside the fixture. The memory needs are
+    /// zero, so the result does not depend on the memory of the machine.
+    fn start_shared(&self, game: &str, label: &str, hold: bool) -> RequestProcess {
+        let dir = self.dir.join(game);
+        fs::create_dir_all(&dir).unwrap();
+        let stderr = self.dir.join(format!("{label}.stderr"));
+        let mut command = self.heph();
+        command
+            .current_dir(&dir)
+            .env("HEPH_STUDIO_MB", "0")
+            .env("HEPH_RESERVE_MB", "0")
+            .args(["queue", "run", "--shared", "--label", label, "--"])
+            .arg(env::current_exe().unwrap())
+            .args(["--exact", "record_command", "--ignored"])
+            .env("HEPH_QUEUE_TEST_LABEL", label)
+            .env("HEPH_QUEUE_TEST_EVENTS", self.dir.join("events"))
+            .env("HEPH_QUEUE_TEST_RELEASE", self.dir.join("release"))
+            .env("HEPH_QUEUE_TEST_HOLD", if hold { "1" } else { "0" });
+        let child = command
+            .stdout(Stdio::null())
+            .stderr(File::create(&stderr).unwrap())
+            .spawn()
+            .unwrap();
+        RequestProcess { child, stderr }
+    }
+
+    fn await_holders(&self, holders: &[&str], waiting: &[&str]) -> Value {
+        let labels = |value: &Value| {
+            let mut labels = value
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["label"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>();
+            labels.sort_unstable();
+            labels
+        };
+        eventually("expected holders", || {
+            let status = self.status();
+            (labels(&status["holders"]) == holders && labels(&status["waiting"]) == waiting)
+                .then_some(status)
+        })
+    }
+
     fn start_together(&self, labels: &[&str]) -> Vec<RequestProcess> {
         let ready = Barrier::new(labels.len());
         thread::scope(|scope| {
@@ -321,13 +406,17 @@ impl Fixture {
                 .unwrap()
                 .iter()
                 .map(|entry| entry["label"].as_str().unwrap());
-            (status["holder"]["label"].as_str() == holder && labels.eq(waiting.iter().copied()))
-                .then_some(status)
+            let holders = status["holders"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["label"].as_str().unwrap());
+            (holders.eq(holder) && labels.eq(waiting.iter().copied())).then_some(status)
         })
     }
 
     fn assert_idle(&self) {
-        assert_eq!(self.status(), json!({"holder": null, "waiting": []}));
+        assert_eq!(self.status(), json!({"holders": [], "waiting": []}));
     }
 
     fn release(&self) {
@@ -392,7 +481,7 @@ fn verify_together(labels: &[&str]) {
     let processes = fixture.start_together(labels);
     eventually("all simultaneous requests to enter the queue", || {
         let status = fixture.status();
-        (status["holder"].is_object()
+        (status["holders"].as_array().unwrap().len() == 1
             && status["waiting"].as_array().unwrap().len() == labels.len() - 1)
             .then_some(())
     });

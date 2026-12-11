@@ -1,3 +1,4 @@
+pub mod bridge;
 pub mod forge;
 pub mod mcp;
 pub mod queue;
