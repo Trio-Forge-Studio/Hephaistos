@@ -40,7 +40,7 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 | `vp run test`          | Runs the unit tests                                                                                |
 | `vp run build`         | Builds the local server, Electron main process, preload and renderer                               |
 | `vp run smoke`         | Starts the built app on an empty data folder, checks what its window shows, and saves a screenshot |
-| `vp run smoke:project` | Installs the starter in a temporary game, restarts Electron and checks the project reopens         |
+| `vp run smoke:project` | Creates a temporary game and worktree, then checks the thread after restarting Electron            |
 | `vp run dev`           | Starts the app with hot reload. Its data goes to `.hephaistos/`, never to the real data folder     |
 | `vp run start`         | Starts the built app on the real data folder, `%APPDATA%\Hephaistos`                               |
 

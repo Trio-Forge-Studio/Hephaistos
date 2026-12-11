@@ -11,17 +11,25 @@ import * as Layer from "effect/Layer";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
 import { create, type Starter } from "./projects/CreateProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
 
-export const layer = (dataDirectory: string, migrationsFolder: string, starter: Starter) => {
+export const layer = (
+  dataDirectory: string,
+  migrationsFolder: string,
+  starter: Starter,
+  services: Threads.Services,
+) => {
   const databasePath = Path.join(dataDirectory, "hephaistos.sqlite");
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const sql = yield* SqliteClient.SqliteClient;
+      const threads = yield* Threads.make(services);
       return {
+        ...threads,
         createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
         serverInfo: () =>

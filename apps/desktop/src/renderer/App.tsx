@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 
 import type { Project } from "@hephaistos/contracts";
 import type { AppInfo } from "../shared/bootstrap.ts";
+import { Workspace } from "./Workspace.tsx";
 import { appInfoAtom, createProjectAtom, projectsAtom } from "./atoms.ts";
 
 export function App() {
@@ -94,10 +95,7 @@ export function App() {
           <h1 className="truncate">{current?.name ?? "Projects"}</h1>
         </header>
         {current ? (
-          <section className="p-6">
-            <h2 className="mb-2 font-semibold">Project folder</h2>
-            <p className="font-mono break-all text-muted">{current.folder}</p>
-          </section>
+          <Workspace key={current.id} project={current} />
         ) : (
           <section className="flex flex-1 flex-col items-center justify-center pb-16">
             <StarterBrick />

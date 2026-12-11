@@ -71,7 +71,10 @@ function permissions(
       (tool.startsWith("mcp__") && !tool.startsWith("mcp__hephaistos__"))
     )
       return deny;
-    const target = args.command ?? args.file_path ?? args.path;
+    const target =
+      tool.startsWith("mcp__hephaistos__") && Object.keys(args).length
+        ? JSON.stringify(args, null, 2)
+        : (args.command ?? args.file_path ?? args.path);
     const description =
       typeof target === "string" ? target : (request.title ?? request.description ?? tool);
     const cancelled = Promise.withResolvers<boolean>();

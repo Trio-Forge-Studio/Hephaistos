@@ -2,6 +2,10 @@
 
 The desktop, server, and contracts workspaces are in place as of 11 December 2026. M0 is in progress.
 
+The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
+
+Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool.
+
 ## What it is
 
 Hephaistos is a desktop hub where coding agents build a Roblox game and check their work before a human publishes it. The hub holds each game's project, agent threads, memory, and verification reports. Windows on Hezaerd's laptop comes first. [Commercial use](#commercial-use) lists what a wider release needs.
@@ -29,11 +33,11 @@ Hephaistos is a desktop hub where coding agents build a Roblox game and check th
 
 The distribution target is one installer for the desktop app and local server. Today the launchers run these builds from the workspace. The desktop app owns the local server's lifetime.
 
-| Path                 | Responsibility                                                                                                                                       |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/desktop`       | Electron main process, sandboxed preload, and React renderer. Owns windows, native APIs, and server supervision.                                     |
-| `apps/server`        | Effect 4 services. Owns the project store in SQLite through Drizzle. Worktrees, agent adapters, MCP, Studio supervision, and publishing are planned. |
-| `packages/contracts` | Effect schemas and RPC definitions shared by the UI and server.                                                                                      |
+| Path                 | Responsibility                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop`       | Electron main process, sandboxed preload, and React renderer. Owns windows, native APIs, and server supervision. |
+| `apps/server`        | Effect 4 services. Owns SQLite, Git worktrees, Claude Code, the tool gateway and Studio supervision.             |
+| `packages/contracts` | Effect schemas and RPC definitions shared by the UI and server.                                                  |
 
 The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately from the main process and preload. It ships with the shell and uses the preload to connect. A separate UI workspace would make sense if another client needed its own build and release cycle.
 

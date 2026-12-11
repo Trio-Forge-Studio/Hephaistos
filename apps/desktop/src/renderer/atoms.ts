@@ -1,8 +1,9 @@
-import type { NewProject } from "@hephaistos/contracts";
+import type { NewProject, ProjectId, ThreadId } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 
@@ -48,4 +49,24 @@ export const projectsAtom = runtime.atom(Session.use(({ client }) => client.list
 
 export const createProjectAtom = runtime.fn((input: NewProject) =>
   Session.use(({ client }) => client.createProject(input)),
+);
+
+export const threadsAtom = Atom.family((projectId: ProjectId) =>
+  runtime.atom(Session.use(({ client }) => client.listThreads({ projectId }))),
+);
+export const conversationAtom = Atom.family((threadId: ThreadId) =>
+  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId })))),
+);
+export const createThreadAtom = runtime.fn((input: { projectId: ProjectId; title: string }) =>
+  Session.use(({ client }) => client.createThread(input)),
+);
+export const sendMessageAtom = runtime.fn((input: { threadId: ThreadId; prompt: string }) =>
+  Session.use(({ client }) => client.sendMessage(input)),
+);
+export const interruptAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.interrupt({ threadId })),
+);
+export const respondAtom = runtime.fn(
+  (input: { threadId: ThreadId; requestId: string; allow: boolean }) =>
+    Session.use(({ client }) => client.respond(input)),
 );

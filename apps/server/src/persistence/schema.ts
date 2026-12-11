@@ -6,3 +6,26 @@ export const projects = sqliteTable("projects", {
   folder: text().notNull().unique(),
   createdAt: text().notNull(),
 });
+
+export const threads = sqliteTable("threads", {
+  id: text().primaryKey(),
+  projectId: text()
+    .notNull()
+    .references(() => projects.id),
+  title: text().notNull(),
+  folder: text().notNull().unique(),
+  branch: text().notNull(),
+  baseCommit: text().notNull(),
+  createdAt: text().notNull(),
+});
+
+export const turns = sqliteTable("turns", {
+  id: text().primaryKey(),
+  threadId: text()
+    .notNull()
+    .references(() => threads.id),
+  prompt: text().notNull(),
+  createdAt: text().notNull(),
+  sessionId: text(),
+  result: text(),
+});
