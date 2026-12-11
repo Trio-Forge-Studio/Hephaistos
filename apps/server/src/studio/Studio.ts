@@ -1,0 +1,184 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { listenCompanion, StudioError, type StudioQuery } from "./Companion.ts";
+
+export interface StudioOptions {
+  readonly threadId: string;
+  readonly worktree: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly pluginSource: string;
+  readonly desktop?: "user" | "hidden";
+}
+
+const execute = promisify(execFile);
+const session = Schema.Struct({ sessionId: Schema.String.check(Schema.isUUID()) });
+const started = Schema.is(Schema.Struct({ ...session.fields, started: Schema.Literal(true) }));
+const opened = Schema.is(
+  Schema.Struct({
+    ...session.fields,
+    services: Schema.Struct({
+      studio: Schema.Struct({
+        origin: Schema.Literal("forge"),
+        status: Schema.Literal("open"),
+        place: Schema.String,
+        pid: Schema.Finite,
+      }),
+      rojo: Schema.Struct({ status: Schema.Literal("ready"), port: Schema.Finite }),
+    }),
+  }),
+);
+const successful = Schema.is(Schema.Struct({ ok: Schema.Literal(true), data: Schema.Unknown }));
+const failure = Schema.is(
+  Schema.Struct({ ok: Schema.Literal(false), error: Schema.Struct({ code: Schema.String }) }),
+);
+
+function wrap(error: unknown) {
+  return error instanceof StudioError
+    ? error
+    : new StudioError({
+        message: error instanceof Error ? error.message : "Studio operation failed",
+      });
+}
+
+async function checkPlugins(folder: string, required = false) {
+  await Promise.all(
+    Object.entries({
+      "ForgePlugin.rbxm": "eac4db263e5ffcd6c3730b68520d31f5247f6fd84afefb765593b9d1b8df9412",
+      "RojoManagedPlugin.rbxm": "8b7d6027045d91007354d64f03a57693f00e2d375c8f78b5a51da8701a5db0cb",
+    }).map(async ([file, hash]) => {
+      const bytes = await readFile(join(folder, file)).catch((error: NodeJS.ErrnoException) => {
+        if (required || error.code !== "ENOENT") throw error;
+      });
+      if (bytes && createHash("sha256").update(bytes).digest("hex") !== hash)
+        throw new StudioError({ message: "Refusing to overwrite unfamiliar " + file });
+    }),
+  );
+}
+
+export async function createStudio(options: StudioOptions) {
+  const { worktree, env, threadId } = options;
+  const run = (file: string, args: string[]) =>
+    execute(file, args, { cwd: worktree, env, windowsHide: true, timeout: 330000 });
+  const forge = async (...args: string[]) => {
+    const { stdout } = await run("bun", ["x", "forge", ...args, "--json"]).catch(
+      (error: unknown) => {
+        if (
+          error instanceof Error &&
+          "stdout" in error &&
+          typeof error.stdout === "string" &&
+          error.stdout
+        )
+          return { stdout: error.stdout };
+        throw error;
+      },
+    );
+    const result: unknown = JSON.parse(stdout.trim().split("\n").at(-1) ?? "");
+    if (successful(result)) return result.data;
+    if (failure(result) && args[0] === "status" && result.error.code === "not_running")
+      return undefined;
+    throw new StudioError({
+      message:
+        "Forge " +
+        args[0] +
+        " failed: " +
+        (failure(result) ? result.error.code : "unknown response"),
+    });
+  };
+  if (
+    (await run("bun", ["x", "forge", "--version"])).stdout.trim() !== "2.4.1" ||
+    (await run("rojo", ["--version"])).stdout.trim() !== "Rojo 7.7.1"
+  )
+    throw new StudioError({ message: "Expected Forge 2.4.1 and Rojo 7.7.1" });
+  if (!env.USERPROFILE) throw new StudioError({ message: "Missing Windows user profile" });
+  const plugins = join(env.USERPROFILE, "AppData", "Local", "Roblox", "Plugins");
+  await checkPlugins(plugins);
+  const source = await readFile(options.pluginSource, "utf8");
+  if (await forge("status"))
+    throw new StudioError({ message: "Worktree already has a Forge session" });
+  const owner = await forge("up", "--no-compiler");
+  if (!started(owner)) throw new StudioError({ message: "Worktree already has a Forge session" });
+  const { sessionId } = owner;
+  const plugin = join(plugins, `Hephaistos-${sessionId}.lua`);
+  let installed = false;
+  let companion: Awaited<ReturnType<typeof listenCompanion>> | undefined;
+  let closing: Promise<void> | undefined;
+  async function release() {
+    companion?.close();
+    try {
+      const current = await forge("status");
+      if (current === undefined) return;
+      if (!Schema.is(session)(current) || current.sessionId !== sessionId)
+        throw new StudioError({ message: "Forge session changed. Refusing teardown." });
+      const down = await forge("down");
+      if (
+        !Schema.is(Schema.Struct({ ...session.fields, status: Schema.Literal("stopped") }))(down) ||
+        down.sessionId !== sessionId
+      )
+        throw new StudioError({ message: "Forge did not stop the session" });
+    } finally {
+      if (installed) await rm(plugin, { force: true });
+    }
+  }
+  const close = () => (closing ??= release());
+  try {
+    const marker = join(worktree, ".forge", "sessions", sessionId, "studio-marker.lua");
+    const bridge = await listenCompanion((id) => {
+      try {
+        return (
+          /^[\w-]+$/u.test(id) &&
+          readFileSync(marker, "utf8").includes(`m:SetAttribute("SessionId","${id}");`)
+        );
+      } catch {
+        return false;
+      }
+    });
+    companion = bridge;
+    await mkdir(plugins, { recursive: true });
+    await writeFile(
+      plugin,
+      `local endpoint = "${bridge.endpoint}"\nlocal secret = "${bridge.secret}"\n${source}`,
+      { flag: "wx" },
+    );
+    installed = true;
+    const up = await forge("up", "--studio", "--desktop", options.desktop ?? "user");
+    if (!opened(up) || up.sessionId !== sessionId)
+      throw new StudioError({ message: "Missing managed Studio or Rojo" });
+    const { studio, rojo } = up.services;
+    const rojoSessionId = await bridge.wait();
+    if (!readFileSync(marker, "utf8").includes(`m:SetAttribute("Port","${rojo.port}");`))
+      throw new StudioError({ message: "Rojo port mismatch" });
+    await checkPlugins(plugins, true);
+    return {
+      threadId,
+      sessionId,
+      studio,
+      rojo,
+      rojoSessionId,
+      companionVersion: "1.0.0",
+      query: (request: StudioQuery) => bridge.query(request),
+      close,
+    };
+  } catch (error) {
+    await close();
+    throw wrap(error);
+  }
+}
+
+export const scopedStudio = (options: StudioOptions) =>
+  Effect.acquireRelease(
+    Effect.tryPromise({ try: () => createStudio(options), catch: wrap }),
+    (studio) => Effect.promise(studio.close),
+  ).pipe(
+    Effect.map(({ query, close: _close, ...metadata }) =>
+      Object.assign({}, metadata, {
+        query: (request: StudioQuery) =>
+          Effect.tryPromise({ try: () => query(request), catch: wrap }),
+      }),
+    ),
+  );
