@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error"
+  },
+  "jsPlugins": ["./lint/hephaistos.mjs"],
+  "ignorePatterns": ["out", "include", "node_modules"],
+  "rules": {
+    "no-unused-vars": [
+      "error",
+      {
+        "varsIgnorePattern": "^Vide$"
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "hephaistos/no-raw-text": "error"
+      }
+    }
+  ]
+}
