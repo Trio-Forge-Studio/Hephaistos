@@ -1,0 +1,4 @@
+# oxfmt writes LF, and git's autocrlf would turn it back into CRLF on Windows.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

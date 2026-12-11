@@ -14,6 +14,7 @@ Sources: **D** is `https://docs.vibestarter.pro/en/` and **S** is `https://vibes
   - There are 2 devices at a time, and 4 new devices in 30 days.
 
   (D`application/premiers-pas/connexion/`)
+
 - **Plugin install.** The app copies `VibeStarterSync.rbxm` into Studio's Plugins folder, then checks and updates it at every launch. Studio must restart after an update. (D`application/studio/`)
 - **New project.** The template downloads, then you create the experience in Studio, save it to Roblox, and link the place. You need to be online. (D`application/premiers-pas/premier-projet/`)
 - **One fixed template.** It is in roblox-ts. (D`application/studio/modele-de-projet/`)
@@ -36,6 +37,7 @@ Sources: **D** is `https://docs.vibestarter.pro/en/` and **S** is `https://vibes
   - The number of agents is limited by RAM, never by the plan.
 
   (D`application/agents/lancer-et-piloter/`)
+
 - **Before-launch bar.** It sets the asset source (Search, Hybrid or Generate), the 3D route (Auto, Blender or Remote) and "preview before adding".
 - **Presets.** A preset holds a team, a pane layout and a startup command. Presets can be pinned and queued. (D`application/agents/prereglages/`)
 - **Pause and resume.** Every conversation is saved to disk and resumes after a reboot. Idle conversations are deleted after 14 days or 5 GB. (D`application/agents/pause-et-reprise/`)
@@ -72,6 +74,7 @@ Sources: **D** is `https://docs.vibestarter.pro/en/` and **S** is `https://vibes
   - Assets are referenced by Roblox id.
 
   (D`application/studio/synchronisation/`)
+
 - **Tool families.** Only the families are named, not the tools. (D`application/studio/agents-dans-studio/`)
   - Read: tree, properties, both consoles, selection.
   - Act: run Luau; insert a model, image, sound or asset by id.

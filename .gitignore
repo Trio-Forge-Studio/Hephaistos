@@ -18,3 +18,9 @@ dist/
 # Local secrets
 .env
 .env.*
+
+# The Electron main process and preload bundles
+dist-electron/
+
+# The data folder that `vp run dev` uses
+.hephaistos/

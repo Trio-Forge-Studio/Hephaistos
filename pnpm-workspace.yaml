@@ -1,0 +1,41 @@
+packages:
+  - apps/*
+
+# Every version is exact. An upgrade is a deliberate change with its checks re-run.
+catalog:
+  "@effect/atom-react": 4.2.1
+  "@effect/platform-node": 4.2.1
+  "@effect/sql-sqlite-node": 4.2.1
+  "@effect/tsgo": 0.76.2
+  "@effect/vitest": 4.2.1
+  "@tailwindcss/vite": 4.3.5
+  # The main process runs on the Node that Electron embeds (24.23.0 in Electron 45),
+  # so its types stay on 24 while the tooling runs on Node 26.
+  "@types/node": 24.19.5
+  "@types/react": 19.3.3
+  "@types/react-dom": 19.3.0
+  "@vitejs/plugin-react": 6.3.1
+  # Release candidate: the first Drizzle line with drivers for Effect 4.
+  drizzle-kit: 1.0.0-rc.6
+  drizzle-orm: 1.0.0-rc.6
+  effect: 4.2.1
+  electron: 45.7.0
+  react: 19.3.1
+  react-dom: 19.3.1
+  tailwindcss: 4.3.5
+  typescript: 7.0.2
+  # Vite+ moves together with @effect/tsgo: 0.76.2 has no build for the type checker of 1.10.0.
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite-plus: 1.9.0
+  vitest: 5.1.2
+
+overrides:
+  effect: "catalog:"
+  vite: "catalog:"
+  vite-plus: "catalog:"
+  vitest: "catalog:"
+
+# pnpm 12 links the agent skills that a dependency ships once approved. We keep our own.
+permissions:
+  drizzle-kit:
+    skills: false

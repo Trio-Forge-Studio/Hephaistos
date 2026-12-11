@@ -1,0 +1,60 @@
+// Starts the built app on an empty data folder and checks what its window shows.
+// The app checks itself from the inside (src/main/app/Smoke.ts) and writes a report here.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
+import {
+  desktopDirectory,
+  electronEnvironment,
+  ensureElectron,
+  killTree,
+  requireBundles,
+} from "./electron.ts";
+
+const TIMEOUT_MS = 60_000;
+
+requireBundles();
+const workDirectory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "hephaistos-smoke-"));
+const home = NodePath.join(workDirectory, "home");
+const reportPath = NodePath.join(workDirectory, "report.json");
+
+const child = NodeChildProcess.spawn(ensureElectron(), [desktopDirectory], {
+  cwd: desktopDirectory,
+  stdio: "inherit",
+  env: electronEnvironment({ HEPHAISTOS_HOME: home, HEPHAISTOS_SMOKE_DIR: workDirectory }),
+});
+const timeout = setTimeout(() => {
+  process.stderr.write(`smoke: FAIL, the app did not finish within ${TIMEOUT_MS / 1000} s\n`);
+  killTree(child);
+}, TIMEOUT_MS);
+
+child.on("exit", (code) => {
+  clearTimeout(timeout);
+  const failures: Array<string> = [];
+  if (code !== 0) failures.push(`the app exited with code ${code}`);
+
+  if (NodeFS.existsSync(reportPath)) {
+    const report = JSON.parse(NodeFS.readFileSync(reportPath, "utf8"));
+    const info = report.appInfo;
+    process.stdout.write(
+      `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
+        `SQLite ${info.sqliteVersion}, ${report.projectCount} projects\n`,
+    );
+    if (info.dataDirectory !== home) failures.push(`data folder is ${info.dataDirectory}`);
+    if (!NodeFS.existsSync(info.databasePath)) failures.push("the database file was not created");
+    if (!report.text.includes("No projects yet."))
+      failures.push("the empty project list is not shown");
+  } else {
+    failures.push("the app wrote no report");
+  }
+
+  if (failures.length > 0) {
+    process.stderr.write(`smoke: FAIL, ${failures.join("; ")}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(
+    `smoke: PASS, screenshot at ${NodePath.join(workDirectory, "window.png")}\n`,
+  );
+});

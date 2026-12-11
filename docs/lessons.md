@@ -13,13 +13,13 @@ git archive 1cb4bae template/game | tar -x # recover the game template
 
 [rbx-forge](https://github.com/christopher-buss/rbx-forge) 2.4.1 starts Studio with hidden windows and connects Rojo 7.7.1 to it. [robloxstudio-mcp](https://github.com/Chrrxs/robloxstudio-mcp) 3.6.0 then reads and controls that Studio. This worked in every run with no person at the keyboard.
 
-| Measurement | Value |
-|---|---|
-| `forge up --studio`, from a closed Studio to a synced hidden Studio | 16 to 21 s |
-| A changed TypeScript file, from the write to the script in Studio | 1.5 to 1.6 s |
-| `forge down`, from the command to no process left | 2 s |
-| A screenshot from `CaptureService` in a hidden Studio | about 1 s |
-| A Luau call through robloxstudio-mcp | 3 to 4 ms |
+| Measurement                                                         | Value        |
+| ------------------------------------------------------------------- | ------------ |
+| `forge up --studio`, from a closed Studio to a synced hidden Studio | 16 to 21 s   |
+| A changed TypeScript file, from the write to the script in Studio   | 1.5 to 1.6 s |
+| `forge down`, from the command to no process left                   | 2 s          |
+| A screenshot from `CaptureService` in a hidden Studio               | about 1 s    |
+| A Luau call through robloxstudio-mcp                                | 3 to 4 ms    |
 
 - **The launch is not silent.** The splash screen shows for about 3 s and the main window for about 2 s, and the main window takes the keyboard focus. After that, no window shows.
 - **A Studio update breaks the launch.** Studio updates itself when it starts. The process that rbx-forge launched then exits with `studio_launch_failed`, and the installer reopens a visible Studio with no Rojo server. No run met an update, so the code that handled it never ran.
@@ -40,14 +40,14 @@ Trial E4 first measured 6 GB per Studio, and a second Studio ran out of memory w
 
 Standard roblox-ts 3.0.0 with Flamework 1.3.2, on the game and on copies of it.
 
-| Measurement | 14 files | 574 files |
-|---|---|---|
-| Full build | 2.95 s | 14.58 s |
-| Build with nothing changed | 1.82 s | 3.44 s |
-| Watch rebuild, edit of a file that nothing imports | 0.69 s | 1.49 s |
-| Watch rebuild, edit of the most imported file | 1.35 s | 8.10 s |
-| An edit, then `forge status --wait` | 2.31 s | 8.72 s |
-| Peak memory of the watch-mode compiler | 986 MB | 2,418 MB |
+| Measurement                                        | 14 files | 574 files |
+| -------------------------------------------------- | -------- | --------- |
+| Full build                                         | 2.95 s   | 14.58 s   |
+| Build with nothing changed                         | 1.82 s   | 3.44 s    |
+| Watch rebuild, edit of a file that nothing imports | 0.69 s   | 1.49 s    |
+| Watch rebuild, edit of the most imported file      | 1.35 s   | 8.10 s    |
+| An edit, then `forge status --wait`                | 2.31 s   | 8.72 s    |
+| Peak memory of the watch-mode compiler             | 986 MB   | 2,418 MB  |
 
 - **A build costs about 3 s plus 21 ms per file.** TypeScript itself takes 59 to 72 % of the time, and roblox-ts 4 to 10 %.
 - **Work in the Windows temp folder is about three times slower.** Install, compile, lint and test all took longer there. Create games on a normal drive.
@@ -64,9 +64,9 @@ Standard roblox-ts 3.0.0 with Flamework 1.3.2, on the game and on copies of it.
 
 [ree](https://github.com/Anime-Vanguards/roblox-engine-emulator) (roblox-engine-emulator) runs the game's own Luau with no Studio.
 
-| Way to run the same 15 Jest specs | Median |
-|---|---|
-| ree 0.20.0 | 0.17 s |
+| Way to run the same 15 Jest specs     | Median  |
+| ------------------------------------- | ------- |
+| ree 0.20.0                            | 0.17 s  |
 | jest-roblox 0.4.12 in a hidden Studio | 16.87 s |
 
 - **ree carries almost all the testing.** Rules, saves, a player who leaves and joins again, and two clients raiding each other all ran in ree in 0.1 to 0.5 s per run.
@@ -97,14 +97,14 @@ Standard roblox-ts 3.0.0 with Flamework 1.3.2, on the game and on copies of it.
 - **A missing button is INCONCLUSIVE, and a button that does nothing is FAIL.** An action that cannot run did not observe the game.
 - **An expression that raises an error is INCONCLUSIVE.** It is not FAIL.
 
-| Replay | Time |
-|---|---|
-| From a closed Studio | 32 to 40 s, of which 19 to 21 s is the start of Studio |
-| On a kept session, 3 steps | 11 to 13 s |
-| On a kept session, 21 steps | 21 to 22 s |
-| Prove the build | 3.2 to 3.7 s |
-| Start the playtest | 3.2 to 3.6 s |
-| Stop the playtest | 1.4 to 2.8 s, once 8.1 s with no known cause |
+| Replay                      | Time                                                   |
+| --------------------------- | ------------------------------------------------------ |
+| From a closed Studio        | 32 to 40 s, of which 19 to 21 s is the start of Studio |
+| On a kept session, 3 steps  | 11 to 13 s                                             |
+| On a kept session, 21 steps | 21 to 22 s                                             |
+| Prove the build             | 3.2 to 3.7 s                                           |
+| Start the playtest          | 3.2 to 3.6 s                                           |
+| Stop the playtest           | 1.4 to 2.8 s, once 8.1 s with no known cause           |
 
 These are the limits that the engine never closed:
 
@@ -150,16 +150,16 @@ The new app drops the one-Studio limit and gives each thread its own Studio, bec
 
 ## The game template
 
-| Job | Library |
-|---|---|
-| Framework | Flamework |
-| Networking | Tether |
-| State | Charm, with charm-sync |
-| UI | Vide, with vide-charm |
-| Motion | Ripple, with vide-ripple |
-| Cleanup | Janitor |
-| Logs | rbx-log, one JSON line per event |
-| Saves | ProfileStore behind an adapter |
+| Job        | Library                          |
+| ---------- | -------------------------------- |
+| Framework  | Flamework                        |
+| Networking | Tether                           |
+| State      | Charm, with charm-sync           |
+| UI         | Vide, with vide-charm            |
+| Motion     | Ripple, with vide-ripple         |
+| Cleanup    | Janitor                          |
+| Logs       | rbx-log, one JSON line per event |
+| Saves      | ProfileStore behind an adapter   |
 
 - **The rules of the game are pure modules.** A rule takes a state and a command and returns the next state. It touches no Instance and no clock, so ree tests it in milliseconds.
 - **One Flamework service owns each piece of state as a Charm atom.** Clients read it through charm-sync.
