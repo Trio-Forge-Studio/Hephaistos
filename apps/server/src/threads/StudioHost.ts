@@ -1,13 +1,15 @@
 import * as Path from "node:path";
 import { type StudioState, ThreadId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { build } from "../mcp/Build.ts";
 import type { Tool, Workspace } from "../mcp/Gateway.ts";
-import { createStudio } from "../studio/Studio.ts";
+import { hasOwner } from "../studio/Ownership.ts";
+import { createStudio, recoverStudio } from "../studio/Studio.ts";
 import { provision } from "../toolchain/Toolchain.ts";
 import { problem } from "./Conversation.ts";
 
@@ -20,8 +22,29 @@ export const make = Effect.fn("StudioHost.make")(function* (dataDirectory: strin
   const guard = yield* Semaphore.make(1);
   const state = yield* SubscriptionRef.make<StudioState>(null);
   let current: Session | undefined;
+  const recover = Effect.gen(function* () {
+    if (current || !(yield* io(() => hasOwner(dataDirectory)))) return;
+    const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
+    yield* io(() => recoverStudio(dataDirectory, env));
+  });
+  const report = Effect.catch((error: ReturnType<typeof problem>) => Effect.logError(error.reason));
+  yield* recover.pipe(
+    Effect.uninterruptible,
+    guard.withPermits(1),
+    report,
+    Effect.forkScoped({ startImmediately: true }),
+  );
+  const retire = Effect.fnUntraced(function* (session: Session) {
+    current = undefined;
+    yield* SubscriptionRef.set(state, null);
+    yield* io(session.close);
+  });
+  const checkExit = Effect.gen(function* () {
+    if (current?.exited()) yield* retire(current);
+  });
   const acquire = Effect.fn("StudioHost.acquire")(
     function* (workspace: Workspace) {
+      yield* checkExit;
       if (current) {
         if (current.threadId !== workspace.threadId)
           return yield* problem("Close Studio in the other thread first.");
@@ -30,6 +53,7 @@ export const make = Effect.fn("StudioHost.make")(function* (dataDirectory: strin
       const threadId = ThreadId.make(workspace.threadId);
       yield* SubscriptionRef.set(state, { threadId, phase: "starting" });
       return yield* Effect.gen(function* () {
+        yield* recover;
         const compiled = yield* build(dataDirectory, workspace.folder).pipe(
           Effect.mapError(failure),
         );
@@ -37,6 +61,7 @@ export const make = Effect.fn("StudioHost.make")(function* (dataDirectory: strin
         const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
         const session = yield* io(() =>
           createStudio({
+            dataDirectory,
             threadId,
             env,
             worktree: workspace.folder,
@@ -65,15 +90,18 @@ export const make = Effect.fn("StudioHost.make")(function* (dataDirectory: strin
       if (!session) return yield* Effect.void;
       if (threadId && threadId !== session.threadId)
         return yield* problem("Studio belongs to a different thread.");
-      yield* io(session.close);
-      current = undefined;
-      return yield* SubscriptionRef.set(state, null);
+      return yield* retire(session);
     },
     Effect.uninterruptible,
     guard.withPermits(1),
   );
-  yield* Effect.addFinalizer(() =>
-    close(undefined).pipe(Effect.catch((error) => Effect.logError(error.message))),
+  yield* Effect.addFinalizer(() => close(undefined).pipe(report));
+  yield* checkExit.pipe(
+    Effect.uninterruptible,
+    guard.withPermits(1),
+    report,
+    Effect.schedule(Schedule.spaced("2 seconds")),
+    Effect.forkScoped,
   );
 
   const strings = Schema.Array(Schema.String);

@@ -1,15 +1,35 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { inflateSync } from "node:zlib";
-import { createStudio } from "./Studio.ts";
+import { readOwner } from "./Ownership.ts";
+import { createStudio, recoverStudio } from "./Studio.ts";
 
-const worktree = await mkdtemp(join(tmpdir(), "hephaistos-studio-"));
+const pluginSource = resolve("apps/studio-plugin/Companion.lua");
+if (process.argv[2] === "--launch-child") {
+  const [, , , home, id] = process.argv;
+  assert(home && id);
+  const studio = await createStudio({
+    dataDirectory: home,
+    threadId: id,
+    worktree: join(home, "worktrees", id),
+    env: process.env,
+    pluginSource,
+    desktop: "hidden",
+  });
+  console.log(studio.studio.pid);
+  process.exit(0);
+}
+
+const dataDirectory = await realpath(await mkdtemp(join(tmpdir(), "hephaistos-studio-")));
+const threadId = randomUUID();
+const worktree = join(dataDirectory, "worktrees", threadId);
+await mkdir(worktree, { recursive: true });
 const env = { ...process.env };
 const user = env.USERPROFILE;
 assert(user);
@@ -39,12 +59,39 @@ try {
   await run("bun", "install", "--ignore-scripts");
   safe = false;
   const options = {
-    threadId: randomUUID(),
+    threadId,
+    dataDirectory,
     worktree,
     env,
-    pluginSource: resolve("apps/studio-plugin/Companion.lua"),
+    pluginSource,
     desktop: "hidden" as const,
   };
+  if (process.argv.includes("--recover")) {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [import.meta.filename, "--launch-child", dataDirectory, threadId],
+      { env },
+    );
+    const pid = Number(stdout.trim());
+    assert(Number.isSafeInteger(pid) && pid > 0);
+    const owner = await readOwner(dataDirectory);
+    assert(owner);
+    const plugin = join(
+      user,
+      "AppData",
+      "Local",
+      "Roblox",
+      "Plugins",
+      `Hephaistos-${owner.sessionId}.lua`,
+    );
+    await access(plugin);
+    process.kill(pid, 0);
+    await recoverStudio(dataDirectory, env);
+    assert.equal(await readOwner(dataDirectory), undefined);
+    await assert.rejects(access(plugin), { code: "ENOENT" });
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    console.log("Recovered after owner exit. Studio PID, plugin and ownership record gone.");
+  }
   const studio = await createStudio(options);
   try {
     console.log(
@@ -56,10 +103,7 @@ try {
       studio.rojo.port,
     );
     console.log("Companion", studio.companionVersion, "paired with the launched Rojo session");
-    await assert.rejects(
-      createStudio({ ...options, threadId: randomUUID() }),
-      /already has a Forge session/,
-    );
+    await assert.rejects(createStudio(options), /recovery is pending/);
     console.log("Rejected a second owner");
     await assert.rejects(studio.query({ path: ["Absent"] }), /Missing child/);
     assert.ok(
@@ -128,6 +172,6 @@ try {
     safe = true;
   }
 } finally {
-  if (safe) await rm(worktree, { recursive: true, force: true });
+  if (safe) await rm(dataDirectory, { recursive: true, force: true });
   else console.error("Retained for diagnosis", worktree);
 }
