@@ -79,7 +79,7 @@ function launch(first: boolean) {
           !NodeFS.existsSync(NodePath.join(folder, ".git", "HEAD"))
         )
           failures.push("game was not created or reopened");
-      } else if (report.projectCount !== 0 || !report.text.includes("No projects yet."))
+      } else if (report.projectCount !== 0 || !report.text.includes("Create your first game"))
         failures.push("the empty project list is not shown");
     } else {
       failures.push("the app wrote no report");

@@ -32,19 +32,30 @@ const readPage = (parent: string | undefined) => `(async () => {
         observer.disconnect();
         reject(new Error("Window did not reach expected state: " + document.body.innerText.slice(0, 300)));
       }, timeout);
-      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
     });
   };
-  await waitFor(() => document.querySelector("dl") && (document.querySelector("aside li") || document.body.innerText.includes("No projects yet.")));
-  const rows = Object.fromEntries([...document.querySelectorAll("dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
+  const find = (selector) => document.querySelector(selector);
+  const tabs = '[aria-label="Open projects"] [role="tab"]';
+  const active = tabs + '[aria-selected="true"]';
+  const modal = '[role="dialog"]';
+  const option = modal + ' [role="option"]';
+  const switcher = 'button[aria-keyshortcuts="Control+P"]';
+  await waitFor(() => find("#system"));
+  find("#system").click();
+  await waitFor(() => find(modal + " dl"));
+  const rows = Object.fromEntries([...document.querySelectorAll(modal + " dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
   const appInfo = {
     appVersion: rows.Hephaistos, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
     nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
   };
+  find(modal + ' button[aria-label="Close"]').click();
+  await waitFor(() => !find(modal));
   const parent = ${JSON.stringify(parent)};
   if (parent) {
     document.querySelector('button[aria-label="New project"]').click();
-    const form = document.querySelector("dialog[open] form");
+    await waitFor(() => find(modal + " form"));
+    const form = find(modal + " form");
     const fill = (name, value) => {
       const input = form.elements.namedItem(name);
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
@@ -53,15 +64,32 @@ const readPage = (parent: string | undefined) => `(async () => {
     fill("name", "Smoke Game");
     fill("parentFolder", parent);
     form.requestSubmit();
-    await waitFor(() => document.querySelector("aside li") || form.querySelector('[role="alert"]'), 300000);
+    await waitFor(() => (!find(modal) && find(active)) || form.querySelector('[role="alert"]'), 300000);
     const error = form.querySelector('[role="alert"]');
     if (error) throw new Error(error.textContent);
+  }
+  const game = find(active)?.textContent;
+  if (game && !parent) {
+    find('button[aria-label="Close Smoke Game"]').click();
+    await waitFor(() => !find(active));
+  }
+  find(switcher).click();
+  await waitFor(() => find(option) || find(modal)?.innerText.includes("No projects yet."));
+  const projectCount = document.querySelectorAll(option).length;
+  if (projectCount && game !== "Smoke Game") throw new Error("Saved game did not open in a tab");
+  if (game) {
+    find(option).click();
+    await waitFor(() => !find(modal) && find(active)?.textContent === game && find('[role="tabpanel"]'));
+    if (document.querySelectorAll(tabs).length !== 1) throw new Error("Duplicate project tabs");
+  } else {
+    find(modal + ' button[aria-label="Close"]').click();
+    await waitFor(() => !find(modal));
   }
   await new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
     setTimeout(resolve, 1000);
   });
-  return { title: document.title, appInfo, projectCount: document.querySelectorAll("aside li").length, text: document.body.innerText };
+  return { title: document.title, appInfo, projectCount, text: document.body.innerText };
 })()`;
 
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */
@@ -73,6 +101,8 @@ export const run = Effect.fn("Smoke.run")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
+  // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
+  window.webContents.setBackgroundThrottling(false);
   const page = yield* Effect.tryPromise({
     try: () =>
       window.webContents.executeJavaScript(
