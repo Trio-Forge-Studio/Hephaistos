@@ -42,6 +42,13 @@ child.on("exit", (code) => {
       `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
         `SQLite ${info.sqliteVersion}, ${report.projectCount} projects\n`,
     );
+    // A unit test proves nothing about the app if it ran on another Node.
+    if (info.nodeVersion !== process.versions.node) {
+      failures.push(
+        `Electron embeds Node ${info.nodeVersion} but the tooling runs on Node ${process.versions.node}: ` +
+          "set .node-version and engines.node to the Node inside Electron",
+      );
+    }
     if (info.dataDirectory !== home) failures.push(`data folder is ${info.dataDirectory}`);
     if (!NodeFS.existsSync(info.databasePath)) failures.push("the database file was not created");
     if (!report.text.includes("No projects yet."))

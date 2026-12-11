@@ -49,7 +49,7 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 - **Services.** A service is a `Context.Service` class with a `static readonly layer`. `src/main/main.ts` is the only place that puts the layers together.
 - **Errors.** An error is a `Schema.TaggedError`. Main-process code uses no `try`, no `throw` and no `async`, except inside a callback that Electron calls.
 - **The bridge.** To add a call from the page to the main process, add the channel in `src/shared/channels.ts`, its result schema in `src/shared/contract.ts`, the handler in `src/main/app/Hub.ts`, and the function in `src/preload/preload.ts`. The preload imports nothing but `channels.ts` and Electron.
-- **Node 24 in the main process.** Electron 45 embeds Node 24. The tooling runs on Node 26.
+- **One Node version.** The main process runs on the Node inside Electron, and `.node-version` names the same version for the tooling and the tests. When you update Electron, update `.node-version` and `engines.node` in `package.json` with it. `vp run smoke` fails when they differ.
 
 ## Rules
 

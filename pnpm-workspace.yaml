@@ -9,8 +9,7 @@ catalog:
   "@effect/tsgo": 0.76.2
   "@effect/vitest": 4.2.1
   "@tailwindcss/vite": 4.3.5
-  # The main process runs on the Node that Electron embeds (24.23.0 in Electron 45),
-  # so its types stay on 24 while the tooling runs on Node 26.
+  # Electron 45 embeds Node 24.23.0, and `.node-version` names the same Node for the tooling.
   "@types/node": 24.19.5
   "@types/react": 19.3.3
   "@types/react-dom": 19.3.0

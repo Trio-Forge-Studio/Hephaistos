@@ -176,25 +176,25 @@ The template starts from the old one (see [Lessons](lessons.md#the-game-template
 
 The hub is built on [Effect](https://effect.website) 4, in one pnpm monorepo. [t3code](https://github.com/pingdotgg/t3code) is an Electron app built the same way, and it is our reference. Look at how it solves a problem before you invent a pattern.
 
-| Part            | Choice                                                                                                |
-| --------------- | ----------------------------------------------------------------------------------------------------- |
-| Toolchain       | Vite+ (`vp`): Vite, Vitest, Oxlint, Oxfmt and tsdown behind one command                               |
-| Package manager | pnpm                                                                                                  |
-| Node            | Node 26 for the tooling, the tests and the scripts. The main process runs on the Node inside Electron |
-| Shell           | Electron                                                                                              |
-| Language        | TypeScript 7, checked by `@effect/tsgo`                                                               |
-| Core            | Effect: services and layers, schemas, typed errors, config                                            |
-| UI              | React, Tailwind CSS, and Effect atoms for state                                                       |
-| Storage         | SQLite through `node:sqlite`, with Drizzle ORM on the Effect SQL client                               |
-| Agents          | The Claude Agent SDK, then the Codex SDK                                                              |
-| Diagrams        | [Pele](https://github.com/obsidianmd/pele)                                                            |
-| Code views      | [Pierre](https://github.com/pierrecomputer/pierre): highlights, diffs and trees                       |
+| Part            | Choice                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| Toolchain       | Vite+ (`vp`): Vite, Vitest, Oxlint, Oxfmt and tsdown behind one command                   |
+| Package manager | pnpm                                                                                      |
+| Node            | The Node inside Electron, and the same version for the tooling, the tests and the scripts |
+| Shell           | Electron                                                                                  |
+| Language        | TypeScript 7, checked by `@effect/tsgo`                                                   |
+| Core            | Effect: services and layers, schemas, typed errors, config                                |
+| UI              | React, Tailwind CSS, and Effect atoms for state                                           |
+| Storage         | SQLite through `node:sqlite`, with Drizzle ORM on the Effect SQL client                   |
+| Agents          | The Claude Agent SDK, then the Codex SDK                                                  |
+| Diagrams        | [Pele](https://github.com/obsidianmd/pele)                                                |
+| Code views      | [Pierre](https://github.com/pierrecomputer/pierre): highlights, diffs and trees           |
 
 Every exact version is in one place, the catalog of `pnpm-workspace.yaml`. The Claude Agent SDK, Pele and Pierre join the catalog with the first code that uses them.
 
 Three versions are held back on purpose:
 
-- **Node inside Electron.** Electron 45 embeds Node 24, and Node 26 is only in the Electron 47 nightlies. Until then, code for the main process must run on Node 24.
+- **Node 24.23.0.** The hub has no server outside Electron, so all its code runs on the Node that Electron embeds: 24.23.0 in Electron 45.7.0. `.node-version` names the same version, so a unit test runs on the Node the app runs on. A newer Node would only run the tooling. Change the two together: `vp run smoke` fails when they differ.
 - **Vite+ 1.9.0.** `@effect/tsgo` 0.76.2 refuses the TypeScript build inside Vite+ 1.10.0.
 - **Drizzle ORM 1.0.0-rc.6.** It is a release candidate. No stable release has the Effect 4 driver for SQLite yet.
 
