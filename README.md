@@ -1,15 +1,13 @@
 # Hephaistos
 
-Hephaistos is a Windows app for building Roblox games with coding agents. Its job is to let an agent verify its own work. The agent builds the game, syncs it to Roblox Studio and reads the evidence, and no person clicks in Studio.
+Hephaistos is a desktop hub where coding agents build a Roblox game, from an empty folder to a published place. It holds the projects, the Claude Code and Codex agents that work on them, a memory per project, and the tools that let an agent check its own work.
 
-The project is in phase 1. Phase 0 ran trials on the tools that Hephaistos relies on. Phase 1 builds the engine first.
+The project restarted on 11 December 2026. Nothing is built yet.
 
-| Folder | Content |
+| Document | Content |
 |---|---|
-| [`games/nest-raid/`](games/nest-raid/README.md) | Nest Raid, the small roblox-ts game that every trial runs against. |
-| [`trials/`](trials/README.md) | The phase 0 trials and their results. |
-| [`engine/`](engine/README.md) | The engine, a Rust command named `heph` with no UI. An agent calls it to check its work. |
-| [`template/`](template/README.md) | The game template. `template/game/` holds the files of a new game, and the scripts next to it create a game and check it. |
+| [`docs/spec.md`](docs/spec.md) | What the hub does, its architecture, the roadmap, and what selling it would need |
+| [`docs/lessons.md`](docs/lessons.md) | What the first Hephaistos proved about Studio, ree, the compiler, the playtest verdict and the template |
 
 ## Contributing
 

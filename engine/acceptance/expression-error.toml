@@ -1,6 +1,0 @@
-format = 1
-summary = "An expression error makes the replay inconclusive."
-
-[[step]]
-id = "expression-raises"
-expect = [{ client = 'error("heph acceptance expression error")' }]

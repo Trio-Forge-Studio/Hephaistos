@@ -1,8 +1,0 @@
-format = 1
-summary = "The player joins."
-
-[[step]]
-id = "join"
-screenshot = "join"
-timeout = 0
-obsolete = true
