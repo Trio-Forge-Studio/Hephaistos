@@ -287,3 +287,45 @@ function SystemRows({ info }: { readonly info: AppInfo }) {
     </dl>
   );
 }
+
+export function ProjectDialogs({
+  dialog,
+  dismiss,
+  projects,
+  tabs,
+  open,
+  refresh,
+  create,
+}: {
+  readonly dialog: "projects" | "new" | "system";
+  readonly dismiss: () => void;
+  readonly projects: readonly Project[];
+  readonly tabs: ProjectTabs;
+  readonly open: (id: ProjectId) => void;
+  readonly refresh: () => void;
+  readonly create: () => void;
+}) {
+  if (dialog === "projects")
+    return (
+      <ProjectSwitcher
+        open
+        dismiss={dismiss}
+        projects={projects}
+        tabs={tabs}
+        select={open}
+        create={create}
+      />
+    );
+  if (dialog === "new")
+    return (
+      <NewProject
+        open
+        dismiss={dismiss}
+        created={(project) => {
+          open(project.id);
+          refresh();
+        }}
+      />
+    );
+  return <System open dismiss={dismiss} />;
+}

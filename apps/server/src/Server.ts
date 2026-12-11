@@ -39,6 +39,7 @@ export const layer = (
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
+        declineReview: approvals.decline,
         watchReview: ({ threadId }) => approvals.watch(threadId),
         requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),
         watchStudio: () => studio.watch,

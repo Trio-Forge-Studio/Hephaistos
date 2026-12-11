@@ -205,7 +205,7 @@ export const makeRun = (start: Start) => (input: AgentInput) =>
               type: "preset",
               preset: "claude_code",
               append:
-                "Read the worktree's CLAUDE.md and AGENTS.md if present. Use the hephaistos MCP tools for builds and Studio operations.",
+                "Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the hephaistos MCP tools for builds and Studio operations. Only request staging publication when the user asks.",
             },
             tools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
             strictMcpConfig: true,

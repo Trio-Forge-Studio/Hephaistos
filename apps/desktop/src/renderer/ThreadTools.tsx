@@ -12,6 +12,7 @@ import {
   closeStudioAtom,
   openStudioAtom,
   requestReviewAtom,
+  declineReviewAtom,
   reviewAtom,
   studioAtom,
 } from "./atoms.ts";
@@ -30,12 +31,13 @@ export function ThreadTools({
   const request = useAtomSet(requestReviewAtom, { mode: "promiseExit" });
   const [dialog, setDialog] = useState<Review>();
   const [busy, setBusy] = useState(false);
-  const [published, setPublished] = useState<number>();
+  const decline = useAtomSet(declineReviewAtom, { mode: "promiseExit" });
   const state = AsyncResult.isSuccess(studio) ? studio.value : null;
   const mine = state?.threadId === thread.id;
   const ready = mine && state.phase === "ready";
   const starting = mine && state.phase === "starting";
-  const report = AsyncResult.isSuccess(review) ? review.value : null;
+  const report = AsyncResult.isSuccess(review) ? review.value.pending : null;
+  const published = AsyncResult.isSuccess(review) ? review.value.last : null;
   const action = async <A,>(task: Promise<Exit.Exit<A, unknown>>) => {
     setBusy(true);
     onError("");
@@ -50,7 +52,20 @@ export function ThreadTools({
   };
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {published && <span className="text-xs text-success">Staging v{published}</span>}
+      {published && (
+        <span
+          className="text-xs text-success"
+          title={
+            published.commit +
+            " · Place " +
+            published.placeId +
+            " · " +
+            new Date(published.acceptedAt).toLocaleString()
+          }
+        >
+          Staging v{published.version}
+        </span>
+      )}
       {ready && (
         <span
           className="text-xs text-success"
@@ -91,7 +106,6 @@ export function ThreadTools({
           }
           const latest = await action(request(thread.id));
           if (latest) {
-            setPublished(undefined);
             setDialog(latest);
           }
         }}
@@ -102,11 +116,13 @@ export function ThreadTools({
       {dialog && (
         <ReviewDialog
           review={dialog}
+          stale={!!report && report.requestId !== dialog.requestId}
           dismiss={() => setDialog(undefined)}
-          published={(version) => {
-            setDialog(undefined);
-            setPublished(version);
-          }}
+          decline={() =>
+            void action(decline({ threadId: thread.id, requestId: dialog.requestId })).then(() =>
+              setDialog(undefined),
+            )
+          }
         />
       )}
     </div>
@@ -115,12 +131,14 @@ export function ThreadTools({
 
 function ReviewDialog({
   review,
+  stale,
   dismiss,
-  published,
+  decline,
 }: {
   readonly review: Review;
+  readonly stale: boolean;
   readonly dismiss: () => void;
-  readonly published: (version: number) => void;
+  readonly decline: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -137,7 +155,7 @@ function ReviewDialog({
         className="space-y-4 p-5"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (busy) return;
+          if (busy || stale) return;
           const fields = new FormData(event.currentTarget);
           const field = (name: string) => {
             const value = fields.get(name);
@@ -157,7 +175,7 @@ function ReviewDialog({
               apiKey: field("apiKey"),
             });
             const result = Schema.decodeUnknownSync(StagingResult)(response);
-            if (result.ok) published(result.version);
+            if (result.ok) dismiss();
             else setError(result.message);
           } catch {
             setError("Could not confirm the upload. Check staging before retrying.");
@@ -181,6 +199,7 @@ function ReviewDialog({
               inputMode="numeric"
               pattern="[1-9][0-9]{0,18}"
               defaultValue={review.universeId}
+              readOnly={!!review.universeId}
               required
             />
           </label>
@@ -191,6 +210,7 @@ function ReviewDialog({
               inputMode="numeric"
               pattern="[1-9][0-9]{0,18}"
               defaultValue={review.placeId}
+              readOnly={!!review.placeId}
               required
             />
           </label>
@@ -205,19 +225,27 @@ function ReviewDialog({
           />
         </label>
         <p className="text-xs text-muted">
-          Use a key restricted to staging. After you accept, the desktop encrypts the key for this
-          project.
+          Use a key restricted to staging. After a successful upload, the desktop encrypts the key
+          for this project.
         </p>
+        {stale && (
+          <p role="alert" className="text-warning">
+            A newer request is available. Close this review and open the new one.
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-danger">
             {error}
           </p>
         )}
         <div className="flex justify-end gap-2">
+          <button type="button" className="toolbar mr-auto" disabled={busy} onClick={decline}>
+            Decline
+          </button>
           <button type="button" className="secondary" disabled={busy} onClick={dismiss}>
             Close
           </button>
-          <button type="submit" className="primary" disabled={busy}>
+          <button type="submit" className="primary" disabled={busy || stale}>
             {busy ? "Awaiting publication…" : "Confirm destination…"}
           </button>
         </div>

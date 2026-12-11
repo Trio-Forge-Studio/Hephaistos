@@ -3,13 +3,18 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project, ProjectId } from "@hephaistos/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
-import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { projectsAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
-import { NewProject, ProjectSwitcher, System } from "./Dialogs.tsx";
 import { StarterBrick } from "./StarterBrick.tsx";
-import { Workspace } from "./Workspace.tsx";
+
+const Workspace = lazy(() =>
+  import("./Workspace.tsx").then((module) => ({ default: module.Workspace })),
+);
+const Dialogs = lazy(() =>
+  import("./Dialogs.tsx").then(({ ProjectDialogs }) => ({ default: ProjectDialogs })),
+);
 
 const storageKey = "project-tabs";
 type DialogName = "projects" | "new" | "system";
@@ -206,7 +211,9 @@ function ProjectShell({
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
           <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <Workspace key={current.id} project={current} />
+            <Suspense fallback={<p className="p-5 text-muted">Opening workspace…</p>}>
+              <Workspace key={current.id} project={current} />
+            </Suspense>
           </Tabs.Panel>
         ) : !tabs.active ? (
           <Home
@@ -221,23 +228,19 @@ function ProjectShell({
           </p>
         )}
       </main>
-      <ProjectSwitcher
-        open={dialog === "projects"}
-        dismiss={dismiss}
-        projects={projects}
-        tabs={tabs}
-        select={open}
-        create={() => setDialog("new")}
-      />
-      <NewProject
-        open={dialog === "new"}
-        dismiss={dismiss}
-        created={(project) => {
-          open(project.id);
-          refresh();
-        }}
-      />
-      <System open={dialog === "system"} dismiss={dismiss} />
+      {dialog && (
+        <Suspense fallback={null}>
+          <Dialogs
+            dialog={dialog}
+            dismiss={dismiss}
+            projects={projects}
+            tabs={tabs}
+            open={open}
+            refresh={refresh}
+            create={() => setDialog("new")}
+          />
+        </Suspense>
+      )}
     </Tabs.Root>
   );
 }

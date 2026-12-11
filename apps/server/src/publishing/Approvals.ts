@@ -10,6 +10,7 @@ import {
   ThreadId,
 } from "@hephaistos/contracts";
 import { desc, eq } from "drizzle-orm";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -33,12 +34,53 @@ export const make = Effect.fn("Approvals.make")(function* (
   const db = yield* Database;
   const gate = yield* Semaphore.make(1);
   const pending = yield* SubscriptionRef.make<ReadonlyMap<string, Review>>(new Map());
+  const answers = new Map<string, Deferred.Deferred<StagingResult>>();
+  const resolve = (id: string, result: StagingResult) => {
+    const answer = answers.get(id);
+    if (answer) Deferred.doneUnsafe(answer, Effect.succeed(result));
+    answers.delete(id);
+  };
+  const settle = Effect.fnUntraced(function* (
+    threadId: string,
+    requestId: string,
+    result: StagingResult,
+  ) {
+    const current = yield* SubscriptionRef.get(pending);
+    if (current.get(threadId)?.requestId !== requestId) return yield* Effect.void;
+    const next = new Map(current);
+    next.delete(threadId);
+    yield* SubscriptionRef.set(pending, next);
+    resolve(requestId, result);
+    return yield* Effect.void;
+  });
+  const decline = ({ threadId, requestId }: { threadId: string; requestId: string }) =>
+    settle(threadId, requestId, failed("Staging request declined.")).pipe(gate.withPermits(1));
   const watch = (threadId: string) =>
     SubscriptionRef.changes(pending).pipe(
       Stream.map((list) => list.get(threadId) ?? null),
       Stream.changes,
+      Stream.mapEffect((review) =>
+        db
+          .select({
+            version: publications.version,
+            commit: publications.commit,
+            placeId: publications.placeId,
+            acceptedAt: publications.acceptedAt,
+          })
+          .from(publications)
+          .where(eq(publications.threadId, threadId))
+          .orderBy(desc(publications.acceptedAt))
+          .limit(1)
+          .pipe(
+            Effect.map((rows) => ({ pending: review, last: rows[0] ?? null })),
+            Effect.mapError(unavailable),
+          ),
+      ),
     );
-  const request = Effect.fn("Approvals.request")(function* (thread: Thread) {
+  const request = Effect.fn("Approvals.request")(function* (
+    thread: Thread,
+    answer: Deferred.Deferred<StagingResult> | undefined,
+  ) {
     const [last] = yield* db
       .select()
       .from(publications)
@@ -59,6 +101,9 @@ export const make = Effect.fn("Approvals.make")(function* (
       universeId: last?.universeId ?? "",
       placeId: last?.placeId ?? "",
     };
+    const previous = (yield* SubscriptionRef.get(pending)).get(thread.id);
+    if (previous) resolve(previous.requestId, failed("A newer staging review replaced this one."));
+    if (answer) answers.set(review.requestId, answer);
     yield* SubscriptionRef.update(pending, (list) => new Map(list).set(thread.id, review));
     return review;
   }, gate.withPermits(1));
@@ -79,8 +124,12 @@ export const make = Effect.fn("Approvals.make")(function* (
           Effect.mapError(unavailable),
         );
         if (thread.folder !== folder) return yield* problem("Thread ownership changed.");
-        const review = yield* request(thread);
-        return { structuredContent: { commit: review.commit, status: "Awaiting human approval" } };
+        const answer = yield* Deferred.make<StagingResult>();
+        const review = yield* request(thread, answer);
+        const decision = yield* Deferred.await(answer).pipe(
+          Effect.onInterrupt(() => decline(review)),
+        );
+        return { structuredContent: { commit: review.commit, ...decision } };
       }).pipe(
         Effect.catch((error) =>
           Effect.succeed({ isError: true, structuredContent: { message: error.message } }),
@@ -102,9 +151,8 @@ export const make = Effect.fn("Approvals.make")(function* (
     ) {
       return failed("This review expired. Request a new review before publishing.");
     }
-    const next = new Map(queue);
-    next.delete(threadId);
-    yield* SubscriptionRef.set(pending, next);
+    if (review.placeId && (review.placeId !== placeId || review.universeId !== universeId))
+      return failed("This project already has a different staging destination.");
     const record = {
       id: requestId,
       threadId,
@@ -122,7 +170,22 @@ export const make = Effect.fn("Approvals.make")(function* (
       placeId,
       universeId,
       apiKey,
-    });
+    }).pipe(
+      Effect.tapError((error) =>
+        "uncertain" in error && error.uncertain
+          ? settle(threadId, requestId, failed(error.message))
+          : Effect.void,
+      ),
+    );
+    for (const entry of queue.values()) {
+      if (entry.projectId === projectId && entry.threadId !== threadId) {
+        yield* settle(
+          entry.threadId,
+          entry.requestId,
+          failed("Staging changed. Request a fresh review."),
+        );
+      }
+    }
     yield* db
       .insert(publications)
       .values({ ...record, version })
@@ -134,15 +197,17 @@ export const make = Effect.fn("Approvals.make")(function* (
               " but the local record could not be saved. Check Roblox before retrying.",
           ),
         ),
+        Effect.ensuring(settle(threadId, requestId, { ok: true, version })),
       );
     return { ok: true, version } satisfies StagingResult;
   });
   const accept = (input: StagingInput, thread: Thread) =>
     finish(input, thread).pipe(
+      Effect.uninterruptible,
       gate.withPermits(1),
       Effect.catch((error) => Effect.succeed(failed(error.message))),
     );
-  return { watch, request, accept, tool };
+  return { watch, request: (thread: Thread) => request(thread, undefined), decline, accept, tool };
 });
 
 type Verify = (id: ThreadId) => Effect.Effect<Thread, Error>;

@@ -89,3 +89,7 @@ export const requestReviewAtom = runtime.fn((threadId: ThreadId) =>
 export const reviewAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchReview({ threadId })))),
 );
+
+export const declineReviewAtom = runtime.fn((input: { threadId: ThreadId; requestId: string }) =>
+  Session.use(({ client }) => client.declineReview(input)),
+);

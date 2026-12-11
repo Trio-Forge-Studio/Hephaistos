@@ -112,6 +112,16 @@ export const StagingResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
 ]);
 export type StagingResult = typeof StagingResult.Type;
+export const Publication = Schema.Struct({
+  version: Schema.Int,
+  commit: hash,
+  placeId: targetId,
+  acceptedAt: Schema.String,
+});
+export const ReviewStatus = Schema.Struct({
+  pending: Schema.NullOr(Review),
+  last: Schema.NullOr(Publication),
+});
 export const PublishCommand = Schema.Struct({
   type: Schema.Literal("publish"),
   nonce: Schema.String,
@@ -127,7 +137,16 @@ const thread = { threadId: ThreadId };
 const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
-  Rpc.make("watchReview", { payload: thread, stream: true, success: Schema.NullOr(Review) }),
+  Rpc.make("watchReview", {
+    payload: thread,
+    stream: true,
+    success: ReviewStatus,
+    error: ThreadError,
+  }),
+  Rpc.make("declineReview", {
+    payload: { ...thread, requestId: Schema.String },
+    error: ThreadError,
+  }),
   Rpc.make("requestReview", { payload: thread, success: Review, error: ThreadError }),
   Rpc.make("watchStudio", { stream: true, success: StudioState }),
   Rpc.make("openStudio", { payload: thread, error: ThreadError }),

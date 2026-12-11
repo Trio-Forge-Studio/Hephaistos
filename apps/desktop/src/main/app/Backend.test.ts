@@ -52,6 +52,7 @@ it.live("the parent sends staging approval only to its child and correlates the 
       serverPath,
       `
     process.on("message",({type,nonce,input})=>{
+      if(input.placeId==="99"){process.disconnect();return;}
       process.send({type:"result",nonce:"wrong",result:{ok:true,version:9}});
       if(type==="publish"&&input.apiKey==="fixture"&&!Object.values(process.env).includes("fixture"))
         process.send({type:"result",nonce,result:{ok:true,version:42}});
@@ -59,15 +60,21 @@ it.live("the parent sends staging approval only to its child and correlates the 
     process.send({port:1,token:require("node:crypto").randomBytes(32).toString("hex")});
   `,
     );
+    const input = {
+      projectId: ProjectId.make(randomUUID()),
+      threadId: ThreadId.make(randomUUID()),
+      commit: "1".repeat(40),
+      placeId: "1",
+      universeId: "2",
+      requestId: randomUUID(),
+      apiKey: "fixture",
+    };
     const result = yield* Backend.supervise((_connection, _pid, publish) =>
-      publish({
-        projectId: ProjectId.make(randomUUID()),
-        threadId: ThreadId.make(randomUUID()),
-        commit: "1".repeat(40),
-        placeId: "1",
-        universeId: "2",
-        requestId: randomUUID(),
-        apiKey: "fixture",
+      Effect.gen(function* () {
+        const reply = yield* publish(input);
+        const lost = yield* publish({ ...input, placeId: "99" });
+        assert.isFalse(lost.ok);
+        return reply;
       }),
     ).pipe(Effect.provide(AppPaths.layer(paths)));
     assert.deepStrictEqual(result, { ok: true, version: 42 });

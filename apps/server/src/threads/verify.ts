@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, fork } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Connection } from "@hephaistos/contracts";
+import { Connection, PublishReply, type Review } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -17,7 +17,10 @@ const parentFolder = await mkdtemp(join(tmpdir(), "hephaistos-agent-"));
 const home = join(parentFolder, "home");
 await mkdir(home);
 const execPath = process.execPath;
-const runServer = async <A>(task: (connection: Connection) => Promise<A>) => {
+type CheckExpired = (review: Review) => Promise<void>;
+const runServer = async <A>(
+  task: (connection: Connection, checkExpired: CheckExpired) => Promise<A>,
+) => {
   const child = fork(resolve("apps/server/dist/server.cjs"), [], {
     execPath,
     execArgv: [],
@@ -32,7 +35,30 @@ const runServer = async <A>(task: (connection: Connection) => Promise<A>) => {
   const exit = once(child, "exit");
   try {
     const [value] = await Promise.race([once(child, "message"), exit]);
-    return await task(Schema.decodeUnknownSync(Connection)(value));
+    const checkExpired: CheckExpired = async ({ commit, projectId, threadId, requestId }) => {
+      const reply = once(child, "message", { signal: AbortSignal.timeout(10000) });
+      const nonce = randomUUID();
+      child.send({
+        type: "publish",
+        nonce,
+        input: {
+          commit,
+          projectId,
+          threadId,
+          requestId,
+          placeId: "1",
+          universeId: "1",
+          apiKey: "",
+        },
+      });
+      const [message] = await reply;
+      const response = Schema.decodeUnknownSync(PublishReply)(message);
+      assert.equal(response.nonce, nonce);
+      assert(!response.result.ok);
+      assert.match(response.result.message, /review expired/);
+      console.log("The server rejected a declined review on the private IPC channel.");
+    };
+    return await task(Schema.decodeUnknownSync(Connection)(value), checkExpired);
   } finally {
     if (child.connected) child.disconnect();
     const [code] = await exit;
@@ -41,7 +67,7 @@ const runServer = async <A>(task: (connection: Connection) => Promise<A>) => {
 };
 
 const change = String(1000 + Math.floor(Math.random() * 8000));
-const result = await runServer((connection) =>
+const result = await runServer((connection, checkExpired) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const client = yield* connect(connection);
@@ -155,7 +181,9 @@ const result = await runServer((connection) =>
       const review = yield* client.requestReview({ threadId });
       assert.equal(review.commit, git("rev-parse", "HEAD"));
       assert(review.diff.includes("startingCount: " + change));
-      console.log("Review matches the committed change. No upload requested.");
+      console.log("Review matches the committed change.");
+      yield* client.declineReview({ threadId, requestId: review.requestId });
+      yield* Effect.promise(() => checkExpired(review));
       return { threadId, messages };
     }).pipe(Effect.scoped, Effect.timeout("10 minutes")),
   ),

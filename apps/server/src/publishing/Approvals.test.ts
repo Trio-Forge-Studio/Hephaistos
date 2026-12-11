@@ -4,6 +4,7 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { it, assert } from "@effect/vitest";
 import { ProjectId, ThreadId, type Thread } from "@hephaistos/contracts";
+import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -66,9 +67,13 @@ it.live(
           return { version: 42 };
         }),
       );
-      const request = yield* gate.tool.run({ threadId, folder }, {});
-      assert.equal(request.structuredContent.commit, approved);
-      const [review] = yield* gate.watch(threadId).pipe(Stream.take(1), Stream.runCollect);
+      const running = yield* Effect.forkScoped(gate.tool.run({ threadId, folder }, {}));
+      const [status] = yield* gate.watch(threadId).pipe(
+        Stream.filter((s) => !!s.pending),
+        Stream.take(1),
+        Stream.runCollect,
+      );
+      const review = status?.pending;
       assert.isOk(review);
       assert.match(review.diff, /\+reviewed/);
       const input = { ...review, universeId: "123", placeId: "456", apiKey: "synthetic" };
@@ -83,7 +88,13 @@ it.live(
         { concurrency: 2 },
       );
       assert.equal(responses.filter((result) => result.ok).length, 1);
+      const request = yield* Fiber.join(running);
+      assert.equal(request.structuredContent.commit, approved);
+      assert.equal(request.structuredContent.version, 42);
       assert.deepStrictEqual(uploads, [approved]);
+      const [restored] = yield* gate.watch(threadId).pipe(Stream.take(1), Stream.runCollect);
+      assert.equal(restored?.last?.version, 42);
+      assert.isNull(restored?.pending);
       const [row] = yield* db.select().from(publications);
       assert.equal(row?.commit, approved);
       assert.equal(row?.version, 42);
@@ -92,6 +103,12 @@ it.live(
       const next = yield* gate.request(thread);
       assert.match(next.diff, /\+newer/);
       assert.match(next.diff, /-reviewed/);
+      yield* gate.decline(next);
+      assert.isFalse(
+        (yield* gate.accept({ ...input, requestId: next.requestId, commit: next.commit }, thread))
+          .ok,
+      );
+      assert.deepStrictEqual(uploads, [approved]);
     }).pipe(Effect.scoped, Effect.provide(services)),
   20000,
 );

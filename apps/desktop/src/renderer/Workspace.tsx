@@ -1,4 +1,3 @@
-import { ThreadTools } from "./ThreadTools.tsx";
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Message, Project, Thread, ThreadId } from "@hephaistos/contracts";
 import * as Atom from "effect/reactivity/Atom";
@@ -15,6 +14,7 @@ import {
   sendMessageAtom,
   threadsAtom,
 } from "./atoms.ts";
+import { ThreadTools } from "./ThreadTools.tsx";
 
 const selectedThread = Atom.family(() =>
   Atom.make<ThreadId | undefined>(undefined).pipe(Atom.keepAlive),

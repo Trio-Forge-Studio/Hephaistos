@@ -56,17 +56,37 @@ const run = Backend.supervise((connection, pid, publish) =>
             });
             if (choice.response !== 1) return { ok: false, message: "Publication cancelled." };
             const project = { dataDirectory: paths.dataDirectory, projectId: input.projectId };
-            return runWithContext(
-              Effect.gen(function* () {
-                if (input.apiKey) yield* writeKey({ ...project, apiKey: input.apiKey });
-                const apiKey = yield* readKey(project);
-                return yield* publish({ ...input, apiKey });
-              }).pipe(
-                Effect.catch((error) =>
-                  Effect.succeed({ ok: false as const, message: error.message }),
+            const waitForUpload = (e: Electron.Event) => e.preventDefault();
+            owner.on("close", waitForUpload);
+            Electron.app.on("before-quit", waitForUpload);
+            try {
+              return await runWithContext(
+                Effect.gen(function* () {
+                  const apiKey = input.apiKey || (yield* readKey(project));
+                  const result = yield* publish({ ...input, apiKey });
+                  if (result.ok && input.apiKey) {
+                    yield* writeKey({ ...project, apiKey }).pipe(
+                      Effect.catch(() =>
+                        Effect.sync(() =>
+                          Electron.dialog.showErrorBox(
+                            "Staging published",
+                            "The upload succeeded but the key could not be saved. Re-enter it for your next upload.",
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  return result;
+                }).pipe(
+                  Effect.catch((error) =>
+                    Effect.succeed({ ok: false as const, message: error.message }),
+                  ),
                 ),
-              ),
-            );
+              );
+            } finally {
+              owner.off("close", waitForUpload);
+              Electron.app.off("before-quit", waitForUpload);
+            }
           },
         );
         Electron.ipcMain.handle(CHOOSE_FOLDER, async (event) => {
