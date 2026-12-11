@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
+import { inflateSync } from "node:zlib";
 import { createStudio } from "./Studio.ts";
 
 const worktree = await mkdtemp(join(tmpdir(), "hephaistos-studio-"));
@@ -81,6 +82,31 @@ try {
       return check();
     }
     await check();
+    const marker = randomUUID();
+    const output = await studio.run(
+      `print("${marker}") return game.ReplicatedStorage.Probe.Source`,
+    );
+    assert.equal(output.output, edit);
+    console.log("Edit Luau read the synced source");
+    assert.ok((await studio.logs()).some((entry) => entry.message.includes(marker)));
+    console.log("Found unique print in Studio logs");
+    const capture = await studio.screenshot();
+    const png = Buffer.from(capture.data, "base64");
+    assert.equal(png.readUInt32BE(16), capture.width);
+    assert.equal(png.readUInt32BE(20), capture.height);
+    const rows = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+    assert.equal(rows.length, capture.height * (1 + 4 * capture.width));
+    assert.ok(new Set(rows).size > 16, "Expected a non-uniform viewport");
+    console.log("Captured PNG", capture.width, capture.height, png.length);
+    await assert.rejects(studio.run('error("intentional")'), /intentional/);
+    await assert.rejects(studio.run('return string.rep("x", 1048576)'), /exceeds/);
+    await assert.rejects(
+      studio.run('task.wait(12) workspace:SetAttribute("Late", true)'),
+      /timed out/,
+    );
+    await delay(3000);
+    assert.equal((await studio.run('return workspace:GetAttribute("Late")')).output, "nil");
+    console.log("Recovered from errors, large output and cancelled yielding Luau");
   } finally {
     await Promise.all([studio.close(), studio.close()]);
     await assert.rejects(
