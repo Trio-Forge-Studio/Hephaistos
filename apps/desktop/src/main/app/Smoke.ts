@@ -41,8 +41,17 @@ const readPage = (parent: string | undefined) => `(async () => {
   const modal = '[role="dialog"]';
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
-  await waitFor(() => find("#system"));
-  find("#system").click();
+  await waitFor(() => find(switcher));
+  const overlay = navigator.windowControlsOverlay;
+  if (${process.platform === "win32"}) {
+    const area = overlay?.getTitlebarAreaRect();
+    const bar = find("header");
+    if (!overlay?.visible || !area || area.width >= innerWidth || area.height < 30 ||
+        find('header button[aria-label="New project"]').getBoundingClientRect().right > area.right ||
+        getComputedStyle(bar).webkitAppRegion !== "drag" || getComputedStyle(find(switcher)).webkitAppRegion !== "no-drag")
+      throw new Error("Windows title bar does not reserve the caption controls: " + JSON.stringify({area, width:innerWidth, visible:overlay?.visible, region:getComputedStyle(bar).webkitAppRegion}));
+  }
+  window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}));
   await waitFor(() => find(modal + " dl"));
   const rows = Object.fromEntries([...document.querySelectorAll(modal + " dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
   const appInfo = {
@@ -95,6 +104,13 @@ const readPage = (parent: string | undefined) => `(async () => {
     }
     await waitFor(()=>find('[name="prompt"]')||find('[role="alert"]'),120000);
     if(!find('[name="prompt"]')||!document.body.innerText.includes("Counter updates")) throw new Error("Thread did not open: "+document.body.innerText.slice(0,400));
+    const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
+    if(!button)throw new Error("Missing staging review action");
+    button.click();
+    await waitFor(()=>find(modal+' [name="placeId"]') || find('[role="alert"]'));
+    if(!find(modal+' [name="apiKey"]') || !/^[a-f0-9]{40,64}$/.test(find(modal+" .font-mono").innerText)) throw new Error("The staging review did not show a commit");
+    find(modal+' button[aria-label="Close"]').click();
+    await waitFor(()=>!find(modal));
   }
   await new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));

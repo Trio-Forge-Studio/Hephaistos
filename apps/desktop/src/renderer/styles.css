@@ -72,6 +72,14 @@
   .icon {
     @apply grid size-7 shrink-0 place-items-center rounded text-muted enabled:hover:bg-line enabled:hover:text-ink;
   }
+  .titlebar {
+    -webkit-app-region: drag;
+    padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 56px);
+  }
+  .titlebar button,
+  .titlebar .tabs {
+    -webkit-app-region: no-drag;
+  }
   .tabs {
     scrollbar-width: none;
     overscroll-behavior-x: contain;

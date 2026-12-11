@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
+import { execFileSync, fork } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp } from "node:fs/promises";
@@ -11,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+const studio = process.argv.includes("--studio");
 const parentFolder = await mkdtemp(join(tmpdir(), "hephaistos-agent-"));
 const home = join(parentFolder, "home");
 await mkdir(home);
@@ -19,7 +21,12 @@ const runServer = async <A>(task: (connection: Connection) => Promise<A>) => {
   const child = fork(resolve("apps/server/dist/server.cjs"), [], {
     execPath,
     execArgv: [],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", HEPHAISTOS_HOME: home },
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: "1",
+      HEPHAISTOS_STUDIO_HIDDEN: "1",
+      HEPHAISTOS_HOME: home,
+    },
     windowsHide: true,
   });
   const exit = once(child, "exit");
@@ -49,12 +56,27 @@ const result = await runServer((connection) =>
       const before = readFileSync(config, "utf8");
       const original = readFileSync(join(project.folder, source), "utf8");
       console.log("Created game and verified a separate thread worktree.");
+      if (studio) {
+        yield* client.openStudio({ threadId });
+        const [status] = yield* client.watchStudio().pipe(Stream.take(1), Stream.runCollect);
+        assert.equal(status?.threadId, threadId);
+        assert.equal(status?.phase, "ready");
+        console.log(
+          "Managed Studio ready on Rojo port",
+          status?.port,
+          "with companion",
+          status?.version,
+        );
+      }
       yield* client.sendMessage({
         threadId,
         prompt:
           "In src/shared/config.ts change only startingCount from 0 to " +
           change +
-          ". Use Read then Edit, then run the hephaistos MCP build tool. Do not run shell commands or commit. Report the build result briefly.",
+          ". Use Read then Edit, then run the hephaistos MCP build tool. Do not run shell commands or commit. Report the build result briefly." +
+          (studio
+            ? ' Then call hephaistos studio_query with path ["ReplicatedStorage","TS","config"] and properties ["Source"] to prove the changed startingCount synced. Read only this module.'
+            : ""),
       });
       const replies = yield* client.watchThread({ threadId }).pipe(
         Stream.tap((state) =>
@@ -64,7 +86,11 @@ const result = await runServer((connection) =>
               const { tool, description } = request;
               const allow =
                 (tool === "Edit" && resolve(thread.folder, description) === config) ||
-                tool === "mcp__hephaistos__build";
+                tool === "mcp__hephaistos__build" ||
+                (studio &&
+                  tool === "mcp__hephaistos__studio_query" &&
+                  description.includes("config") &&
+                  description.includes("Source"));
               console.log(tool, allow ? "approved for fixture" : "denied");
               yield* client.respond({ threadId, requestId: request.id, allow });
             }
@@ -86,8 +112,52 @@ const result = await runServer((connection) =>
       assert(messages.some((m) => m.kind === "tool" && m.text === "mcp__hephaistos__build"));
       assert(readFileSync(join(thread.folder, "out/shared/config.luau"), "utf8").includes(change));
       console.log("Compiled worktree edit verified. Project stayed unchanged.");
+      if (studio) {
+        const hash = createHash("sha256")
+          .update(
+            readFileSync(join(thread.folder, "out/shared/config.luau"), "utf8").replaceAll(
+              "\r\n",
+              "\n",
+            ),
+          )
+          .digest("hex");
+        const proof = messages.filter(
+          (m) => m.kind === "notice" && m.text.startsWith("Studio source"),
+        );
+        console.log(
+          "Compiled hash",
+          hash,
+          "companion proof",
+          proof.map((m) => m.text),
+        );
+        assert(proof.some((m) => m.text === "Studio source SHA-256 " + hash));
+        yield* client.closeStudio({ threadId });
+        console.log("Studio closed.");
+      }
+      yield* Effect.flip(client.requestReview({ threadId }));
+      const git = (...args: string[]) =>
+        execFileSync("git", args, {
+          cwd: thread.folder,
+          encoding: "utf8",
+          windowsHide: true,
+        }).trim();
+      git("add", source);
+      git(
+        "-c",
+        "user.name=Hephaistos",
+        "-c",
+        "user.email=hephaistos@localhost",
+        "commit",
+        "--no-gpg-sign",
+        "-m",
+        "Change the starting count",
+      );
+      const review = yield* client.requestReview({ threadId });
+      assert.equal(review.commit, git("rev-parse", "HEAD"));
+      assert(review.diff.includes("startingCount: " + change));
+      console.log("Review matches the committed change. No upload requested.");
       return { threadId, messages };
-    }).pipe(Effect.scoped, Effect.timeout("5 minutes")),
+    }).pipe(Effect.scoped, Effect.timeout("10 minutes")),
   ),
 );
 

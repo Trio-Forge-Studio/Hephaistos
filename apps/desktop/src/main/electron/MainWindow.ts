@@ -42,7 +42,13 @@ export class MainWindow extends Context.Service<
             minWidth: 960,
             minHeight: 600,
             show: false,
-            backgroundColor: "#0b0d10",
+            backgroundColor: "#141518",
+            ...(process.platform === "win32"
+              ? {
+                  titleBarStyle: "hidden",
+                  titleBarOverlay: { color: "#1b1c20", symbolColor: "#f3f1ed", height: 48 },
+                }
+              : {}),
             title: "Hephaistos",
             autoHideMenuBar: true,
             webPreferences: {

@@ -12,6 +12,9 @@ import { DesktopBootstrap } from "../shared/bootstrap.ts";
 declare global {
   interface Window {
     readonly hephaistos: {
+      readonly acceptStaging: (
+        input: import("@hephaistos/contracts").StagingInput,
+      ) => Promise<unknown>;
       readonly chooseFolder: () => Promise<string | undefined>;
       readonly bootstrap: () => Promise<unknown>;
     };
@@ -69,4 +72,20 @@ export const interruptAtom = runtime.fn((threadId: ThreadId) =>
 export const respondAtom = runtime.fn(
   (input: { threadId: ThreadId; requestId: string; allow: boolean }) =>
     Session.use(({ client }) => client.respond(input)),
+);
+
+export const studioAtom = runtime.atom(
+  Stream.unwrap(Session.useSync(({ client }) => client.watchStudio())),
+);
+export const openStudioAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.openStudio({ threadId })),
+);
+export const closeStudioAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.closeStudio({ threadId })),
+);
+export const requestReviewAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.requestReview({ threadId })),
+);
+export const reviewAtom = Atom.family((threadId: ThreadId) =>
+  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchReview({ threadId })))),
 );

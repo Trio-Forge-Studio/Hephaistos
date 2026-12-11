@@ -1,6 +1,12 @@
 import * as ChildProcess from "node:child_process";
 
-import { Connection } from "@hephaistos/contracts";
+import { randomUUID } from "node:crypto";
+import {
+  Connection,
+  PublishReply,
+  type StagingInput,
+  type StagingResult,
+} from "@hephaistos/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -15,6 +21,35 @@ export class ServerError extends Schema.TaggedError<ServerError>()("ServerError"
     return `Local server failed: ${this.reason}`;
   }
 }
+
+export type Publish = (input: StagingInput) => Effect.Effect<StagingResult>;
+const forward =
+  (child: ChildProcess.ChildProcess): Publish =>
+  (input) =>
+    Effect.callback<StagingResult>((resume) => {
+      const nonce = randomUUID();
+      const unavailable = () =>
+        resume(
+          Effect.succeed({
+            ok: false,
+            message: "The server disconnected. Check staging before retrying.",
+          }),
+        );
+      const receive = (value: unknown) => {
+        if (Schema.is(PublishReply)(value) && value.nonce === nonce)
+          resume(Effect.succeed(value.result));
+      };
+      if (!child.connected) return unavailable();
+      child.on("message", receive);
+      child.once("disconnect", unavailable);
+      child.send({ type: "publish", nonce, input }, (error) => {
+        if (error) unavailable();
+      });
+      return Effect.sync(() => {
+        child.off("message", receive);
+        child.off("disconnect", unavailable);
+      });
+    });
 
 const launch = Effect.fn("Backend.launch")(function* () {
   const paths = yield* AppPaths;
@@ -46,7 +81,7 @@ const launch = Effect.fn("Backend.launch")(function* () {
         if (child.connected) child.disconnect();
         yield* exit.pipe(
           Effect.timeoutOrElse({
-            duration: "5 seconds",
+            duration: "45 seconds",
             orElse: () => Effect.sync(() => child.kill("SIGKILL")),
           }),
         );
@@ -65,15 +100,17 @@ const launch = Effect.fn("Backend.launch")(function* () {
     ),
   );
   if (server.pid === undefined) return yield* new ServerError({ reason: "missing process id" });
-  return { connection, failed, pid: server.pid };
+  return { connection, failed, pid: server.pid, publish: forward(server) };
 });
 
 export const supervise = <A, E, R>(
-  use: (connection: Connection, pid: number) => Effect.Effect<A, E, R>,
+  use: (connection: Connection, pid: number, publish: Publish) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | ServerError, Exclude<R, Scope.Scope> | AppPaths> =>
   Effect.gen(function* () {
     const server = yield* launch();
-    return yield* use(server.connection, server.pid).pipe(Effect.raceFirst(server.failed));
+    return yield* use(server.connection, server.pid, server.publish).pipe(
+      Effect.raceFirst(server.failed),
+    );
   }).pipe(
     Effect.scoped,
     Effect.retry({ times: 1, while: (error) => error instanceof ServerError }),

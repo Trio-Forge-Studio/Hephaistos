@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
@@ -6,8 +7,11 @@ import * as Worktrees from "../worktrees/Worktrees.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 import type { Services } from "./Threads.ts";
 
-export const makeServices = Effect.fn("Threads.services")(function* (dataDirectory: string) {
-  const gateway = yield* Gateway.make(dataDirectory, []);
+export const makeServices = Effect.fn("Threads.services")(function* (
+  dataDirectory: string,
+  tools: readonly Gateway.Tool[],
+) {
+  const gateway = yield* Gateway.make(dataDirectory, tools);
   return {
     create: (project, threadId) =>
       Worktrees.create({
@@ -24,7 +28,33 @@ export const makeServices = Effect.fn("Threads.services")(function* (dataDirecto
       Effect.gen(function* () {
         const signal = yield* Effect.abortSignal;
         const mcp = yield* Effect.acquireRelease(
-          Effect.sync(() => gateway.issue({ threadId: thread.id, folder: thread.folder })),
+          Effect.sync(() =>
+            gateway.issue({ threadId: thread.id, folder: thread.folder }, (name, result) => {
+              if (result.isError) {
+                emit({
+                  kind: "error",
+                  text:
+                    name + " failed: " + JSON.stringify(result.structuredContent).slice(0, 2000),
+                });
+                return;
+              }
+              if (name === "build") emit({ kind: "notice", text: "Build passed." });
+              if (name === "studio_query") {
+                const fields = result.structuredContent.properties;
+                if (
+                  fields &&
+                  typeof fields === "object" &&
+                  "Source" in fields &&
+                  typeof fields.Source === "string"
+                ) {
+                  const hash = createHash("sha256")
+                    .update(fields.Source.replaceAll("\r\n", "\n"))
+                    .digest("hex");
+                  emit({ kind: "notice", text: "Studio source SHA-256 " + hash });
+                }
+              }
+            }),
+          ),
           (grant) => Effect.sync(grant.revoke),
         );
         let session = sessionId;

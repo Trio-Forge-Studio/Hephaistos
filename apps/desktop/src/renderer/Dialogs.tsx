@@ -17,7 +17,7 @@ interface ModalProps {
   readonly dismiss: () => void;
 }
 
-function Modal({
+export function Modal({
   open,
   dismiss,
   title,

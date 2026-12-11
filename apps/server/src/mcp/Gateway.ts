@@ -17,7 +17,9 @@ export interface Workspace {
 export interface ToolResult {
   readonly structuredContent: Schema.JsonObject;
   readonly isError?: boolean;
+  readonly image?: { readonly data: string; readonly mimeType: "image/png" };
 }
+type Observe = (name: string, result: ToolResult) => void;
 export interface Tool {
   readonly name: string;
   readonly description: string;
@@ -60,11 +62,13 @@ function register(tool: Tool) {
   };
 }
 
-function toolResponse({ structuredContent, isError = false }: ToolResult) {
+function toolResponse({ structuredContent, image, isError = false }: ToolResult) {
   return {
     isError,
     structuredContent,
-    content: [{ type: "text", text: JSON.stringify(structuredContent) }],
+    content: image
+      ? [{ type: "image", ...image }]
+      : [{ type: "text", text: JSON.stringify(structuredContent) }],
   };
 }
 
@@ -85,7 +89,12 @@ export const make = Effect.fn("Gateway.make")(function* (
   }
   const grants = new Map<
     string,
-    { workspace: Workspace; revoked: Deferred.Deferred<void>; buildLock: Semaphore.Semaphore }
+    {
+      workspace: Workspace;
+      observe: Observe | undefined;
+      revoked: Deferred.Deferred<void>;
+      buildLock: Semaphore.Semaphore;
+    }
   >();
   const server = yield* NodeHttpServer.make(() => createServer(), {
     host: "127.0.0.1",
@@ -146,6 +155,7 @@ export const make = Effect.fn("Gateway.make")(function* (
         const run = Effect.suspend(() => tool.run(grant.workspace, decoded.success));
         const result = params.name === "build" ? grant.buildLock.withPermits(1)(run) : run;
         return yield* result.pipe(
+          Effect.tap((value) => Effect.sync(() => grant.observe?.(params.name, value))),
           Effect.map((value) => reply(toolResponse(value))),
           Effect.catchCause(() =>
             Effect.succeed(
@@ -166,11 +176,12 @@ export const make = Effect.fn("Gateway.make")(function* (
   });
   yield* server.serve(Effect.interruptible(serve));
   return {
-    issue(workspace: Workspace) {
+    issue(workspace: Workspace, observe?: Observe) {
       const token = randomBytes(32).toString("hex");
       const key = `Bearer ${token}`;
       const revoked = Deferred.makeUnsafe<void>();
       grants.set(key, {
+        observe,
         workspace: Object.freeze({ threadId: workspace.threadId, folder: workspace.folder }),
         revoked,
         buildLock: Semaphore.makeUnsafe(1),

@@ -11,6 +11,9 @@ import * as Layer from "effect/Layer";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import * as Approvals from "./publishing/Approvals.ts";
+import { makeServices } from "./threads/Runtime.ts";
+import * as StudioHost from "./threads/StudioHost.ts";
 import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
 import { create, type Starter } from "./projects/CreateProject.ts";
@@ -20,16 +23,31 @@ export const layer = (
   dataDirectory: string,
   migrationsFolder: string,
   starter: Starter,
-  services: Threads.Services,
+  injected?: Threads.Services,
 ) => {
   const databasePath = Path.join(dataDirectory, "hephaistos.sqlite");
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const sql = yield* SqliteClient.SqliteClient;
-      const threads = yield* Threads.make(services);
+      const studio = yield* StudioHost.make(dataDirectory);
+      const approvals = yield* Approvals.make(dataDirectory);
+      const services =
+        injected ??
+        (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool]).pipe(Effect.orDie));
+      const { verified, ...threads } = yield* Threads.make(services);
+      yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
+        watchReview: ({ threadId }) => approvals.watch(threadId),
+        requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),
+        watchStudio: () => studio.watch,
+        openStudio: ({ threadId }) =>
+          verified(threadId).pipe(
+            Effect.flatMap((thread) => studio.acquire({ threadId, folder: thread.folder })),
+            Effect.asVoid,
+          ),
+        closeStudio: ({ threadId }) => studio.close(threadId),
         createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
         serverInfo: () =>

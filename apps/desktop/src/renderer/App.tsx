@@ -2,8 +2,8 @@ import { Tabs } from "@base-ui/react/tabs";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project, ProjectId } from "@hephaistos/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Activity, Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { projectsAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
@@ -86,13 +86,20 @@ function ProjectShell({
     )
       return;
     const key = event.key.toLowerCase();
+    if (document.querySelector('[role="dialog"]')) {
+      if (key === "w") event.preventDefault();
+      return;
+    }
     if (key === "w" && !event.shiftKey) {
       event.preventDefault();
       if (!dialog && tabs.active && !event.repeat) close(tabs.active);
       return;
     }
     if (dialog) return;
-    if (key === "tab" && tabs.active) {
+    if (key === "," && !event.shiftKey) {
+      event.preventDefault();
+      setDialog("system");
+    } else if (key === "tab" && tabs.active) {
       event.preventDefault();
       const index = tabs.open.indexOf(tabs.active) + (event.shiftKey ? -1 : 1);
       const next = tabs.open.at(index % tabs.open.length);
@@ -102,14 +109,14 @@ function ProjectShell({
       setDialog(key === "p" ? "projects" : "new");
     }
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
   return (
     <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-3 select-none">
+      <header className="titlebar flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-3 select-none">
         <div className="flex items-center gap-2 px-1 pr-3 text-[15px] font-semibold tracking-tight">
           <svg
             viewBox="0 0 32 32"
@@ -194,15 +201,6 @@ function ProjectShell({
           onClick={() => setDialog("new")}
         >
           <Plus size={17} /> <span className="max-lg:hidden">New project</span>
-        </button>
-        <button
-          className="toolbar ml-auto"
-          id="system"
-          aria-haspopup="dialog"
-          title="System diagnostics"
-          onClick={() => setDialog("system")}
-        >
-          <Activity size={16} /> System
         </button>
       </header>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
