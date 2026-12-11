@@ -13,9 +13,16 @@ import * as Server from "./Server.ts";
 const start = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const home = yield* fs.makeTempDirectoryScoped();
+  const template = yield* fs.makeTempDirectoryScoped();
+  yield* fs.writeFileString(Path.join(template, "starter.txt"), "game");
   return yield* Server.listen.pipe(
     Effect.provide(
-      yield* Layer.build(Server.layer(home, Path.resolve(import.meta.dirname, "../drizzle"))),
+      yield* Layer.build(
+        Server.layer(home, Path.resolve(import.meta.dirname, "../drizzle"), {
+          template,
+          prepare: () => Effect.void,
+        }),
+      ),
     ),
   );
 });
@@ -43,11 +50,16 @@ it.live("one client can disconnect while another continues to query the same sto
     const connection = yield* start;
     const client = yield* connect(connection);
     const info = yield* client.serverInfo();
-    yield* Effect.gen(function* () {
+    const project = yield* Effect.gen(function* () {
       const other = yield* connect(connection);
       assert.deepStrictEqual(yield* other.serverInfo(), info);
+      return yield* other.createProject({ name: "Test game", parentFolder: info.dataDirectory });
     }).pipe(Effect.scoped);
     assert.isTrue(yield* fs.exists(info.databasePath));
-    assert.deepStrictEqual(yield* client.listProjects(), []);
+    assert.deepStrictEqual(yield* client.listProjects(), [project]);
+    const duplicate = yield* Effect.flip(
+      client.createProject({ name: project.name, parentFolder: info.dataDirectory }),
+    );
+    assert.match(duplicate.message, /already exists/);
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );

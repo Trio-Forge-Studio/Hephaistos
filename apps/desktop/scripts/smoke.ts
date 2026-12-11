@@ -13,69 +13,90 @@ import {
   requireBundles,
 } from "./electron.ts";
 
-const TIMEOUT_MS = 60_000;
+const create = process.argv.includes("--create");
+const TIMEOUT_MS = create ? 330_000 : 60_000;
 
 requireBundles();
 const workDirectory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "hephaistos-smoke-"));
 const home = NodePath.join(workDirectory, "home");
 const reportPath = NodePath.join(workDirectory, "report.json");
 
-const child = NodeChildProcess.spawn(ensureElectron(), [desktopDirectory], {
-  cwd: desktopDirectory,
-  stdio: "inherit",
-  env: electronEnvironment({ HEPHAISTOS_HOME: home, HEPHAISTOS_SMOKE_DIR: workDirectory }),
-});
-const timeout = setTimeout(() => {
-  process.stderr.write(`smoke: FAIL, the app did not finish within ${TIMEOUT_MS / 1000} s\n`);
-  killTree(child);
-}, TIMEOUT_MS);
+function launch(first: boolean) {
+  const child = NodeChildProcess.spawn(ensureElectron(), [desktopDirectory], {
+    cwd: desktopDirectory,
+    stdio: "inherit",
+    env: electronEnvironment({
+      HEPHAISTOS_HOME: home,
+      HEPHAISTOS_SMOKE_DIR: workDirectory,
+      HEPHAISTOS_SMOKE_CREATE: create && first ? "1" : "0",
+    }),
+  });
+  const timeout = setTimeout(() => {
+    process.stderr.write(`smoke: FAIL, the app did not finish within ${TIMEOUT_MS / 1000} s\n`);
+    killTree(child);
+  }, TIMEOUT_MS);
 
-child.on("exit", (code) => {
-  clearTimeout(timeout);
-  const failures: Array<string> = [];
-  if (code !== 0) failures.push(`the app exited with code ${code}`);
+  child.on("exit", (code) => {
+    clearTimeout(timeout);
+    const failures: Array<string> = [];
+    if (code !== 0) failures.push(`the app exited with code ${code}`);
 
-  if (NodeFS.existsSync(reportPath)) {
-    const report = JSON.parse(NodeFS.readFileSync(reportPath, "utf8"));
-    const info = report.appInfo;
-    if (
-      !Number.isInteger(report.serverPid) ||
-      report.serverPid <= 0 ||
-      report.serverPid === child.pid
-    ) {
-      failures.push("the server did not run in a separate process");
-    } else {
-      try {
-        process.kill(report.serverPid, 0);
-        failures.push("the server was still running after Electron quit");
-      } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+    if (NodeFS.existsSync(reportPath)) {
+      const report = JSON.parse(NodeFS.readFileSync(reportPath, "utf8"));
+      const info = report.appInfo;
+      if (
+        !Number.isInteger(report.serverPid) ||
+        report.serverPid <= 0 ||
+        report.serverPid === child.pid
+      ) {
+        failures.push("the server did not run in a separate process");
+      } else {
+        try {
+          process.kill(report.serverPid, 0);
+          failures.push("the server was still running after Electron quit");
+        } catch (error) {
+          if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+        }
       }
+      process.stdout.write(
+        `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
+          `SQLite ${info.sqliteVersion}, ${report.projectCount} projects\n`,
+      );
+      // A unit test proves nothing about the app if it ran on another Node.
+      if (info.nodeVersion !== process.versions.node) {
+        failures.push(
+          `Electron embeds Node ${info.nodeVersion} but the tooling runs on Node ${process.versions.node}: ` +
+            "set .node-version and engines.node to the Node inside Electron",
+        );
+      }
+      if (info.dataDirectory !== home) failures.push(`data folder is ${info.dataDirectory}`);
+      if (!NodeFS.existsSync(info.databasePath)) failures.push("the database file was not created");
+      if (create) {
+        const folder = NodePath.join(workDirectory, "Smoke Game");
+        if (
+          report.projectCount !== 1 ||
+          !report.text.includes("Smoke Game") ||
+          !NodeFS.existsSync(NodePath.join(folder, ".git", "HEAD"))
+        )
+          failures.push("game was not created or reopened");
+      } else if (report.projectCount !== 0 || !report.text.includes("No projects yet."))
+        failures.push("the empty project list is not shown");
+    } else {
+      failures.push("the app wrote no report");
+    }
+
+    if (failures.length > 0) {
+      process.stderr.write(`smoke: FAIL, ${failures.join("; ")}\n`);
+      process.exit(1);
+    }
+    if (create && first) {
+      NodeFS.renameSync(reportPath, NodePath.join(workDirectory, "created.json"));
+      launch(false);
+      return;
     }
     process.stdout.write(
-      `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
-        `SQLite ${info.sqliteVersion}, ${report.projectCount} projects\n`,
+      `smoke: PASS, screenshot at ${NodePath.join(workDirectory, "window.png")}\n`,
     );
-    // A unit test proves nothing about the app if it ran on another Node.
-    if (info.nodeVersion !== process.versions.node) {
-      failures.push(
-        `Electron embeds Node ${info.nodeVersion} but the tooling runs on Node ${process.versions.node}: ` +
-          "set .node-version and engines.node to the Node inside Electron",
-      );
-    }
-    if (info.dataDirectory !== home) failures.push(`data folder is ${info.dataDirectory}`);
-    if (!NodeFS.existsSync(info.databasePath)) failures.push("the database file was not created");
-    if (report.projectCount !== 0 || !report.text.includes("No projects yet."))
-      failures.push("the empty project list is not shown");
-  } else {
-    failures.push("the app wrote no report");
-  }
-
-  if (failures.length > 0) {
-    process.stderr.write(`smoke: FAIL, ${failures.join("; ")}\n`);
-    process.exit(1);
-  }
-  process.stdout.write(
-    `smoke: PASS, screenshot at ${NodePath.join(workDirectory, "window.png")}\n`,
-  );
-});
+  });
+}
+launch(true);

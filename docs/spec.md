@@ -41,13 +41,13 @@ The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately fro
 
 Electron takes the single-instance lock for the data directory. It starts the server with its own executable under `ELECTRON_RUN_AS_NODE` and passes the data directory in `HEPHAISTOS_HOME`. The server binds an ephemeral port on `127.0.0.1` and applies pending SQLite migrations before accepting RPC calls. It sends the port and a fresh random credential over the private parent-child IPC channel.
 
-The sandboxed preload exposes one bootstrap call. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
+The sandboxed preload exposes bootstrap and a native folder picker. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
 
 If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. Sessions that outlive the app would need a separate ownership and recovery policy.
 
 ### Scaffold scope
 
-The working calls are `listProjects` and `serverInfo`. The System panel combines versions from the desktop with Node, SQLite, and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
+The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The System panel combines versions from the desktop with Node, SQLite, and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
 The server owns product operations. Future UI requests and agent tools will call the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
 
@@ -130,12 +130,12 @@ The worktree owns scripts and other code. In M1, the server stages supported Stu
 
 The hub installs and checks external tools at exact versions. Use rokit where it can install the pinned tool.
 
-| Tool                | Version              | Use                                      |
-| ------------------- | -------------------- | ---------------------------------------- |
-| Forge (`rbx-forge`) | 2.4.1                | Managed Studio launches and sync plugin  |
-| Rojo                | 7.7.1                | Worktree to Studio sync and place builds |
-| roblox-ts           | 3.0.0                | Game compiler                            |
-| Bun                 | Pin before first use | Run Forge and game scripts               |
+| Tool                | Version | Use                                      |
+| ------------------- | ------- | ---------------------------------------- |
+| Forge (`rbx-forge`) | 2.4.1   | Managed Studio launches and sync plugin  |
+| Rojo                | 7.7.1   | Worktree to Studio sync and place builds |
+| roblox-ts           | 3.0.0   | Game compiler                            |
+| Bun                 | 1.4.5   | Run Forge and game scripts               |
 
 Upgrade a tool deliberately and rerun its acceptance checks.
 
@@ -150,7 +150,7 @@ Each new game gets agent instructions and a skills pack.
 
 ### Game template
 
-Add the template in `packages/game-template` when M0 creates the first game. The template starts from the old one (see [Lessons](lessons.md#the-game-template)): Flamework, Tether, Charm, Vide, Ripple, Janitor, rbx-log, ProfileStore behind an adapter, and oxlint with the `no-raw-text` rule. It leaves out the Jest specs and their ree runner until the offline checks come back, and it keeps the rules of the game in pure modules so that specs are easy to add then. It adds:
+The starter lives in `packages/game-template/template`. The hub creates a temporary folder, installs the frozen dependencies with the private toolchain and commits the starter before moving it into place. The template starts from the old one (see [Lessons](lessons.md#the-game-template)): Flamework, Tether, Charm, Vide, Ripple, Janitor, rbx-log, ProfileStore behind an adapter, and oxlint with the `no-raw-text` rule. It leaves out the Jest specs and their ree runner until the offline checks come back, and it keeps the rules of the game in pure modules so that specs are easy to add then. It adds:
 
 - `scenarios/` with a `boot` scenario that passes on a new game
 - Purchases granted once and recorded in the save

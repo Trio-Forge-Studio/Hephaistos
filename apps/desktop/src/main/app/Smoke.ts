@@ -21,30 +21,46 @@ const PageReport = Schema.Struct({
   text: Schema.String,
 });
 
-const READ_PAGE = `(async () => {
-  const shown = () => document.querySelector("dl") && (document.querySelector("aside li") || document.body.innerText.includes("No projects yet."));
-  if (!shown()) {
+const readPage = (parent: string | undefined) => `(async () => {
+  const waitFor = async (condition, timeout = 20000) => {
+    if (condition()) return;
     await new Promise((resolve, reject) => {
       const observer = new MutationObserver(() => {
-        if (shown()) { observer.disconnect(); resolve(); }
+        if (condition()) { clearTimeout(timer); observer.disconnect(); resolve(); }
       });
-      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         observer.disconnect();
-        reject(new Error("the window never showed the database and project list: " + document.body.innerText.slice(0, 300)));
-      }, 20000);
+        reject(new Error("Window did not reach expected state: " + document.body.innerText.slice(0, 300)));
+      }, timeout);
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     });
-  }
-  // The screenshot is taken next. Wait for the frame that paints what this report describes.
-  await new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-    setTimeout(resolve, 1000);
-  });
-  const rows = Object.fromEntries([...document.querySelectorAll("dt")].map(dt => [dt.innerText, dt.nextElementSibling.innerText]));
+  };
+  await waitFor(() => document.querySelector("dl") && (document.querySelector("aside li") || document.body.innerText.includes("No projects yet.")));
+  const rows = Object.fromEntries([...document.querySelectorAll("dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
   const appInfo = {
     appVersion: rows.Hephaistos, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
     nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
   };
+  const parent = ${JSON.stringify(parent)};
+  if (parent) {
+    document.querySelector('button[aria-label="New project"]').click();
+    const form = document.querySelector("dialog[open] form");
+    const fill = (name, value) => {
+      const input = form.elements.namedItem(name);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    fill("name", "Smoke Game");
+    fill("parentFolder", parent);
+    form.requestSubmit();
+    await waitFor(() => document.querySelector("aside li") || form.querySelector('[role="alert"]'), 300000);
+    const error = form.querySelector('[role="alert"]');
+    if (error) throw new Error(error.textContent);
+  }
+  await new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+    setTimeout(resolve, 1000);
+  });
   return { title: document.title, appInfo, projectCount: document.querySelectorAll("aside li").length, text: document.body.innerText };
 })()`;
 
@@ -58,7 +74,11 @@ export const run = Effect.fn("Smoke.run")(function* (
   const path = yield* Path.Path;
 
   const page = yield* Effect.tryPromise({
-    try: () => window.webContents.executeJavaScript(READ_PAGE, true),
+    try: () =>
+      window.webContents.executeJavaScript(
+        readPage(process.env["HEPHAISTOS_SMOKE_CREATE"] === "1" ? directory : undefined),
+        true,
+      ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),
   });
   const report = yield* Schema.decodeUnknownEffect(PageReport)(page).pipe(

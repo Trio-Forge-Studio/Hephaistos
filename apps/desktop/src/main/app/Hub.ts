@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Electron from "electron";
 
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
-import { BOOTSTRAP } from "../../shared/channels.ts";
+import { BOOTSTRAP, CHOOSE_FOLDER } from "../../shared/channels.ts";
 import { ElectronApp } from "../electron/ElectronApp.ts";
 import { MainWindow } from "../electron/MainWindow.ts";
 import * as Backend from "./Backend.ts";
@@ -22,13 +22,27 @@ const run = Backend.supervise((connection, pid) =>
     };
 
     yield* Effect.acquireRelease(
-      Effect.sync(() =>
+      Effect.sync(() => {
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
           return bootstrap;
+        });
+        Electron.ipcMain.handle(CHOOSE_FOLDER, async (event) => {
+          if (!mainWindow.isTrustedSender(event)) return undefined;
+          const owner = Electron.BrowserWindow.fromWebContents(event.sender);
+          if (!owner) return undefined;
+          const result = await Electron.dialog.showOpenDialog(owner, {
+            title: "Choose the parent folder for your game",
+            properties: ["openDirectory", "createDirectory"],
+          });
+          return result.canceled ? undefined : result.filePaths[0];
+        });
+      }),
+      () =>
+        Effect.sync(() => {
+          Electron.ipcMain.removeHandler(BOOTSTRAP);
+          Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),
-      ),
-      () => Effect.sync(() => Electron.ipcMain.removeHandler(BOOTSTRAP)),
     );
 
     const window = yield* mainWindow.open;

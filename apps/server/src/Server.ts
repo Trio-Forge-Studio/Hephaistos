@@ -2,6 +2,7 @@ import * as Crypto from "node:crypto";
 import * as Http from "node:http";
 import * as Path from "node:path";
 
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
 import { type Connection, Hub, RPC_PATH } from "@hephaistos/contracts";
@@ -11,15 +12,17 @@ import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import * as Database from "./persistence/Database.ts";
+import { create, type Starter } from "./projects/CreateProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
 
-export const layer = (dataDirectory: string, migrationsFolder: string) => {
+export const layer = (dataDirectory: string, migrationsFolder: string, starter: Starter) => {
   const databasePath = Path.join(dataDirectory, "hephaistos.sqlite");
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const sql = yield* SqliteClient.SqliteClient;
       return {
+        createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
         serverInfo: () =>
           Effect.gen(function* () {
@@ -38,6 +41,7 @@ export const layer = (dataDirectory: string, migrationsFolder: string) => {
   );
   return handlers.pipe(
     Layer.provide(ProjectStore.layer),
+    Layer.provide(NodeFileSystem.layer),
     Layer.provide(Database.layer({ filename: databasePath, migrationsFolder })),
     Layer.merge(RpcSerialization.layerJson),
     Layer.merge(

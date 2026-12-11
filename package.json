@@ -9,7 +9,8 @@
     "fmt": "vp fmt",
     "smoke": "vp run @hephaistos/desktop#smoke",
     "start": "vp run @hephaistos/desktop#start",
-    "test": "vp run -r test"
+    "test": "vp run -r test",
+    "smoke:project": "vp run @hephaistos/desktop#smoke:project"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",

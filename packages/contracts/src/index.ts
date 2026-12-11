@@ -12,6 +12,20 @@ export const Project = Schema.Struct({
 });
 export type Project = typeof Project.Type;
 
+export const NewProject = Schema.Struct({
+  name: Schema.String,
+  parentFolder: Schema.String,
+});
+export type NewProject = typeof NewProject.Type;
+
+export class ProjectError extends Schema.TaggedError<ProjectError>()("ProjectError", {
+  reason: Schema.String,
+}) {
+  override get message() {
+    return this.reason;
+  }
+}
+
 export const ServerInfo = Schema.Struct({
   nodeVersion: Schema.String,
   sqliteVersion: Schema.String,
@@ -21,6 +35,7 @@ export const ServerInfo = Schema.Struct({
 
 export const Hub = RpcGroup.make(
   Rpc.make("serverInfo", { success: ServerInfo }),
+  Rpc.make("createProject", { payload: NewProject, success: Project, error: ProjectError }),
   Rpc.make("listProjects", { success: Schema.Array(Project) }),
 );
 

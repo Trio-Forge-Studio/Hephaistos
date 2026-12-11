@@ -24,3 +24,35 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+
+@layer components {
+  button {
+    @apply cursor-pointer transition-colors disabled:cursor-default disabled:opacity-50;
+  }
+  button:focus-visible,
+  input:focus {
+    @apply outline-2 outline-offset-2 outline-ember;
+  }
+  .primary {
+    @apply rounded-lg bg-ember px-4 py-2 font-semibold text-[#251309] enabled:hover:bg-orange-300;
+  }
+  .secondary {
+    @apply rounded-lg border border-[#353b44] bg-panel px-3 py-2 font-medium hover:bg-line;
+  }
+  .row {
+    @apply flex w-full items-center gap-2 rounded-md p-2 text-muted hover:bg-line hover:text-ink aria-current:bg-line aria-current:text-ink;
+  }
+  .icon {
+    @apply grid size-7 place-items-center rounded-md text-xl leading-none text-muted hover:bg-line hover:text-ink;
+  }
+  dialog {
+    @apply m-auto rounded-xl border border-[#353b44] bg-panel text-ink shadow-2xl backdrop:bg-black/60;
+  }
+  input,
+  textarea {
+    @apply min-w-0 flex-1 rounded-lg border border-[#353b44] bg-canvas px-3 py-2;
+  }
+  label input {
+    @apply mt-2 block w-full;
+  }
+}
