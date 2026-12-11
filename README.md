@@ -8,6 +8,7 @@ The project restarted on 11 December 2026. Nothing is built yet.
 |---|---|
 | [`docs/spec.md`](docs/spec.md) | What the hub does, its architecture, the roadmap, and what selling it would need |
 | [`docs/lessons.md`](docs/lessons.md) | What the first Hephaistos proved about Studio, ree, the compiler, the playtest verdict and the template |
+| [`docs/vibestarter.md`](docs/vibestarter.md) | What Vibestarter 4.6.0 does, the bar Hephaistos must clear |
 
 ## Contributing
 

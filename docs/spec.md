@@ -6,7 +6,10 @@ Status: draft of 11 December 2026. Nothing here is built yet.
 
 Hephaistos is a desktop hub where coding agents build a Roblox game from an empty folder to a published place. It holds the projects, the agents that work on them, the memory of each project, and the tools the agents need to check their own work and ship it.
 
-It plays the same role as [Vibestarter](https://vibestarter.pro). It differs in one way that matters: **the tools decide, not the agent.** A playtest verdict comes from the tool, with evidence for every fact behind a PASS. [Lessons](lessons.md) records how the first Hephaistos did that.
+It plays the same role as [Vibestarter](https://vibestarter.pro), and it aims to do the job much better. [Where we go further](#where-we-go-further) lists how. Two ideas carry most of it:
+
+- **Every agent works at full speed.** Each agent has its own worktree, place and Studio, so ten agents on one game do ten things at once. Vibestarter queues agents on a place, so more agents do not speed up one game.
+- **The tools decide, not the agent.** A playtest verdict comes from the tool, with evidence for every fact behind a PASS. [Lessons](lessons.md) records how the first Hephaistos did that.
 
 ## The loop
 
@@ -14,7 +17,7 @@ Everything in this spec serves one loop, from A to Z:
 
 1. **Create.** Make a new game from the template, in one click.
 2. **Spawn.** Start one or more agents on it, each with a task.
-3. **Build.** The agents write code. Rojo syncs it into Studio, and the agents read and drive that Studio through the hub's tools.
+3. **Build.** Each agent writes code in its own worktree. Hephaistos Sync, the hub's Studio plugin, syncs that worktree into its own Studio, and the agent reads and drives that Studio through the hub's tools.
 4. **Check.** The agents play the game in Studio and get a verdict.
 5. **Ship.** You review and press Accept, and the hub publishes the place to Roblox.
 
@@ -26,9 +29,10 @@ The first user is Hezaerd, on a Windows laptop. Every choice below should still 
 
 1. **A claim needs evidence.** "It works" means a tool gave PASS, and the report shows why. A build that compiles proves nothing about the game.
 2. **One owner for Studio.** The hub is the only thing that starts, uses and stops Studio. Agents ask the hub through tools. They never start Studio themselves.
-3. **A human approves what leaves the machine.** Nothing is published without an explicit Accept in the hub.
-4. **Fixed versions.** Every dependency and every external tool has an exact version, and the hub checks it.
-5. **Agents stay swappable.** The hub drives agents through one adapter interface. Claude Code and Codex are the first two.
+3. **Our own plugin, our own tools.** The hub talks to Studio only through its own plugin, [Hephaistos Sync](#hephaistos-sync). It uses neither Roblox's Studio MCP nor a third-party plugin, so a Studio update or a change in someone else's tool cannot break the loop without the hub's own checks catching it.
+4. **A human approves what leaves the machine.** Nothing is published without an explicit Accept in the hub.
+5. **Fixed versions.** Every dependency and every external tool has an exact version, and the hub checks it.
+6. **Agents stay swappable.** The hub drives agents through one adapter interface. Claude Code and Codex are the first two.
 
 ## Architecture
 
@@ -40,10 +44,11 @@ Electron app
 │   ├─ Project store       projects, threads, settings, memory (SQLite and files in app data)
 │   ├─ Agent runner        one adapter per agent: Claude Agent SDK, Codex SDK
 │   ├─ Tool gateway        MCP over HTTP on localhost, one endpoint per project
-│   ├─ Studio supervisor   rbx-forge sessions, one Studio per thread, robloxstudio-mcp
-│   ├─ Toolchain manager   rokit, Bun, Rojo, rbx-forge at pinned versions
+│   ├─ Studio supervisor   rbx-forge sessions, one Studio and one sync server per thread
+│   ├─ Toolchain manager   rokit, Bun, rbx-forge, roblox-ts at pinned versions
 │   └─ Publisher           Open Cloud, behind an approval
-└─ Game projects on disk   each a git repository made from the template
+├─ Hephaistos Sync         our fork of Rojo: the sync server and the Studio plugin, with the hub's tools
+└─ Game projects on disk   each a git repository made from the template, one worktree per thread
 ```
 
 ### Projects
@@ -53,7 +58,7 @@ A project is one game. It has:
 - **A folder on disk.** This is a git repository made from the template. The hub never stores its own state inside it, except for the agent instructions and skills it installs.
 - **A record in the hub.** This holds the name, the folder, the Roblox universe and place ids, settings, and agent presets.
 - **A memory.** See [Memory](#memory).
-- **Threads.** Each thread is one agent conversation with its own working copy. Threads that run at the same time work in separate git worktrees, so they never edit the same files.
+- **Threads.** Each thread is one agent conversation with its own git worktree, always. Agents never edit the same files, and none waits for another to finish.
 
 The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on Windows.
 
@@ -97,16 +102,38 @@ The hub serves one MCP endpoint per project on `127.0.0.1`, with a random token 
 
 - **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The four facts behind a PASS, the named INCONCLUSIVE reasons and their precedence carry over unchanged. The port from Rust to TypeScript is a rewrite with the same acceptance cases.
 - **Scenarios keep the format of [Lessons](lessons.md#the-scenario-format).** The tool owns the control flow, and the file owns the Luau reads. They live in `scenarios/` in the game repository, outside `src/`.
-- **Agents never call robloxstudio-mcp directly.** The `studio_*` tools wrap it, so every Studio call reaches the Studio of the calling thread.
+- **The `studio_*` tools go through Hephaistos Sync.** The hub sends each call to the plugin of the calling thread's Studio, so it can never reach another thread's Studio.
 
 ### Studio supervisor
 
-- **One Studio per working copy, with no fixed limit.** Each thread that needs Studio gets its own rbx-forge session on its own worktree, so agents never wait for each other. The hub starts a session on the first Studio call and keeps it open until the thread ends or the user closes it.
+- **One Studio per thread, with no fixed limit.** Each thread that needs Studio gets its own session on its own worktree: a place file, a Hephaistos Sync server on its own port, and an rbx-forge Studio. The hub starts a session on the first Studio call and keeps it open until the thread ends or the user closes it.
 - **Studio is visible.** The hub does not hide Studio windows, so you can watch each agent work. Each window shows which project and thread it belongs to.
-- **Memory is shown, not limited.** One Studio takes 2.1 to 2.9 GB once the NVIDIA shader cache is cleared, and two ran together on the 15 GB laptop (see [Lessons](lessons.md#memory)). The hub shows the memory of each Studio and the memory left. When too little is left, it warns before it starts another one. It never refuses one.
-- **Each call reaches the right Studio.** The hub routes every `studio_*` call to the session of the calling thread. It never acts on a Studio it did not start, and it never closes one.
+- **Memory is shown, not limited.** How many agents run at once depends on the machine. One Studio takes 2.1 to 2.9 GB once the NVIDIA shader cache is cleared, and two ran together on the 15 GB laptop (see [Lessons](lessons.md#memory)). The hub shows the memory of each Studio and the memory left. When too little is left, it warns before it starts another one. It never refuses one.
+- **Each call reaches the right Studio.** The hub knows each Studio by the session id its plugin reports (see [Hephaistos Sync](#hephaistos-sync)). It never acts on a Studio it did not start, and it never closes one.
 - **The hub starts rbx-forge outside any job object,** so a session survives as long as the hub needs it.
 - **Updates are visible.** When the Roblox installer runs, the hub says so and waits. It never reports a failure of the game instead.
+
+### Hephaistos Sync
+
+Hephaistos Sync is our fork of [Rojo](https://github.com/rojo-rbx/rojo), started from tag `v7.7.1` and renamed. It plays the part VibeStarter Sync plays for Vibestarter, and we own all of it: the sync server, the Studio plugin, and the protocol between them. Studio's own MCP and third-party plugins play no part.
+
+- **Server.** It is the Rojo CLI, forked. The hub starts one per session, on its own port, on the thread's worktree. The same connection carries the sync and the tool calls, so a tool call always reaches the Studio of its own worktree.
+- **Plugin.** It is the Rojo plugin, forked. It applies the sync and runs the hub's Studio tools:
+  - reading the instance tree and properties;
+  - running Luau;
+  - reading the server and client output;
+  - capturing the viewport with `CaptureService`;
+  - starting and stopping a playtest, and driving input.
+- **Sync both ways, the whole place.** Vibestarter syncs code one way, and leaves the map, terrain and lighting out. Our goal is that the whole place lives in git: scripts, map, terrain and lighting. An edit in Studio then comes back to the worktree, so a map an agent builds is reviewed, merged and versioned like code. M1 decides the file format for the map and terrain.
+- **Pairing.** When the hub builds a session's place, it adds a session record outside the synced tree, holding the session id and the server port. On load, the plugin reads that record and connects to that session only. In a place with no record, such as one you open yourself, it does nothing. This replaces the bridge and the tag of pull request #25 (see [Lessons](lessons.md#parallel-studios)).
+- **One-time ids.** The hub accepts a plugin only for a session it started, and only while that Studio runs. The publisher builds from the commit, so a published place never holds a session record.
+- **Install.** The hub installs the plugin at first launch and after each hub update, in Studio's local plugins folder (`%LOCALAPPDATA%\Roblox\Plugins` on Windows). The plugin reports its version when it connects. On a mismatch, the hub reinstalls it and says which open Studios need a restart.
+- **Next to Rojo.** It has its own name, toolbar, settings and port range, so the stock Rojo plugin can stay installed.
+- **Source.** The fork lives in its own repository, a GitHub fork of `rojo-rbx/rojo`, so upstream releases merge cleanly. We merge them on purpose, never automatically. The Rust server builds on the laptop or the VPS, never on the Mac. The hub ships the built server and plugin.
+- **Checks for M0.**
+  - Whether rbx-forge can start our server in place of Rojo. If not, the hub starts the server itself and uses rbx-forge only for Studio.
+  - Whether Studio asks to allow the plugin's requests to `localhost`.
+  - Whether a capture still fails with `rbxtemp` beside another Studio. It did once in eight with robloxstudio-mcp.
 
 ### Toolchain manager
 
@@ -114,11 +141,10 @@ The hub installs and checks the external tools at pinned versions, with rokit wh
 
 | Tool | Version | Use |
 |---|---|---|
-| Rojo | 7.7.1 | Sync |
 | rbx-forge | 2.4.1 | Studio sessions |
-| robloxstudio-mcp | 3.6.0 | Studio control |
 | roblox-ts | 3.0.0 | Compiler |
 | Bun | pinned | Packages and scripts |
+| Hephaistos Sync | same as the hub | Sync server and Studio plugin, forked from Rojo 7.7.1 |
 
 These are the versions of 11 December 2026, and an upgrade is a deliberate change with its checks re-run.
 
@@ -146,22 +172,57 @@ The template starts from the old one (see [Lessons](lessons.md#the-game-template
 - **Accept.** Only a click in the hub publishes. The hub builds the place from the commit, uploads it to a staging place first, then to the live place on a second Accept.
 - **Record.** Each publish records the commit, the version number Roblox returns, and who accepted.
 
+## Where we go further
+
+[Vibestarter](vibestarter.md) is the bar: everything it does for one person making a game, Hephaistos does too. These are the places where we aim higher. The Hephaistos column is a target, with the milestone that brings it.
+
+| Area | Vibestarter 4.6.0 | Hephaistos |
+|---|---|---|
+| Agents on one game | One agent drives a place at a time, and the others wait in line. More agents do not speed up one game. | Each agent has its own worktree, place and Studio, so they all work at once (M1). |
+| Where agents run | In an Ubuntu VM that reserves a little under half of the RAM, never less than 3 GB. It conflicts with VMware, VBS and anti-cheats. | On the host. The memory goes to Studios, and nothing conflicts. A sandbox is an option later. |
+| Sync | One-way. The map, terrain and lighting are not synced, and Studio edits to scripts are overwritten. | Both ways, the whole place in git, through our Rojo fork (M1). |
+| Playtest verdict | A PASS needs the console read and the latest build. | A PASS needs four facts with evidence: the hash of each script, console markers, every step finished, every expected result true. INCONCLUSIVE has named reasons (M2). |
+| Multi-player tests | 1 or 2 players, and no screenshots. | As many players as memory allows, with a capture per client (M4). |
+| Previews | UI, animation and effect previews in the app, which the docs call approximate. | Real Studio captures first, then rur and ror, measured against Studio (later). |
+| Existing games | No import, and roblox-ts only. | Import a Rojo project, in Luau or roblox-ts (M4). |
+| Permissions | No approval per tool. | Each tool call that needs approval shows in the hub (M1). |
+| Versions | Agent CLIs are not pinned. | Every tool is pinned and checked, and an upgrade is deliberate (M0). |
+| Memory | A notes folder inside the game. | A memory per project that both agents read and write, kept outside the repo and editable in the hub (M1). |
+| Usage | AI quota is hidden. | Cost and tokens per thread, where the agent reports them (M1). |
+| Projects | 8 open at most. | No fixed limit. |
+| Merging agents' work | One machine per environment, and an idle agent resolves merge conflicts. | Every thread's branch is reviewed with its verdicts before it merges (M3). |
+
+### To match
+
+After M3, Hephaistos catches up with the rest of Vibestarter, in this order:
+
+1. **Studio depth (M4).** Audits of the map, rigs, assets, UI and performance. Device profiles. Multi-player tests. Filming. Freeze detection within 20 s. Pause and resume of every thread.
+2. **Assets (M5).** An asset library per project with revisions and provenance, image and icon generation, sound and music, 3D through Blender and remote generation, an Accept before anything uploads, and a game map.
+3. **Go live (M6).** The game page (title, description, thumbnails, icon), thumbnail generation, a release history with rollback, server restarts, a maintenance fix, scheduled releases, and several places per game.
+4. **After launch (M7).** Analytics with an event plan, and community tools such as a Discord setup and a wiki.
+5. **Comfort.** Voice dictation, a pane grid with tabs per project, notifications for questions only, and a docs tool for agents.
+
 ## Roadmap
 
 Each milestone ends with a check that proves it, run on the laptop.
 
 | Milestone | Scope | Done when |
 |---|---|---|
-| M0 The loop | Electron app, project list, create a game from the template, toolchain manager, one Claude Code thread per project, the Studio supervisor with one session, the gateway with `build` and `studio_*`, and a Publish button with an Accept | From an empty hub: create a game, spawn an agent, the agent changes the game and shows the change in Studio, and an Accept publishes it to a staging place |
-| M1 Many agents | Codex adapter, parallel threads with a worktree each, presets, permissions in the UI, memory and `memory_*`, one Studio per thread | Two threads, one per agent, work at once on one project. Each drives its own Studio, and no Studio call reaches the other thread's Studio |
+| M0 The loop | Electron app, project list, create a game from the template, toolchain manager, one Claude Code thread per project, the Studio supervisor with one session, Hephaistos Sync installed by the hub with sync and the Studio tools, the gateway with `build` and `studio_*`, and a Publish button with an Accept | From an empty hub: create a game, spawn an agent, the agent changes the game and shows the change in Studio, and an Accept publishes it to a staging place |
+| M1 Many agents | Codex adapter, parallel threads, presets, permissions in the UI, cost per thread, memory and `memory_*`, one Studio per thread, sync both ways with the map in git | Two threads, one per agent, work at once on one project. Each drives its own Studio, no Studio call reaches the other thread's Studio, and a part one agent places in Studio shows up as a file in its worktree |
 | M2 Proof | `playtest` with the full verdict, scenarios in the template | The acceptance cases of the old engine give the same verdicts: PASS, each FAIL, each INCONCLUSIVE, the stale place |
-| M3 Ship well | Staging then live, the review screen with diff, verdicts and screenshots, publish records, the skills pack, and the template extras | A game goes from a new folder to the live place with two Accepts, and the record names the commit |
+| M3 Ship well | Staging then live, the review screen with diff, verdicts and screenshots for each thread's branch before it merges, publish records, the skills pack, and the template extras | A game goes from a new folder to the live place with two Accepts, and the record names the commit |
 
-Later, in no fixed order: offline checks, assets and Blender, multi-client and device playtests, static checks (floating parts, UI defects, performance), analytics, macOS, and a sandbox for agents.
+| M4 Studio depth | Audits, device profiles, multi-player tests, filming, freeze detection, pause and resume, import of an existing Rojo project | See [To match](#to-match) |
+| M5 Assets | Asset library, image, icon, sound and music generation, 3D, the game map | |
+| M6 Go live | Game page, thumbnails, release history and rollback, restarts, scheduled releases, several places | |
+| M7 After launch | Analytics and community tools | |
+
+M4 to M7 get their "done when" checks when they start. Later, in no fixed order: offline checks, macOS, and a sandbox for agents.
 
 ### Offline checks, later
 
-Three GPL tools let an agent check its work without starting Studio. They are out of v1, and they come back as gateway tools once the Studio path works.
+Three tools let an agent check its work without starting Studio. They are out of v1, and they come back as gateway tools once the Studio path works.
 
 | Tool | What it would give | Measured or stated |
 |---|---|---|
@@ -175,17 +236,13 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 - **Agent sign-in.** The Agent SDK docs say: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK. Use the API key authentication methods described in the Quickstart instead." A product for others therefore uses API keys, or gets Anthropic's approval. The Codex terms for third-party products still have to be checked. The adapter keeps the sign-in method separate so it can change.
 - **Branding.** The same docs forbid naming a product "Claude Code" or imitating its look. Allowed labels include "Claude Agent".
-- **GPL tools.** When the offline checks come back: ree, rur and ror are GPL. The hub would start their binaries as separate programs and link none of their code, and download them through rokit rather than bundle them. A lawyer should confirm this before a sale.
-- **Other licences.** Check the licences of rbx-forge, robloxstudio-mcp, the pstack and tristack skills, and every library of the template before shipping them.
-- **This repository has no licence.** It is public, with all rights reserved.
 - **Distribution.** Code signing, auto-update, crash reports with no personal data, and a privacy policy.
 - **Roblox.** The terms of Open Cloud and of the Roblox platform for automated publishing.
 
 ## Open decisions
 
-- How the hub talks to several Studios. robloxstudio-mcp plugins all connect to one port, and pull request #25 needed a bridge process and a tag in each place to tell Studios apart (see [Lessons](lessons.md#parallel-studios)). Roblox's own Studio MCP server is the fallback if that stays fragile. M1 picks one.
-
 - The renderer framework. React is the default proposal.
 - How the hub talks to Codex: the SDK or the app-server protocol of the CLI.
-- Whether threads always get their own worktree, or only when another thread runs.
+- How the map, terrain and lighting are stored as files for sync both ways.
+- How a thread's branch reaches the main branch: a merge in the hub after review, or a pull request.
 - Whether agents run on the host, as now, or in a sandbox later.
