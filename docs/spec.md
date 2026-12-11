@@ -136,7 +136,7 @@ The worktree owns scripts and other code. In M1, the server stages supported Stu
 
 ### Toolchain manager
 
-The hub installs and checks external tools at exact versions. Use rokit where it can install the pinned tool.
+The hub installs and checks external tools at exact versions. On Windows x64 the hub downloads the pinned Bun and Rojo release archives directly, verifies their SHA-256 digests and checks both executable versions. This avoids GitHub API rate limits during setup. The template retains a Rokit manifest for standalone use.
 
 | Tool                | Version | Use                                      |
 | ------------------- | ------- | ---------------------------------------- |

@@ -7,6 +7,8 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { inflateSync } from "node:zlib";
+import * as Effect from "effect/Effect";
+import { provision, versions } from "../toolchain/Toolchain.ts";
 import { readOwner } from "./Ownership.ts";
 import { createStudio, recoverStudio } from "./Studio.ts";
 
@@ -30,22 +32,19 @@ const dataDirectory = await realpath(await mkdtemp(join(tmpdir(), "hephaistos-st
 const threadId = randomUUID();
 const worktree = join(dataDirectory, "worktrees", threadId);
 await mkdir(worktree, { recursive: true });
-const env = { ...process.env };
-const user = env.USERPROFILE;
-assert(user);
-const rojo = join(user, ".rokit", "tool-storage", "rojo-rbx", "rojo", "7.7.1");
-const path = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
-env[path] = rojo + ";" + (env[path] ?? "");
-const run = (file: string, ...args: string[]) =>
-  promisify(execFile)(file, args, { cwd: worktree, env });
-const probe = join(worktree, "Probe.luau");
-const read = { path: ["ReplicatedStorage", "Probe"], properties: ["Source"] };
 let safe = true;
 try {
+  const { env } = await Effect.runPromise(provision(dataDirectory));
+  const user = env.USERPROFILE;
+  assert(user);
+  const run = (file: string, ...args: string[]) =>
+    promisify(execFile)(file, args, { cwd: worktree, env });
+  const probe = join(worktree, "Probe.luau");
+  const read = { path: ["ReplicatedStorage", "Probe"], properties: ["Source"] };
   await run("git", "init", "--quiet");
   await writeFile(
     join(worktree, "package.json"),
-    JSON.stringify({ devDependencies: { "rbx-forge": "2.4.1" } }),
+    JSON.stringify({ devDependencies: { "rbx-forge": versions["rbx-forge"] } }),
   );
   await writeFile(join(worktree, "rbx-forge.config.json"), JSON.stringify({ projectType: "luau" }));
   await writeFile(
@@ -155,14 +154,7 @@ try {
     await Promise.all([studio.close(), studio.close()]);
     await assert.rejects(
       access(
-        join(
-          user ?? "",
-          "AppData",
-          "Local",
-          "Roblox",
-          "Plugins",
-          `Hephaistos-${studio.sessionId}.lua`,
-        ),
+        join(user, "AppData", "Local", "Roblox", "Plugins", `Hephaistos-${studio.sessionId}.lua`),
       ),
       { code: "ENOENT" },
     );
