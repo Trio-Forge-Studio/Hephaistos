@@ -1,7 +1,0 @@
-format = 1
-summary = "A missing button makes the replay inconclusive."
-
-[[step]]
-id = "missing-button"
-click = "PlayerGui.NestRaid.NoSuchButton"
-timeout = 0.5

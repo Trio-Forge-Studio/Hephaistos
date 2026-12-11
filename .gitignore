@@ -1,9 +1,9 @@
 # Dependencies
 node_modules/
 
-# roblox-ts output
+# Build output of the app
 out/
-include/
+dist/
 *.tsbuildinfo
 
 # Places and Studio lock files
@@ -15,17 +15,6 @@ include/
 # rbx-forge sessions, logs and snapshots
 .forge/
 
-# Files that a trial writes while it runs
-games/nest-raid/src/shared/e1-marker.ts
-trials/results/
-template/results/
-
-# Decision logs of agent runs
-.audit/
-games/nest-raid/flamework.build
-
-# Jest Roblox's generated Studio place and logs
-games/nest-raid/.jest-roblox/
-/engine/target/
-.heph/
-/engine/results/
+# Local secrets
+.env
+.env.*
