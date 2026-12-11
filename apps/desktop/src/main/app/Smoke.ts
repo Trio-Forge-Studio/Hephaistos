@@ -4,7 +4,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Electron from "electron";
 
-import { AppInfo } from "../../shared/contract.ts";
+import { AppInfo } from "../../shared/bootstrap.ts";
 
 export class SmokeError extends Schema.TaggedError<SmokeError>()("SmokeError", {
   reason: Schema.String,
@@ -21,11 +21,8 @@ const PageReport = Schema.Struct({
   text: Schema.String,
 });
 
-// Runs in the page. It calls the bridge as the app does, then waits until the UI shows what the bridge returned.
 const READ_PAGE = `(async () => {
-  const appInfo = await window.hephaistos.appInfo();
-  const projects = await window.hephaistos.listProjects();
-  const shown = () => document.body.innerText.includes(appInfo.sqliteVersion);
+  const shown = () => document.querySelector("dl") && (document.querySelector("aside li") || document.body.innerText.includes("No projects yet."));
   if (!shown()) {
     await new Promise((resolve, reject) => {
       const observer = new MutationObserver(() => {
@@ -34,7 +31,7 @@ const READ_PAGE = `(async () => {
       observer.observe(document.body, { childList: true, subtree: true, characterData: true });
       setTimeout(() => {
         observer.disconnect();
-        reject(new Error("the window never showed the SQLite version: " + document.body.innerText.slice(0, 300)));
+        reject(new Error("the window never showed the database and project list: " + document.body.innerText.slice(0, 300)));
       }, 20000);
     });
   }
@@ -43,13 +40,19 @@ const READ_PAGE = `(async () => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
     setTimeout(resolve, 1000);
   });
-  return { title: document.title, appInfo, projectCount: projects.length, text: document.body.innerText };
+  const rows = Object.fromEntries([...document.querySelectorAll("dt")].map(dt => [dt.innerText, dt.nextElementSibling.innerText]));
+  const appInfo = {
+    appVersion: rows.Hephaistos, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
+    nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
+  };
+  return { title: document.title, appInfo, projectCount: document.querySelectorAll("aside li").length, text: document.body.innerText };
 })()`;
 
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */
 export const run = Effect.fn("Smoke.run")(function* (
   window: Electron.BrowserWindow,
   directory: string,
+  serverPid: number,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -65,5 +68,8 @@ export const run = Effect.fn("Smoke.run")(function* (
 
   yield* fs.makeDirectory(directory, { recursive: true });
   yield* fs.writeFile(path.join(directory, "window.png"), image.toPNG());
-  yield* fs.writeFileString(path.join(directory, "report.json"), JSON.stringify(report, null, 2));
+  yield* fs.writeFileString(
+    path.join(directory, "report.json"),
+    JSON.stringify({ ...report, serverPid }, null, 2),
+  );
 });

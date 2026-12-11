@@ -14,7 +14,7 @@ const layer = ProjectStore.layer.pipe(
   Layer.provideMerge(
     Database.layer({
       filename: ":memory:",
-      migrationsFolder: NodePath.resolve(import.meta.dirname, "../../../drizzle"),
+      migrationsFolder: NodePath.resolve(import.meta.dirname, "../../drizzle"),
     }),
   ),
 );

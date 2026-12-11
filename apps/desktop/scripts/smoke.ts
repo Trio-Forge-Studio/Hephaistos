@@ -38,6 +38,20 @@ child.on("exit", (code) => {
   if (NodeFS.existsSync(reportPath)) {
     const report = JSON.parse(NodeFS.readFileSync(reportPath, "utf8"));
     const info = report.appInfo;
+    if (
+      !Number.isInteger(report.serverPid) ||
+      report.serverPid <= 0 ||
+      report.serverPid === child.pid
+    ) {
+      failures.push("the server did not run in a separate process");
+    } else {
+      try {
+        process.kill(report.serverPid, 0);
+        failures.push("the server was still running after Electron quit");
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+      }
+    }
     process.stdout.write(
       `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
         `SQLite ${info.sqliteVersion}, ${report.projectCount} projects\n`,
@@ -51,7 +65,7 @@ child.on("exit", (code) => {
     }
     if (info.dataDirectory !== home) failures.push(`data folder is ${info.dataDirectory}`);
     if (!NodeFS.existsSync(info.databasePath)) failures.push("the database file was not created");
-    if (!report.text.includes("No projects yet."))
+    if (report.projectCount !== 0 || !report.text.includes("No projects yet."))
       failures.push("the empty project list is not shown");
   } else {
     failures.push("the app wrote no report");

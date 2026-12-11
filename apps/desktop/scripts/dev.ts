@@ -1,5 +1,3 @@
-// Development loop: the Vite dev server for the renderer, a watching build of the
-// main process and the preload, and an Electron that restarts when that build changes.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -14,6 +12,8 @@ import {
   mainBundle,
   preloadBundle,
   repositoryRoot,
+  serverDirectory,
+  serverBundle,
 } from "./electron.ts";
 
 const electronBinary = ensureElectron();
@@ -29,11 +29,14 @@ const home = NodePath.join(repositoryRoot, ".hephaistos");
 
 // `vp` is a `.cmd` shim on Windows, so it needs a shell.
 const sessionStart = Date.now();
-const bundler = NodeChildProcess.spawn("vp pack --watch", {
-  cwd: desktopDirectory,
-  stdio: "inherit",
-  shell: true,
-});
+const bundles = [mainBundle, preloadBundle, serverBundle];
+const bundlers = [desktopDirectory, serverDirectory].map((cwd) =>
+  NodeChildProcess.spawn("vp pack --watch", {
+    cwd,
+    stdio: "inherit",
+    shell: true,
+  }),
+);
 
 let electron: NodeChildProcess.ChildProcess | undefined;
 let stopping = false;
@@ -41,9 +44,9 @@ let stopping = false;
 const stop = (code: number) => {
   if (stopping) return;
   stopping = true;
-  for (const bundle of [mainBundle, preloadBundle]) NodeFS.unwatchFile(bundle);
+  for (const bundle of bundles) NodeFS.unwatchFile(bundle);
   if (electron !== undefined) killTree(electron);
-  killTree(bundler);
+  for (const bundler of bundlers) killTree(bundler);
   void server.close().finally(() => process.exit(code));
 };
 
@@ -64,27 +67,27 @@ const startElectron = () => {
 const isBuilt = (bundle: string) =>
   NodeFS.existsSync(bundle) && NodeFS.statSync(bundle).mtimeMs >= sessionStart;
 
+const BUNDLE_DEBOUNCE_MS = 500;
 let pending: NodeJS.Timeout | undefined;
 const restartElectron = () => {
   clearTimeout(pending);
-  // One build writes the two bundles a few hundred milliseconds apart.
   pending = setTimeout(() => {
-    if (stopping || !isBuilt(mainBundle) || !isBuilt(preloadBundle)) return;
+    if (stopping || !bundles.every(isBuilt)) return;
     const previous = electron;
     electron = undefined;
     if (previous !== undefined) killTree(previous);
     process.stdout.write("[dev] starting Electron\n");
     startElectron();
-  }, 500);
+  }, BUNDLE_DEBOUNCE_MS);
 };
 
 // Polling survives the bundler deleting and recreating its output folder.
-for (const bundle of [mainBundle, preloadBundle]) {
+for (const bundle of bundles) {
   NodeFS.watchFile(bundle, { interval: 250 }, (current, previous) => {
     if (current.size > 0 && current.mtimeMs !== previous.mtimeMs) restartElectron();
   });
 }
 
-bundler.on("exit", (code) => stop(code ?? 1));
+for (const bundler of bundlers) bundler.on("exit", (code) => stop(code ?? 1));
 process.on("SIGINT", () => stop(0));
 process.on("SIGTERM", () => stop(0));

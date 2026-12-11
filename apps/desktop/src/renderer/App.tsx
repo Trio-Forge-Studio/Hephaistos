@@ -2,7 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
 
-import type { AppInfo, Project } from "../shared/contract.ts";
+import type { Project } from "@hephaistos/contracts";
+import type { AppInfo } from "../shared/bootstrap.ts";
 import { appInfoAtom, projectsAtom } from "./atoms.ts";
 
 export function App() {
@@ -78,7 +79,7 @@ function SystemPanel() {
         <SystemRows info={appInfo.value} />
       ) : (
         <p className="px-4 py-3 text-sm text-muted">
-          {AsyncResult.isFailure(appInfo) ? "The main process did not answer." : "Loading…"}
+          {AsyncResult.isFailure(appInfo) ? "The server did not answer." : "Loading…"}
         </p>
       )}
     </div>

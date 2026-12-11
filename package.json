@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vp run @hephaistos/desktop#build",
+    "build": "vp run @hephaistos/server#build && vp run @hephaistos/desktop#build",
     "check": "effect-tsgo vp check",
     "dev": "vp run @hephaistos/desktop#dev",
     "fmt": "vp fmt",

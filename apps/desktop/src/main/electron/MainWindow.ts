@@ -32,6 +32,10 @@ export class MainWindow extends Context.Service<
         );
 
         const open = Effect.promise(async () => {
+          if (current !== undefined) {
+            await current.loadURL(rendererUrl);
+            return current;
+          }
           const window = new Electron.BrowserWindow({
             width: 1280,
             height: 800,
@@ -54,6 +58,7 @@ export class MainWindow extends Context.Service<
           });
           // The hub is the only page this window shows. Links open nothing until a feature needs them.
           window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+          window.webContents.on("will-redirect", (event) => event.preventDefault());
           window.webContents.on("will-navigate", (event, url) => {
             if (url !== rendererUrl) event.preventDefault();
           });
@@ -71,7 +76,8 @@ export class MainWindow extends Context.Service<
         const isTrustedSender = (event: Electron.IpcMainInvokeEvent) =>
           current !== undefined &&
           event.sender === current.webContents &&
-          event.senderFrame === current.webContents.mainFrame;
+          event.senderFrame === current.webContents.mainFrame &&
+          event.senderFrame.url === rendererUrl;
 
         return MainWindow.of({ open, focus, isTrustedSender });
       }),

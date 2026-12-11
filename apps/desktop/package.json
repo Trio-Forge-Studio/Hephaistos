@@ -9,13 +9,12 @@
     "dev": "node scripts/dev.ts",
     "smoke": "node scripts/smoke.ts",
     "start": "node scripts/start.ts",
-    "test": "vp test run --passWithNoTests"
+    "test": "vp test run"
   },
   "dependencies": {
     "@effect/atom-react": "catalog:",
     "@effect/platform-node": "catalog:",
-    "@effect/sql-sqlite-node": "catalog:",
-    "drizzle-orm": "catalog:",
+    "@hephaistos/contracts": "workspace:*",
     "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
@@ -27,7 +26,6 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "drizzle-kit": "catalog:",
     "electron": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",

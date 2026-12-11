@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { Project } from "../../shared/contract.ts";
+import { Project } from "@hephaistos/contracts";
 import { Database } from "../persistence/Database.ts";
 import { projects } from "../persistence/schema.ts";
 
@@ -15,7 +15,7 @@ export class ProjectStore extends Context.Service<
     /** Oldest first. */
     readonly list: Effect.Effect<ReadonlyArray<Project>>;
   }
->()("@hephaistos/desktop/projects/ProjectStore") {
+>()("@hephaistos/server/projects/ProjectStore") {
   static readonly layer = Layer.effect(
     ProjectStore,
     Effect.gen(function* () {

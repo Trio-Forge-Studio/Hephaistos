@@ -2,7 +2,7 @@
 
 Hephaistos is a desktop hub where coding agents build a Roblox game, from an empty folder to a published place. It holds the projects, the Claude Code and Codex agents that work on them, a memory per project, and the tools that let an agent check its own work.
 
-The project restarted on 11 December 2026. The app shell is built: a window, a database, and a typed bridge between them. The first milestone, a game that goes from an empty hub to a published place, is not finished.
+The project restarted on 11 December 2026. Electron starts a local server and opens the React UI. The UI reads projects and diagnostics over authenticated WebSocket RPC. The first milestone, a game that goes from an empty hub to a published place, is not finished.
 
 ## Run it
 
