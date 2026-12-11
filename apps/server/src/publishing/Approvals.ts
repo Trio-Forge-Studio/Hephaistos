@@ -172,9 +172,7 @@ export const make = Effect.fn("Approvals.make")(function* (
       apiKey,
     }).pipe(
       Effect.tapError((error) =>
-        "uncertain" in error && error.uncertain
-          ? settle(threadId, requestId, failed(error.message))
-          : Effect.void,
+        error.uncertain ? settle(threadId, requestId, failed(error.message)) : Effect.void,
       ),
     );
     for (const entry of queue.values()) {

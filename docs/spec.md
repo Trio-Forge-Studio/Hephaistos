@@ -4,7 +4,9 @@ M0 is in progress. The Windows build has completed a real Claude edit, build and
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
 
-Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, reviews the commit and stops before publication.
+Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
+
+Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub removes the owned Studio session and companion before opening another Studio. It verifies source sync, edit-mode Luau, logs and a viewport capture.
 
 ## What it is
 
@@ -166,7 +168,8 @@ The starter lives in `packages/game-template/template`. The hub creates a tempor
 - **Credentials.** The user creates an Open Cloud API key. The desktop stores it with Electron `safeStorage` after the first successful upload. The server uses it during an approved publish, and the credential stays out of projects, logs, and agent prompts.
 - **Request.** An agent calls `publish_request`. The hub shows the commit and the diff since the last publish. For the first publish it compares against the initial commit. The user can also open a review directly from a thread. The dialog flags missing evidence until scenario verdicts and renders are available.
 - **Accept.** The native dialog shows the target IDs and commit. Accept passes the request and key over the parent process channel. The server verifies the pending request, builds the reviewed commit and uploads it to staging. A project keeps its first successful staging destination. The agent can request review and wait for a decision. Only the desktop can authorize it. M3 adds a second Accept for the live place.
-- **Record.** Each publish records the commit, the version number Roblox returns, and who accepted.
+- **Retry.** A failed build or a rejected key leaves the review open for another human decision. An uncertain upload expires the review. Check staging version history before requesting a fresh review.
+- **Record.** Each publish records the commit, the version number Roblox returns, and who accepted. The thread header shows the latest staging version.
 
 ## Stack
 
@@ -196,7 +199,7 @@ Three versions are held back on purpose:
 
 ### Repository layout
 
-The [architecture table](#architecture) lists the current workspaces. Add `apps/studio-plugin` with the first Studio prototype and `packages/game-template` with game creation. Keep the product services in `apps/server`.
+The [architecture table](#architecture) lists the current workspaces. Keep the product services in `apps/server`.
 
 ## Where we go further
 

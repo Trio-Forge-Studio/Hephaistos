@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 import * as Database from "../persistence/Database.ts";
 import { projects, threads, publications } from "../persistence/schema.ts";
 import { make } from "./Approvals.ts";
+import { PublishError } from "./Publisher.ts";
 
 const services = Database.layer({
   filename: ":memory:",
@@ -100,6 +101,30 @@ it.live(
       assert.equal(row?.version, 42);
       assert.isTrue(!!row?.acceptedBy);
       assert.isFalse(JSON.stringify(row).includes("synthetic"));
+      const rejected = yield* make(folder, () =>
+        Effect.fail(new PublishError({ message: "Invalid key", uncertain: false })),
+      );
+      const rejectedReview = yield* rejected.request(thread);
+      const rejectedInput = {
+        ...input,
+        requestId: rejectedReview.requestId,
+        commit: rejectedReview.commit,
+      };
+      assert.isFalse((yield* rejected.accept(rejectedInput, thread)).ok);
+      const [retry] = yield* rejected.watch(threadId).pipe(Stream.take(1), Stream.runCollect);
+      assert.equal(retry?.pending?.requestId, rejectedReview.requestId);
+      const uncertain = yield* make(folder, () =>
+        Effect.fail(new PublishError({ message: "Unknown outcome", uncertain: true })),
+      );
+      const uncertainReview = yield* uncertain.request(thread);
+      assert.isFalse(
+        (yield* uncertain.accept(
+          { ...rejectedInput, requestId: uncertainReview.requestId },
+          thread,
+        )).ok,
+      );
+      const [expired] = yield* uncertain.watch(threadId).pipe(Stream.take(1), Stream.runCollect);
+      assert.isNull(expired?.pending);
       const next = yield* gate.request(thread);
       assert.match(next.diff, /\+newer/);
       assert.match(next.diff, /-reviewed/);
