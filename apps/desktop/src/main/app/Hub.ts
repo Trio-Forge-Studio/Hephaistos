@@ -14,24 +14,25 @@ import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
 import * as Backend from "./Backend.ts";
 import * as Smoke from "./Smoke.ts";
 
-const run = Backend.supervise((connection, pid, publish) =>
+const run = Backend.supervise((ready) =>
   Effect.gen(function* () {
     const app = yield* ElectronApp;
+    yield* app.whenReady;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
     const runWithContext = Effect.runPromiseWith(yield* Effect.context());
-    const bootstrap: DesktopBootstrap = {
+    const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
       appVersion: app.version,
       electronVersion: app.versions.electron,
       chromeVersion: app.versions.chrome,
-    };
+    }));
 
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
-          return bootstrap;
+          return runWithContext(bootstrap);
         });
         Electron.ipcMain.handle(
           ACCEPT_STAGING,
@@ -40,6 +41,7 @@ const run = Backend.supervise((connection, pid, publish) =>
             if (!mainWindow.isTrustedSender(event) || !owner || !Schema.is(StagingInput)(input)) {
               return { ok: false, message: "Check the staging universe and place IDs." };
             }
+            const { publish } = await runWithContext(ready);
             const choice = await Electron.dialog.showMessageBox(owner, {
               type: "warning",
               buttons: ["Cancel", "Accept"],
@@ -120,9 +122,10 @@ const run = Backend.supervise((connection, pid, publish) =>
         }),
     );
 
-    const window = yield* mainWindow.open;
+    const window = yield* Effect.uninterruptible(mainWindow.open);
     const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
     if (Option.isSome(smoke)) {
+      const { pid } = yield* ready;
       return yield* Smoke.run(window, smoke.value, pid);
     }
     return yield* Effect.never;
@@ -133,6 +136,5 @@ export const program = Effect.gen(function* () {
   const app = yield* ElectronApp;
   const mainWindow = yield* MainWindow;
   yield* app.onSecondInstance(mainWindow.focus);
-  yield* app.whenReady;
   yield* run.pipe(Effect.raceFirst(app.allWindowsClosed));
 }).pipe(Effect.scoped);
