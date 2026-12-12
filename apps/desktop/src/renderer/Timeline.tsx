@@ -126,6 +126,7 @@ export function Timeline({
   const [failed, setFailed] = useState(false);
   const before = older ? older.before : conversation?.before;
   const latest = messages?.at(-1);
+  const [messageAtOpen] = useState(latest);
   const [start, setStart] = useState(() => Math.max(0, (messages?.length ?? 0) - historyPage));
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -209,7 +210,11 @@ export function Timeline({
               </div>
             ))}
             <History provider={provider} name={name} messages={messages} start={start} />
-            <div data-message key={latest.id}>
+            <div
+              data-message
+              key={latest.id}
+              data-streaming={working && latest !== messageAtOpen ? "" : undefined}
+            >
               <MessageRow provider={provider} name={name} message={latest} streaming={working} />
             </div>
           </>

@@ -94,7 +94,7 @@ const components: Partial<Components> = {
   ),
 };
 
-function blocks(html: string, streaming = false) {
+function blocks(html: string, offset: number, streaming = false) {
   const tree = sanitize(fromHtml(html, { fragment: true }), {
     attributes: {
       a: ["href"],
@@ -107,7 +107,13 @@ function blocks(html: string, streaming = false) {
       td: ["align"],
     },
   });
-  return toJsxRuntime(tree, { Fragment, jsx, jsxs, components, passNode: true });
+  const nodes = tree.type === "root" ? tree.children : [tree];
+  // Keep each block mounted when Words moves it from the pending tail to the completed prefix.
+  return nodes.map((node) => (
+    <Fragment key={offset + (node.position?.start.offset ?? 0)}>
+      {toJsxRuntime(node, { Fragment, jsx, jsxs, components, passNode: true })}
+    </Fragment>
+  ));
 }
 
 export function createReplyRenderer() {
@@ -122,17 +128,14 @@ export function createReplyRenderer() {
         const html = reset ? update.stable : update.addition;
         const previous = reset ? [] : completed;
         completed = html
-          ? [...previous, <Fragment key={update.revision}>{blocks(html)}</Fragment>]
+          ? previous.concat(blocks(html, update.stable.length - html.length))
           : previous;
         revision = update.revision;
       }
       if (completed.length || update.pending) {
-        return (
-          <>
-            {completed}
-            {update.pending && blocks(update.pending, streaming)}
-          </>
-        );
+        return update.pending
+          ? completed.concat(blocks(update.pending, update.stable.length, streaming))
+          : completed;
       }
     } catch {
       // Keep a malformed reply readable and rebuild its completed blocks on the next update.
