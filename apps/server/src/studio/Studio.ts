@@ -201,10 +201,11 @@ export async function createStudio(options: StudioOptions) {
     });
     companion = bridge;
     await mkdir(plugins, { recursive: true });
+    const isDev = Boolean(env["HEPHAISTOS_DEV_SERVER_URL"]);
     await writeFile(
       pluginPath(plugins, sessionId),
       header(ownerRecord) +
-        `local endpoint = "${bridge.endpoint}"\nlocal secret = "${bridge.secret}"\n${source}`,
+        `local endpoint = "${bridge.endpoint}"\nlocal secret = "${bridge.secret}"\nlocal isDev = ${isDev}\n${source}`,
       { flag: "wx" },
     );
     const up = await forge("up", "--studio", "--desktop", options.desktop ?? "user");

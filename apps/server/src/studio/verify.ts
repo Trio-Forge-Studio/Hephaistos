@@ -161,6 +161,12 @@ try {
       assert(panel and not panel.Enabled, "Expected a closed Hephaistos panel")
       panel.Enabled = true
       repeat task.wait() until panel.AbsoluteSize.X > 0
+      local mark = assert(panel:FindFirstChildWhichIsA("ImageLabel", true), "Missing anvil")
+      local image = assert(mark.ImageContent.Object, "Missing anvil image")
+      local pixel = image:ReadPixelsBuffer(Vector2.new(16, 10), Vector2.one)
+      local expected = Color3.fromHex("${env["HEPHAISTOS_DEV_SERVER_URL"] ? "3061d9" : "ff8a4c"}")
+      local color = Color3.fromRGB(buffer.readu8(pixel, 0), buffer.readu8(pixel, 1), buffer.readu8(pixel, 2))
+      assert(color == expected and buffer.readu8(pixel, 3) == 255, "Wrong anvil color")
       local labels = {}
       for _, item in panel:GetDescendants() do
         if item:IsA("TextLabel") and item.Visible then

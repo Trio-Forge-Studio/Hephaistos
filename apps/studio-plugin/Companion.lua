@@ -194,6 +194,23 @@ end
 
 local version = "1.2.0"
 
+local function anvilIcon()
+	local size = Vector2.new(32, 32)
+	local image = game:GetService("AssetService"):CreateEditableImage({ Size = size })
+	if not image then return nil end
+	local encoding = game:GetService("EncodingService")
+	local anvilAlpha = "KLUv/WAAAy0GAMKGGSSAT2v0ArR250NMJPpS0AOPxU5NoGYis4vF9n0BN13awb+WkwI2QH8UQlLHJhpUV6R8AohYI2OOnVcCM8yci9CwTpSJaJ0l4OGRSglZDl2bKMJmn6fg62lumx4q9z8Hrb08Je/oNTcgkIPSxRUTfJSwMAsCCBQCsxDI4AxjmMMd6cCwYtdQ/MIVC1jFwkiHi9PQZXABLMAkhaEMcRCHiDsC453hidEwsnA3wK8VTtn4oB1UgzBo4MTkGoiw4yMZ2QoW"
+	local alpha = encoding:DecompressBuffer(encoding:Base64Decode(buffer.fromstring(anvilAlpha)), Enum.CompressionAlgorithm.Zstd)
+	local rgb = if isDev then string.char(0x30, 0x61, 0xd9) else string.char(0xff, 0x8a, 0x4c)
+	local pixels = buffer.create(buffer.len(alpha) * 4)
+	for i = 0, buffer.len(alpha) - 1 do
+		buffer.writestring(pixels, i * 4, rgb)
+		buffer.writeu8(pixels, i * 4 + 3, buffer.readu8(alpha, i))
+	end
+	image:WritePixelsBuffer(Vector2.zero, size, pixels)
+	return Content.fromObject(image)
+end
+
 local function createWidget(session)
 	local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, true, 332, 180, 240, 160)
 	local widget = plugin:CreateDockWidgetPluginGuiAsync("HephaistosStatus", info)
@@ -227,13 +244,6 @@ local function createWidget(session)
 		return item
 	end
 
-	local mark = label("H", Enum.Font.BuilderSansExtraBold, 23, 0, 0, 32)
-	mark.Size = UDim2.fromOffset(32, 32)
-	mark.TextXAlignment = Enum.TextXAlignment.Center
-	mark.BackgroundTransparency = 0
-	mark.BackgroundColor3 = Color3.fromRGB(255, 139, 62)
-	mark.TextColor3 = Color3.fromRGB(39, 23, 16)
-	Instance.new("UICorner", mark).CornerRadius = UDim.new(0, 8)
 	local title = label("Hephaistos", Enum.Font.BuilderSansBold, 19, 42, 0, 32)
 	local release = label("v" .. version, Enum.Font.BuilderSans, 14, 0, 0, 32)
 	release.TextXAlignment = Enum.TextXAlignment.Right
@@ -280,6 +290,16 @@ local function createWidget(session)
 	widget:GetPropertyChangedSignal("Enabled"):Connect(function()
 		button:SetActive(widget.Enabled)
 	end)
+
+	local icon = anvilIcon()
+	if icon then
+		local mark = Instance.new("ImageLabel")
+		mark.BackgroundTransparency = 1
+		mark.Size = UDim2.fromOffset(32, 32)
+		mark.ImageContent = icon
+		mark.Parent = content
+		button.IconContent = icon
+	end
 end
 
 local function poll(token)
