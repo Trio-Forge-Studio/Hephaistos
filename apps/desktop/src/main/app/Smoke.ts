@@ -279,6 +279,10 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (!log.textContent.includes("Saved reply 119") || log.textContent.includes("First prompt") ||
         log.scrollHeight - log.clientHeight - log.scrollTop > 1)
       throw new Error("The saved conversation did not open on its latest page");
+    if (log.querySelector("strong")?.textContent !== "Saved reply 119" ||
+        log.querySelector("pre code")?.textContent.trim() !== "local counter = 1")
+      throw new Error("The saved reply lost its Markdown formatting");
+    await waitFor(() => new Set([...log.querySelectorAll("pre code span")].map(token => getComputedStyle(token).color)).size >= 3);
     await waitFor(()=>find('[aria-label="Thread usage"]')?.textContent==="110 tokens");
     const anchor = rows()[1];
     log.scrollTop = 100;

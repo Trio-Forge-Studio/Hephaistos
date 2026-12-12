@@ -12,6 +12,8 @@ catalog:
   "@effect/tsgo": 0.76.2
   "@effect/vitest": 4.2.1
   "@openai/codex": 0.177.1
+  "@pierre/highlights": 0.7.0
+  "@pierre/words": 0.3.0
   "@tailwindcss/vite": 4.3.5
   # Electron 45 embeds Node 24.23.0, and `.node-version` names the same Node for the tooling.
   "@types/node": 24.19.5
@@ -23,6 +25,9 @@ catalog:
   drizzle-orm: 1.0.0-rc.6
   effect: 4.2.1
   electron: 45.7.0
+  hast-util-from-html: 2.1.0
+  hast-util-sanitize: 5.0.2
+  hast-util-to-jsx-runtime: 2.3.7
   lucide-react: 1.89.0
   oxc-transform-react: 0.156.0
   react: 19.3.1
