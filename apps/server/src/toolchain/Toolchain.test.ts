@@ -1,10 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as Effect from "effect/Effect";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { prepare, provision, ToolchainError } from "./Toolchain.ts";
 
@@ -34,6 +42,98 @@ it.each([
   expect(error).toBeInstanceOf(ToolchainError);
   expect(error.message).toContain(reason);
   expect(existsSync(join(home, "toolchain"))).toBe(false);
+});
+
+const windows = it.runIf(process.platform === "win32" && process.arch === "x64");
+
+function downloadedFiles(home: string) {
+  return readdirSync(join(home, "toolchain"), { recursive: true, withFileTypes: true }).filter(
+    (entry) => entry.isFile(),
+  );
+}
+
+windows("discards interrupted downloads and verifies every chunk on retry", async () => {
+  const { home } = fixture("{}");
+  const controller = new AbortController();
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(stream) {
+            stream.enqueue(Buffer.from("partial"));
+          },
+        }),
+      ),
+  );
+  const pending = Effect.runPromiseExit(provision(home), { signal: controller.signal });
+  try {
+    await vi.waitFor(() => expect(downloadedFiles(home)).toHaveLength(2));
+  } finally {
+    controller.abort();
+    await pending;
+  }
+  expect(downloadedFiles(home)).toHaveLength(0);
+
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(stream) {
+            stream.enqueue(Buffer.from("a"));
+            stream.enqueue(Buffer.from("bc"));
+            stream.close();
+          },
+        }),
+      ),
+  );
+  const error = await Effect.runPromise(Effect.flip(provision(home)));
+  expect(error).toBeInstanceOf(ToolchainError);
+  expect(error.message).toContain("archive SHA-256");
+  expect(error.message).toContain(
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
+  expect(downloadedFiles(home)).toHaveLength(0);
+});
+
+windows("cancels HTTP error responses without leaving an archive", async () => {
+  const { home } = fixture("{}");
+  const cancel = vi.fn();
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  vi.stubGlobal("fetch", async () => new Response(new ReadableStream({ cancel }), { status: 503 }));
+  const error = await Effect.runPromise(Effect.flip(provision(home)));
+  expect(error).toBeInstanceOf(ToolchainError);
+  expect(error.message).toContain("HTTP 503");
+  expect(cancel).toHaveBeenCalled();
+  expect(downloadedFiles(home)).toHaveLength(0);
+});
+
+windows("cleans up when the response stream fails", async () => {
+  const { home } = fixture("{}");
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  vi.stubGlobal("fetch", async () => {
+    const body = new ReadableStream({
+      start(stream) {
+        stream.enqueue(Buffer.from("partial"));
+      },
+      pull(stream) {
+        stream.error(new Error("connection lost"));
+      },
+    });
+    return new Response(body);
+  });
+  const error = await Effect.runPromise(Effect.flip(provision(home)));
+  expect(error).toBeInstanceOf(ToolchainError);
+  expect(error.message).toContain("connection lost");
+  expect(downloadedFiles(home)).toHaveLength(0);
 });
 
 it.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(

@@ -1,7 +1,11 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { access, mkdir, readFile, writeFile, unlink } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { access, mkdir, readFile, rm } from "node:fs/promises";
 import { delimiter, dirname, join, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { ReadableStream } from "node:stream/web";
 import { promisify } from "node:util";
 
 import * as Effect from "effect/Effect";
@@ -64,31 +68,39 @@ const ensureBinary = Effect.fn("Toolchain.ensureBinary")(function* (
   const binary = join(directory, member);
   const probe = run(binary, ["--version"], root, env);
   if ((yield* Effect.orElseSucceed(probe, () => "")) !== expected) {
-    const response = yield* io((signal) =>
-      fetch(`https://github.com/${release}`, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
-      }),
-    );
-    if (!response.ok)
-      return yield* new ToolchainError({
-        message: `Downloading ${name} failed (HTTP ${response.status})`,
-      });
-    const bytes = yield* io(() => response.bytes());
-    yield* verify(
-      createHash("sha256").update(bytes).digest("hex"),
-      digest,
-      `${name} archive SHA-256`,
-    );
     yield* io(() => mkdir(directory, { recursive: true }));
-    const archive = join(directory, "release.zip");
-    yield* io(() => writeFile(archive, bytes));
-    yield* run(
-      join(env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"),
-      ["-xf", archive, member],
-      directory,
-      env,
+    const archive = join(directory, `${randomUUID()}.zip`);
+    const download = Effect.callback<string, ToolchainError>((resume, interrupt) => {
+      const signal = AbortSignal.any([interrupt, AbortSignal.timeout(120_000)]);
+      const transfer = fetch(`https://github.com/${release}`, { signal })
+        .then(async (response) => {
+          if (!response.ok || !(response.body instanceof ReadableStream)) {
+            await response.body?.cancel();
+            return resume(
+              Effect.fail(failure(`Downloading ${name} failed (HTTP ${response.status})`)),
+            );
+          }
+          const hash = createHash("sha256");
+          const source = Readable.fromWeb(response.body);
+          source.on("data", (chunk: Uint8Array) => hash.update(chunk));
+          await pipeline(source, createWriteStream(archive, { flags: "wx" }), { signal });
+          resume(Effect.succeed(hash.digest("hex")));
+        })
+        .catch((cause) => resume(Effect.fail(failure(cause))));
+      return Effect.promise(() => transfer);
+    });
+    yield* download.pipe(
+      Effect.flatMap((actual) => verify(actual, digest, `${name} archive SHA-256`)),
+      Effect.andThen(
+        run(
+          join(env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"),
+          ["-xf", archive, member],
+          directory,
+          env,
+        ),
+      ),
+      Effect.onExit(() => io(() => rm(archive, { force: true }))),
     );
-    yield* io(() => unlink(archive));
     yield* verify(yield* probe, expected, name);
   }
   return binary;
