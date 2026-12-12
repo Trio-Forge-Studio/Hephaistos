@@ -5,6 +5,8 @@ import {
   type Message,
   type Permission,
   type Thread,
+  type ThreadActivity,
+  type ThreadId,
   type TurnOptions,
   ThreadError,
 } from "@hephaistos/contracts";
@@ -14,14 +16,20 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
+export type Prompt = { readonly prompt: string; readonly senderThreadId?: ThreadId };
+
+export function promptMessage(id: string, { prompt, senderThreadId }: Prompt): Message {
+  return { id, kind: "user", text: prompt, ...(senderThreadId && { senderThreadId }) };
+}
+
 export type Run = (
-  input: TurnOptions & {
-    readonly thread: Thread;
-    readonly prompt: string;
-    readonly sessionId: string | undefined;
-    readonly emit: (message: Omit<Message, "id">) => void;
-    readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
-  },
+  input: TurnOptions &
+    Prompt & {
+      readonly thread: Thread;
+      readonly sessionId: string | undefined;
+      readonly emit: (message: Omit<Message, "id">) => void;
+      readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
+    },
 ) => Effect.Effect<string | undefined, Error>;
 
 export const problem = (reason: string) => new ThreadError({ reason });
@@ -33,6 +41,7 @@ export function conversation(
   previousSession?: string,
   before: string | null = null,
   earlierUsage?: Conversation["earlierUsage"],
+  onActivity?: (status: ThreadActivity[ThreadId] | undefined) => void,
 ) {
   let sessionId = previousSession;
   let state: Conversation = {
@@ -47,6 +56,8 @@ export function conversation(
   const listeners = new Set<(state: Conversation) => void>();
   const update = (patch: Partial<Conversation>) => {
     state = { ...state, ...patch };
+    if ("running" in patch || "permission" in patch)
+      onActivity?.(state.permission ? "waiting" : state.running ? "working" : undefined);
     for (const publish of listeners) publish(state);
   };
   const publishMessage = (message: Omit<Message, "id">) => {
@@ -121,7 +132,7 @@ export function conversation(
 
   const runTurn = (
     thread: Thread,
-    prompt: string,
+    input: Prompt,
     run: Run,
     save: (
       messages: ReadonlyArray<Message>,
@@ -144,7 +155,7 @@ export function conversation(
       const offset = state.messages.length + 1;
       update({
         running: true,
-        messages: [...state.messages, { id: promptId, kind: "user", text: prompt }],
+        messages: [...state.messages, promptMessage(promptId, input)],
       });
       const ask = (request: Omit<Permission, "id">, signal?: AbortSignal) =>
         new Promise<boolean>((resolve) => {
@@ -165,7 +176,7 @@ export function conversation(
         });
       return yield* run({
         thread,
-        prompt,
+        ...input,
         sessionId,
         emit: (message) => {
           if (receiving()) emit(message);

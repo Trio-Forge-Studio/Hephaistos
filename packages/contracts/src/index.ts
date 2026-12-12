@@ -126,6 +126,7 @@ export const TurnOptions = Schema.Struct({
 export type TurnOptions = typeof TurnOptions.Type;
 export const Thread = Schema.Struct({
   id: ThreadId,
+  parentThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
   projectId: ProjectId,
   title: Schema.NonEmptyString,
   provider: Provider,
@@ -153,6 +154,7 @@ export const TurnUsage = Schema.Struct({
 export type TurnUsage = typeof TurnUsage.Type;
 export const Message = Schema.Struct({
   id: Schema.String,
+  senderThreadId: Schema.optionalKey(ThreadId),
   kind: Schema.Literals(["user", "assistant", "tool", "file", "cost", "usage", "error", "notice"]),
   text: Schema.String,
   detail: Schema.optionalKey(Schema.String),
@@ -186,6 +188,8 @@ export const Conversation = Schema.Struct({
   permission: Schema.NullOr(Permission),
 });
 export type Conversation = typeof Conversation.Type;
+export const ThreadActivity = Schema.Record(ThreadId, Schema.Literals(["working", "waiting"]));
+export type ThreadActivity = typeof ThreadActivity.Type;
 
 const ConversationUpdate = Schema.Struct({
   ...Conversation.fields,
@@ -315,6 +319,7 @@ export const Hub = RpcGroup.make(
     stream: true,
     error: ThreadError,
   }),
+  Rpc.make("watchThreadActivity", { stream: true, success: ThreadActivity }),
   Rpc.make("startThread", {
     payload: {
       ...project,

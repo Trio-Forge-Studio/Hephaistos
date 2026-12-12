@@ -8,6 +8,7 @@ import {
   type ProjectId,
   type Provider,
   Thread,
+  type ThreadActivity,
   type ThreadError,
   ThreadId,
   type TurnInput,
@@ -24,7 +25,7 @@ import * as Struct from "effect/Struct";
 
 import { Database } from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
-import { conversation, problem, type Run } from "./Conversation.ts";
+import { conversation, problem, promptMessage, type Run } from "./Conversation.ts";
 
 type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string };
 type FirstTurn = { projectId: ProjectId; provider: Provider } & TurnInput;
@@ -92,6 +93,17 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   }, Effect.mapError(storageError));
   const lifetime = yield* Effect.scope;
   const changes = yield* PubSub.unbounded<ProjectId>();
+  const activity: Map<ThreadId, ThreadActivity[ThreadId]> = new Map();
+  const updates = yield* PubSub.sliding<void>(1);
+  const watchThreadActivity = Stream.unwrap(
+    Effect.gen(function* () {
+      const subscription = yield* PubSub.subscribe(updates);
+      return Stream.fromSubscription(subscription).pipe(
+        Stream.prepend([undefined]),
+        Stream.map(() => Object.fromEntries(activity)),
+      );
+    }),
+  );
 
   const getProject = Effect.fn("Threads.project")(function* (id: ProjectId) {
     const [project] = yield* database
@@ -148,6 +160,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       .select({
         id: turns.id,
         prompt: turns.prompt,
+        senderThreadId: turns.senderThreadId,
         result: turns.result,
       })
       .from(turns)
@@ -159,7 +172,14 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     rows.reverse();
     const messages: Message[] = [];
     for (const row of rows) {
-      messages.push({ id: row.id, kind: "user", text: row.prompt });
+      messages.push(
+        promptMessage(row.id, {
+          prompt: row.prompt,
+          ...(row.senderThreadId
+            ? { senderThreadId: yield* Schema.decodeEffect(ThreadId)(row.senderThreadId) }
+            : {}),
+        }),
+      );
       if (row.result === null)
         messages.push({
           id: row.id + "-notice",
@@ -193,6 +213,11 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       last?.session ?? undefined,
       before,
       before ? yield* earlierUsage(id, before) : undefined,
+      (status) => {
+        if (status) activity.set(id, status);
+        else activity.delete(id);
+        PubSub.publishUnsafe(updates, undefined);
+      },
     );
   });
   const chats = yield* RcMap.make({ lookup: loadChat });
@@ -234,7 +259,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       Effect.flatMap((current) =>
         current.runTurn(
           thread,
-          prompt,
+          { prompt },
           (input) => {
             Deferred.doneUnsafe(accepted, Effect.void);
             return services.run({
@@ -293,6 +318,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         );
         const thread: Thread = {
           id,
+          parentThreadId: null,
           projectId,
           title,
           initialOptions: first ? Struct.omit(input, ["prompt"]) : null,
@@ -371,6 +397,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     listThreads,
     startThread: (input: FirstTurn) => prepareThread(input),
     watchThreads,
+    watchThreadActivity: () => watchThreadActivity,
     watchThread,
     readHistory,
     sendMessage,

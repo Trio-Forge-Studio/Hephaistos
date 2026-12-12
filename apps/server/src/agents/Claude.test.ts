@@ -301,6 +301,7 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
   const memory = Memory.make(home);
+  const senderThreadId = ThreadId.make(randomUUID());
   const approved = vi.fn(async () => true);
   const decisions: string[] = [];
   const { start, input } = fixture(async function* ({ canUseTool }) {
@@ -310,6 +311,9 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
       "Bash",
       "mcp__hephaistos__memory_write",
       "mcp__hephaistos__publish_request",
+      "mcp__hephaistos__thread_launch",
+      "mcp__hephaistos__delegate_task",
+      "mcp__hephaistos__thread_send",
       "mcp__hephaistos__memory_read",
     ];
     const replies = await Promise.all(
@@ -343,6 +347,7 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
           createdAt: "",
         },
         sessionId: undefined,
+        senderThreadId,
         prompt: "Inspect the score.",
         mode: "review",
         ask: approved,
@@ -351,11 +356,13 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
     }).pipe(Effect.scoped),
   );
   expect(approved).toHaveBeenCalledOnce();
-  expect(decisions).toEqual(["deny", "deny", "deny", "deny", "allow"]);
+  expect(decisions).toEqual(["deny", "deny", "deny", "deny", "deny", "deny", "deny", "allow"]);
   const params = start.mock.calls[0]![0];
   expect(params.options.tools).toEqual(["Read", "Glob", "Grep", "ToolSearch"]);
   expect(params.prompt).toContain("Show the streak");
   expect(params.prompt).not.toContain("Private detail.");
   expect(params.prompt).toContain("Review only.");
+  expect(params.prompt).toContain(senderThreadId);
+  expect(params.prompt).not.toContain("User request:");
   expect(params.prompt).toContain("Inspect the score.");
 });

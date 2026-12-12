@@ -48,7 +48,7 @@ it.effect(
       const started = yield* Deferred.make<Parameters<Run>[0]>();
       const turn = chat.runTurn(
         thread,
-        "Hello",
+        { prompt: "Hello" },
         (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
         () => Effect.void,
         Effect.succeed("prompt-id"),
@@ -105,7 +105,7 @@ it.effect("batches from the first chunk and flushes before a tool, permission or
     const turn = yield* chat
       .runTurn(
         thread,
-        "Hello",
+        { prompt: "Hello" },
         (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
         (messages) =>
           Effect.sync(() => {
@@ -156,7 +156,7 @@ it.effect(
       for (const fail of [false, true]) {
         yield* chat.runTurn(
           { ...thread, provider: "codex" },
-          "Hello",
+          { prompt: "Hello" },
           ({ emit }) => {
             emit({ kind: "assistant", text: "Partial" });
             emit({ kind: "assistant", text: " reply" });

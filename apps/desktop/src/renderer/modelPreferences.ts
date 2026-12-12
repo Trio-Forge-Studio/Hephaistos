@@ -1,11 +1,9 @@
-import { Model, ModelId } from "@hephaistos/contracts";
+import { availableModels, Model, ModelAccess, ModelId } from "@hephaistos/contracts";
 import * as Schema from "effect/Schema";
 
 export const Preference = Schema.Struct({
-  enabled: Schema.Boolean,
+  ...ModelAccess.fields,
   usage: Schema.Boolean,
-  hidden: Schema.Array(ModelId),
-  custom: Schema.Array(ModelId),
   models: Schema.Array(Model),
   preferred: Schema.String,
   displayName: Schema.optional(Schema.String),
@@ -22,21 +20,22 @@ export const defaults: Preference = {
   preferred: "",
 };
 
-export function allModels(pref: Preference): Model[] {
-  const models = new Map<string, Model>();
-  for (const id of pref.custom) models.set(id, { id, name: id });
-  for (const model of pref.models) models.set(model.id, model);
+function ordered(pref: Preference, models: Model[]) {
   const position = new Map(pref.order?.map((id, i) => [id, i]));
   const favorites = new Set(pref.favorites);
-  return [...models.values()].toSorted(
+  return models.toSorted(
     (a, b) =>
       Number(favorites.has(b.id)) - Number(favorites.has(a.id)) ||
       (position.get(a.id) ?? position.size) - (position.get(b.id) ?? position.size),
   );
 }
 
+export function allModels(pref: Preference): Model[] {
+  return ordered(pref, availableModels({ ...pref, hidden: [] }, pref.models));
+}
+
 export function visibleModels(pref: Preference) {
-  return allModels(pref).filter((m) => !pref.hidden.includes(m.id));
+  return ordered(pref, availableModels(pref, pref.models));
 }
 
 export function threadModel(

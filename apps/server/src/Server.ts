@@ -53,6 +53,7 @@ export const layer = (
       const maps = MapEdits.make(dataDirectory, studio.connected);
       const approvals = yield* Approvals.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
+      const catalog = Providers.agentCatalog();
       const services =
         injected.threads ??
         (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool], memory).pipe(
@@ -62,6 +63,7 @@ export const layer = (
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
+        setAgentModels: catalog.setAgentModels,
         watchMemory: ({ projectId }) =>
           Stream.unwrap(
             getProject(projectId).pipe(
