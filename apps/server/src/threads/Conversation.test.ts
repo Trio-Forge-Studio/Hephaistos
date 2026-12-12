@@ -20,7 +20,7 @@ it.effect(
       const chat = conversation(history);
       const slow = yield* Stream.toPull(chat.watch);
       const [initial] = yield* slow;
-      assert.strictEqual(initial.offset, 0);
+      assert.strictEqual(initial.append, "");
       assert.deepStrictEqual(initial.messages, history);
 
       const started = yield* Deferred.make<Parameters<Run>[0]>();
@@ -43,7 +43,7 @@ it.effect(
       const { emit } = yield* Deferred.await(started);
       emit({ kind: "assistant", text: "One" });
       const [first] = yield* slow;
-      assert.strictEqual(first.offset, history.length);
+      assert.strictEqual(first.append, "");
       assert.deepStrictEqual(
         first.messages.map((m) => m.text),
         ["Hello", "One"],
@@ -52,25 +52,28 @@ it.effect(
       emit({ kind: "assistant", text: " two" });
       const late = yield* Stream.toPull(chat.watch);
       const [snapshot] = yield* late;
-      assert.strictEqual(snapshot.offset, 0);
+      assert.strictEqual(snapshot.append, "");
       assert.strictEqual(snapshot.messages.length, history.length + 2);
       assert.strictEqual(snapshot.messages.at(-1)?.text, "One two");
 
       emit({ kind: "tool", text: "Edit" });
       emit({ kind: "assistant", text: "Done" });
       const [caughtUp] = yield* slow;
-      assert.strictEqual(caughtUp.offset, history.length + 1);
-      assert.strictEqual(caughtUp.messages[0]?.id, first.messages[1]?.id);
+      assert.strictEqual(caughtUp.append, " two");
       assert.deepStrictEqual(
         caughtUp.messages.map((m) => m.text),
-        ["One two", "Edit", "Done"],
+        ["Edit", "Done"],
       );
       const [appended] = yield* late;
-      assert.strictEqual(appended.offset, history.length + 2);
+      assert.strictEqual(appended.append, "");
       assert.deepStrictEqual(
         appended.messages.map((m) => m.text),
         ["Edit", "Done"],
       );
+      emit({ kind: "assistant", text: " 🚀" });
+      const [continued] = yield* slow;
+      assert.strictEqual(continued.append, " 🚀");
+      assert.deepStrictEqual(continued.messages, []);
       yield* chat.interrupt;
     }),
 );

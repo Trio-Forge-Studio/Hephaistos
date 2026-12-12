@@ -39,8 +39,8 @@ const start = Effect.gen(function* () {
             run: ({ emit, ask, sessionId }) =>
               Effect.promise(async () => {
                 emit({ kind: "tool", text: "Edit" });
+                emit({ kind: "assistant", text: sessionId ?? "First" });
                 if (await ask({ tool: "Edit", description: "config.ts" })) {
-                  emit({ kind: "assistant", text: sessionId ?? "First" });
                   emit({ kind: "assistant", text: " turn" });
                 }
                 return "Resumed";
@@ -120,7 +120,8 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       yield* Effect.flip(client.respond({ threadId, requestId, allow: true }));
       const done = yield* idle;
       assert.strictEqual(done.messages.at(-1)?.text, text);
-      assert.strictEqual(done.messages.at(-2), messages.at(-1));
+      assert.strictEqual(done.messages.at(-1)?.id, messages.at(-1)?.id);
+      assert.strictEqual(done.messages.at(-2), messages.at(-2));
       assert.isNull(done.permission);
     }
     yield* client.sendMessage({ threadId, prompt: "Deny this" });

@@ -65,6 +65,11 @@ export const threadsAtom = Atom.family((projectId: ProjectId) =>
 export const conversationAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId })))),
 );
+export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((input: { before: string; all: boolean }) =>
+    Session.use(({ client }) => client.readHistory({ threadId, ...input })),
+  ),
+);
 export const createThreadAtom = runtime.fn((input: { projectId: ProjectId; title: string }) =>
   Session.use(({ client }) => client.createThread(input)),
 );

@@ -171,7 +171,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const log = find('[role="log"]');
     const rows = () => log.querySelectorAll("p");
     const count = rows().length;
-    if (!log.textContent.includes("Saved reply 239") || log.textContent.includes("First prompt") ||
+    if (!log.textContent.includes("Saved reply 119") || log.textContent.includes("First prompt") ||
         log.scrollHeight - log.clientHeight - log.scrollTop > 1)
       throw new Error("The saved conversation did not open on its latest page");
     const anchor = rows()[1];
@@ -183,7 +183,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Loading older messages moved the reading position");
     log.querySelector("button")?.click();
     await waitFor(() => log.textContent.includes("First prompt"));
-    if (rows().length !== 241) throw new Error("Missing or repeated messages");
+    if (rows().length !== 240) throw new Error("Missing or repeated messages");
     const draft = find('[name="prompt"]');
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(draft,"Unsent draft");
     draft.dispatchEvent(new Event("input",{bubbles:true}));

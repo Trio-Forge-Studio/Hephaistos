@@ -8,7 +8,7 @@ import {
   type ThreadError,
   ThreadId,
 } from "@hephaistos/contracts";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -38,6 +38,7 @@ const decodeWorkspace = Schema.decodeUnknownEffect(
   Schema.Struct({ thread: Thread, project: Project }),
 );
 const decodeTurn = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Message)));
+const pageTurns = 20;
 const storageError = () => problem("Could not read or save this conversation.");
 const workspaceError = (error: Error) => problem(error.message);
 
@@ -109,22 +110,33 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     );
   });
 
-  const loadChat = Effect.fn("Threads.loadChat")(function* (id: ThreadId) {
+  const history = Effect.fn("Threads.history")(function* (
+    id: ThreadId,
+    before?: string,
+    all = false,
+  ) {
+    const earlier =
+      before === undefined
+        ? undefined
+        : sql`(${turns.createdAt}, rowid) < (
+      SELECT createdAt, rowid FROM turns WHERE id = ${before} AND threadId = ${id}
+    )`;
     const rows = yield* database
       .select({
         id: turns.id,
         prompt: turns.prompt,
-        sessionId: turns.sessionId,
         result: turns.result,
       })
       .from(turns)
-      .where(eq(turns.threadId, id))
-      .orderBy(turns.createdAt);
+      .where(and(eq(turns.threadId, id), earlier))
+      .orderBy(desc(turns.createdAt), desc(sql`rowid`))
+      .limit(all ? -1 : pageTurns + 1);
+    const more = !all && rows.length > pageTurns;
+    if (more) rows.pop();
+    rows.reverse();
     const messages: Message[] = [];
-    let session: string | undefined;
     for (const row of rows) {
       messages.push({ id: row.id, kind: "user", text: row.prompt });
-      if (row.sessionId) session = row.sessionId;
       if (row.result === null)
         messages.push({
           id: row.id + "-notice",
@@ -133,8 +145,28 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         });
       else messages.push(...(yield* decodeTurn(row.result)));
     }
-    return conversation(messages, session);
+    return { messages, before: more ? rows[0]!.id : null };
   }, Effect.mapError(storageError));
+  const readHistory = ({
+    threadId,
+    before,
+    all,
+  }: {
+    threadId: ThreadId;
+    before: string;
+    all: boolean;
+  }) => history(threadId, before, all);
+  const loadChat = Effect.fn("Threads.loadChat")(function* (id: ThreadId) {
+    const { messages, before } = yield* history(id);
+    const [last] = yield* database
+      .select({ session: turns.sessionId })
+      .from(turns)
+      .where(and(eq(turns.threadId, id), isNotNull(turns.sessionId)))
+      .orderBy(desc(turns.createdAt), desc(sql`rowid`))
+      .limit(1)
+      .pipe(Effect.mapError(storageError));
+    return conversation(messages, last?.session ?? undefined, before);
+  });
   const chats = yield* RcMap.make({ lookup: loadChat });
 
   const verified = Effect.fn("Threads.verified")(function* (threadId: ThreadId) {
@@ -229,5 +261,14 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       ),
       Effect.scoped,
     );
-  return { verified, createThread, listThreads, watchThread, sendMessage, interrupt, respond };
+  return {
+    verified,
+    createThread,
+    listThreads,
+    watchThread,
+    readHistory,
+    sendMessage,
+    interrupt,
+    respond,
+  };
 });

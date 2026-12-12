@@ -1,9 +1,10 @@
-import { useAtomValue } from "@effect/atom-react";
-import type { Message, ThreadId } from "@hephaistos/contracts";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { Message, ThreadHistory, ThreadId } from "@hephaistos/contracts";
+import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-import { conversationAtom } from "./atoms.ts";
+import { conversationAtom, readHistoryAtom } from "./atoms.ts";
 
 const labels: Record<Message["kind"], string> = {
   user: "You",
@@ -65,9 +66,15 @@ export function Timeline({
   readonly working: boolean;
   readonly pinnedRef: RefObject<boolean>;
 }) {
-  const messages = useAtomValue(conversationAtom(threadId), (state) =>
-    AsyncResult.isSuccess(state) ? state.value.messages : undefined,
+  const conversation = useAtomValue(conversationAtom(threadId), (state) =>
+    AsyncResult.isSuccess(state) ? state.value : undefined,
   );
+  const messages = conversation?.messages;
+  const readHistory = useAtomSet(readHistoryAtom(threadId), { mode: "promiseExit" });
+  const [older, setOlder] = useState<ThreadHistory>();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const before = older ? older.before : conversation?.before;
   const latest = messages?.at(-1);
   const [start, setStart] = useState(() => Math.max(0, (messages?.length ?? 0) - historyPage));
   const viewport = useRef<HTMLDivElement>(null);
@@ -80,9 +87,24 @@ export function Timeline({
       anchor.current = null;
     }
   });
-  const reveal = (view: HTMLDivElement, first: number) => {
+  const reveal = async (view: HTMLDivElement, all: boolean) => {
+    if (loading) return;
+    if (before && (all || !start)) {
+      setLoading(true);
+      setFailed(false);
+      const result = await readHistory({ before, all });
+      setLoading(false);
+      if (Exit.isFailure(result)) {
+        setFailed(true);
+        return;
+      }
+      setOlder({
+        before: result.value.before,
+        messages: result.value.messages.concat(older?.messages ?? []),
+      });
+    }
     anchor.current = view.scrollHeight - view.scrollTop;
-    setStart(first);
+    setStart(all ? 0 : Math.max(0, start - historyPage));
   };
   useLayoutEffect(() => {
     const view = viewport.current;
@@ -102,25 +124,38 @@ export function Timeline({
       onScroll={(event) => {
         const view = event.currentTarget;
         pinnedRef.current = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
-        if (start && !pinnedRef.current && view.scrollTop < view.clientHeight) {
-          reveal(view, Math.max(0, start - historyPage));
+        if (
+          (start || before) &&
+          !failed &&
+          !pinnedRef.current &&
+          view.scrollTop < view.clientHeight
+        ) {
+          void reveal(view, false);
         }
       }}
     >
       <div ref={content} className="mx-auto max-w-3xl space-y-5 px-6 py-6">
         {messages && latest ? (
           <>
-            {start > 0 && (
+            {(start > 0 || before) && (
               <button
                 type="button"
+                disabled={loading}
                 className="secondary"
                 onClick={() => {
-                  if (viewport.current) reveal(viewport.current, 0);
+                  if (viewport.current) void reveal(viewport.current, !failed);
                 }}
               >
-                Show all earlier messages
+                {loading
+                  ? "Loading earlier messages…"
+                  : failed
+                    ? "Retry loading earlier messages"
+                    : "Show all earlier messages"}
               </button>
             )}
+            {older?.messages.map((message) => (
+              <MessageRow key={message.id} message={message} />
+            ))}
             <History messages={messages} start={start} />
             <MessageRow key={latest.id} message={latest} />
           </>

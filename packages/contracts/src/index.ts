@@ -61,8 +61,14 @@ export const Permission = Schema.Struct({
 });
 export type Permission = typeof Permission.Type;
 
-export const Conversation = Schema.Struct({
+export const ThreadHistory = Schema.Struct({
   messages: Schema.Array(Message),
+  before: Schema.NullOr(Schema.String),
+});
+export type ThreadHistory = typeof ThreadHistory.Type;
+
+export const Conversation = Schema.Struct({
+  ...ThreadHistory.fields,
   running: Schema.Boolean,
   permission: Schema.NullOr(Permission),
 });
@@ -70,7 +76,7 @@ export type Conversation = typeof Conversation.Type;
 
 const ConversationUpdate = Schema.Struct({
   ...Conversation.fields,
-  offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  append: Schema.String,
 });
 
 export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError", {
@@ -169,6 +175,11 @@ export const Hub = RpcGroup.make(
     payload: thread,
     success: ConversationUpdate,
     stream: true,
+    error: ThreadError,
+  }),
+  Rpc.make("readHistory", {
+    payload: { ...thread, before: Schema.NonEmptyString, all: Schema.Boolean },
+    success: ThreadHistory,
     error: ThreadError,
   }),
   Rpc.make("sendMessage", {

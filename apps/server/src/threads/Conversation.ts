@@ -24,9 +24,13 @@ export type Run = (input: {
 
 export const problem = (reason: string) => new ThreadError({ reason });
 
-export function conversation(history: ReadonlyArray<Message>, previousSession?: string) {
+export function conversation(
+  history: ReadonlyArray<Message>,
+  previousSession?: string,
+  before: string | null = null,
+) {
   let sessionId = previousSession;
-  let state: Conversation = { messages: history, running: false, permission: null };
+  let state: Conversation = { messages: history, running: false, permission: null, before };
   let active: Deferred.Deferred<void> | undefined;
   let decide: ((allow: boolean) => void) | undefined;
   const listeners = new Set<(state: Conversation) => void>();
@@ -38,7 +42,10 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
     const last = state.messages.at(-1);
     const messages =
       last?.kind === "assistant" && message.kind === "assistant"
-        ? [...state.messages.slice(0, -1), { ...last, text: last.text + message.text }]
+        ? state.messages.with(state.messages.length - 1, {
+            ...last,
+            text: last.text + message.text,
+          })
         : [...state.messages, { ...message, id: randomUUID() }];
     update({ messages });
   };
@@ -57,13 +64,12 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
     { bufferSize: 1, strategy: "sliding" },
   ).pipe(
     Stream.mapAccum(
-      (): ReadonlyArray<Message> => [],
-      (previous, current) => {
-        const last = previous.length - 1;
-        const offset =
-          last >= 0 && previous[last] !== current.messages[last] ? last : previous.length;
-        const messages = offset === 0 ? current.messages : current.messages.slice(offset);
-        return [current.messages, [{ ...current, offset, messages }]];
+      () => ({ count: 0, textLength: 0 }),
+      ({ count, textLength }, current) => {
+        const { messages } = current;
+        const append = count === 0 ? "" : messages[count - 1]!.text.slice(textLength);
+        const next = { count: messages.length, textLength: messages.at(-1)?.text.length ?? 0 };
+        return [next, [{ ...current, append, messages: count ? messages.slice(count) : messages }]];
       },
     ),
   );
