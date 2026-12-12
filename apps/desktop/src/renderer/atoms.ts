@@ -63,9 +63,7 @@ export const threadsAtom = Atom.family((projectId: ProjectId) =>
     .pipe(Atom.setIdleTTL("5 minutes")),
 );
 export const conversationAtom = Atom.family((threadId: ThreadId) =>
-  runtime
-    .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId }))))
-    .pipe(Atom.setIdleTTL("1 minute")),
+  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId })))),
 );
 export const createThreadAtom = runtime.fn((input: { projectId: ProjectId; title: string }) =>
   Session.use(({ client }) => client.createThread(input)),

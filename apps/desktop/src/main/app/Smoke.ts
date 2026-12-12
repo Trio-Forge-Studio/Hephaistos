@@ -148,6 +148,26 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   }
   const game = find(active)?.textContent;
   if (game && !parent) {
+    const log = find('[role="log"]');
+    const rows = () => log.querySelectorAll("p");
+    const count = rows().length;
+    if (!log.textContent.includes("Saved reply 239") || log.textContent.includes("First prompt") ||
+        log.scrollHeight - log.clientHeight - log.scrollTop > 1)
+      throw new Error("The saved conversation did not open on its latest page");
+    const anchor = rows()[1];
+    log.scrollTop = 100;
+    const top = anchor.getBoundingClientRect().top;
+    await waitFor(() => rows().length > count);
+    await afterPaint();
+    if (Math.abs(anchor.getBoundingClientRect().top - top) > 1)
+      throw new Error("Loading older messages moved the reading position");
+    log.querySelector("button")?.click();
+    await waitFor(() => log.textContent.includes("First prompt"));
+    if (rows().length !== 241) throw new Error("Missing or repeated messages");
+    const draft = find('[name="prompt"]');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(draft,"Unsent draft");
+    draft.dispatchEvent(new Event("input",{bubbles:true}));
+    await afterPaint();
     find('button[aria-label="Close Smoke Game"]').click();
     await waitFor(() => !find(active));
   }
@@ -176,6 +196,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     }
     await waitFor(()=>find('[name="prompt"]')||find('[role="alert"]'),120000);
     if(!find('[name="prompt"]')||!document.body.innerText.includes("Counter updates")) throw new Error("Thread did not open: "+document.body.innerText.slice(0,400));
+    if (!parent && find('[name="prompt"]').value !== "Unsent draft") throw new Error("Lost the thread draft");
     const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
     if(!button)throw new Error("Missing staging review action");
     button.click();

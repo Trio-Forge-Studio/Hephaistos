@@ -4,6 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import {
   desktopDirectory,
@@ -21,6 +22,19 @@ const electron = ensureElectron();
 const workDirectory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "hephaistos-smoke-"));
 const home = NodePath.join(workDirectory, "home");
 const reportPath = NodePath.join(workDirectory, "report.json");
+
+function addHistory() {
+  const db = new DatabaseSync(NodePath.join(home, "hephaistos.sqlite"));
+  const messages = Array.from({ length: 240 }, (_, index) => ({
+    id: String(index),
+    kind: "assistant",
+    text: "Saved reply " + index,
+  }));
+  db.prepare(
+    "INSERT INTO turns (id, threadId, prompt, createdAt, result) SELECT 'smoke', id, 'First prompt', ?, ? FROM threads WHERE title = 'Counter updates'",
+  ).run(new Date().toISOString(), JSON.stringify(messages));
+  db.close();
+}
 
 function launch(first: boolean) {
   const startedAt = Date.now();
@@ -96,6 +110,7 @@ function launch(first: boolean) {
     }
     if (create && first) {
       NodeFS.renameSync(reportPath, NodePath.join(workDirectory, "created.json"));
+      addHistory();
       launch(false);
       return;
     }
