@@ -1,4 +1,4 @@
-import { availableModels, Model, ModelAccess, ModelId } from "@hephaistos/contracts";
+import { availableModels, Model, ModelAccess, ModelId, TextModel } from "@hephaistos/contracts";
 import * as Schema from "effect/Schema";
 
 export const Preference = Schema.Struct({
@@ -11,6 +11,12 @@ export const Preference = Schema.Struct({
   order: Schema.optional(Schema.Array(ModelId)),
 });
 export type Preference = typeof Preference.Type;
+export const ProviderSettings = Schema.Struct({
+  codex: Preference,
+  claude: Preference,
+  textModel: Schema.optional(TextModel),
+});
+export type ProviderSettings = typeof ProviderSettings.Type;
 export const defaults: Preference = {
   enabled: true,
   usage: true,
@@ -36,6 +42,15 @@ export function allModels(pref: Preference): Model[] {
 
 export function visibleModels(pref: Preference) {
   return ordered(pref, availableModels(pref, pref.models));
+}
+
+export function availableTextModel(settings: ProviderSettings) {
+  const choice = settings.textModel;
+  if (!choice) return undefined;
+  const pref = settings[choice.provider];
+  return pref.enabled && visibleModels(pref).some(({ id }) => id === choice.model)
+    ? choice
+    : undefined;
 }
 
 export function threadModel(

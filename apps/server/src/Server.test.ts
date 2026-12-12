@@ -44,10 +44,11 @@ const startAt = (directory?: string) =>
                     branch: id,
                     baseCommit: "test",
                   }),
+                rename: (_, _thread, title, save) => save(title),
                 verify: () => Effect.void,
                 discard: () => Effect.void,
-                generateTitle: (provider, name, prompt) =>
-                  Effect.succeed([provider, name, prompt].join(" ")),
+                generateTitle: (provider, name, prompt, model) =>
+                  Effect.succeed([provider, model, name, prompt].filter(Boolean).join(" ")),
                 run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
                   Effect.promise(async () => {
                     emit({ kind: "tool", text: "Edit" });
@@ -173,13 +174,22 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       projectId: project.id,
       provider: "codex",
       prompt: "Update Codex",
+      textModel: { provider: "claude", model: "title-model" },
       model: "local-test",
       effort: "high",
       fast: true,
     });
     const both = yield* Queue.take(threads).pipe(
-      Effect.repeat({ until: (items) => items[1]?.title === "codex Conversation Update Codex" }),
+      Effect.repeat({
+        until: (items) => items[1]?.title === "claude title-model Conversation Update Codex",
+      }),
     );
+    assert.strictEqual(both[1]?.branch, "claude title-model Conversation Update Codex");
+    assert.deepStrictEqual(both[1]?.initialOptions, {
+      model: "local-test",
+      effort: "high",
+      fast: true,
+    });
     assert.deepStrictEqual(
       both.map((item) => item.id),
       [threadId, other.id],

@@ -7,6 +7,8 @@ import {
   Project,
   type ProjectId,
   type Provider,
+  type StartThreadInput,
+  type TextModel,
   Thread,
   type ThreadActivity,
   ThreadError,
@@ -21,6 +23,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 
@@ -30,11 +33,21 @@ import { conversation, problem, promptMessage, type Run } from "./Conversation.t
 import { completionPrompt, delegations, outcome, type Task } from "./Delegation.ts";
 
 type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string };
-type FirstTurn = { projectId: ProjectId; provider: Provider } & TurnInput;
+type FirstTurn = { projectId: ProjectId } & StartThreadInput;
 type Launch = { senderThreadId: ThreadId; parentThreadId: ThreadId | null };
 type Workspace = Pick<Thread, "folder" | "branch" | "baseCommit">;
 export interface Services {
-  readonly create: (project: Project, id: ThreadId) => Effect.Effect<Workspace, Error>;
+  readonly create: (
+    project: Project,
+    id: ThreadId,
+    title: string,
+  ) => Effect.Effect<Workspace, Error>;
+  readonly rename: (
+    project: Project,
+    thread: Thread,
+    title: string,
+    save: (branch: string) => Effect.Effect<void, Error>,
+  ) => Effect.Effect<void, Error>;
   readonly verify: (project: Project, thread: Thread) => Effect.Effect<unknown, Error>;
   readonly discard: (
     project: Project,
@@ -46,6 +59,7 @@ export interface Services {
     provider: Provider,
     projectName: string,
     prompt: string,
+    model?: string,
   ) => Effect.Effect<string, Error>;
 }
 
@@ -233,27 +247,33 @@ export const make = Effect.fn("Threads.make")(function* (
   });
   const chats = yield* RcMap.make({ lookup: loadChat });
   const tasks = delegations();
+  const branchLocks = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
+  const withBranch = <A, E>(id: ThreadId, action: Effect.Effect<A, E>) =>
+    RcMap.get(branchLocks, id).pipe(
+      Effect.flatMap((lock) => lock.withPermits(1)(action)),
+      Effect.scoped,
+    );
 
-  const verified = Effect.fn("Threads.verified")(function* (
-    threadId: ThreadId,
-    projectId?: ProjectId,
-  ) {
-    const [row] = yield* database
-      .select({ thread: threads, project: projects })
-      .from(threads)
-      .innerJoin(projects, eq(threads.projectId, projects.id))
-      .where(
-        and(
-          eq(threads.id, threadId),
-          projectId === undefined ? undefined : eq(threads.projectId, projectId),
-        ),
-      )
-      .pipe(Effect.mapError(storageError));
-    if (!row) return yield* problem("This thread no longer exists.");
-    const { thread, project } = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
-    yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
-    return thread;
-  });
+  const verified = Effect.fn("Threads.verified")(
+    function* (threadId: ThreadId, projectId?: ProjectId) {
+      const [row] = yield* database
+        .select({ thread: threads, project: projects })
+        .from(threads)
+        .innerJoin(projects, eq(threads.projectId, projects.id))
+        .where(
+          and(
+            eq(threads.id, threadId),
+            projectId === undefined ? undefined : eq(threads.projectId, projectId),
+          ),
+        )
+        .pipe(Effect.mapError(storageError));
+      if (!row) return yield* problem("This thread no longer exists.");
+      const { thread, project } = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
+      yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
+      return thread;
+    },
+    (action, threadId, _projectId?: ProjectId) => withBranch(threadId, action),
+  );
   const wakeParent = (
     child: Thread,
     task: Task,
@@ -378,18 +398,33 @@ export const make = Effect.fn("Threads.make")(function* (
     thread: Thread,
     project: Project,
     prompt: string,
+    textModel?: TextModel,
   ) {
     const result = yield* services
-      .generateTitle(thread.provider, project.name, prompt)
+      .generateTitle(textModel?.provider ?? thread.provider, project.name, prompt, textModel?.model)
       .pipe(Effect.timeout("30 seconds"));
     const title = shortTitle(result);
-    if (!title || title === thread.title || title === "New thread") return;
-    yield* database.update(threads).set({ title }).where(eq(threads.id, thread.id));
+    if (!title || title === "New thread") return;
+    const save = (branch: string) =>
+      database
+        .update(threads)
+        .set({ title, branch })
+        .where(eq(threads.id, thread.id))
+        .pipe(Effect.asVoid, Effect.mapError(storageError));
+    yield* withBranch(
+      thread.id,
+      services.rename(project, thread, title, save).pipe(Effect.catch(() => save(thread.branch))),
+    );
     yield* PubSub.publish(changes, thread.projectId);
   });
 
   const prepareThread = Effect.fn("Threads.prepare")(function* (
-    { projectId, provider = "claude", ...input }: PreparedThread | FirstTurn,
+    {
+      projectId,
+      provider = "claude",
+      textModel,
+      ...input
+    }: (PreparedThread & { textModel?: never }) | FirstTurn,
     launch?: Launch,
   ) {
     const first = "prompt" in input;
@@ -399,7 +434,7 @@ export const make = Effect.fn("Threads.make")(function* (
     const id = ThreadId.make(randomUUID());
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
-        const tree = yield* restore(services.create(project, id)).pipe(
+        const tree = yield* restore(services.create(project, id, first ? "thread" : title)).pipe(
           Effect.mapError(workspaceError),
         );
         const thread: Thread = {
@@ -431,7 +466,7 @@ export const make = Effect.fn("Threads.make")(function* (
         );
         yield* PubSub.publish(changes, projectId);
         if (first)
-          yield* generateTitle(thread, project, input.prompt).pipe(
+          yield* generateTitle(thread, project, input.prompt, textModel).pipe(
             Effect.ignore,
             Effect.forkIn(lifetime),
           );

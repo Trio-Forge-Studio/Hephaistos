@@ -3,10 +3,12 @@ import { lstat, mkdir, readFile, realpath, rmdir } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
-import type { Project } from "@hephaistos/contracts";
+import { worktreeSlug, type Project } from "@hephaistos/contracts";
 import { log } from "@hephaistos/contracts/diagnostics";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 export class WorktreeError extends Schema.TaggedError<WorktreeError>()("WorktreeError", {
   message: Schema.String,
@@ -42,11 +44,12 @@ const git = (cwd: string, ...args: string[]) =>
 
 const samePath = (a: string, b: string) => relative(a, b) === "";
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 const location = Effect.fnUntraced(function* ({ dataDirectory, threadId }: Owner) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(threadId))
-    return yield* failure("Invalid thread id.");
+  if (!uuid.test(threadId)) return yield* failure("Invalid thread id.");
   const root = yield* io(() => realpath(dataDirectory));
-  return { folder: join(root, "worktrees", threadId), branch: `hephaistos/${threadId}` };
+  return join(root, "worktrees", threadId);
 });
 
 const repository = Effect.fnUntraced(function* (project: Project) {
@@ -72,9 +75,17 @@ const directoryId = Effect.fnUntraced(function* (folder: string) {
 });
 
 export const verify = Effect.fn("Worktrees.verify")(function* (input: Existing) {
-  const { folder, branch } = yield* location(input);
+  const folder = yield* location(input);
   const { worktree } = input;
-  if (worktree.folder !== folder || worktree.branch !== branch)
+  const { branch } = worktree;
+  const slug = branch.slice("hephaistos/".length);
+  if (
+    worktree.folder !== folder ||
+    !branch.startsWith("hephaistos/") ||
+    (uuid.test(slug)
+      ? slug !== input.threadId
+      : !/^[\p{L}\p{N}\p{M}]+(?:-[\p{L}\p{N}\p{M}]+)*$/u.test(slug))
+  )
     return yield* failure("Worktree does not belong to this thread.");
   yield* directoryId(folder);
   const [{ common }, registration] = yield* Effect.all(
@@ -138,22 +149,85 @@ export const cleanup = Effect.fn("Worktrees.cleanup")(function* (input: Existing
   return yield* Effect.asVoid(git(repo, "update-ref", "-d", `refs/heads/${branch}`, baseCommit));
 });
 
+const branchLocks = new Map<Project["id"], Semaphore.Semaphore>();
+function branchLock(project: Project) {
+  let lock = branchLocks.get(project.id);
+  if (!lock) {
+    lock = Semaphore.makeUnsafe(1);
+    branchLocks.set(project.id, lock);
+  }
+  return lock.withPermits(1);
+}
+
+const nameBranch = Effect.fnUntraced(function* (
+  repo: string,
+  title: string,
+  claim: (branch: string) => Effect.Effect<unknown, WorktreeError>,
+) {
+  const stem = "hephaistos/" + worktreeSlug(title);
+  for (let number = 1; ; number++) {
+    const branch = number === 1 ? stem : stem + "-" + number;
+    const result = yield* Effect.result(claim(branch));
+    if (Result.isSuccess(result)) return branch;
+    const taken = yield* git(
+      repo,
+      "for-each-ref",
+      "--ignore-case",
+      "--count=1",
+      "refs/heads/" + branch,
+    );
+    if (!taken) return yield* result.failure;
+  }
+});
+
+export const rename = Effect.fn("Worktrees.rename")(
+  function* (input: Existing, title: string, save: (branch: string) => Effect.Effect<void, Error>) {
+    const { folder, branch } = yield* verify(input);
+    const next = yield* nameBranch(folder, title, (name) =>
+      name === branch ? Effect.void : git(folder, "branch", "-m", branch, name),
+    );
+    if (next === branch) return yield* save(branch);
+    return yield* save(next).pipe(
+      Effect.onError(() =>
+        git(folder, "branch", "-m", next, branch).pipe(
+          Effect.catch(() => log("worktree.renameRollbackFailed")),
+        ),
+      ),
+    );
+  },
+  Effect.uninterruptible,
+  (action, input) => branchLock(input.project)(action),
+);
+
 export const create = Effect.fn("Worktrees.create")(function* (
   input: Owner & {
+    readonly title: string;
     readonly prepare: (folder: string) => Effect.Effect<unknown, Error>;
   },
 ) {
-  const { folder, branch } = yield* location(input);
+  const folder = yield* location(input);
   const { repo, baseCommit } = yield* repository(input.project);
-  const worktree = Object.freeze({ folder, branch, baseCommit });
   yield* io(() => mkdir(dirname(folder), { recursive: true }));
   yield* directoryId(dirname(folder));
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       yield* io(() => mkdir(folder));
-      yield* git(repo, "worktree", "add", "-b", branch, folder, baseCommit).pipe(
-        Effect.onError(() => io(() => rmdir(folder)).pipe(Effect.ignore)),
+      const removeFolder = io(() => rmdir(folder));
+      const branch = yield* nameBranch(repo, input.title, (name) =>
+        git(repo, "branch", "--no-track", name, baseCommit),
+      ).pipe(
+        branchLock(input.project),
+        Effect.onError(() => removeFolder.pipe(Effect.ignore)),
       );
+      yield* git(repo, "worktree", "add", folder, branch).pipe(
+        Effect.onError(() =>
+          removeFolder.pipe(
+            Effect.andThen(git(repo, "update-ref", "-d", "refs/heads/" + branch, baseCommit)),
+            Effect.ignore,
+          ),
+        ),
+      );
+      const worktree = Object.freeze({ folder, branch, baseCommit });
       pending.set(worktree, yield* directoryId(folder));
       const existing = { ...input, worktree };
       return yield* restore(

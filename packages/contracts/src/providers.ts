@@ -6,6 +6,8 @@ export type Provider = typeof Provider.Type;
 export const ModelId = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._:/+[\]-]{0,127}$/),
 );
+export const TextModel = Schema.Struct({ provider: Provider, model: ModelId });
+export type TextModel = typeof TextModel.Type;
 export const Model = Schema.Struct({
   id: ModelId,
   name: Schema.String,
@@ -19,6 +21,11 @@ export const ModelAccess = Schema.Struct({
 });
 export const AgentModels = Schema.Record(Provider, ModelAccess);
 export type AgentModels = typeof AgentModels.Type;
+export const AgentModelSettings = Schema.Struct({
+  providers: AgentModels,
+  textModel: Schema.optional(TextModel),
+});
+export type AgentModelSettings = typeof AgentModelSettings.Type;
 
 export function availableModels(access: typeof ModelAccess.Type, discovered: readonly Model[]) {
   const models = new Map<string, Model>();
@@ -67,7 +74,7 @@ export class ProviderError extends Schema.TaggedError<ProviderError>()("Provider
   message: Schema.String,
 }) {}
 export const providerCalls = [
-  Rpc.make("setAgentModels", { payload: { providers: AgentModels } }),
+  Rpc.make("setAgentModels", { payload: AgentModelSettings }),
   Rpc.make("providerInfo", {
     payload: { provider: Provider, limits: Schema.Boolean },
     success: ProviderInfo,

@@ -41,6 +41,7 @@ it("sends only redacted context on stdin to a separate, ephemeral Codex process"
   const command = args.join(" ");
   expect(command).not.toMatch(/Counter|Speed up|secret-key/);
   expect(command).toContain("--sandbox read-only");
+  expect(command).toContain("--model gpt-5.6-luna");
   expect(command).toContain("--thread-source thread_title");
   expect(args).toEqual(
     expect.arrayContaining([
@@ -53,6 +54,16 @@ it("sends only redacted context on stdin to a separate, ephemeral Codex process"
   );
   for (const feature of ["shell_tool", "hooks", "apps", "plugins"])
     expect(command).toContain("--disable " + feature);
+});
+
+it("uses the chosen text model for the Codex title process", async () => {
+  execFile.mockImplementation((_file, _args, _options, finish) => {
+    finish(null, "New title");
+    return { stdin: new PassThrough() };
+  });
+  await Effect.runPromise(generateTitle("home", "Game", "Change score", "custom-codex"));
+  const args = execFile.mock.calls[0]![1];
+  expect(args[args.indexOf("--model") + 1]).toBe("custom-codex");
 });
 
 it("discards failed output and CLI diagnostics", async () => {

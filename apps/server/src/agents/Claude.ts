@@ -22,7 +22,12 @@ const credentials = () => [
   process.env.CLAUDE_CODE_OAUTH_TOKEN,
 ];
 
-export const generateTitle = (cwd: string, project: string, prompt: string) =>
+export const generateTitle = (
+  cwd: string,
+  project: string,
+  prompt: string,
+  model = "claude-haiku-5-5",
+) =>
   Effect.tryPromise({
     try: async (signal) => {
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
@@ -35,7 +40,7 @@ export const generateTitle = (cwd: string, project: string, prompt: string) =>
           cwd,
           env: claudeEnvironment(),
           abortController,
-          model: "claude-haiku-5-5",
+          model,
           maxTurns: 1,
           persistSession: false,
           permissionMode: "dontAsk",

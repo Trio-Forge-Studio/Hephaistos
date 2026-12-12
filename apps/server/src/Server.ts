@@ -55,7 +55,7 @@ export const layer = (
       const approvals = yield* Approvals.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
       const catalog = Providers.agentCatalog();
-      const orchestrator = Orchestrator.make(catalog.models);
+      const orchestrator = Orchestrator.make(catalog);
       const services =
         injected.threads ??
         (yield* makeServices(

@@ -9,7 +9,7 @@ import {
   TargetId,
   ThreadId,
 } from "./ipc.ts";
-import { providerCalls, ModelId, Provider } from "./providers.ts";
+import { providerCalls, ModelId, Provider, TextModel } from "./providers.ts";
 
 export {
   Connection,
@@ -22,6 +22,7 @@ export {
   ThreadId,
 } from "./ipc.ts";
 export * from "./providers.ts";
+export { worktreeSlug } from "./worktreeSlug.ts";
 
 export const ProjectEmoji = Schema.String.check(
   Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
@@ -143,6 +144,13 @@ export const TurnInput = Schema.Struct({
   ...TurnOptions.fields,
 });
 export type TurnInput = typeof TurnInput.Type;
+
+export const StartThreadInput = Schema.Struct({
+  ...TurnInput.fields,
+  provider: Provider,
+  textModel: Schema.optional(TextModel),
+});
+export type StartThreadInput = typeof StartThreadInput.Type;
 const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const TurnUsage = Schema.Struct({
   input: tokens,
@@ -321,11 +329,7 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("watchThreadActivity", { stream: true, success: ThreadActivity }),
   Rpc.make("startThread", {
-    payload: {
-      ...project,
-      provider: Provider,
-      ...TurnInput.fields,
-    },
+    payload: { ...project, ...StartThreadInput.fields },
     success: Thread,
     error: ThreadError,
   }),

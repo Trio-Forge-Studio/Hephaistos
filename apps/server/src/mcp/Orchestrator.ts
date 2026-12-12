@@ -4,6 +4,7 @@ import {
   ThreadId,
   type ProjectId,
   type ThreadError,
+  type TextModel,
   type Model,
 } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
@@ -18,7 +19,10 @@ type Agents = Effect.Success<ReturnType<typeof Threads.make>>["agents"];
 const text = Schema.String.check(Schema.isPattern(/\S/));
 const target = Schema.Struct({ provider: Provider, model: ModelId, task: text });
 
-export function make(catalog: (provider: Provider) => Effect.Effect<readonly Model[]>) {
+export function make(catalog: {
+  readonly models: (provider: Provider) => Effect.Effect<readonly Model[]>;
+  readonly textModel: TextModel | undefined;
+}) {
   const ready = Deferred.makeUnsafe<Agents>();
   function tool<S extends Tool["parameters"]>(
     name: string,
@@ -50,7 +54,7 @@ export function make(catalog: (provider: Provider) => Effect.Effect<readonly Mod
   }
 
   const connectedModels = (provider: Provider) =>
-    catalog(provider).pipe(Effect.map((models) => models.map((model) => model.id)));
+    catalog.models(provider).pipe(Effect.map((models) => models.map((model) => model.id)));
   const launch = (kind: "thread_launch" | "delegate_task", description: string) =>
     tool(
       kind,
@@ -64,7 +68,7 @@ export function make(catalog: (provider: Provider) => Effect.Effect<readonly Mod
             );
           const parentThreadId = kind === "delegate_task" ? threadId : null;
           const thread = yield* api.launch(
-            { projectId, provider, model, prompt: task, mode: "ask" },
+            { projectId, provider, model, prompt: task, mode: "ask", textModel: catalog.textModel },
             { parentThreadId, senderThreadId: threadId },
           );
           return {

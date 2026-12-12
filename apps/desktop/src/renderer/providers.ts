@@ -7,7 +7,7 @@ import { change, subscribe, usePreferences } from "./providerSettings.ts";
 import * as Atom from "effect/reactivity/Atom";
 import { Session, runtime } from "./atoms.ts";
 
-export { change, usePreferences } from "./providerSettings.ts";
+export { change, setTextModel, usePreferences } from "./providerSettings.ts";
 export const ids = ["codex", "claude"] as const;
 export const names = { codex: "Codex", claude: "Claude Code" };
 export const colors = { codex: "var(--color-ink)", claude: "var(--color-mark)" };

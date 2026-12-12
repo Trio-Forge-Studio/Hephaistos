@@ -37,19 +37,23 @@ const info = (provider: Provider): Effect.Effect<ProviderInfo> =>
     limits: [],
     models: [{ id: provider + "-model", name: provider }],
   });
-const setup = Effect.fnUntraced(function* (run: Threads.Services["run"]) {
+const setup = Effect.fnUntraced(function* (
+  run: Threads.Services["run"],
+  generateTitle: Threads.Services["generateTitle"] = () => Effect.succeed(""),
+) {
   const db = yield* Database.Database;
   yield* db
     .insert(projects)
     .values([projectId, other].map((id) => ({ id, name: id, folder: id, createdAt: "0" })));
   const services: Threads.Services = {
     create: (_, id) => Effect.succeed({ folder: id, branch: id, baseCommit: "base" }),
+    rename: (_, _thread, title, save) => save(title),
     verify: (_, thread) =>
       thread.folder === thread.id
         ? Effect.void
         : Effect.fail(new ThreadError({ reason: "Ownership changed" })),
     discard: () => Effect.void,
-    generateTitle: () => Effect.succeed(""),
+    generateTitle,
     run,
   };
   const catalog = agentCatalog(info);
@@ -57,7 +61,7 @@ const setup = Effect.fnUntraced(function* (run: Threads.Services["run"]) {
   yield* catalog.setAgentModels({ providers: { claude: enabled, codex: enabled } });
   const threads = yield* Threads.make(services, catalog.allows);
   const caller = yield* threads.createThread({ projectId, title: "Caller" });
-  const orchestrator = Orchestrator.make(catalog.models);
+  const orchestrator = Orchestrator.make(catalog);
   yield* orchestrator.bind(threads.agents);
   const gateway = yield* Gateway.make("", orchestrator.tools);
   function connect(review: boolean, source = caller) {
@@ -169,6 +173,30 @@ it("launches separate worktrees and restores the delegated result with its paren
           },
         },
       });
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  ));
+
+it("names an agent's worktree with the desktop text model while retaining its coding model", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const { threads, call, catalog } = yield* setup(
+        () => Effect.succeed("session"),
+        (provider, _name, _prompt, model) => Effect.succeed(provider + "-" + model),
+      );
+      const enabled = { enabled: true, hidden: [], custom: [] };
+      yield* catalog.setAgentModels({
+        providers: { claude: enabled, codex: enabled },
+        textModel: { provider: "claude", model: "titles" },
+      });
+      const { threadId } = launched(yield* call("thread_launch", target)).result.structuredContent;
+      yield* threads.watchThreads({ projectId }).pipe(
+        Stream.filter((rows) => rows.some((row) => row.id === threadId && row.branch !== threadId)),
+        Stream.runHead,
+      );
+      const thread = yield* threads.verified(threadId, projectId);
+      expect(thread.branch).toBe("claude-titles");
+      expect(thread.provider).toBe(target.provider);
+      expect(thread.initialOptions).toEqual({ model: target.model, mode: "ask" });
     }).pipe(Effect.scoped, Effect.provide(database)),
   ));
 

@@ -64,6 +64,7 @@ it("names the conversation separately without tools, credentials in the prompt o
       prompt: JSON.stringify({ project: "Counter", message: "Speed up [redacted]" }),
       options: {
         cwd: "home",
+        model: "claude-haiku-5-5",
         maxTurns: 1,
         persistSession: false,
         tools: [],
@@ -81,7 +82,7 @@ it("names the conversation separately without tools, credentials in the prompt o
   }
 });
 
-it("sends the title request only to the thread provider", async () => {
+it("sends the title request only to the chosen provider and model", async () => {
   const { start } = fixture(async function* () {
     yield { ...result, result: "Claude session" };
   });
@@ -90,7 +91,10 @@ it("sends the title request only to the thread provider", async () => {
       const services = yield* makeServices("home", []);
       expect(yield* services.generateTitle("codex", "Game", "Codex task")).toBe("Codex session");
       expect(start).not.toHaveBeenCalled();
-      expect(yield* services.generateTitle("claude", "Game", "Claude task")).toBe("Claude session");
+      expect(yield* services.generateTitle("claude", "Game", "Claude task", "custom-claude")).toBe(
+        "Claude session",
+      );
+      expect(start.mock.calls[0]?.[0].options.model).toBe("custom-claude");
       expect(start.mock.calls[0]?.[0].prompt).toBe(
         JSON.stringify({ project: "Game", message: "Claude task" }),
       );

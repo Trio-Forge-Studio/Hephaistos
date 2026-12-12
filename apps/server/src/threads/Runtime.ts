@@ -22,14 +22,21 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   tools: readonly Gateway.Tool[],
   memory: ReturnType<typeof Memory.make> = Memory.make(dataDirectory),
 ) {
-  const worktrees: Pick<Services, "create" | "verify" | "discard"> = {
-    create: (project, threadId) =>
+  const worktrees: Pick<Services, "create" | "rename" | "verify" | "discard"> = {
+    create: (project, threadId, title) =>
       Worktrees.create({
         dataDirectory,
         project,
         threadId,
+        title,
         prepare: (folder) => prepare(dataDirectory, folder),
       }),
+    rename: (project, thread, title, save) =>
+      Worktrees.rename(
+        { dataDirectory, project, threadId: thread.id, worktree: thread },
+        title,
+        save,
+      ),
     verify: (project, thread) =>
       Worktrees.verify({ dataDirectory, project, threadId: thread.id, worktree: thread }),
     discard: (project, threadId, worktree) =>
@@ -39,8 +46,10 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   if ((smoke === "1" || smoke === "reopen") && process.env.HEPHAISTOS_SMOKE_DIR) {
     return {
       ...worktrees,
-      generateTitle: (provider) =>
-        Effect.succeed(provider === "claude" ? "Project default" : "Counter updates"),
+      generateTitle: (provider, _project, _prompt, model?: string) =>
+        Effect.succeed(
+          provider === "claude" && model === "smoke-claude" ? "Counter updates" : "Project default",
+        ),
       run: ({ emit }) =>
         Effect.sync(() => {
           emit({ kind: "assistant", text: "Counter ready" });
@@ -51,8 +60,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
   return {
     ...worktrees,
-    generateTitle: (provider, project, prompt) =>
-      providers[provider].generateTitle(dataDirectory, project, prompt),
+    generateTitle: (provider, project, prompt, model?: string) =>
+      providers[provider].generateTitle(dataDirectory, project, prompt, model),
     run: ({ thread, prompt, senderThreadId, sessionId, emit, ask, ...options }) =>
       Effect.gen(function* () {
         const review = options.mode === "review";

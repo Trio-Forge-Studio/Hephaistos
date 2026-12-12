@@ -37,7 +37,7 @@ import {
 import { threadUsage, usageLabel } from "./threadUsage.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { visibleModels, threadModel } from "./modelPreferences.ts";
+import { availableTextModel, visibleModels, threadModel } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
   ArrowUp,
@@ -61,7 +61,7 @@ import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
 
 import { ProjectArtwork } from "./ProjectArtwork.tsx";
-import { threadAge, threadDays } from "./threadRows.ts";
+import { branchLabel, threadAge, threadDays } from "./threadRows.ts";
 import "./workspace.css";
 
 const noProfile = Atom.make(AsyncResult.initial<ProviderInfo>());
@@ -198,7 +198,9 @@ function NewThread({
             configure={(settings) => setSetup({ provider, settings })}
             onProviderChange={(id, settings) => setSetup({ provider: id, settings })}
             pending={busy}
-            onSend={(message) => start({ ...message, provider })}
+            onSend={(message) =>
+              start({ ...message, provider, textModel: availableTextModel(prefs) })
+            }
           />
           <div className="flex items-center gap-1 px-1 text-xs text-muted">
             <GitBranch size={14} />
@@ -663,7 +665,7 @@ function Chat({
             )}
             <div className="thread-branch min-w-0" title={thread.branch + "\n" + thread.folder}>
               <GitBranch size={13} />
-              <span className="truncate">{thread.branch}</span>
+              <span className="truncate">{branchLabel(thread)}</span>
             </div>
             <ThreadUsage threadId={threadId} />
           </div>

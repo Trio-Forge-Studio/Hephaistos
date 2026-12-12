@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
-  type AgentModels,
+  type AgentModelSettings,
   availableModels,
   ModelId,
   ProviderError,
@@ -18,24 +18,27 @@ import * as Schema from "effect/Schema";
 import { binary, environment } from "../agents/Binaries.ts";
 
 export function agentCatalog(discover = info) {
-  let settings: AgentModels | undefined;
+  let settings: AgentModelSettings | undefined;
   const models = (provider: Provider) =>
     Effect.gen(function* () {
-      if (!settings?.[provider].enabled) return [];
+      if (!settings?.providers[provider].enabled) return [];
       const profile = yield* discover(provider, false);
       if (profile.status !== "connected") return [];
-      const access = settings[provider];
+      const access = settings.providers[provider];
       return access.enabled ? availableModels(access, profile.models) : [];
     });
   return {
     models,
+    get textModel() {
+      return settings?.textModel;
+    },
     allows: (provider: Provider, model?: string) => {
-      const access = settings?.[provider];
+      const access = settings?.providers[provider];
       return !!access?.enabled && (!model || !access.hidden.includes(model));
     },
-    setAgentModels: ({ providers }: { providers: AgentModels }) =>
+    setAgentModels: (input: AgentModelSettings) =>
       Effect.sync(() => {
-        settings = providers;
+        settings = input;
       }),
   };
 }

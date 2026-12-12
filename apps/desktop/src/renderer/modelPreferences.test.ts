@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import * as Schema from "effect/Schema";
 import {
   Preference,
+  ProviderSettings,
+  availableTextModel,
   allModels,
   visibleModels,
   threadModel,
@@ -22,6 +24,22 @@ const visible = (p: Preference) =>
   allModels(p)
     .map((m) => m.id)
     .filter((id) => !p.hidden.includes(id));
+
+it("keeps the text model separate from provider defaults and ignores unavailable choices", () => {
+  const settings = Schema.decodeSync(ProviderSettings)({ codex: pref, claude: defaults });
+  expect(availableTextModel(settings)).toBeUndefined();
+  const textModel = { provider: "claude", model: "custom" } as const;
+  const claude = { ...defaults, custom: ["custom"] };
+  const selected = { ...settings, claude, textModel };
+  expect(availableTextModel(selected)).toEqual(textModel);
+  expect(
+    availableTextModel({ ...selected, claude: { ...claude, enabled: false } }),
+  ).toBeUndefined();
+  expect(
+    availableTextModel({ ...selected, claude: { ...claude, hidden: ["custom"] } }),
+  ).toBeUndefined();
+  expect(availableTextModel({ ...selected, claude: defaults })).toBeUndefined();
+});
 
 it("retains existing provider settings and places favorites first", () => {
   const original = Schema.decodeSync(Preference)({ ...pref, hidden: ["c"] });

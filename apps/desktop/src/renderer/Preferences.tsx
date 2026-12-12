@@ -4,7 +4,8 @@ import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { type Project, type ProjectId, type Provider } from "@hephaistos/contracts";
-import type { Preference } from "./modelPreferences.ts";
+import { type Preference, availableTextModel, visibleModels } from "./modelPreferences.ts";
+import { Select } from "./ui/select.tsx";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -32,6 +33,7 @@ import {
   ids,
   loginAtom,
   names,
+  setTextModel,
   useProviderAtom,
   logoutAtom,
   usePreferences,
@@ -150,11 +152,40 @@ export function Preferences({
 }
 function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {
   const prefs = usePreferences();
+  const textModel = availableTextModel(prefs);
+  const options = ids
+    .filter((id) => prefs[id].enabled)
+    .flatMap((provider) =>
+      visibleModels(prefs[provider]).map(({ id, name }) => ({
+        value: provider + ":" + id,
+        label: displayName(provider, prefs[provider]) + " · " + name,
+        choice: { provider, model: id },
+      })),
+    );
   return (
     <div className="pref-content flex h-full flex-col !py-5">
       <div className="mb-3 flex items-center justify-between">
         <h2>Providers</h2>
         <span className="text-xs text-muted">All projects · This device</span>
+      </div>
+      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
+        <div className="min-w-0">
+          <strong>Text model</strong>
+          <p>
+            Names threads and worktrees using the project name and first message. Automatic uses the
+            thread's provider.
+          </p>
+        </div>
+        <div className="shrink-0">
+          <Select
+            label="Text model"
+            items={[{ value: "", label: "Automatic" }, ...options]}
+            value={textModel ? textModel.provider + ":" + textModel.model : ""}
+            onValueChange={(value) =>
+              setTextModel(options.find((item) => item.value === value)?.choice)
+            }
+          />
+        </div>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(202px,32%)_minmax(0,1fr)] grid-rows-1 overflow-hidden rounded-xl border border-line bg-panel/40">
         <div className="overflow-y-auto border-r border-line">
