@@ -9,6 +9,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
   ChartNoAxesColumn,
+  RefreshCw,
   Settings,
   ChevronDown,
   FolderClosed,
@@ -31,7 +32,7 @@ import {
 
 import { Anvil } from "./Anvil.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
-import { createProjectAtom, projectsAtom } from "./atoms.ts";
+import { createProjectAtom, projectsAtom, updateAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
 
@@ -76,6 +77,7 @@ function ProjectShell({
   readonly projects: readonly Project[];
   readonly refresh: () => void;
 }) {
+  const update = useAtomValue(updateAtom);
   const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
   const [dialog, setDialog] = useState<DialogState>();
   const [creation, setCreation] = useState<Creation>();
@@ -300,30 +302,42 @@ function ProjectShell({
         >
           <Plus size={17} /> {!current && <span>New project</span>}
         </button>
-        {(!current || !sidebarOpen) && (
-          <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+        <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+          {update.status === "ready" && (
             <button
-              className="icon"
-              aria-label="Usage"
-              title="Usage (Ctrl+Shift+U)"
-              aria-keyshortcuts="Control+Shift+U"
-              aria-haspopup="dialog"
-              onClick={() => setDialog("usage")}
+              className="toolbar text-ember"
+              disabled={creation?.status === "preparing"}
+              title={`Install Hephaistos ${update.version}`}
+              onClick={() => window.hephaistos.restartUpdate()}
             >
-              <ChartNoAxesColumn size={17} />
+              <RefreshCw size={15} /> Restart to update
             </button>
-            <button
-              className="icon"
-              aria-label="Settings"
-              title="Settings (Ctrl+,)"
-              aria-keyshortcuts="Control+,"
-              aria-haspopup="dialog"
-              onClick={() => setDialog("settings")}
-            >
-              <Settings size={16} />
-            </button>
-          </div>
-        )}
+          )}
+          {(!current || !sidebarOpen) && (
+            <>
+              <button
+                className="icon"
+                aria-label="Usage"
+                title="Usage (Ctrl+Shift+U)"
+                aria-keyshortcuts="Control+Shift+U"
+                aria-haspopup="dialog"
+                onClick={() => setDialog("usage")}
+              >
+                <ChartNoAxesColumn size={17} />
+              </button>
+              <button
+                className="icon"
+                aria-label="Settings"
+                title="Settings (Ctrl+,)"
+                aria-keyshortcuts="Control+,"
+                aria-haspopup="dialog"
+                onClick={() => setDialog("settings")}
+              >
+                <Settings size={16} />
+              </button>
+            </>
+          )}
+        </div>
       </header>
       {creation && (
         <div

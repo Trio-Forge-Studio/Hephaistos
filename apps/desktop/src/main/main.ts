@@ -11,6 +11,7 @@ import * as Electron from "electron";
 
 import * as AppPaths from "./app/AppPaths.ts";
 import * as Hub from "./app/Hub.ts";
+import { DesktopUpdates } from "./electron/DesktopUpdates.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { MainWindow } from "./electron/MainWindow.ts";
 
@@ -33,7 +34,8 @@ const layerMainWindow = Layer.unwrap(
   }),
 );
 
-const layerHub = layerMainWindow.pipe(
+const layerHub = DesktopUpdates.layer.pipe(
+  Layer.provideMerge(layerMainWindow),
   Layer.provideMerge(ElectronApp.layer),
   Layer.provideMerge(AppPaths.layer(paths)),
   Layer.provideMerge(NodeServices.layer),

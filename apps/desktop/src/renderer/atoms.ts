@@ -19,6 +19,7 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 
+import type { UpdateState } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
 import { syncAgentModels } from "./providerSettings.ts";
 import { acceptStartedThread, selectedThread } from "./drafts.ts";
@@ -26,6 +27,9 @@ import { acceptStartedThread, selectedThread } from "./drafts.ts";
 declare global {
   interface Window {
     readonly hephaistos: {
+      readonly onUpdate: (receive: (state: UpdateState) => void) => () => void;
+      readonly checkUpdate: () => Promise<void>;
+      readonly restartUpdate: () => Promise<void>;
       readonly setCaptionColor: (color: string) => Promise<void>;
       readonly acceptStaging: (
         input: import("@hephaistos/contracts").StagingInput,
@@ -58,6 +62,11 @@ export class Session extends Context.Service<Session, Effect.Success<typeof make
 }
 
 export const runtime = Atom.runtime(Session.layer.pipe(Layer.provideMerge(Diagnostics.layer)));
+
+export const updateAtom = Atom.make((ctx): UpdateState => {
+  ctx.addFinalizer(window.hephaistos.onUpdate((state) => ctx.setSelf(state)));
+  return { status: "unavailable" };
+});
 
 export const appInfoAtom = runtime
   .atom(
