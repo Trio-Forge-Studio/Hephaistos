@@ -20,7 +20,11 @@ it.effect(
         }),
       );
       const enabled = { enabled: true, hidden: ["two"], custom: ["one", "extra"] };
+      assert.deepStrictEqual(yield* catalog.models("claude"), []);
+      assert.isFalse(catalog.allows("claude", "one"));
       yield* catalog.setAgentModels({ providers: { claude: enabled, codex: enabled } });
+      assert.isTrue(catalog.allows("claude", "one"));
+      assert.isFalse(catalog.allows("claude", "two"));
       assert.deepStrictEqual(yield* catalog.models("claude"), [
         { id: "one", name: "One", fast: true },
         { id: "extra", name: "extra" },

@@ -21,15 +21,18 @@ export function agentCatalog(discover = info) {
   let settings: AgentModels | undefined;
   const models = (provider: Provider) =>
     Effect.gen(function* () {
-      if (settings && !settings[provider].enabled) return [];
+      if (!settings?.[provider].enabled) return [];
       const profile = yield* discover(provider, false);
       if (profile.status !== "connected") return [];
-      const access = settings?.[provider];
-      if (!access) return profile.models;
+      const access = settings[provider];
       return access.enabled ? availableModels(access, profile.models) : [];
     });
   return {
     models,
+    allows: (provider: Provider, model?: string) => {
+      const access = settings?.[provider];
+      return !!access?.enabled && (!model || !access.hidden.includes(model));
+    },
     setAgentModels: ({ providers }: { providers: AgentModels }) =>
       Effect.sync(() => {
         settings = providers;

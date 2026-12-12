@@ -14,6 +14,7 @@ import { logFailure } from "@hephaistos/contracts/diagnostics";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 export type Prompt = { readonly prompt: string; readonly senderThreadId?: ThreadId };
@@ -124,12 +125,16 @@ export function conversation(
       return Effect.void;
     });
 
+  let generation = 0;
   const interrupt = Effect.sync(() => {
+    generation++;
     flush();
     if (active) Deferred.doneUnsafe(active, Effect.void);
     decide?.(false);
   });
 
+  const admission = Semaphore.makeUnsafe(1);
+  let tail: Deferred.Deferred<void> | undefined;
   const runTurn = (
     thread: Thread,
     input: Prompt,
@@ -139,19 +144,28 @@ export function conversation(
       sessionId: string | undefined,
     ) => Effect.Effect<void, ThreadError>,
     record: Effect.Effect<string, ThreadError>,
+    queued?: () => void,
   ) =>
     Effect.gen(function* () {
-      if (active) return yield* problem("Wait for this turn to finish or stop it first.");
+      const submitted = generation;
+      const done = Deferred.makeUnsafe<void>();
+      const { promptId, previous } = yield* admission.withPermits(1)(
+        Effect.gen(function* () {
+          if (tail && !queued)
+            return yield* problem("Wait for this turn to finish or stop it first.");
+          const entry = { previous: tail, promptId: yield* record };
+          tail = done;
+          return entry;
+        }),
+      );
+      if (previous) {
+        queued?.();
+        yield* Deferred.await(previous);
+      }
       const controller = Deferred.makeUnsafe<void>();
       active = controller;
+      if (previous && submitted !== generation) Deferred.doneUnsafe(controller, Effect.void);
       const receiving = () => active === controller && !Deferred.isDoneUnsafe(controller);
-      const promptId = yield* record.pipe(
-        Effect.onError(() =>
-          Effect.sync(() => {
-            active = undefined;
-          }),
-        ),
-      );
       const offset = state.messages.length + 1;
       update({
         running: true,
@@ -174,15 +188,20 @@ export function conversation(
           flush();
           update({ permission: { ...request, id: randomUUID() } });
         });
-      return yield* run({
-        thread,
-        ...input,
-        sessionId,
-        emit: (message) => {
-          if (receiving()) emit(message);
-        },
-        ask,
-      }).pipe(
+      const execute = Effect.suspend(() =>
+        receiving()
+          ? run({
+              thread,
+              ...input,
+              sessionId,
+              emit: (message) => {
+                if (receiving()) emit(message);
+              },
+              ask,
+            })
+          : Effect.undefined,
+      );
+      return yield* execute.pipe(
         Effect.tapCause(logFailure("agent.failed")),
         Effect.withSpan(`Agent.turn.${thread.provider}`, { attributes: { threadId: thread.id } }),
         Effect.tap((id) =>
@@ -196,6 +215,7 @@ export function conversation(
           }),
         ),
         Effect.raceFirst(Deferred.await(controller)),
+        Effect.onInterrupt(() => Deferred.succeed(controller, undefined)),
         Effect.ensuring(
           Effect.gen(function* () {
             flush();
@@ -209,7 +229,11 @@ export function conversation(
               ),
             );
             active = undefined;
-            update({ running: false });
+            if (tail === done) {
+              tail = undefined;
+              update({ running: false });
+            }
+            Deferred.doneUnsafe(done, Effect.void);
           }),
         ),
       );
