@@ -96,6 +96,36 @@ it("negotiates streamable HTTP and lists the registered tools on one loopback en
   await expect(fetch(url)).rejects.toThrow();
 });
 
+it("delivers the playtest verdict with its image and denies review credentials", () =>
+  withGateway(
+    [
+      {
+        name: "playtest",
+        description: "Test",
+        parameters: { scenario: Schema.String },
+        run: () =>
+          Effect.succeed({
+            structuredContent: { verdict: "PASS" },
+            images: [{ data: "AAAA", mimeType: "image/png" as const }],
+          }),
+      },
+    ],
+    async (gateway, folder) => {
+      const normal = gateway.issue({ folder, threadId: "first" });
+      const review = gateway.issue({ folder, threadId: "review", review: true });
+      const message = call("playtest", { scenario: "boot" });
+      expect(await send(review, message)).toMatchObject({ error: { code: -32602 } });
+      expect(await send(normal, message)).toMatchObject({
+        result: {
+          content: [
+            { type: "text", text: JSON.stringify({ verdict: "PASS" }) },
+            { type: "image", mimeType: "image/png", data: "AAAA" },
+          ],
+        },
+      });
+    },
+  ));
+
 it("resolves concurrent callers by credential and rejects workspace overrides", () =>
   withGateway(
     [

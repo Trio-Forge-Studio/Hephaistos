@@ -38,6 +38,7 @@ catalog:
   pele: 1.8.0
   react: 19.3.1
   react-dom: 19.3.1
+  smol-toml: 1.9.1
   tailwindcss: 4.3.5
   typescript: 7.0.2
   # Vite+ moves together with @effect/tsgo: 0.76.2 has no build for the type checker of 1.10.0.
