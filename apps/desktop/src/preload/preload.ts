@@ -5,7 +5,7 @@ import {
   RESTART_UPDATE,
   BOOTSTRAP,
   CHOOSE_FOLDER,
-  ACCEPT_STAGING,
+  ACCEPT_PUBLICATION,
   SET_CAPTION_COLOR,
 } from "../shared/channels.ts";
 
@@ -21,7 +21,8 @@ contextBridge.exposeInMainWorld("hephaistos", {
   checkUpdate: () => ipcRenderer.invoke(CHECK_UPDATE),
   restartUpdate: () => ipcRenderer.invoke(RESTART_UPDATE),
   setCaptionColor: (color: string) => ipcRenderer.invoke(SET_CAPTION_COLOR, color),
-  acceptStaging: (input: unknown): Promise<unknown> => ipcRenderer.invoke(ACCEPT_STAGING, input),
+  acceptPublication: (input: unknown): Promise<unknown> =>
+    ipcRenderer.invoke(ACCEPT_PUBLICATION, input),
   chooseFolder: (): Promise<string | undefined> => ipcRenderer.invoke(CHOOSE_FOLDER),
   bootstrap: () => ipcRenderer.invoke(BOOTSTRAP),
 });

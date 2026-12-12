@@ -101,19 +101,20 @@ it.live("replaces a failed server once and releases the replacement on shutdown"
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 
-it.live("staging approvals correlate replies and release their child listeners", () =>
+it.live("publication approvals correlate replies and release their child listeners", () =>
   Effect.gen(function* () {
     const { layer } = yield* fixture(`
     process.on("message",({type,nonce,input})=>{
       if(input.placeId==="98")return;
       if(input.placeId==="99"){process.disconnect();return;}
       process.send({type:"result",nonce:"wrong",result:{ok:true,version:9}});
-      if(type==="publish"&&input.apiKey==="fixture"&&!Object.values(process.env).includes("fixture"))
+      if(type==="publish"&&input.target===(input.placeId==="42"?"live":"staging")&&input.apiKey==="fixture"&&!Object.values(process.env).includes("fixture"))
         process.send({type:"result",nonce,result:{ok:true,version:Number(input.placeId)}});
     });
     process.send({port:1,token:require("node:crypto").randomBytes(32).toString("hex")});
   `);
     const input = {
+      target: "staging" as const,
       projectId: ProjectId.make(randomUUID()),
       threadId: ThreadId.make(randomUUID()),
       commit: "1".repeat(40),
@@ -133,9 +134,12 @@ it.live("staging approvals correlate replies and release their child listeners",
         const pending = yield* Effect.forkChild(publish({ ...input, placeId: "98" }), {
           startImmediately: true,
         });
-        const replies = yield* Effect.all([publish(input), publish({ ...input, placeId: "42" })], {
-          concurrency: 2,
-        });
+        const replies = yield* Effect.all(
+          [publish(input), publish({ ...input, target: "live", placeId: "42" })],
+          {
+            concurrency: 2,
+          },
+        );
         assert.deepStrictEqual(replies, [
           { ok: true, version: 1 },
           { ok: true, version: 42 },

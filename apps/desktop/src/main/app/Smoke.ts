@@ -626,13 +626,24 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(()=>find(modal+' [name="partName"]').value==="Pier" && find(modal).innerText.includes("Open Studio for this thread first."));
     if(!buttonWithText("Start capture")?.disabled)throw new Error("Map capture needs a connected Studio");
     await closeDialog();
-    const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
-    if(!button)throw new Error("Missing staging review action");
-    button.click();
+    find('button[aria-label="Review branch"]').click();
+    await waitFor(()=>buttonWithText("Approve and merge") || find('[role="alert"]'));
+    if (!buttonWithText("Approve and merge")?.disabled || !find(modal+' [aria-label="Commit diff"]') || !find(modal+' [aria-label="Playtest evidence"]')?.innerText.includes("No verdicts"))
+      throw new Error("An unchanged branch must show missing evidence and disable merging");
+    await closeDialog();
+    await waitFor(()=>find('button[aria-label="Publish"]:enabled'));
+    find('button[aria-label="Publish"]').click();
+    await waitFor(()=>buttonWithText("Review staging"));
+    if (!buttonWithText("Promote to live")?.disabled || !find(modal+' [aria-label="Publication history"]')?.innerText.includes("No versions"))
+      throw new Error("New games must have empty history and no live promotion");
+    buttonWithText("Review staging").click();
     await waitFor(()=>find(modal+' [name="placeId"]') || find('[role="alert"]'));
-    const reviewError = find('[role="alert"]');
-    if (reviewError) throw new Error("Cannot review the game: " + reviewError.textContent);
-    if(!find(modal+' [name="apiKey"]') || !/^[a-f0-9]{40,64}$/.test(find(modal+" .font-mono").innerText)) throw new Error("The staging review did not show a commit");
+    const reviewError = find(modal+' [role="alert"]');
+    if (reviewError && !find(modal+' [name="placeId"]')) throw new Error("Cannot review the game: " + reviewError.textContent);
+    if(!find(modal+' [name="apiKey"][type="password"]') || !/^[a-f0-9]{40,64}$/.test(find(modal+" .font-mono").innerText) || !buttonWithText("Confirm staging…")) throw new Error("The staging review did not show a commit and key field");
+    await waitFor(()=>buttonWithText("Decline"));
+    buttonWithText("Decline").click();
+    await waitFor(()=>buttonWithText("Review staging") && buttonWithText("Promote to live")?.disabled);
     await closeDialog();
     find('button[aria-label="New thread"]').click();
     await checkDraft();

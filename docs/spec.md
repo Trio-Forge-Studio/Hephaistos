@@ -273,7 +273,7 @@ Upgrade a tool deliberately and rerun its acceptance checks.
 
 ### Skills and instructions
 
-Each new game ships with Hephaistos game pack 1.0.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
+Each new game ships with Hephaistos game pack 1.1.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
 
 - **`AGENTS.md` and `CLAUDE.md`** give the commands, the rules of the template and the tool list.
 - **Engineering and Roblox skills** cover feature design, TDD, TypeScript, Luau, verification, player saves, server authority, publishing and game design. The public starter uses its own guidance. Private plugin content stays outside the repository.
@@ -287,13 +287,22 @@ The starter lives in `packages/game-template/template`. The hub creates a tempor
 - Purchases granted once and recorded in the save
 - A config module for live values
 
+### Branch review
+
+**Review branch** shows the thread changes since its common ancestor with the checked-out project branch. **Approve and merge** fast-forwards that local branch to the reviewed commit. Both checkouts must be clean. The server verifies the worktree and checks both branch names and commits again before merging. Resolve divergence in the thread and review again. The hub never pushes the game or deletes its thread branch.
+
+Playtest reports in the local profile record the project, thread, time and commit. A run attaches to review only when it starts and ends on the same clean game commit. Older reports without this information need a rerun. Branch and publication reviews show the latest attempt for each scenario, including failures and incomplete runs. Missing evidence is a warning. Opening a screenshot checks its owner, round and SHA-256 digest.
+
 ### Publisher
 
-- **Credentials.** The user creates an Open Cloud API key. The desktop stores it with Electron `safeStorage` after the first successful upload. The server uses it during an approved publish, and the credential stays out of projects, logs, and agent prompts.
-- **Request.** An agent calls `publish_request`. The hub shows the commit and the diff since the last publish. For the first publish it compares against the initial commit. The user can also open a review directly from a thread. The dialog flags missing evidence until scenario verdicts and renders are available.
-- **Accept.** The native dialog shows the target IDs and commit. Accept passes the request and key over the parent process channel. The server verifies the pending request, builds the reviewed commit and uploads it to staging. A project keeps its first successful staging destination. The agent can request review and wait for a decision. Only the desktop can authorize it. M3 adds a second Accept for the live place.
-- **Retry.** A failed build or a rejected key leaves the review open for another human decision. An uncertain upload expires the review. Check staging version history before requesting a fresh review.
-- **Record.** Each publish records the commit, the version number Roblox returns, and who accepted. The thread header shows the latest staging version.
+- **Credentials.** One local Open Cloud key per project covers both places. Grant `universe:publish` to a user-owned key for the relevant experiences as described in [Roblox’s guide](https://create.roblox.com/docs/cloud/guides/usage-place-publishing). After a successful upload, Electron encrypts the supplied key with `safeStorage`. A blank field reuses it. The desktop passes it to the server only over the private parent process channel. It stays out of project files, SQLite, logs and agent prompts.
+- **Request.** An agent can call `publish_request` for staging only. The user can open **Publish** in a thread. Each review compares the selected commit with the last publication to that destination or the initial commit for a first upload.
+- **Staging.** The desktop shows the target, universe, place and commit in a native dialog. On **Accept**, the server verifies the request, builds the reviewed commit in isolation and stores the binary in the profile. It verifies the place belongs to the selected universe, uploads the binary and polls the Assets API for the published revision.
+- **Live.** Open the originating thread and choose **Promote to live**. Only the latest successful staging build is eligible, once. A second native **Accept** authorizes the live upload. The server checks the recorded SHA-256 and uploads those same bytes. It discards the old binary after promotion or replacement. A missing or altered file or a staging record from before M3 requires a new staging upload. Each destination is fixed by its first successful upload. The two places must differ.
+- **Retry.** A failed build or a rejected key leaves the review open for another human decision. An uncertain upload expires the review. Check the destination’s version history before requesting a fresh review.
+- **Record.** The project history names the destination, commit, version, approver and time. Each live row links to its staging row. The thread header shows the latest project publication.
+
+For the local release check, run `vp test run src/publishing --maxWorkers=2` in `apps/server` with `HEPHAISTOS_TEST_TOOLCHAIN=1`. The test compiles a fresh starter, simulates two approvals across a service restart and verifies identical uploads and recorded revisions using mocked Roblox responses. Real staging and live acceptance still require a human to approve both uploads and verify the resulting places.
 
 ## Stack
 
@@ -396,5 +405,4 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 - Decide how to identify existing instances across renames and concurrent edits, and which lighting edits to support.
 - Research terrain capture, storage, and conflict handling before choosing a format.
-- Choose whether a reviewed thread branch merges in the hub or reaches the main branch through a pull request.
 - Decide whether to add an agent sandbox after the host workflow is in use.

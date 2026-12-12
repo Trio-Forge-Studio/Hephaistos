@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { userInfo } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 
 import {
   PublishCommand,
   type Review,
-  type StagingInput,
-  type StagingResult,
+  type PublishTarget,
+  type PublishInput,
+  type PublishResult,
   Thread,
   ThreadId,
 } from "@hephaistos/contracts";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -22,10 +24,11 @@ import type { Tool } from "../mcp/Gateway.ts";
 import { Database } from "../persistence/Database.ts";
 import { publications, threads } from "../persistence/schema.ts";
 import { problem } from "../threads/Conversation.ts";
+import { snapshot } from "../playtest/Evidence.ts";
 import * as Publisher from "./Publisher.ts";
 
-const failed = (message: string): StagingResult => ({ ok: false, message });
-const unavailable = () => problem("Could not read the staging history.");
+const failed = (message: string): PublishResult => ({ ok: false, message });
+const unavailable = () => problem("Could not read the publication history.");
 
 export const make = Effect.fn("Approvals.make")(function* (
   dataDirectory: string,
@@ -34,8 +37,8 @@ export const make = Effect.fn("Approvals.make")(function* (
   const db = yield* Database;
   const gate = yield* Semaphore.make(1);
   const pending = yield* SubscriptionRef.make<ReadonlyMap<string, Review>>(new Map());
-  const answers = new Map<string, Deferred.Deferred<StagingResult>>();
-  const resolve = (id: string, result: StagingResult) => {
+  const answers = new Map<string, Deferred.Deferred<PublishResult>>();
+  const resolve = (id: string, result: PublishResult) => {
     const answer = answers.get(id);
     if (answer) Deferred.doneUnsafe(answer, Effect.succeed(result));
     answers.delete(id);
@@ -43,7 +46,7 @@ export const make = Effect.fn("Approvals.make")(function* (
   const settle = Effect.fnUntraced(function* (
     threadId: string,
     requestId: string,
-    result: StagingResult,
+    result: PublishResult,
   ) {
     const current = yield* SubscriptionRef.get(pending);
     if (current.get(threadId)?.requestId !== requestId) return yield* Effect.void;
@@ -54,59 +57,62 @@ export const make = Effect.fn("Approvals.make")(function* (
     return yield* Effect.void;
   });
   const decline = ({ threadId, requestId }: { threadId: string; requestId: string }) =>
-    settle(threadId, requestId, failed("Staging request declined.")).pipe(gate.withPermits(1));
-  const watch = (threadId: string) =>
+    settle(threadId, requestId, failed("Publish request declined.")).pipe(gate.withPermits(1));
+  const history = (projectId: string) =>
+    db
+      .select()
+      .from(publications)
+      .where(eq(publications.projectId, projectId))
+      .orderBy(desc(sql`rowid`))
+      .pipe(Effect.mapError(unavailable));
+
+  const watch = (thread: Thread) =>
     SubscriptionRef.changes(pending).pipe(
-      Stream.map((list) => list.get(threadId) ?? null),
-      Stream.changes,
-      Stream.mapEffect((review) =>
-        db
-          .select({
-            version: publications.version,
-            commit: publications.commit,
-            placeId: publications.placeId,
-            acceptedAt: publications.acceptedAt,
-          })
-          .from(publications)
-          .where(eq(publications.threadId, threadId))
-          .orderBy(desc(publications.acceptedAt))
-          .limit(1)
-          .pipe(
-            Effect.map((rows) => ({ pending: review, last: rows[0] ?? null })),
-            Effect.mapError(unavailable),
-          ),
+      Stream.mapEffect((list) =>
+        history(thread.projectId).pipe(
+          Effect.map((rows) => ({
+            pending: list.get(thread.id) ?? null,
+            last: rows[0] ?? null,
+            history: rows,
+          })),
+        ),
       ),
     );
   const request = Effect.fn("Approvals.request")(function* (
     thread: Thread,
-    answer: Deferred.Deferred<StagingResult> | undefined,
+    target: PublishTarget,
+    answer?: Deferred.Deferred<PublishResult>,
   ) {
-    const [last] = yield* db
-      .select({
-        commit: publications.commit,
-        universeId: publications.universeId,
-        placeId: publications.placeId,
-      })
-      .from(publications)
-      .where(eq(publications.projectId, thread.projectId))
-      .orderBy(desc(publications.acceptedAt))
-      .limit(1)
-      .pipe(Effect.mapError(unavailable));
+    const rows = yield* history(thread.projectId);
+    const last = rows.find((row) => row.target === target);
+    const stage = target === "live" ? rows[0] : undefined;
+    if (target === "live") {
+      if (stage?.target !== "staging" || !stage.artifactSha256)
+        return yield* problem("Publish a new build to staging before going live.");
+      if (stage.threadId !== thread.id)
+        return yield* problem("Open the thread that published the latest staging build.");
+    }
     const { commit, diff } = yield* Publisher.review({
       folder: thread.folder,
       previousCommit: last?.commit,
+      stagedCommit: stage?.commit,
     }).pipe(Effect.mapError((error) => problem(error.message)));
+    const evidence = yield* snapshot(dataDirectory, thread, commit);
     const review: Review = {
       projectId: thread.projectId,
       threadId: thread.id,
       requestId: randomUUID(),
+      target,
+      stagedId: stage?.id ?? null,
+      stagingVersion: stage?.version ?? null,
+      evidence,
       commit,
       diff,
       universeId: last?.universeId ?? "",
       placeId: last?.placeId ?? "",
     };
     const previous = (yield* SubscriptionRef.get(pending)).get(thread.id);
-    if (previous) resolve(previous.requestId, failed("A newer staging review replaced this one."));
+    if (previous) resolve(previous.requestId, failed("A newer publish review replaced this one."));
     if (answer) answers.set(review.requestId, answer);
     yield* SubscriptionRef.update(pending, (list) => new Map(list).set(thread.id, review));
     return review;
@@ -128,8 +134,8 @@ export const make = Effect.fn("Approvals.make")(function* (
           Effect.mapError(unavailable),
         );
         if (thread.folder !== folder) return yield* problem("Thread ownership changed.");
-        const answer = yield* Deferred.make<StagingResult>();
-        const review = yield* request(thread, answer);
+        const answer = yield* Deferred.make<PublishResult>();
+        const review = yield* request(thread, "staging", answer);
         const decision = yield* Deferred.await(answer).pipe(
           Effect.onInterrupt(() => decline(review)),
         );
@@ -141,13 +147,14 @@ export const make = Effect.fn("Approvals.make")(function* (
       ),
   };
 
-  const finish = Effect.fnUntraced(function* (input: StagingInput, thread: Thread) {
-    const { projectId, threadId, commit, requestId, placeId, universeId, apiKey } = input;
+  const finish = Effect.fnUntraced(function* (input: PublishInput, thread: Thread) {
+    const { projectId, threadId, commit, requestId, placeId, universeId, target } = input;
     const queue = yield* SubscriptionRef.get(pending);
     const review = queue.get(threadId);
     if (
       !review ||
       review.requestId !== requestId ||
+      review.target !== target ||
       review.commit !== commit ||
       review.projectId !== projectId ||
       thread.id !== threadId ||
@@ -155,10 +162,40 @@ export const make = Effect.fn("Approvals.make")(function* (
     ) {
       return failed("This review expired. Request a new review before publishing.");
     }
-    if (review.placeId && (review.placeId !== placeId || review.universeId !== universeId))
-      return failed("This project already has a different staging destination.");
+    if (!isDeepStrictEqual(review.evidence, yield* snapshot(dataDirectory, thread, commit))) {
+      const result = failed(
+        "Playtest results changed. Review the latest evidence before publishing.",
+      );
+      yield* settle(threadId, requestId, result);
+      return result;
+    }
+    const rows = yield* history(projectId);
+    const destination = rows.find((row) => row.target === target);
+    if (destination && (destination.placeId !== placeId || destination.universeId !== universeId))
+      return failed(`This project already has a different ${target} destination.`);
+    if (rows.some((row) => row.target !== target && row.placeId === placeId))
+      return failed("Use different places for staging and live.");
+
+    const stage = rows.find((row) => row.target === "staging");
+    const approved = { ...input, folder: thread.folder, dataDirectory };
+    const close = Effect.fnUntraced(function* (result: PublishResult) {
+      const next = new Map(queue);
+      for (const entry of queue.values()) {
+        if (entry.projectId !== projectId) continue;
+        next.delete(entry.threadId);
+        resolve(
+          entry.requestId,
+          entry.requestId === requestId
+            ? result
+            : failed("Publication changed. Request a fresh review."),
+        );
+      }
+      yield* SubscriptionRef.set(pending, next);
+    });
     const record = {
       id: requestId,
+      target,
+      stagedId: review.stagedId,
       threadId,
       projectId,
       commit,
@@ -167,43 +204,46 @@ export const make = Effect.fn("Approvals.make")(function* (
       acceptedBy: userInfo().username,
       acceptedAt: new Date().toISOString(),
     };
-    const { version } = yield* publish({
-      dataDirectory,
-      folder: thread.folder,
-      commit,
-      placeId,
-      universeId,
-      apiKey,
-    }).pipe(
-      Effect.tapError((error) =>
-        error.uncertain ? settle(threadId, requestId, failed(error.message)) : Effect.void,
-      ),
-    );
-    for (const entry of queue.values()) {
-      if (entry.projectId === projectId && entry.threadId !== threadId) {
-        yield* settle(
-          entry.threadId,
-          entry.requestId,
-          failed("Staging changed. Request a fresh review."),
-        );
-      }
+    const upload =
+      target === "staging"
+        ? publish({ ...approved, target })
+        : stage?.artifactSha256 &&
+            stage.id === rows[0]?.id &&
+            stage.id === review.stagedId &&
+            stage.commit === commit &&
+            stage.threadId === threadId
+          ? publish({
+              ...approved,
+              target,
+              stagedId: stage.id,
+              artifactSha256: stage.artifactSha256,
+            })
+          : undefined;
+    if (!upload) {
+      const result = failed("Staging changed. Request a new review before going live.");
+      yield* settle(threadId, requestId, result);
+      return result;
     }
+    const receipt = yield* upload.pipe(
+      Effect.tapError((error) => (error.uncertain ? close(failed(error.message)) : Effect.void)),
+    );
     yield* db
       .insert(publications)
-      .values({ ...record, version })
+      .values({ ...record, ...receipt })
       .pipe(
         Effect.mapError(() =>
           problem(
-            "Staging received version " +
-              version +
-              " but the local record could not be saved. Check Roblox before retrying.",
+            `Roblox received ${target} version ${receipt.version} but the local record could not be saved. Check Roblox before retrying.`,
           ),
         ),
-        Effect.ensuring(settle(threadId, requestId, { ok: true, version })),
+        Effect.tapError((error) => close(failed(error.message))),
       );
-    return { ok: true, version } satisfies StagingResult;
+    const result = { ok: true, version: receipt.version } satisfies PublishResult;
+    yield* close(result);
+    if (stage?.artifactSha256) yield* Publisher.discard(dataDirectory, stage.id);
+    return result;
   });
-  const accept = (input: StagingInput, thread: Thread) =>
+  const accept = (input: PublishInput, thread: Thread) =>
     finish(input, thread).pipe(
       Effect.uninterruptible,
       gate.withPermits(1),
@@ -215,7 +255,7 @@ export const make = Effect.fn("Approvals.make")(function* (
   return {
     pendingThreads,
     watch,
-    request: (thread: Thread) => request(thread, undefined),
+    request: (thread: Thread, target: PublishTarget = "staging") => request(thread, target),
     decline,
     accept,
     tool,

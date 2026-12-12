@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -8,11 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { prepare } from "../toolchain/Toolchain.ts";
-
-export class PublishError extends Schema.TaggedError<PublishError>()("PublishError", {
-  message: Schema.String,
-  uncertain: Schema.Boolean,
-}) {}
+import { PublishError, upload } from "./OpenCloud.ts";
 
 const failure = (message: string) => new PublishError({ message, uncertain: false });
 const io = <A>(message: string, run: (signal: AbortSignal) => Promise<A>) =>
@@ -114,11 +111,16 @@ const repository = Effect.fn("Publisher.repository")(function* (
 interface Review {
   readonly folder: string;
   readonly previousCommit?: string | undefined;
+  readonly stagedCommit?: string | undefined;
 }
 
-export const review = Effect.fn("Publisher.review")(function* ({ folder, previousCommit }: Review) {
-  if (previousCommit !== undefined && !hash.test(previousCommit))
-    return yield* failure("Invalid previous publish commit.");
+const source = Effect.fn("Publisher.source")(function* (folder: string, stagedCommit?: string) {
+  if (stagedCommit !== undefined) {
+    if (!hash.test(stagedCommit)) return yield* failure("Invalid staged commit.");
+    const [objects, format] = (yield* git(folder, layout)).trimEnd().split(/\r?\n/);
+    const { run } = yield* repository(objects, format);
+    return { run, commit: stagedCommit };
+  }
   const [objects, format, prefix, index, commit, extra] = (yield* git(folder, [
     ...layout,
     "--show-prefix",
@@ -143,7 +145,24 @@ export const review = Effect.fn("Publisher.review")(function* ({ folder, previou
       },
     )
   )
-    return yield* failure("Commit all game changes before requesting publication.");
+    return yield* failure("Commit all game changes before requesting review.");
+  return { run, commit };
+});
+
+export const cleanCommit = (folder: string) =>
+  source(folder).pipe(
+    Effect.map(({ commit }) => commit),
+    Effect.scoped,
+  );
+
+export const review = Effect.fn("Publisher.review")(function* ({
+  folder,
+  previousCommit,
+  stagedCommit,
+}: Review) {
+  if (previousCommit !== undefined && !hash.test(previousCommit))
+    return yield* failure("Invalid previous publish commit.");
+  const { run, commit } = yield* source(folder, stagedCommit);
   const base =
     previousCommit ??
     (yield* run(folder, ["rev-list", "--first-parent", "--max-parents=0", commit])).trim();
@@ -160,14 +179,17 @@ export const review = Effect.fn("Publisher.review")(function* ({ folder, previou
   return { commit, diff };
 }, Effect.scoped);
 
-interface Approved {
+type Approved = {
   readonly dataDirectory: string;
   readonly folder: string;
   readonly commit: string;
   readonly universeId: string;
   readonly placeId: string;
   readonly apiKey: string;
-}
+} & (
+  | { readonly target: "staging"; readonly requestId: string }
+  | { readonly target: "live"; readonly stagedId: string; readonly artifactSha256: string }
+);
 
 const build = Effect.fn("Publisher.build")(function* ({
   dataDirectory,
@@ -204,38 +226,46 @@ const build = Effect.fn("Publisher.build")(function* ({
 }, Effect.scoped);
 
 const validId = (id: string) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
-const versionResponse = Schema.Struct({ versionNumber: Schema.Int });
+
+const releaseId = Schema.is(Schema.String.check(Schema.isUUID()));
+const artifact = (home: string, id: string) => join(home, "releases", `${id}.rbxl`);
+const digest = (body: Buffer) => createHash("sha256").update(body).digest("hex");
+
+export const discard = (home: string, id: string) =>
+  releaseId(id)
+    ? io("Could not remove the staged build.", () => rm(artifact(home, id), { force: true })).pipe(
+        Effect.ignore,
+      )
+    : Effect.void;
 
 export const publish = Effect.fnUntraced(function* (input: Approved) {
-  const { universeId, placeId, apiKey, commit } = input;
-  if (!validId(universeId) || !validId(placeId) || !hash.test(commit) || !/^[!-~]+$/.test(apiKey))
-    return yield* failure("Invalid staging target, commit or API key.");
-  const body = yield* build({ folder: input.folder, dataDirectory: input.dataDirectory, commit });
-  const url = `https://apis.roblox.com/universes/v1/${universeId}/places/${placeId}/versions?versionType=Published`;
-  const uncertain = new PublishError({
-    message: "Could not confirm publication. Check staging version history before retrying.",
-    uncertain: true,
-  });
-  const response = yield* Effect.tryPromise({
-    try: (signal) =>
-      fetch(url, {
-        method: "POST",
-        redirect: "error",
-        headers: { "x-api-key": apiKey, "Content-Type": "application/octet-stream" },
-        body,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
-      }),
-    catch: () => uncertain,
-  });
-  if (!response.ok) {
-    const message = `Staging upload returned HTTP ${response.status}.`;
-    if (response.status >= 400 && response.status < 500) return yield* failure(message);
-    return yield* new PublishError({ message: `${message} ${uncertain.message}`, uncertain: true });
+  const { universeId, placeId, apiKey, commit, dataDirectory, target } = input;
+  const id = input.target === "live" ? input.stagedId : input.requestId;
+  if (
+    !releaseId(id) ||
+    !validId(universeId) ||
+    !validId(placeId) ||
+    !hash.test(commit) ||
+    !/^[!-~]+$/.test(apiKey)
+  )
+    return yield* failure(`Invalid ${target} target, commit or API key.`);
+  const file = artifact(dataDirectory, id);
+  if (input.target === "live") {
+    const body = yield* io("Staged build missing. Publish to staging again.", () => readFile(file));
+    if (digest(body) !== input.artifactSha256)
+      return yield* failure("Staged build changed. Publish to staging again.");
+    const version = yield* upload(input, body);
+    return { version, artifactSha256: input.artifactSha256 };
   }
-  const result: unknown = yield* Effect.tryPromise({
-    try: () => response.json(),
-    catch: () => uncertain,
-  });
-  if (!Schema.is(versionResponse)(result) || result.versionNumber < 1) return yield* uncertain;
-  return { version: result.versionNumber };
+  const body = yield* build({ dataDirectory, folder: input.folder, commit });
+  const artifactSha256 = digest(body);
+  yield* io(
+    "Could not save the staged build. Check disk space and request a new review.",
+    async () => {
+      await mkdir(join(dataDirectory, "releases"), { recursive: true });
+      await writeFile(file, body, { flag: "wx", mode: 0o600 });
+    },
+  );
+  const version = yield* upload(input, body).pipe(Effect.onError(() => discard(dataDirectory, id)));
+  return { version, artifactSha256 };
 });

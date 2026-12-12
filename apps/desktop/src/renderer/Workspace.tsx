@@ -56,6 +56,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "./Dialogs.tsx";
+import { Diff } from "./Diff.tsx";
 import { usePreferences, useProviderNames, ids, useProviderAtom } from "./providers.ts";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
@@ -403,24 +404,7 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
       <div className="max-h-[55vh] overflow-auto border-t border-line bg-canvas p-4 font-mono text-xs leading-5">
         {AsyncResult.isSuccess(changes) ? (
           changes.value ? (
-            <pre>
-              {Array.from(changes.value.matchAll(/^.+$/gm), ({ 0: line, index: offset }) => (
-                <div
-                  key={offset}
-                  className={
-                    line.startsWith("+")
-                      ? "bg-success/10 text-success"
-                      : line.startsWith("-")
-                        ? "bg-danger/10 text-danger"
-                        : line.startsWith("@@")
-                          ? "text-ember"
-                          : ""
-                  }
-                >
-                  {line || " "}
-                </div>
-              ))}
-            </pre>
+            <Diff text={changes.value} />
           ) : (
             "No changes yet."
           )

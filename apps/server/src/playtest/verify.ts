@@ -4,12 +4,14 @@ import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { ProjectId, ThreadId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { build } from "../mcp/Build.ts";
 import * as Gateway from "../mcp/Gateway.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import * as StudioHost from "../threads/StudioHost.ts";
+import { reviewCapture, reviewCommit, reviewEvidence } from "./Evidence.ts";
 import { mismatches } from "./Fingerprint.ts";
 import { readScenario } from "./Scenario.ts";
 
@@ -27,6 +29,7 @@ const hashes = Schema.NonEmptyArray(
 );
 const decodeScripts = Schema.decodeUnknownSync(
   Schema.Struct({
+    commit: Schema.NullOr(Schema.String),
     scripts: Schema.Struct({ before: hashes, edit: hashes, server: hashes, after: hashes }),
   }),
 );
@@ -67,9 +70,10 @@ const decode = Schema.decodeUnknownSync(
 );
 
 const home = await realpath(await mkdtemp(join(tmpdir(), "hephaistos-play-")));
-const threadId = randomUUID();
+const threadId = ThreadId.make(randomUUID());
 const folder = join(home, "worktrees", threadId);
-const workspace = { threadId, folder };
+const workspace = { threadId, folder, projectId: ProjectId.make(randomUUID()) };
+const owner = { id: threadId, folder, projectId: workspace.projectId };
 const marker = "IntentionalPlaytestFault";
 const faults = {
   "false-expect": 'expect = [{ server = "false" }]',
@@ -139,6 +143,8 @@ wait_for = [{ server = 'game.Players:GetPlayers()[1]:GetAttribute("PromptTrigger
 `;
 
 const verify = Effect.gen(function* () {
+  const commit = yield* reviewCommit(workspace);
+  assert(commit, "The fixture must start at a clean commit.");
   const host = yield* StudioHost.make(home, {
     desktop: "hidden",
     pluginSource: resolve("apps/studio-plugin/Companion.lua"),
@@ -170,7 +176,7 @@ const verify = Effect.gen(function* () {
     )(await response.json());
     return result;
   };
-  const run = (scenario: string) =>
+  const run = (scenario: string, expectedCommit: string | null = commit) =>
     Effect.promise(async () => {
       const result = await call(scenario);
       assert(
@@ -195,7 +201,13 @@ const verify = Effect.gen(function* () {
       const proof = join(home, "playtests", report.round);
       const stored: unknown = JSON.parse(await readFile(join(proof, "report.json"), "utf8"));
       assert.deepEqual(decode(stored), report);
-      const { scripts } = decodeScripts(stored);
+      const { scripts, commit: recordedCommit } = decodeScripts(stored);
+      assert.equal(recordedCommit, expectedCommit);
+      const matching = (await reviewEvidence(home, owner, commit)).find(
+        (item) => item.scenario === scenario && item.round === report.round,
+      );
+      if (expectedCommit === null) assert.equal(matching, undefined);
+      else assert.equal(matching?.verdict, report.verdict, "Missing review result for " + scenario);
       assert.equal(report.build.startedAt, report.build.lastBuildStartedAt);
       assert.equal(scripts.before.length, report.build.scripts);
       for (const stage of ["edit", "server", "after"] as const)
@@ -229,6 +241,9 @@ const verify = Effect.gen(function* () {
         captures.map(async (name) => {
           const png = await readFile(join(proof, name + ".png"));
           assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a");
+          const capture = reviewCapture(home, owner, commit, report.round, name);
+          if (expectedCommit === null) await assert.rejects(capture, /capture is unavailable/);
+          else assert.equal(await capture, png.toString("base64"));
           return { type: "image", data: png.toString("base64"), mimeType: "image/png" };
         }),
       );
@@ -298,7 +313,7 @@ const verify = Effect.gen(function* () {
       assert.fail("Studio did not sync the changed " + role + " script.");
     });
     yield* change(true);
-    const fault = yield* run("boot");
+    const fault = yield* run("boot", null);
     assert.equal(fault.verdict, "FAIL");
     assert(fault.reasons.some((r) => r.code === "script-error" && r.message.includes(marker)));
     assert(fault[role].errors.some((message) => message.includes(marker)));
@@ -314,6 +329,10 @@ const verify = Effect.gen(function* () {
       const stale = await call("boot");
       const report = decodeStale(stale.structuredContent);
       assert.match(report.reasons[0].message, /ReplicatedStorage.*TS.*config/);
+      const latest = (await reviewEvidence(home, owner, commit)).find(
+        (item) => item.scenario === "boot",
+      );
+      assert.equal(latest?.verdict, "INCONCLUSIVE");
       console.log("Changed Studio source", report.verdict, report.reasons);
     } finally {
       await session.run(script + ".Source = " + JSON.stringify(output));
@@ -346,6 +365,21 @@ try {
   );
   await writeFile(join(scenarios, "jump.toml"), jump);
   await writeFile(join(scenarios, "prompt.toml"), prompt);
+  execFileSync("git", ["add", "--all"], { cwd: folder, stdio: "pipe" });
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Hephaistos",
+      "-c",
+      "user.email=hephaistos@localhost",
+      "commit",
+      "--no-gpg-sign",
+      "-m",
+      "Create playtest fixture",
+    ],
+    { cwd: folder, stdio: "pipe" },
+  );
   await Effect.runPromise(Effect.scoped(verify));
 } finally {
   if (await hasOwner(home)) console.error("Retained Studio ownership record in", home);
