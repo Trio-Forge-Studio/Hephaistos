@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ProviderError, type Provider, type UsageRow } from "@hephaistos/contracts";
+import { ProviderError, Provider, type UsageRow } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import prices from "./prices.json" with { type: "json" };
 
@@ -133,10 +133,12 @@ const root = (provider: Provider) =>
   provider === "codex"
     ? join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions")
     : join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
-type Entry = { size: number; mtime: number; rows: Sample[] };
-export function history() {
+type Entry = { size: number; mtime: number; rows: Sample[]; lastSeen: number };
+export function history(capacity = 4096) {
   const cache = new Map<string, Entry>();
-  return async (provider: Provider, days: number, signal: AbortSignal) => {
+  let generation = 0;
+  let activeScans = 0;
+  const scan = async (provider: Provider, days: number, signal: AbortSignal) => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
     start.setDate(start.getDate() - days + 1);
@@ -149,15 +151,19 @@ export function history() {
       signal.throwIfAborted();
       if (mtimeMs < cutoff) return undefined;
       const cached = cache.get(path);
-      if (cached && cached.size === size && cached.mtime === mtimeMs) return cached.rows;
+      if (cached && cached.size === size && cached.mtime === mtimeMs) {
+        cached.lastSeen = generation;
+        return cached.rows;
+      }
       const stream = createReadStream(path, {
         signal,
         highWaterMark: Math.min(size, 256 * 1024) || undefined,
       });
       const samples = await collect(stream, provider);
       signal.throwIfAborted();
-      if (cache.size >= 4096) cache.delete(cache.keys().next().value ?? "");
-      cache.set(path, { size, mtime: mtimeMs, rows: samples });
+      if (cache.size < capacity || cache.has(path)) {
+        cache.set(path, { size, mtime: mtimeMs, rows: samples, lastSeen: generation });
+      }
       return samples;
     };
     const batch: string[] = [];
@@ -201,6 +207,22 @@ export function history() {
     }
     await flush();
     return { rows, skipped };
+  };
+  return async (provider: Provider, days: number, signal: AbortSignal) => {
+    activeScans++;
+    try {
+      const report = await scan(provider, days, signal);
+      if (activeScans > 1) return report;
+      if (cache.size === capacity) {
+        for (const [path, entry] of cache) {
+          if (generation - entry.lastSeen >= Provider.literals.length) cache.delete(path);
+        }
+      }
+      generation++;
+      return report;
+    } finally {
+      activeScans--;
+    }
   };
 }
 export function makeUsage() {
