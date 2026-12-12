@@ -196,7 +196,13 @@ export const Conversation = Schema.Struct({
   permission: Schema.NullOr(Permission),
 });
 export type Conversation = typeof Conversation.Type;
-export const ThreadActivity = Schema.Record(ThreadId, Schema.Literals(["working", "waiting"]));
+export const ThreadActivity = Schema.Struct({
+  threads: Schema.Record(ThreadId, Schema.Literals(["working", "waiting"])),
+  projects: Schema.Record(
+    ProjectId,
+    Schema.Struct({ working: Schema.Int, done: Schema.Int, waiting: Schema.Int }),
+  ),
+});
 export type ThreadActivity = typeof ThreadActivity.Type;
 
 const ConversationUpdate = Schema.Struct({

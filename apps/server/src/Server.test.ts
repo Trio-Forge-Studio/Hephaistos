@@ -347,7 +347,7 @@ it.live(
           .watchThreadActivity()
           .pipe(Stream.take(1), Stream.runCollect);
         assert.deepEqual(
-          activity,
+          activity!.threads,
           Object.fromEntries(pair.map((thread) => [thread.id, "waiting"])),
         );
         for (const request of pending) {
@@ -366,8 +366,11 @@ it.live(
             Stream.take(1),
             Stream.runDrain,
           );
-        const [idle] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
-        assert.deepEqual(idle, {});
+        const [done] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(done, {
+          threads: {},
+          projects: { [project.id]: { working: 0, done: 2, waiting: 0 } },
+        });
         const { snapshot } = yield* Diagnostics;
         const { spans } = yield* snapshot;
         for (const thread of pair) {
@@ -379,6 +382,8 @@ it.live(
         return pair;
       }).pipe(Effect.scoped);
       const reopened = yield* connect(yield* startAt(home));
+      const [fresh] = yield* reopened.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
+      assert.deepEqual(fresh, { threads: {}, projects: {} });
       for (const thread of threads) {
         const [state] = yield* reopened
           .watchThread({ threadId: thread.id })

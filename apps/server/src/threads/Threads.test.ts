@@ -39,6 +39,68 @@ const snapshot = <A, E>(stream: Stream.Stream<A, E>) =>
 
 type LiveTurn = Parameters<Services["run"]>[0];
 
+it.effect("counts each thread once per project and replaces its last successful turn", () =>
+  Effect.gen(function* () {
+    const db = yield* game;
+    const other = ProjectId.make("other");
+    yield* db
+      .insert(projects)
+      .values({ id: other, name: "Other", folder: "other", createdAt: "0" });
+    const hub = yield* make({
+      ...services,
+      generateTitle: () => Effect.succeed("Child"),
+      run: ({ prompt, ask }) => {
+        if (prompt === "finish") return Effect.succeed("session");
+        if (prompt === "fail") return Effect.fail(new ThreadError({ reason: "Failed" }));
+        if (prompt === "approve") void ask({ tool: "Edit", description: "pending" });
+        return Effect.never;
+      },
+    });
+    const parent = yield* hub.createThread({ projectId, title: "Parent" });
+    const peer = yield* hub.createThread({ projectId: other, title: "Peer" });
+    const activity = snapshot(hub.watchThreadActivity());
+    const idle = snapshot(
+      hub.watchThread({ threadId: parent.id }).pipe(Stream.filter((state) => !state.running)),
+    );
+    assert.deepStrictEqual((yield* activity).projects, {});
+    yield* hub.sendMessage({ threadId: parent.id, prompt: "finish" });
+    yield* idle;
+    assert.strictEqual((yield* hub.agents.listAgents(projectId))[0]?.status, "idle");
+    yield* hub.agents.launch(
+      { projectId, prompt: "work", provider: "codex" },
+      { senderThreadId: parent.id, parentThreadId: parent.id },
+    );
+    yield* hub.sendMessage({ threadId: peer.id, prompt: "approve" });
+    yield* snapshot(
+      hub.watchThread({ threadId: peer.id }).pipe(Stream.filter((state) => !!state.permission)),
+    );
+    assert.deepStrictEqual((yield* activity).projects, {
+      [projectId]: { working: 1, waiting: 0, done: 1 },
+      [other]: { working: 0, waiting: 1, done: 0 },
+    });
+    yield* hub.sendMessage({ threadId: parent.id, prompt: "work" });
+    assert.deepStrictEqual((yield* activity).projects[projectId], {
+      working: 2,
+      waiting: 0,
+      done: 0,
+    });
+    yield* hub.interrupt({ threadId: parent.id });
+    yield* idle;
+    assert.deepStrictEqual((yield* activity).projects[projectId], {
+      working: 1,
+      waiting: 0,
+      done: 0,
+    });
+    yield* hub.sendMessage({ threadId: parent.id, prompt: "fail" });
+    yield* idle;
+    assert.deepStrictEqual((yield* activity).projects[projectId], {
+      working: 1,
+      waiting: 0,
+      done: 0,
+    });
+  }).pipe(Effect.provide(database)),
+);
+
 const interruptedThread = (
   beforeShutdown?: (
     input: LiveTurn,

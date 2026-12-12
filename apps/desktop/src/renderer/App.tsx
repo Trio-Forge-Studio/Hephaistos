@@ -17,7 +17,10 @@ import {
   Plus,
   X,
   LoaderCircle,
+  Check,
   CircleCheck,
+  CirclePause,
+  Bot,
   CircleAlert,
 } from "lucide-react";
 import {
@@ -32,7 +35,7 @@ import {
 
 import { Anvil } from "./Anvil.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
-import { createProjectAtom, projectsAtom, updateAtom } from "./atoms.ts";
+import { createProjectAtom, projectsAtom, threadActivityAtom, updateAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
 
@@ -67,6 +70,50 @@ export function App() {
         Try again
       </button>
     </main>
+  );
+}
+
+const agentBadges = [
+  {
+    status: "done",
+    label: "done this session",
+    Icon: Check,
+    className: "rounded-full bg-success/10 px-1 text-success inset-ring inset-ring-success/40",
+  },
+  { status: "working", label: "running", Icon: Bot, className: "opacity-80" },
+  {
+    status: "waiting",
+    label: "waiting for permission",
+    Icon: CirclePause,
+    className: "text-warning",
+  },
+] as const;
+
+function ProjectActivity({ id }: { readonly id: ProjectId }) {
+  const counts = useAtomValue(threadActivityAtom, (state) =>
+    AsyncResult.isSuccess(state) ? state.value.projects[id] : undefined,
+  );
+  if (!counts) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
+      {agentBadges.map(({ status, label, Icon, className }) => {
+        const count = counts[status];
+        if (!count) return null;
+        const description = `${count} ${count === 1 ? "agent" : "agents"} ${label}`;
+        return (
+          <span
+            key={status}
+            role="img"
+            aria-label={description}
+            title={description}
+            className={`flex h-4 items-center gap-0.5 ${className}`}
+          >
+            <Icon aria-hidden size={13} />
+            {count}
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -242,7 +289,7 @@ function ProjectShell({
                 <ContextMenu.Root key={id}>
                   <ContextMenu.Trigger
                     role="presentation"
-                    className="group relative flex max-w-48 min-w-32 shrink-0 items-center"
+                    className="group relative flex min-w-32 shrink-0 items-center"
                     onMouseDown={(event) => {
                       if (event.button === 2) event.preventDefault();
                     }}
@@ -261,7 +308,8 @@ function ProjectShell({
                       }}
                     >
                       <ProjectMark project={project} active={active} />
-                      <span className="truncate">{project.name}</span>
+                      <span className="max-w-30 truncate">{project.name}</span>
+                      <ProjectActivity id={id} />
                     </Tabs.Tab>
                     <button
                       tabIndex={-1}
