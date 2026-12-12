@@ -174,6 +174,21 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (root.dataset.theme !== "indigo" || find('[aria-label="Use Smoke theme for light mode"]').getAttribute("aria-pressed") !== "true")
       throw new Error("Light and dark themes should be independent");
   }
+  if (windows) {
+    buttonWithText("Studio Plugin").click();
+    const autoPanel = () => find(modal + ' [aria-label="Open panel on connect"]');
+    await waitFor(() => autoPanel() && !autoPanel().disabled);
+    if (!find(modal).innerText.includes("Hephaistos.lua") || autoPanel().getAttribute("aria-checked") !== "false")
+      throw new Error("Missing Studio plugin path or incorrect panel default");
+    autoPanel().click();
+    await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="true" && !autoPanel().disabled);
+    buttonWithText("About").click();
+    await waitFor(() => find(modal+" dl"));
+    buttonWithText("Studio Plugin").click();
+    await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="true" && !autoPanel().disabled);
+    autoPanel().click();
+    await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="false" && !autoPanel().disabled);
+  }
   buttonWithText("Providers").click();
   await waitFor(()=>buttonWithText("Add custom model"));
   const addModel = async (id) => {

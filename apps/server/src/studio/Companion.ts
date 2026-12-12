@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import * as Schema from "effect/Schema";
@@ -33,7 +33,52 @@ type Command =
   | { kind: "confirmPart"; nonce: string; finish: boolean }
   | { kind: "screenshot" };
 
-export const companionVersion = "1.2.0";
+export const companionVersion = "1.4.0";
+
+interface Launch {
+  sessionId: string;
+  key: string;
+}
+
+export function readLaunch(marker: string, rojoPort: number): Launch {
+  const sessionId = /m:SetAttribute\("SessionId","([\w-]+)"\);/.exec(marker)?.[1];
+  const key = /m:SetAttribute\("ReadyUrl","http:\/\/127\.0\.0\.1:\d+\/ready\/([a-f0-9]{64})\?/.exec(
+    marker,
+  )?.[1];
+  if (
+    !sessionId ||
+    !key ||
+    !marker.includes('m:SetAttribute("Host","127.0.0.1");') ||
+    !marker.includes('m:SetAttribute("Port","' + rojoPort + '");')
+  )
+    throw new StudioError({ message: "Invalid Forge launch marker or Rojo port mismatch" });
+  return { sessionId, key };
+}
+
+const digest = (value: string) => createHash("sha256").update(value).digest();
+
+async function bind(server: ReturnType<typeof createServer>, key: string) {
+  const ports = digest("Hephaistos:ports:" + key);
+  async function attempt(offset: number): Promise<number> {
+    const port = 16384 + (ports.readUInt16LE(offset) % 32768);
+    try {
+      server.listen(port, "127.0.0.1");
+      await once(server, "listening");
+      return port;
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        (error.code === "EADDRINUSE" || error.code === "EACCES")
+      ))
+        throw error;
+      if (offset === 4) throw new StudioError({ message: "No available companion port" });
+      return attempt(offset + 2);
+    }
+  }
+  return attempt(0);
+}
+
 const pair = Schema.is(
   Schema.Struct({ version: Schema.Literal(companionVersion), sessionId: Schema.String }),
 );
@@ -41,9 +86,18 @@ const reply = Schema.is(
   Schema.Struct({ id: Schema.String, ok: Schema.Boolean, result: Schema.Unknown }),
 );
 
-export async function listenCompanion(matches: (id: string) => boolean, timeout = 10000) {
-  const secret = randomBytes(32).toString("hex");
-  const token = randomBytes(32).toString("hex");
+export async function listenCompanion(
+  launch: Launch,
+  {
+    isDev = false,
+    openPanel = false,
+    timeout = 10000,
+  }: {
+    isDev?: boolean;
+    openPanel?: boolean;
+    timeout?: number;
+  } = {},
+) {
   const ready = Promise.withResolvers<string>();
   let paired = false;
   let expired = false;
@@ -112,11 +166,11 @@ export async function listenCompanion(matches: (id: string) => boolean, timeout 
       }
       res.setHeader("Content-Type", "application/json");
       if (pairing) {
-        if (expired || paired || closed || !pair(body) || !matches(body.sessionId))
+        if (expired || paired || closed || !pair(body) || body.sessionId !== launch.sessionId)
           return reject(403);
         paired = true;
         ready.resolve(body.sessionId);
-        return res.end(JSON.stringify({ token }));
+        return res.end(JSON.stringify({ proof: serverProof, isDev, openPanel }));
       }
       if (reply(body)) {
         const job = pending.get(body.id);
@@ -134,19 +188,22 @@ export async function listenCompanion(matches: (id: string) => boolean, timeout 
       for (const [id, job] of pending) {
         if (job.sent || job.expiresAt <= Date.now()) continue;
         job.sent = true;
-        return res.end(JSON.stringify({ ...job.request, id, expiresAt: job.expiresAt }));
+        return res.end(
+          JSON.stringify({ ...job.request, id, expiresAt: job.expiresAt, proof: serverProof }),
+        );
       }
-      return res.end("{}");
+      return res.end(acknowledge);
     });
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string")
-    throw new StudioError({ message: "Missing companion port" });
+  const port = await bind(server, launch.key);
+  const proof = (role: string) =>
+    digest(`Hephaistos:${role}:${launch.sessionId}:${port}:${launch.key}`).toString("base64");
+  const secret = proof("pair");
+  const token = proof("poll");
+  const serverProof = proof("server");
+  const acknowledge = JSON.stringify({ proof: serverProof });
   return {
-    endpoint: "http://127.0.0.1:" + address.port,
-    secret,
+    endpoint: "http://127.0.0.1:" + port,
     async wait() {
       const timer = setTimeout(() => {
         expired = true;

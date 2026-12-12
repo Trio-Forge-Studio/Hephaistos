@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Settings2,
   Palette,
+  Plug,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { appInfoAtom } from "./atoms.ts";
@@ -39,6 +40,7 @@ import {
 import { Usage } from "./Usage.tsx";
 
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
+import { StudioPluginSettings } from "./StudioPluginSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 
@@ -46,6 +48,7 @@ const sections = [
   ["Appearance", Palette],
   ["Providers", Boxes],
   ["Projects", FolderClosed],
+  ["Studio Plugin", Plug],
   ["About", Info],
 ] as const;
 type Page = (typeof sections)[number][0] | "Usage";
@@ -131,6 +134,8 @@ export function Preferences({
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
                     <ProjectPreferences projects={projects} active={active} />
+                  ) : page === "Studio Plugin" ? (
+                    <StudioPluginSettings />
                   ) : (
                     <About />
                   )}

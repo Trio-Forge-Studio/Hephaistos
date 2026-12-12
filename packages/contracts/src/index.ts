@@ -216,6 +216,20 @@ export const StudioState = Schema.Struct({
 });
 export type StudioState = typeof StudioState.Type;
 
+export const StudioPlugin = Schema.Struct({
+  status: Schema.Literals(["missing", "current", "update", "repair", "conflict", "newer"]),
+  path: Schema.String,
+  installedVersion: Schema.NullOr(Schema.String),
+  bundledVersion: Schema.String,
+  isDev: Schema.Boolean,
+  openPanel: Schema.Boolean,
+});
+export type StudioPlugin = typeof StudioPlugin.Type;
+
+export class PluginError extends Schema.TaggedError<PluginError>()("PluginError", {
+  message: Schema.String,
+}) {}
+
 export const Review = Schema.Struct({
   ...stagingRequest,
   diff: Schema.String,
@@ -265,6 +279,9 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("requestReview", { payload: thread, success: Review, error: ThreadError }),
   Rpc.make("watchStudio", { stream: true, success: StudioState }),
+  Rpc.make("studioPlugin", { success: StudioPlugin, error: PluginError }),
+  Rpc.make("installStudioPlugin", { error: PluginError }),
+  Rpc.make("setStudioPanel", { payload: { open: Schema.Boolean }, error: PluginError }),
   Rpc.make("openStudio", {
     payload: { ...thread, confirmLowMemory: Schema.optionalKey(Schema.Boolean) },
     error: ThreadError,

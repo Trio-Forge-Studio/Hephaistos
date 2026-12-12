@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, realpath, stat, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { inflateSync } from "node:zlib";
 import * as Effect from "effect/Effect";
 import { provision, versions } from "../toolchain/Toolchain.ts";
+import { installPlugin, pluginFolder, setOpenPanel } from "./Plugin.ts";
 import { readOwner } from "./Ownership.ts";
 import { createStudio, recoverStudio } from "./Studio.ts";
 
@@ -35,8 +36,21 @@ await mkdir(worktree, { recursive: true });
 let safe = true;
 try {
   const { env } = await Effect.runPromise(provision(dataDirectory));
-  const user = env.USERPROFILE;
-  assert(user);
+  const openPanel = process.argv.includes("--panel");
+  await setOpenPanel(dataDirectory, openPanel);
+  await installPlugin(pluginSource, env);
+  const plugin = join(pluginFolder(env), "Hephaistos.lua");
+  const source = await readFile(plugin, "utf8");
+  const installed = await stat(plugin);
+  assert.match(source, /local iconUri = "rbxasset:\/\/Hephaistos-[a-f0-9]+\.png"/);
+  assert.match(source, /local devIconUri = "rbxasset:\/\/Hephaistos-[a-f0-9]+\.png"/);
+  const checkInstall = async (id: string) => {
+    assert.equal((await stat(plugin)).mtimeMs, installed.mtimeMs);
+    assert.equal(await readFile(plugin, "utf8"), source);
+    await assert.rejects(access(join(pluginFolder(env), `Hephaistos-${id}.lua`)), {
+      code: "ENOENT",
+    });
+  };
   const run = (file: string, ...args: string[]) =>
     promisify(execFile)(file, args, { cwd: worktree, env });
   const probe = join(worktree, "Probe.luau");
@@ -75,21 +89,15 @@ try {
     assert(Number.isSafeInteger(pid) && pid > 0);
     const owner = await readOwner(dataDirectory);
     assert(owner);
-    const plugin = join(
-      user,
-      "AppData",
-      "Local",
-      "Roblox",
-      "Plugins",
-      `Hephaistos-${owner.sessionId}.lua`,
-    );
-    await access(plugin);
+    await checkInstall(owner.sessionId);
     process.kill(pid, 0);
     await recoverStudio(dataDirectory, env);
     assert.equal(await readOwner(dataDirectory), undefined);
-    await assert.rejects(access(plugin), { code: "ENOENT" });
+    await checkInstall(owner.sessionId);
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
-    console.log("Recovered after owner exit. Studio PID, plugin and ownership record gone.");
+    console.log(
+      "Recovered after owner exit. Studio exited, ownership cleared and installed plugin unchanged.",
+    );
   }
   const studio = await createStudio(options);
   try {
@@ -150,17 +158,42 @@ try {
     await delay(3000);
     assert.equal((await studio.run('return workspace:GetAttribute("Late")')).output, "nil");
     console.log("Recovered from errors, large output and cancelled yielding Luau");
+    await studio.run(`
+      local panel
+      for _, widget in game:GetService("PluginGuiService"):GetChildren() do
+        if widget:IsA("DockWidgetPluginGui") and widget.Title == "Hephaistos" then
+          assert(not panel, "Duplicate Hephaistos panels")
+          panel = widget
+        end
+      end
+      assert(panel and panel.Enabled == ${openPanel}, "Incorrect initial Hephaistos panel state")
+      panel.Enabled = true
+      repeat task.wait() until panel.AbsoluteSize.X > 0
+      local mark = assert(panel:FindFirstChildWhichIsA("ImageLabel", true), "Missing anvil")
+      local image = assert(mark.ImageContent.Object, "Missing anvil image")
+      local pixel = image:ReadPixelsBuffer(Vector2.new(16, 10), Vector2.one)
+      local expected = Color3.fromHex("${env["HEPHAISTOS_DEV_SERVER_URL"] ? "3061d9" : "ff8a4c"}")
+      local color = Color3.fromRGB(buffer.readu8(pixel, 0), buffer.readu8(pixel, 1), buffer.readu8(pixel, 2))
+      assert(color == expected and buffer.readu8(pixel, 3) == 255, "Wrong anvil color")
+      local labels = {}
+      for _, item in panel:GetDescendants() do
+        if item:IsA("TextLabel") and item.Visible then
+          assert(item.TextFits, "Clipped text in Hephaistos panel")
+          table.insert(labels, item.Text)
+        end
+      end
+      panel.Enabled = false
+      assert(table.find(labels, "Connected"), "Missing connection status")
+      assert(table.find(labels, "v${studio.companionVersion}"), "Incorrect companion version")
+      assert(table.concat(labels, " "):match("127%.0%.0%.1:%d+"), "Missing local address")
+    `);
+    console.log("Opened and closed the paired Hephaistos panel");
   } finally {
     await Promise.all([studio.close(), studio.close()]);
-    await assert.rejects(
-      access(
-        join(user, "AppData", "Local", "Roblox", "Plugins", `Hephaistos-${studio.sessionId}.lua`),
-      ),
-      { code: "ENOENT" },
-    );
+    await checkInstall(studio.sessionId);
     await assert.rejects(studio.query(read), /offline/);
     assert.throws(() => process.kill(studio.studio.pid, 0), { code: "ESRCH" });
-    console.log("Forge stopped. Studio PID exited.");
+    console.log("Forge stopped. Studio exited and installed plugin unchanged.");
     safe = true;
   }
 } finally {

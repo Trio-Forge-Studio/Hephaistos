@@ -55,6 +55,7 @@ function copyRuntime(app: string) {
     "apps/desktop/dist-electron/main.cjs",
     "apps/desktop/dist-electron/preload.cjs",
     iconFile,
+    "apps/desktop/resources/icon-dev.ico",
     "apps/server/dist/server.cjs",
     "apps/studio-plugin/Companion.lua",
     ...tracked.split("\0").filter(Boolean),

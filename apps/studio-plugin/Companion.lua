@@ -177,7 +177,7 @@ local function execute(request)
 	return reply
 end
 
-local function post(route, token, body)
+local function post(endpoint, route, token, body)
 	local encoded = Http:JSONEncode(body)
 	if #encoded > 1024 * 1024 and not (body.ok and body.result.rgba) then
 		encoded = Http:JSONEncode({ id = body.id, ok = false, result = "Studio reply exceeds 1 MiB" })
@@ -192,13 +192,129 @@ local function post(route, token, body)
 	return nil
 end
 
-local function serve(sessionId)
-	local paired = post("/pair", secret, { version = "1.2.0", sessionId = sessionId })
-	if not paired then return end
+local session = { isDev = false }
+
+local function anvilIcon(isDev)
+	local size = Vector2.new(32, 32)
+	local image = game:GetService("AssetService"):CreateEditableImage({ Size = size })
+	if not image then return nil end
+	local encoding = game:GetService("EncodingService")
+	local anvilAlpha = "KLUv/WAAAy0GAMKGGSSAT2v0ArR250NMJPpS0AOPxU5NoGYis4vF9n0BN13awb+WkwI2QH8UQlLHJhpUV6R8AohYI2OOnVcCM8yci9CwTpSJaJ0l4OGRSglZDl2bKMJmn6fg62lumx4q9z8Hrb08Je/oNTcgkIPSxRUTfJSwMAsCCBQCsxDI4AxjmMMd6cCwYtdQ/MIVC1jFwkiHi9PQZXABLMAkhaEMcRCHiDsC453hidEwsnA3wK8VTtn4oB1UgzBo4MTkGoiw4yMZ2QoW"
+	local alpha = encoding:DecompressBuffer(encoding:Base64Decode(buffer.fromstring(anvilAlpha)), Enum.CompressionAlgorithm.Zstd)
+	local rgb = if isDev then string.char(0x30, 0x61, 0xd9) else string.char(0xff, 0x8a, 0x4c)
+	local pixels = buffer.create(buffer.len(alpha) * 4)
+	for i = 0, buffer.len(alpha) - 1 do
+		buffer.writestring(pixels, i * 4, rgb)
+		buffer.writeu8(pixels, i * 4 + 3, buffer.readu8(alpha, i))
+	end
+	image:WritePixelsBuffer(Vector2.zero, size, pixels)
+	return Content.fromObject(image)
+end
+
+local function createWidget()
+	local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, true, 332, 180, 240, 160)
+	local widget = plugin:CreateDockWidgetPluginGuiAsync("HephaistosStatus", info)
+	widget.Name = "HephaistosStatus"
+	widget.Title = "Hephaistos"
+
+	local panel = Instance.new("Frame")
+	panel.BorderSizePixel = 0
+	panel.Size = UDim2.fromScale(1, 1)
+	panel.Parent = widget
+
+	local content = Instance.new("Frame")
+	content.BackgroundTransparency = 1
+	content.AnchorPoint = Vector2.new(0.5, 0.5)
+	content.Position = UDim2.fromScale(0.5, 0.5)
+	content.Size = UDim2.new(1, -32, 0, 112)
+	Instance.new("UISizeConstraint", content).MaxSize = Vector2.new(360, 112)
+	content.Parent = panel
+
+	local function label(text, font, size, x, y, height)
+		local item = Instance.new("TextLabel")
+		item.BackgroundTransparency = 1
+		item.BorderSizePixel = 0
+		item.Position = UDim2.fromOffset(x, y)
+		item.Size = UDim2.new(1, -x, 0, height)
+		item.TextXAlignment = Enum.TextXAlignment.Left
+		item.Font = font
+		item.TextSize = size
+		item.Text = text
+		item.Parent = content
+		return item
+	end
+
+	local title = label("Hephaistos", Enum.Font.BuilderSansBold, 19, 42, 0, 32)
+	local release = label("v" .. version, Enum.Font.BuilderSans, 14, 0, 0, 32)
+	release.TextXAlignment = Enum.TextXAlignment.Right
+
+	local address = label("", Enum.Font.RobotoMono, 15, 0, 46, 36)
+	address.BackgroundTransparency = 0
+	Instance.new("UICorner", address).CornerRadius = UDim.new(0, 6)
+	Instance.new("UIPadding", address).PaddingLeft = UDim.new(0, 12)
+	local border = Instance.new("UIStroke", address)
+	border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+	local dot = Instance.new("Frame")
+	dot.BorderSizePixel = 0
+	dot.Size = UDim2.fromOffset(8, 8)
+	dot.Position = UDim2.fromOffset(2, 98)
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+	dot.Parent = content
+	local status = label("", Enum.Font.BuilderSansMedium, 14, 18, 92, 20)
+
+	local studio = settings().Studio
+	local function refresh()
+		local theme = studio.Theme
+		local colors = Enum.StudioStyleGuideColor
+		panel.BackgroundColor3 = theme:GetColor(colors.MainBackground)
+		title.TextColor3 = theme:GetColor(colors.MainText)
+		release.TextColor3 = theme:GetColor(colors.DimmedText)
+		address.BackgroundColor3 = theme:GetColor(colors.InputFieldBackground)
+		border.Color = theme:GetColor(colors.InputFieldBorder)
+		address.TextColor3 = theme:GetColor(colors.MainText)
+		status.TextColor3 = theme:GetColor(colors.MainText)
+		address.Text = if session.endpoint then session.endpoint:gsub("^http://", "") else "No active session"
+		status.Text = if session.endpoint then "Connected" else "Disconnected"
+		dot.BackgroundColor3 = if session.endpoint then Color3.fromRGB(37, 183, 118) else release.TextColor3
+	end
+	refresh()
+	session.refresh = refresh
+	studio.ThemeChanged:Connect(refresh)
+
+	local toolbar = plugin:CreateToolbar("Hephaistos")
+	local button = toolbar:CreateButton("HephaistosStatus", "Show Hephaistos connection status", if session.isDev then devIconUri else iconUri, "Hephaistos")
+	button.ClickableWhenViewportHidden = true
+	button.Click:Connect(function()
+		widget.Enabled = not widget.Enabled
+	end)
+	widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+		button:SetActive(widget.Enabled)
+	end)
+
+	local mark = Instance.new("ImageLabel")
+	mark.BackgroundTransparency = 1
+	mark.Size = UDim2.fromOffset(32, 32)
+	mark.Parent = content
+
+	local displayed
+	local function showSession()
+		if session.openPanel then widget.Enabled = true end
+		if displayed == session.isDev then return end
+		displayed = session.isDev
+		button.Icon = if displayed then devIconUri else iconUri
+		local icon = anvilIcon(displayed)
+		if icon then mark.ImageContent = icon end
+	end
+	session.show = showSession
+	showSession()
+end
+
+local function poll(endpoint, token, serverProof)
 	local reply = {}
 	while true do
-		local request = post("/poll", paired.token, reply)
-		if not request then return end
+		local request = post(endpoint, "/poll", token, reply)
+		if not request or request.proof ~= serverProof then return end
 		reply = {}
 		if request.kind then
 			reply = execute(request)
@@ -208,18 +324,57 @@ local function serve(sessionId)
 	end
 end
 
+local encoding = game:GetService("EncodingService")
+local function digest(value)
+	return encoding:ComputeBufferHash(buffer.fromstring(value), Enum.HashAlgorithm.Sha256)
+end
+
+local function serve(id, key)
+	local ports = digest("Hephaistos:ports:" .. key)
+	local deadline = os.clock() + 30
+	repeat
+		for offset = 0, 4, 2 do
+			local port = 16384 + buffer.readu16(ports, offset) % 32768
+			local endpoint = "http://127.0.0.1:" .. port
+			local function proof(role)
+				local hash = digest("Hephaistos:" .. role .. ":" .. id .. ":" .. port .. ":" .. key)
+				return buffer.tostring(encoding:Base64Encode(hash))
+			end
+			local ok, reply = pcall(post, endpoint, "/pair", proof("pair"), { version = version, sessionId = id })
+			if ok and type(reply) == "table" and reply.proof == proof("server") then
+				session.endpoint = endpoint
+				session.isDev = reply.isDev == true
+				session.openPanel = reply.openPanel == true
+				if session.show then task.defer(session.show) end
+				if session.refresh then task.defer(session.refresh) end
+				poll(endpoint, proof("poll"), reply.proof)
+				return
+			end
+		end
+		task.wait(0.5)
+	until os.clock() >= deadline
+end
+
 local markerName = "ROJO_OPEN_" .. game:GetService("StudioService"):GetUserId()
 local function observe(marker)
 	if marker.Name ~= markerName or not marker:IsA("Configuration") or marker.Archivable then return end
+	if session.busy or marker:GetAttribute("Host") ~= "127.0.0.1" then return end
 	local id = marker:GetAttribute("SessionId")
-	if type(id) == "string" then
-		task.spawn(function()
-			local ok = pcall(serve, id)
-			if not ok then warn("Hephaistos companion disconnected. Check localhost access.") end
-		end)
-	end
+	local url = marker:GetAttribute("ReadyUrl")
+	if type(id) ~= "string" or not id:match("^[%w_%-]+$") or type(url) ~= "string" then return end
+	local key = url:match("^http://127%.0%.0%.1:%d+/ready/([a-f0-9]+)%?")
+	if not key or #key ~= 64 then return end
+	session.busy = true
+	task.spawn(function()
+		local ok = pcall(serve, id, key)
+		session.busy = false
+		session.endpoint = nil
+		if session.refresh then task.defer(session.refresh) end
+		if not ok then warn("Hephaistos companion disconnected. Check localhost access.") end
+	end)
 end
 
 game.ChildAdded:Connect(observe)
 local marker = game:FindFirstChild(markerName)
 if marker then observe(marker) end
+task.defer(createWidget)
