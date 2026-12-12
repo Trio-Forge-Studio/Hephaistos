@@ -133,6 +133,11 @@ export const TurnOptions = Schema.Struct({
   fast: Schema.optionalKey(Schema.Boolean),
 });
 export type TurnOptions = typeof TurnOptions.Type;
+export const TurnInput = Schema.Struct({
+  prompt: Schema.NonEmptyString,
+  ...TurnOptions.fields,
+});
+export type TurnInput = typeof TurnInput.Type;
 const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const TurnUsage = Schema.Struct({
   input: tokens,
@@ -297,6 +302,22 @@ export const Hub = RpcGroup.make(
     success: Thread,
     error: ThreadError,
   }),
+  Rpc.make("watchThreads", {
+    payload: project,
+    success: Schema.Array(Thread),
+    stream: true,
+    error: ThreadError,
+  }),
+  Rpc.make("startThread", {
+    payload: {
+      ...project,
+      provider: Provider,
+      presetName: Schema.optionalKey(Schema.NonEmptyString),
+      ...TurnInput.fields,
+    },
+    success: Thread,
+    error: ThreadError,
+  }),
   Rpc.make("watchThread", {
     payload: thread,
     success: ConversationUpdate,
@@ -309,7 +330,7 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("sendMessage", {
-    payload: { ...thread, prompt: Schema.NonEmptyString, ...TurnOptions.fields },
+    payload: { ...thread, ...TurnInput.fields },
     error: ThreadError,
   }),
   Rpc.make("mapReview", {

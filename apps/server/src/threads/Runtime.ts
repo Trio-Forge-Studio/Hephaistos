@@ -4,22 +4,25 @@ import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
 import type { Provider } from "@hephaistos/contracts";
-import type { AgentRunner } from "../agents/Agent.ts";
+import type { AgentAdapter } from "../agents/Agent.ts";
 import * as Codex from "../agents/Codex.ts";
+import * as TitleCodex from "../agents/TitleCodex.ts";
 import * as Claude from "../agents/Claude.ts";
 import * as Worktrees from "../worktrees/Worktrees.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 import type { Services } from "./Threads.ts";
 
-const runners: Record<Provider, AgentRunner> = { claude: Claude.run, codex: Codex.run };
+const providers: Record<Provider, AgentAdapter> = {
+  claude: Claude,
+  codex: { run: Codex.run, generateTitle: TitleCodex.generateTitle },
+};
 
 export const makeServices = Effect.fn("Threads.services")(function* (
   dataDirectory: string,
   tools: readonly Gateway.Tool[],
   memory: ReturnType<typeof Memory.make> = Memory.make(dataDirectory),
 ) {
-  const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
-  return {
+  const worktrees: Pick<Services, "create" | "verify" | "discard"> = {
     create: (project, threadId) =>
       Worktrees.create({
         dataDirectory,
@@ -31,6 +34,25 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       Worktrees.verify({ dataDirectory, project, threadId: thread.id, worktree: thread }),
     discard: (project, threadId, worktree) =>
       Worktrees.cleanup({ dataDirectory, project, threadId, worktree }),
+  };
+  const smoke = process.env.HEPHAISTOS_SMOKE_CREATE;
+  if ((smoke === "1" || smoke === "reopen") && process.env.HEPHAISTOS_SMOKE_DIR) {
+    return {
+      ...worktrees,
+      generateTitle: (provider) =>
+        Effect.succeed(provider === "claude" ? "Project default" : "Counter updates"),
+      run: ({ emit }) =>
+        Effect.sync(() => {
+          emit({ kind: "assistant", text: "Counter ready" });
+          return undefined;
+        }),
+    } satisfies Services;
+  }
+  const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
+  return {
+    ...worktrees,
+    generateTitle: (provider, project, prompt) =>
+      providers[provider].generateTitle(dataDirectory, project, prompt),
     run: ({ thread, prompt, sessionId, emit, ask, ...options }) =>
       Effect.gen(function* () {
         const review = options.mode === "review";
@@ -97,7 +119,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
           (grant) => Effect.sync(grant.revoke),
         );
         let session = sessionId;
-        yield* runners[thread.provider]({
+        yield* providers[thread.provider].run({
           folder: thread.folder,
           prompt: context ? context + "\n\nUser request:\n" + prompt : prompt,
           ...options,

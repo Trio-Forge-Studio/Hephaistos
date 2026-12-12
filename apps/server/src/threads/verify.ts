@@ -72,9 +72,16 @@ const result = await runServer((connection, checkExpired) =>
     Effect.gen(function* () {
       const client = yield* connect(connection);
       const project = yield* client.createProject({ name: "Counter", parentFolder });
-      const thread = yield* client.createThread({
+      const thread = yield* client.startThread({
         projectId: project.id,
-        title: "Change the counter",
+        provider: "claude",
+        prompt:
+          "In src/shared/config.ts change only startingCount from 0 to " +
+          change +
+          ". Use Read then Edit, then run the hephaistos MCP build tool. Do not run shell commands or commit. Report the build result briefly." +
+          (studio
+            ? ' Then call hephaistos studio_query with path ["ReplicatedStorage","TS","config"] and properties ["Source"] to prove the changed startingCount synced. Read only this module.'
+            : ""),
       });
       const threadId = thread.id;
       const source = "src/shared/config.ts";
@@ -95,16 +102,6 @@ const result = await runServer((connection, checkExpired) =>
           status?.version,
         );
       }
-      yield* client.sendMessage({
-        threadId,
-        prompt:
-          "In src/shared/config.ts change only startingCount from 0 to " +
-          change +
-          ". Use Read then Edit, then run the hephaistos MCP build tool. Do not run shell commands or commit. Report the build result briefly." +
-          (studio
-            ? ' Then call hephaistos studio_query with path ["ReplicatedStorage","TS","config"] and properties ["Source"] to prove the changed startingCount synced. Read only this module.'
-            : ""),
-      });
       const replies = yield* client.watchThread({ threadId }).pipe(
         Stream.tap((state) =>
           Effect.gen(function* () {

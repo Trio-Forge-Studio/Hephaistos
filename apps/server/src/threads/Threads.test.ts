@@ -1,26 +1,211 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, ThreadError, ThreadId } from "@hephaistos/contracts";
+import { sql } from "drizzle-orm";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as Database from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
-import { make } from "./Threads.ts";
+import { make, type Services } from "./Threads.ts";
 
 const database = Database.layer({
   filename: ":memory:",
   migrationsFolder: resolve(import.meta.dirname, "../../drizzle"),
 });
-const setup = Effect.gen(function* () {
+const projectId = ProjectId.make("game");
+const game = Effect.gen(function* () {
   const db = yield* Database.Database;
-  const projectId = ProjectId.make("game");
-  const threadId = ThreadId.make(randomUUID());
   yield* db
     .insert(projects)
     .values({ id: projectId, name: "Game", folder: "game", createdAt: "0" });
+  return db;
+});
+
+const services: Services = {
+  create: (_, id) => Effect.succeed({ folder: id, branch: id, baseCommit: "base" }),
+  verify: () => Effect.void,
+  discard: () => Effect.void,
+  generateTitle: () => Effect.die("Unexpected title request"),
+  run: () => Effect.die("Unexpected turn"),
+};
+const snapshot = <A, E>(stream: Stream.Stream<A, E>) =>
+  stream.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+
+it.effect("the first prompt starts immediately and the title updates once during the turn", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const prompt =
+      "  Change\n the  counter to show how many shells each player has collected underwater. ";
+    const context: string[][] = [];
+    const started = yield* Deferred.make<void>();
+    const title = yield* Deferred.make<string>();
+    const service = yield* make({
+      ...services,
+      run: ({ emit, model }) =>
+        Effect.sync(() => {
+          emit({ kind: "assistant", text: model ?? "default" });
+        }).pipe(
+          Effect.andThen(Deferred.succeed(started, undefined)),
+          Effect.andThen(Deferred.await(title)),
+          Effect.as("session"),
+        ),
+      generateTitle: (provider, name, message) => {
+        context.push([provider, name, message]);
+        return Deferred.await(title);
+      },
+    });
+    const snapshots = yield* Stream.toQueue(service.watchThreads({ projectId }), { capacity: 1 });
+    assert.deepStrictEqual(yield* Queue.take(snapshots), []);
+    const first = yield* service.startThread({
+      projectId,
+      provider: "codex",
+      prompt,
+      model: "selected",
+    });
+    const threadId = first.id;
+    assert.strictEqual(
+      first.title,
+      "Change the counter to show how many shells each player has collected…",
+    );
+    assert.deepStrictEqual(yield* Queue.take(snapshots), [first]);
+    const watch = service.watchThread({ threadId });
+    yield* Deferred.await(started);
+    const active = yield* snapshot(watch);
+    assert.isTrue(active.running);
+    assert.deepStrictEqual(
+      active.messages.map((message) => message.text),
+      [prompt, "selected"],
+    );
+    yield* Deferred.succeed(title, "  Counter\nupdates ");
+    const renamed = [{ ...first, title: "Counter updates" }];
+    assert.deepStrictEqual(yield* Queue.take(snapshots), renamed);
+    const idle = watch.pipe(
+      Stream.filter((state) => !state.running),
+      Stream.runHead,
+    );
+    yield* idle;
+    yield* service.sendMessage({ threadId, prompt: "Next" });
+    const accepted = yield* snapshot(watch);
+    assert.deepStrictEqual(
+      accepted.messages.filter(({ kind }) => kind === "user").map(({ text }) => text),
+      [prompt, "Next"],
+    );
+    yield* idle;
+    const reopened = yield* make(services);
+    const restored = yield* snapshot(reopened.watchThread({ threadId }));
+    assert.deepStrictEqual(
+      restored.messages.map((message) => message.text),
+      [prompt, "selected", "Next", "default"],
+    );
+    assert.deepStrictEqual(yield* snapshot(reopened.watchThreads({ projectId })), renamed);
+    assert.deepStrictEqual(context, [["codex", "Game", prompt]]);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("the first turn keeps the selected preset and uses the edited draft", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const preset = {
+      provider: "codex",
+      name: "Review",
+      mode: "review",
+      prompt: "Check the score.",
+      skills: [],
+    } as const;
+    const service = yield* make({
+      ...services,
+      generateTitle: () => Effect.succeed("Review score"),
+      run: ({ emit, mode }) =>
+        Effect.sync(() => {
+          emit({ kind: "assistant", text: mode ?? "unset" });
+          return undefined;
+        }),
+    });
+    yield* service.savePreset({ projectId, preset });
+    const input = { projectId, presetName: preset.name, prompt: "Check the HUD." };
+    yield* Effect.flip(service.startThread({ ...input, provider: "claude" }));
+    const thread = yield* service.startThread({ ...input, provider: "codex" });
+    yield* service.deletePreset({ projectId, name: preset.name });
+    const [saved] = yield* service.listThreads({ projectId });
+    assert.deepStrictEqual(saved?.preset, preset);
+    const watch = service.watchThread({ threadId: thread.id });
+    yield* snapshot(watch.pipe(Stream.filter((state) => !state.running)));
+    const chat = yield* snapshot(watch);
+    assert.deepStrictEqual(
+      chat.messages.map(({ text }) => text),
+      ["Check the HUD.", "review"],
+    );
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a failed title request keeps a short fallback and the complete first prompt", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const failed = yield* Deferred.make<void>();
+    const service = yield* make({
+      ...services,
+      generateTitle: () =>
+        Effect.fail(new ThreadError({ reason: "offline" })).pipe(
+          Effect.ensuring(Deferred.succeed(failed, undefined)),
+        ),
+      run: () => Effect.undefined,
+    });
+    const prompt = "Make " + "🧱".repeat(100);
+    const first = yield* service.startThread({ projectId, provider: "codex", prompt });
+    yield* Deferred.await(failed);
+    assert.strictEqual(first.title, "Make " + "🧱".repeat(66) + "…");
+    assert.deepStrictEqual(yield* snapshot(service.watchThreads({ projectId })), [first]);
+    const watch = service.watchThread({ threadId: first.id });
+    yield* watch.pipe(
+      Stream.filter((state) => !state.running),
+      Stream.runHead,
+    );
+    assert.deepStrictEqual(
+      (yield* snapshot(watch)).messages.map((message) => message.text),
+      [prompt],
+    );
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("blank prompts, failed ownership checks and failed first inserts leave no thread", () =>
+  Effect.gen(function* () {
+    const db = yield* game;
+    const created: ThreadId[] = [];
+    const discarded: ThreadId[] = [];
+    const service = yield* make({
+      ...services,
+      create: (project, id) => {
+        created.push(id);
+        return services.create(project, id);
+      },
+      verify: () =>
+        created.length === 1
+          ? Effect.fail(new ThreadError({ reason: "wrong owner" }))
+          : Effect.void,
+      discard: (_, id) => Effect.sync(() => discarded.push(id)),
+    });
+    const fail = (prompt: string) =>
+      Effect.flip(service.startThread({ projectId, provider: "codex", prompt }));
+    assert.instanceOf(yield* fail(" \n "), ThreadError);
+    assert.isEmpty(created);
+    assert.strictEqual((yield* fail("First")).reason, "wrong owner");
+    yield* db.run(sql`CREATE TRIGGER reject_turn BEFORE INSERT ON turns
+      BEGIN SELECT RAISE(ABORT, 'rejected'); END`);
+    assert.instanceOf(yield* fail("Second"), ThreadError);
+    assert.lengthOf(created, 2);
+    assert.deepStrictEqual(discarded, created);
+    assert.deepStrictEqual(yield* snapshot(service.watchThreads({ projectId })), []);
+  }).pipe(Effect.provide(database)),
+);
+
+const setup = Effect.gen(function* () {
+  const db = yield* game;
+  const threadId = ThreadId.make(randomUUID());
   yield* db.insert(threads).values({
     id: threadId,
     projectId,
@@ -31,9 +216,7 @@ const setup = Effect.gen(function* () {
     createdAt: "0",
   });
   const service = yield* make({
-    create: () => Effect.die("Unexpected checkout"),
-    verify: () => Effect.void,
-    discard: () => Effect.void,
+    ...services,
     run: ({ emit, sessionId, ask }) =>
       Effect.promise(async () => {
         if (await ask({ tool: "Edit", description: "config" }))

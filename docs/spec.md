@@ -59,6 +59,8 @@ If the server exits unexpectedly, the desktop retries once and reloads the same 
 
 The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
+A new project and the **New thread** button open a composer. You can edit a preset's starting prompt before you send it. The first message creates the thread and its worktree. The server shows a short title from the message while the selected provider generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
+
 The server owns product operations. UI requests and agent tools use the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
 
 ### Settings and usage
