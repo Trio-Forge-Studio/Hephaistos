@@ -24,8 +24,7 @@ it.effect(
       assert.deepStrictEqual(initial.messages, history);
 
       const started = yield* Deferred.make<Parameters<Run>[0]>();
-      yield* chat.start(
-        yield* Effect.scope,
+      const turn = chat.runTurn(
         {
           id: ThreadId.make(randomUUID()),
           projectId: ProjectId.make("game"),
@@ -38,8 +37,9 @@ it.effect(
         "Hello",
         (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
         () => Effect.void,
-        Effect.void,
+        Effect.succeed("prompt-id"),
       );
+      yield* Effect.forkScoped(turn);
       const { emit } = yield* Deferred.await(started);
       emit({ kind: "assistant", text: "One" });
       const [first] = yield* slow;

@@ -1,15 +1,23 @@
 import { randomUUID } from "node:crypto";
 
-import { Message, type Project, type ProjectId, Thread, ThreadId } from "@hephaistos/contracts";
+import {
+  Message,
+  Project,
+  type ProjectId,
+  Thread,
+  type ThreadError,
+  ThreadId,
+} from "@hephaistos/contracts";
 import { eq } from "drizzle-orm";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import { Database } from "../persistence/Database.ts";
-import { threads, turns } from "../persistence/schema.ts";
-import { ProjectStore } from "../projects/ProjectStore.ts";
+import { projects, threads, turns } from "../persistence/schema.ts";
 import { conversation, problem, type Run } from "./Conversation.ts";
 
 type Workspace = Pick<Thread, "folder" | "branch" | "baseCommit">;
@@ -25,21 +33,26 @@ export interface Services {
 }
 
 const decodeThreads = Schema.decodeUnknownEffect(Schema.Array(Thread));
+const decodeProject = Schema.decodeUnknownEffect(Project);
+const decodeWorkspace = Schema.decodeUnknownEffect(
+  Schema.Struct({ thread: Thread, project: Project }),
+);
 const decodeTurn = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Message)));
 const storageError = () => problem("Could not read or save this conversation.");
 const workspaceError = (error: Error) => problem(error.message);
 
 export const make = Effect.fn("Threads.make")(function* (services: Services) {
   const database = yield* Database;
-  const projects = yield* ProjectStore;
   const lifetime = yield* Effect.scope;
-  const chats = new Map<ThreadId, ReturnType<typeof conversation>>();
-  const loading = yield* Semaphore.make(1);
 
   const getProject = Effect.fn("Threads.project")(function* (id: ProjectId) {
-    const project = (yield* projects.list).find((item) => item.id === id);
+    const [project] = yield* database
+      .select()
+      .from(projects)
+      .where(eq(projects.id, id))
+      .pipe(Effect.mapError(storageError));
     if (!project) return yield* problem("This project no longer exists.");
-    return project;
+    return yield* decodeProject(project).pipe(Effect.mapError(storageError));
   });
 
   const listThreads = ({ projectId }: { projectId: ProjectId }) =>
@@ -96,16 +109,17 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     );
   });
 
-  const chat = Effect.fn("Threads.chat")(function* (id: ThreadId) {
-    const existing = chats.get(id);
-    if (existing) return existing;
-    yield* getThread(id);
+  const loadChat = Effect.fn("Threads.loadChat")(function* (id: ThreadId) {
     const rows = yield* database
-      .select()
+      .select({
+        id: turns.id,
+        prompt: turns.prompt,
+        sessionId: turns.sessionId,
+        result: turns.result,
+      })
       .from(turns)
       .where(eq(turns.threadId, id))
-      .orderBy(turns.createdAt)
-      .pipe(Effect.mapError(storageError));
+      .orderBy(turns.createdAt);
     const messages: Message[] = [];
     let session: string | undefined;
     for (const row of rows) {
@@ -117,16 +131,21 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
           kind: "notice",
           text: "The server stopped before this turn finished.",
         });
-      else messages.push(...(yield* decodeTurn(row.result).pipe(Effect.mapError(storageError))));
+      else messages.push(...(yield* decodeTurn(row.result)));
     }
-    const current = conversation(messages, session);
-    chats.set(id, current);
-    return current;
-  }, loading.withPermits(1));
+    return conversation(messages, session);
+  }, Effect.mapError(storageError));
+  const chats = yield* RcMap.make({ lookup: loadChat });
 
   const verified = Effect.fn("Threads.verified")(function* (threadId: ThreadId) {
-    const thread = yield* getThread(threadId);
-    const project = yield* getProject(thread.projectId);
+    const [row] = yield* database
+      .select({ thread: threads, project: projects })
+      .from(threads)
+      .innerJoin(projects, eq(threads.projectId, projects.id))
+      .where(eq(threads.id, threadId))
+      .pipe(Effect.mapError(storageError));
+    if (!row) return yield* problem("This thread no longer exists.");
+    const { thread, project } = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
     yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
     return thread;
   });
@@ -141,7 +160,6 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   }) {
     if (!prompt.trim()) return yield* problem("Enter a message.");
     const thread = yield* verified(threadId);
-    const current = yield* chat(threadId);
     const id = randomUUID();
     const save = (messages: ReadonlyArray<Message>, sessionId: string | undefined) =>
       database
@@ -149,30 +167,51 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         .set({ sessionId: sessionId ?? null, result: JSON.stringify(messages) })
         .where(eq(turns.id, id))
         .pipe(Effect.asVoid, Effect.mapError(storageError));
-    return yield* current
-      .start(
-        lifetime,
-        thread,
-        prompt,
-        (input) => services.run({ ...input, ...(model ? { model } : {}) }),
-        save,
-        database
-          .insert(turns)
-          .values({
-            id,
-            threadId,
-            prompt,
-            createdAt: new Date().toISOString(),
-          })
-          .pipe(Effect.asVoid, Effect.mapError(storageError)),
-      )
-      .pipe(Effect.uninterruptible);
+    const accepted = yield* Deferred.make<void, ThreadError>();
+    const record = database
+      .insert(turns)
+      .values({ id, threadId, prompt, createdAt: new Date().toISOString() })
+      .pipe(
+        Effect.mapError(storageError),
+        Effect.tap(() => Deferred.succeed(accepted, undefined)),
+        Effect.as(id),
+      );
+    yield* RcMap.get(chats, threadId).pipe(
+      Effect.flatMap((current) =>
+        current.runTurn(
+          thread,
+          prompt,
+          (input) => services.run({ ...input, ...(model ? { model } : {}) }),
+          save,
+          record,
+        ),
+      ),
+      Effect.scoped,
+      Effect.onError((cause) => Deferred.failCause(accepted, cause)),
+      Effect.forkIn(lifetime),
+    );
+    return yield* Deferred.await(accepted);
   });
 
   const watchThread = ({ threadId }: { threadId: ThreadId }) =>
-    Stream.unwrap(chat(threadId).pipe(Effect.map((current) => current.watch)));
+    Stream.unwrap(
+      Effect.gen(function* () {
+        if (!(yield* RcMap.has(chats, threadId))) yield* getThread(threadId);
+        return (yield* RcMap.get(chats, threadId)).watch;
+      }),
+    );
+
+  const existing = Effect.fnUntraced(function* (id: ThreadId) {
+    const current = yield* RcMap.getOption(chats, id);
+    if (Option.isSome(current)) return current.value;
+    yield* getThread(id);
+    return undefined;
+  });
   const interrupt = ({ threadId }: { threadId: ThreadId }) =>
-    chat(threadId).pipe(Effect.flatMap((current) => current.interrupt));
+    existing(threadId).pipe(
+      Effect.flatMap((current) => current?.interrupt ?? Effect.void),
+      Effect.scoped,
+    );
   const respond = ({
     threadId,
     requestId,
@@ -181,6 +220,14 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     threadId: ThreadId;
     requestId: string;
     allow: boolean;
-  }) => chat(threadId).pipe(Effect.flatMap((current) => current.respond(requestId, allow)));
+  }) =>
+    existing(threadId).pipe(
+      Effect.flatMap(
+        (current) =>
+          current?.respond(requestId, allow) ??
+          Effect.fail(problem("This permission request has expired.")),
+      ),
+      Effect.scoped,
+    );
   return { verified, createThread, listThreads, watchThread, sendMessage, interrupt, respond };
 });

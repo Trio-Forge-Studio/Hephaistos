@@ -82,7 +82,11 @@ export const make = Effect.fn("Approvals.make")(function* (
     answer: Deferred.Deferred<StagingResult> | undefined,
   ) {
     const [last] = yield* db
-      .select()
+      .select({
+        commit: publications.commit,
+        universeId: publications.universeId,
+        placeId: publications.placeId,
+      })
       .from(publications)
       .where(eq(publications.projectId, thread.projectId))
       .orderBy(desc(publications.acceptedAt))

@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const projects = sqliteTable("projects", {
   id: text().primaryKey(),
@@ -7,41 +7,56 @@ export const projects = sqliteTable("projects", {
   createdAt: text().notNull(),
 });
 
-export const threads = sqliteTable("threads", {
-  id: text().primaryKey(),
-  projectId: text()
-    .notNull()
-    .references(() => projects.id),
-  title: text().notNull(),
-  folder: text().notNull().unique(),
-  branch: text().notNull(),
-  baseCommit: text().notNull(),
-  createdAt: text().notNull(),
-});
+export const threads = sqliteTable(
+  "threads",
+  {
+    id: text().primaryKey(),
+    projectId: text()
+      .notNull()
+      .references(() => projects.id),
+    title: text().notNull(),
+    folder: text().notNull().unique(),
+    branch: text().notNull(),
+    baseCommit: text().notNull(),
+    createdAt: text().notNull(),
+  },
+  (table) => [index("threads_project_created").on(table.projectId, table.createdAt)],
+);
 
-export const turns = sqliteTable("turns", {
-  id: text().primaryKey(),
-  threadId: text()
-    .notNull()
-    .references(() => threads.id),
-  prompt: text().notNull(),
-  createdAt: text().notNull(),
-  sessionId: text(),
-  result: text(),
-});
+export const turns = sqliteTable(
+  "turns",
+  {
+    id: text().primaryKey(),
+    threadId: text()
+      .notNull()
+      .references(() => threads.id),
+    prompt: text().notNull(),
+    createdAt: text().notNull(),
+    sessionId: text(),
+    result: text(),
+  },
+  (table) => [index("turns_thread_created").on(table.threadId, table.createdAt)],
+);
 
-export const publications = sqliteTable("publications", {
-  id: text().primaryKey(),
-  projectId: text()
-    .notNull()
-    .references(() => projects.id),
-  threadId: text()
-    .notNull()
-    .references(() => threads.id),
-  commit: text().notNull(),
-  universeId: text().notNull(),
-  placeId: text().notNull(),
-  acceptedBy: text().notNull(),
-  acceptedAt: text().notNull(),
-  version: integer().notNull(),
-});
+export const publications = sqliteTable(
+  "publications",
+  {
+    id: text().primaryKey(),
+    projectId: text()
+      .notNull()
+      .references(() => projects.id),
+    threadId: text()
+      .notNull()
+      .references(() => threads.id),
+    commit: text().notNull(),
+    universeId: text().notNull(),
+    placeId: text().notNull(),
+    acceptedBy: text().notNull(),
+    acceptedAt: text().notNull(),
+    version: integer().notNull(),
+  },
+  (table) => [
+    index("publications_thread_accepted").on(table.threadId, table.acceptedAt),
+    index("publications_project_accepted").on(table.projectId, table.acceptedAt),
+  ],
+);
