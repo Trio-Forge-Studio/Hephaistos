@@ -123,6 +123,28 @@ Each agent sits behind one adapter with these operations: start a thread, send a
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
 
+### Agent orchestration
+
+Claude Code and Codex use the same Hephaistos tools. The server identifies the caller and its project from the active turn credential. A thread can contact any other thread in that project, including another agent's subagent. Review mode blocks launches, delegation and sends.
+
+Codex registers dynamic tools when it creates a session. Older Codex sessions can receive messages. Start a new Codex thread to call tools added since the session began.
+
+Call `orchestrator_capabilities` to discover available provider and model IDs. The server checks connected accounts and applies the desktop's enabled providers, custom IDs and hidden models. The agent receives no account details or credentials. A custom ID still needs support from the provider.
+
+Use `thread_launch` for independent work and `delegate_task` for a subagent. Both take `provider`, `model` and `task`. Each starts a new conversation in a separate Git worktree at the project repository's current commit. Include the context the recipient needs in the task. Uncommitted edits and the caller's conversation stay in the original thread.
+
+Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `message`. An idle recipient starts a new turn. A busy recipient handles messages in order after its current turn. Each turn uses the recipient's own session and permissions. Open a thread with a pause icon to answer its permission request.
+
+The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. If the server exits, the conversation marks unfinished turns as interrupted. The server does not replay them on restart.
+
+When a delegated task finishes, the hub resumes its parent with the child's ID, status and final reply or error. A busy parent receives the result after its current turn and any earlier messages. The parent can end its turn while it waits. It does not need to poll or ask the child to send a second message. Each completion starts a turn that can use model credits.
+
+If the notification exceeds 16,000 UTF-8 bytes, the parent gets a pointer to the full result through `task_status`. Only the parent can read that result. A subagent that delegates work of its own resumes to handle the answers before reporting its final result up the chain. Independent threads and later messages to an already completed child do not trigger another notification.
+
+Stopping a child reports an interruption to its parent. Stopping a parent cancels queued notifications and suppresses future notifications from its outstanding children. Those children can still finish and the parent can read their results with `task_status`. Restarting the server never replays a notification.
+
+Run `vp exec node apps/server/src/threads/verifyOrchestration.ts` with both accounts connected. This uses model credits. The check creates a disposable game, asks Codex to launch a thread and delegate to Claude, and verifies that the receiving thread echoes Claude's message. Claude's completion resumes the Codex parent automatically. The check reopens the database and verifies a single notification, the parent link, sender and exact reply.
+
 ### Thread rendering
 
 Follow [T3 Code’s chat renderer](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/components/ChatMarkdown.tsx) for Claude Code and Codex. Render replies as they stream and use the same renderer when reopening a saved thread. Keep the original Markdown available for copying. Show the source of an incomplete or invalid block while the rest of the reply stays readable.
@@ -152,18 +174,22 @@ Each project has a memory that both agents read and write. It uses the same shap
 
 The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread a credential scoped to that thread and revoke it when the thread ends. Derive the project and thread from the credential on each call. The gateway resolves the workspace and Studio from the server's ownership records.
 
-| Tool                | What it does                                                                         | Needs Studio |
-| ------------------- | ------------------------------------------------------------------------------------ | ------------ |
-| `build`             | Compiles and lints the game. Returns structured errors with file and line.           | No           |
-| `studio_query`      | Reads the instance tree and properties of the edit place.                            | Yes          |
-| `studio_run`        | Runs Luau in the edit place.                                                         | Yes          |
-| `studio_logs`       | Reads the output of Studio.                                                          | Yes          |
-| `studio_screenshot` | Captures the viewport.                                                               | Yes          |
-| `playtest`          | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
-| `memory_*`          | Reads, searches and writes the project memory.                                       | No           |
-| `html_preview`      | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
-| `html_render`       | Attaches an interactive HTML page to the current thread for inline display.          | No           |
-| `publish_request`   | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
+| Tool                             | What it does                                                                         | Needs Studio |
+| -------------------------------- | ------------------------------------------------------------------------------------ | ------------ |
+| `build`                          | Compiles and lints the game. Returns structured errors with file and line.           | No           |
+| `studio_query`                   | Reads the instance tree and properties of the edit place.                            | Yes          |
+| `studio_run`                     | Runs Luau in the edit place.                                                         | Yes          |
+| `studio_logs`                    | Reads the output of Studio.                                                          | Yes          |
+| `studio_screenshot`              | Captures the viewport.                                                               | Yes          |
+| `playtest`                       | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
+| `memory_*`                       | Reads, searches and writes the project memory.                                       | No           |
+| `orchestrator_capabilities`      | Lists available providers and models for the caller.                                 | No           |
+| `thread_launch`, `delegate_task` | Starts an independent thread or a subagent.                                          | No           |
+| `thread_list`, `thread_send`     | Finds threads and sends messages within the project.                                 | No           |
+| `task_status`                    | Returns the status and result of a task to its parent.                               | No           |
+| `html_preview`                   | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
+| `html_render`                    | Attaches an interactive HTML page to the current thread for inline display.          | No           |
+| `publish_request`                | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
 
 - **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The server's TypeScript service carries over the four facts behind a PASS, the named INCONCLUSIVE reasons, and their precedence. Run the same acceptance cases.
 - **Scenarios keep the format of [Lessons](lessons.md#the-scenario-format).** The tool owns the control flow, and the file owns the Luau reads. They live in `scenarios/` in the game repository, outside `src/`.

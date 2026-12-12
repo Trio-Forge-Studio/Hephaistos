@@ -86,6 +86,15 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       prompt()?.checkVisibility() && find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
       find('[role="log"]')?.textContent.includes("Counter ready"));
     await waitFor(() => find(artwork));
+    if (!find('nav button[aria-current="true"] [aria-label="Subagent"]'))
+      throw new Error("Missing subagent marker after restart");
+    if (find('[role="log"] button[title^="Open sender"]')?.textContent !== "From Project default")
+      throw new Error("Missing sender attribution after restart");
+    find('button[title="Open parent thread · Project default"]').click();
+    await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Project default");
+    find('nav button[title="Counter updates"]').click();
+    await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
+      find('[role="log"]')?.textContent.includes("Counter ready"));
     if (root.dataset.theme !== "indigo" || root.dataset.mode !== "dark")
       throw new Error("The selected palette did not survive restart");
   } else {

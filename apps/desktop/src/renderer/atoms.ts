@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
+import { syncAgentModels } from "./providerSettings.ts";
 import { acceptStartedThread, selectedThread } from "./drafts.ts";
 
 declare global {
@@ -45,6 +46,7 @@ const makeClient = Effect.gen(function* () {
     catch: (cause) => new BootstrapError({ cause }),
   }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(DesktopBootstrap)));
   const client = yield* connect(connection);
+  yield* syncAgentModels(client.setAgentModels);
   yield* log("session.ready");
   return { client, desktop };
 }).pipe(Effect.withSpan("Session.bootstrap"));
@@ -94,6 +96,9 @@ export const threadsAtom = Atom.family((projectId: ProjectId) =>
   runtime
     .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThreads({ projectId }))))
     .pipe(Atom.setIdleTTL("5 minutes")),
+);
+export const threadActivityAtom = runtime.atom(
+  Stream.unwrap(Session.useSync(({ client }) => client.watchThreadActivity())),
 );
 export const conversationAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId })))),

@@ -1,5 +1,12 @@
 import type { TurnOptions } from "@hephaistos/contracts";
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 export const projects = sqliteTable("projects", {
   id: text().primaryKey(),
@@ -35,6 +42,7 @@ export const threads = sqliteTable(
   "threads",
   {
     id: text().primaryKey(),
+    parentThreadId: text().references((): AnySQLiteColumn => threads.id),
     projectId: text()
       .notNull()
       .references(() => projects.id),
@@ -60,6 +68,9 @@ export const turns = sqliteTable(
       .notNull()
       .references(() => threads.id),
     prompt: text().notNull(),
+    senderThreadId: text().references(() => threads.id),
+    taskState: text({ enum: ["waiting", "finished"] }),
+    options: text({ mode: "json" }).$type<TurnOptions>(),
     createdAt: text().notNull(),
     sessionId: text(),
     result: text(),

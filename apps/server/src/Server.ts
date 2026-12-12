@@ -17,6 +17,7 @@ import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { bundledPlugin, installPlugin, studioPlugin, setOpenPanel } from "./studio/Plugin.ts";
 import * as Providers from "./providers/Providers.ts";
+import * as Orchestrator from "./mcp/Orchestrator.ts";
 import { makeUsage } from "./providers/Usage.ts";
 import * as Approvals from "./publishing/Approvals.ts";
 import { makeServices } from "./threads/Runtime.ts";
@@ -53,15 +54,24 @@ export const layer = (
       const maps = MapEdits.make(dataDirectory, studio.connected);
       const approvals = yield* Approvals.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
+      const catalog = Providers.agentCatalog();
+      const orchestrator = Orchestrator.make(catalog);
       const services =
         injected.threads ??
-        (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool], memory).pipe(
-          Effect.orDie,
-        ));
-      const { verified, getProject, ...threads } = yield* Threads.make(services);
+        (yield* makeServices(
+          dataDirectory,
+          [...studio.tools, approvals.tool, ...orchestrator.tools],
+          memory,
+        ).pipe(Effect.orDie));
+      const { verified, getProject, agents, ...threads } = yield* Threads.make(
+        services,
+        catalog.allows,
+      );
+      yield* orchestrator.bind(agents);
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
+        setAgentModels: catalog.setAgentModels,
         watchMemory: ({ projectId }) =>
           Stream.unwrap(
             getProject(projectId).pipe(

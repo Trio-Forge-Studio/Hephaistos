@@ -279,6 +279,13 @@ it.live(
             }),
           { concurrency: "unbounded" },
         );
+        const [activity] = yield* client
+          .watchThreadActivity()
+          .pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(
+          activity,
+          Object.fromEntries(pair.map((thread) => [thread.id, "waiting"])),
+        );
         for (const request of pending) {
           const other = pending.find((p) => p.threadId !== request.threadId)!;
           const denied = yield* Effect.flip(
@@ -295,6 +302,8 @@ it.live(
             Stream.take(1),
             Stream.runDrain,
           );
+        const [idle] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(idle, {});
         const { snapshot } = yield* Diagnostics;
         const { spans } = yield* snapshot;
         for (const thread of pair) {

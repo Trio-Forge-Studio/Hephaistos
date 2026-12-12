@@ -10,9 +10,11 @@ import {
   type StartThreadInput,
   type TextModel,
   Thread,
-  type ThreadError,
+  type ThreadActivity,
+  ThreadError,
   ThreadId,
   type TurnInput,
+  TurnOptions,
 } from "@hephaistos/contracts";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
@@ -27,10 +29,12 @@ import * as Struct from "effect/Struct";
 
 import { Database } from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
-import { conversation, problem, type Run } from "./Conversation.ts";
+import { conversation, problem, promptMessage, type Run } from "./Conversation.ts";
+import { completionPrompt, delegations, outcome, type Task } from "./Delegation.ts";
 
 type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string };
 type FirstTurn = { projectId: ProjectId } & StartThreadInput;
+type Launch = { senderThreadId: ThreadId; parentThreadId: ThreadId | null };
 type Workspace = Pick<Thread, "folder" | "branch" | "baseCommit">;
 export interface Services {
   readonly create: (
@@ -83,7 +87,10 @@ function shortTitle(text: string) {
   );
 }
 
-export const make = Effect.fn("Threads.make")(function* (services: Services) {
+export const make = Effect.fn("Threads.make")(function* (
+  services: Services,
+  allows?: (provider: Provider, model?: string) => boolean,
+) {
   const database = yield* Database;
   const sqlite = yield* SqliteClient.SqliteClient;
   const earlierUsage = Effect.fn("Threads.earlierUsage")(function* (id: ThreadId, before: string) {
@@ -106,6 +113,17 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   }, Effect.mapError(storageError));
   const lifetime = yield* Effect.scope;
   const changes = yield* PubSub.unbounded<ProjectId>();
+  const activity: Map<ThreadId, ThreadActivity[ThreadId]> = new Map();
+  const updates = yield* PubSub.sliding<void>(1);
+  const watchThreadActivity = Stream.unwrap(
+    Effect.gen(function* () {
+      const subscription = yield* PubSub.subscribe(updates);
+      return Stream.fromSubscription(subscription).pipe(
+        Stream.prepend([undefined]),
+        Stream.map(() => Object.fromEntries(activity)),
+      );
+    }),
+  );
 
   const getProject = Effect.fn("Threads.project")(function* (id: ProjectId) {
     const [project] = yield* database
@@ -137,11 +155,16 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       }),
     );
 
-  const getThread = Effect.fn("Threads.get")(function* (id: ThreadId) {
+  const getThread = Effect.fn("Threads.get")(function* (id: ThreadId, projectId?: ProjectId) {
     const [thread] = yield* database
       .select()
       .from(threads)
-      .where(eq(threads.id, id))
+      .where(
+        and(
+          eq(threads.id, id),
+          projectId === undefined ? undefined : eq(threads.projectId, projectId),
+        ),
+      )
       .pipe(Effect.flatMap(decodeThreads), Effect.mapError(storageError));
     if (!thread) return yield* problem("This thread no longer exists.");
     return thread;
@@ -162,6 +185,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       .select({
         id: turns.id,
         prompt: turns.prompt,
+        senderThreadId: turns.senderThreadId,
         result: turns.result,
       })
       .from(turns)
@@ -173,7 +197,14 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     rows.reverse();
     const messages: Message[] = [];
     for (const row of rows) {
-      messages.push({ id: row.id, kind: "user", text: row.prompt });
+      messages.push(
+        promptMessage(row.id, {
+          prompt: row.prompt,
+          ...(row.senderThreadId
+            ? { senderThreadId: yield* Schema.decodeEffect(ThreadId)(row.senderThreadId) }
+            : {}),
+        }),
+      );
       if (row.result === null)
         messages.push({
           id: row.id + "-notice",
@@ -207,9 +238,15 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       last?.session ?? undefined,
       before,
       before ? yield* earlierUsage(id, before) : undefined,
+      (status) => {
+        if (status) activity.set(id, status);
+        else activity.delete(id);
+        PubSub.publishUnsafe(updates, undefined);
+      },
     );
   });
   const chats = yield* RcMap.make({ lookup: loadChat });
+  const tasks = delegations();
   const branchLocks = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
   const withBranch = <A, E>(id: ThreadId, action: Effect.Effect<A, E>) =>
     RcMap.get(branchLocks, id).pipe(
@@ -218,59 +255,131 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     );
 
   const verified = Effect.fn("Threads.verified")(
-    function* (threadId: ThreadId) {
+    function* (threadId: ThreadId, projectId?: ProjectId) {
       const [row] = yield* database
         .select({ thread: threads, project: projects })
         .from(threads)
         .innerJoin(projects, eq(threads.projectId, projects.id))
-        .where(eq(threads.id, threadId))
+        .where(
+          and(
+            eq(threads.id, threadId),
+            projectId === undefined ? undefined : eq(threads.projectId, projectId),
+          ),
+        )
         .pipe(Effect.mapError(storageError));
       if (!row) return yield* problem("This thread no longer exists.");
       const { thread, project } = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
       yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
       return thread;
     },
-    (action, threadId) => withBranch(threadId, action),
+    (action, threadId, _projectId?: ProjectId) => withBranch(threadId, action),
   );
+  const wakeParent = (
+    child: Thread,
+    task: Task,
+    prompt: string,
+  ): Effect.Effect<void, ThreadError> =>
+    Effect.gen(function* () {
+      if (task.notify) {
+        const parent = yield* getThread(task.parentId, child.projectId);
+        yield* submit(parent, { prompt }, false, child.id, task);
+      }
+    });
+
   const submit = Effect.fn("Threads.submit")(function* (
     thread: Thread,
     { prompt, ...options }: TurnInput,
     first: boolean,
+    senderThreadId?: ThreadId,
+    wake?: Task,
   ) {
     const threadId = thread.id;
     const id = randomUUID();
+    let task = wake?.continuation;
+    let completion: string | undefined;
     const save = (messages: ReadonlyArray<Message>, sessionId: string | undefined) =>
-      database
-        .update(turns)
-        .set({ sessionId: sessionId ?? null, result: JSON.stringify(messages) })
-        .where(eq(turns.id, id))
-        .pipe(Effect.asVoid, Effect.mapError(storageError));
-    const accepted = yield* Deferred.make<void, ThreadError>();
-    const turn = { id, threadId, prompt, createdAt: new Date().toISOString() };
-    const insert = first
-      ? database.transaction((tx) =>
+      Effect.gen(function* () {
+        const result = task && outcome(messages);
+        const taskState = task && tasks.finish(threadId, task, result?.status === "completed");
+        yield* database
+          .update(turns)
+          .set({ sessionId: sessionId ?? null, result: JSON.stringify(messages), taskState })
+          .where(eq(turns.id, id))
+          .pipe(Effect.mapError(storageError));
+        if (taskState === "finished" && result) completion = completionPrompt(threadId, result);
+      });
+    const accepted = yield* Deferred.make<"started" | "queued", ThreadError>();
+    const incoming = !first && senderThreadId !== undefined;
+    const permitted = () => !incoming || !allows || allows(thread.provider, options.model);
+    const disabled = () => problem("The recipient's provider or model is disabled.");
+    const record = Effect.gen(function* () {
+      if (incoming) {
+        const [last] = yield* database
+          .select({ options: turns.options })
+          .from(turns)
+          .where(eq(turns.threadId, threadId))
+          .orderBy(desc(turns.createdAt), desc(sql`rowid`))
+          .limit(1);
+        options = yield* Schema.decodeEffect(TurnOptions)(
+          last?.options ?? thread.initialOptions ?? {},
+        );
+        if (!wake && !permitted()) return yield* disabled();
+        if (wake && !wake.notify) return yield* problem("The parent was stopped.");
+      }
+      options = { ...options, mode: options.mode ?? thread.initialOptions?.mode ?? "ask" };
+      const turn = {
+        id,
+        threadId,
+        prompt,
+        senderThreadId: senderThreadId ?? null,
+        options,
+        createdAt: new Date().toISOString(),
+      };
+      if (first) {
+        yield* database.transaction((tx) =>
           Effect.andThen(tx.insert(threads).values(thread), tx.insert(turns).values(turn)),
-        )
-      : database.insert(turns).values(turn);
-    const record = insert.pipe(Effect.mapError(storageError), Effect.as(id));
+        );
+        if (thread.parentThreadId) task = tasks.start(threadId, thread.parentThreadId);
+      } else yield* database.insert(turns).values(turn);
+      return id;
+    }).pipe(Effect.mapError((e) => (e instanceof ThreadError ? e : storageError())));
     yield* RcMap.get(chats, threadId).pipe(
       Effect.flatMap((current) =>
         current.runTurn(
           thread,
-          prompt,
+          { prompt, ...(senderThreadId && { senderThreadId }) },
           (input) => {
-            Deferred.doneUnsafe(accepted, Effect.void);
-            return services.run({
-              ...input,
-              ...options,
-              mode: options.mode ?? thread.initialOptions?.mode ?? "ask",
-            });
+            const started = Deferred.doneUnsafe(accepted, Effect.succeed("started"));
+            if (wake && (!wake.notify || task?.remaining === 0))
+              return Effect.fail(problem("The parent was stopped."));
+            if (!permitted()) return Effect.fail(disabled());
+            const ready =
+              started && !wake ? Effect.succeed(thread) : verified(threadId, thread.projectId);
+            return ready.pipe(
+              Effect.flatMap((recipient) => {
+                if (task) tasks.enter(threadId, task);
+                return services.run({ ...input, thread: recipient, ...options });
+              }),
+            );
           },
           save,
           record,
+          incoming ? () => Deferred.doneUnsafe(accepted, Effect.succeed("queued")) : undefined,
         ),
       ),
       Effect.scoped,
+      Effect.andThen(() =>
+        task && completion
+          ? wakeParent(thread, task, completion).pipe(
+              Effect.catch((error) => Effect.logWarning(error.reason)),
+            )
+          : Effect.void,
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (task?.remaining === 0) tasks.release(threadId);
+        }),
+      ),
       Effect.onError((cause) => Deferred.failCause(accepted, cause)),
       Effect.forkIn(lifetime),
     );
@@ -282,7 +391,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     ...input
   }: TurnInput & { threadId: ThreadId }) {
     if (!input.prompt.trim()) return yield* problem("Enter a message.");
-    return yield* submit(yield* verified(threadId), input, false);
+    return yield* submit(yield* verified(threadId), input, false).pipe(Effect.asVoid);
   });
 
   const generateTitle = Effect.fn("Threads.generateTitle")(function* (
@@ -309,12 +418,15 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     yield* PubSub.publish(changes, thread.projectId);
   });
 
-  const prepareThread = Effect.fn("Threads.prepare")(function* ({
-    projectId,
-    provider = "claude",
-    textModel,
-    ...input
-  }: (PreparedThread & { textModel?: never }) | FirstTurn) {
+  const prepareThread = Effect.fn("Threads.prepare")(function* (
+    {
+      projectId,
+      provider = "claude",
+      textModel,
+      ...input
+    }: (PreparedThread & { textModel?: never }) | FirstTurn,
+    launch?: Launch,
+  ) {
     const first = "prompt" in input;
     const title = first ? shortTitle(input.prompt) : input.title.trim();
     if (!title) return yield* problem(first ? "Enter a message." : "Give this thread a name.");
@@ -327,6 +439,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         );
         const thread: Thread = {
           id,
+          parentThreadId: launch?.parentThreadId ?? null,
           projectId,
           title,
           initialOptions: first ? Struct.omit(input, ["prompt"]) : null,
@@ -338,7 +451,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         const save = first
           ? restore(services.verify(project, thread)).pipe(
               Effect.mapError(workspaceError),
-              Effect.andThen(submit(thread, input, true)),
+              Effect.andThen(submit(thread, input, true, launch?.senderThreadId)),
             )
           : database
               .insert(threads)
@@ -378,9 +491,54 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   });
   const interrupt = ({ threadId }: { threadId: ThreadId }) =>
     existing(threadId).pipe(
+      Effect.tap(() => Effect.sync(() => tasks.stop(threadId))),
       Effect.flatMap((current) => current?.interrupt ?? Effect.void),
       Effect.scoped,
     );
+  const sendFromThread = Effect.fn("Threads.sendFromThread")(function* (
+    projectId: ProjectId,
+    sender: ThreadId,
+    recipient: ThreadId,
+    message: string,
+  ) {
+    if (sender === recipient) return yield* problem("Choose a different thread.");
+    return yield* submit(yield* verified(recipient, projectId), { prompt: message }, false, sender);
+  });
+  const listAgents = Effect.fn("Threads.listAgents")(function* (projectId: ProjectId) {
+    const all = yield* listThreads({ projectId });
+    return all.map(({ id, title, provider, parentThreadId, initialOptions }) => ({
+      threadId: id,
+      title,
+      provider,
+      parentThreadId: parentThreadId ?? null,
+      initialModel: initialOptions?.model ?? null,
+      status: activity.get(id) ?? "idle",
+    }));
+  });
+  const taskStatus = Effect.fn("Threads.taskStatus")(function* (
+    projectId: ProjectId,
+    parent: ThreadId,
+    child: ThreadId,
+  ) {
+    const [task] = yield* database
+      .select({ result: turns.result, taskState: turns.taskState })
+      .from(turns)
+      .innerJoin(threads, eq(threads.id, turns.threadId))
+      .where(
+        and(
+          eq(threads.projectId, projectId),
+          eq(threads.parentThreadId, parent),
+          eq(threads.id, child),
+        ),
+      )
+      .orderBy(desc(eq(turns.taskState, "finished")), turns.createdAt, sql`turns.rowid`)
+      .limit(1)
+      .pipe(Effect.mapError(storageError));
+    if (!task) return yield* problem("No delegated task with that ID belongs to this thread.");
+    if (task.result === null || task.taskState === "waiting")
+      return { status: tasks.has(child) ? (activity.get(child) ?? "working") : "interrupted" };
+    return outcome(yield* decodeTurn(task.result).pipe(Effect.mapError(storageError)));
+  });
   const respond = ({
     threadId,
     requestId,
@@ -404,7 +562,14 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     createThread: (input: PreparedThread) => prepareThread(input),
     listThreads,
     startThread: (input: FirstTurn) => prepareThread(input),
+    agents: {
+      launch: (input: FirstTurn, launch: Launch) => prepareThread(input, launch),
+      sendFromThread,
+      listAgents,
+      taskStatus,
+    },
     watchThreads,
+    watchThreadActivity: () => watchThreadActivity,
     watchThread,
     readHistory,
     sendMessage,

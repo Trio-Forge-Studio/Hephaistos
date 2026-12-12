@@ -14,6 +14,25 @@ export const Model = Schema.Struct({
   fast: Schema.optional(Schema.Boolean),
 });
 export type Model = typeof Model.Type;
+export const ModelAccess = Schema.Struct({
+  enabled: Schema.Boolean,
+  hidden: Schema.Array(ModelId),
+  custom: Schema.Array(ModelId),
+});
+export const AgentModels = Schema.Record(Provider, ModelAccess);
+export type AgentModels = typeof AgentModels.Type;
+export const AgentModelSettings = Schema.Struct({
+  providers: AgentModels,
+  textModel: Schema.optional(TextModel),
+});
+export type AgentModelSettings = typeof AgentModelSettings.Type;
+
+export function availableModels(access: typeof ModelAccess.Type, discovered: readonly Model[]) {
+  const models = new Map<string, Model>();
+  for (const id of access.custom) models.set(id, { id, name: id });
+  for (const model of discovered) models.set(model.id, model);
+  return [...models.values()].filter((m) => !access.hidden.includes(m.id));
+}
 export const PlanLimit = Schema.Struct({
   label: Schema.String,
   used: Schema.Finite,
@@ -55,6 +74,7 @@ export class ProviderError extends Schema.TaggedError<ProviderError>()("Provider
   message: Schema.String,
 }) {}
 export const providerCalls = [
+  Rpc.make("setAgentModels", { payload: AgentModelSettings }),
   Rpc.make("providerInfo", {
     payload: { provider: Provider, limits: Schema.Boolean },
     success: ProviderInfo,
