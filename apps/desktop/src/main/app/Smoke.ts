@@ -16,6 +16,8 @@ export class SmokeError extends Schema.TaggedError<SmokeError>()("SmokeError", {
 
 const PageReport = Schema.Struct({
   readyAt: Schema.Finite,
+  settingsMs: Schema.Finite,
+  projectsMs: Schema.Finite,
   title: Schema.String,
   appInfo: AppInfo,
   projectCount: Schema.Finite,
@@ -49,7 +51,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   } else {
     await waitFor(() => find("h1")?.innerText === "Create your first game");
   }
-  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await afterPaint();
   const readyAt = Date.now();
   const windows = ${process.platform === "win32"};
   const checkCaption = (dialog) => {
@@ -65,6 +68,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Dialog overlaps Windows caption");
   };
   checkCaption(false);
+  const settingsStart = performance.now();
   window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}));
   const buttonWithText = text => [...document.querySelectorAll(modal+" button")].find(b=>b.textContent===text);
   const closeDialog = async () => {
@@ -72,6 +76,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => !find(modal));
   };
   await waitFor(()=>buttonWithText("Add custom model"));
+  await afterPaint();
+  const settingsMs = Math.round(performance.now() - settingsStart);
   checkCaption(true);
   buttonWithText("Add custom model").click();
   await waitFor(()=>find('[aria-label="Model ID"]'));
@@ -145,8 +151,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     find('button[aria-label="Close Smoke Game"]').click();
     await waitFor(() => !find(active));
   }
+  const projectsStart = performance.now();
   find(switcher).click();
   await waitFor(() => find(option) || find(modal)?.innerText.includes("No projects yet."));
+  await afterPaint();
+  const projectsMs = Math.round(performance.now() - projectsStart);
   const projectCount = document.querySelectorAll(option).length;
   if (projectCount && game !== "Smoke Game") throw new Error("Saved game did not open in a tab");
   if (game) {
@@ -181,7 +190,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     requestAnimationFrame(() => requestAnimationFrame(resolve));
     setTimeout(resolve, 1000);
   });
-  return { readyAt, title: document.title, appInfo, projectCount, text: document.body.innerText };
+  return { readyAt, settingsMs, projectsMs, title: document.title, appInfo, projectCount, text: document.body.innerText };
 })()`;
 
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */

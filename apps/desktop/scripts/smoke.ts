@@ -63,7 +63,8 @@ function launch(first: boolean) {
       process.stdout.write(
         `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
           `SQLite ${info.sqliteVersion}, ${report.projectCount} projects, ` +
-          `${first ? "home" : "thread"} ready in ${report.readyAt - startedAt} ms\n`,
+          `${first ? "home" : "thread"} ready in ${report.readyAt - startedAt} ms, ` +
+          `Settings ${report.settingsMs} ms, Projects ${report.projectsMs} ms\n`,
       );
       // A unit test proves nothing about the app if it ran on another Node.
       if (info.nodeVersion !== process.versions.node) {

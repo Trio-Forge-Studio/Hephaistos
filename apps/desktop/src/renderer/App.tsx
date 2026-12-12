@@ -5,7 +5,15 @@ import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ChartNoAxesColumn, Settings, Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
-import { lazy, Suspense, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useDeferredValue,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { projectsAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
@@ -55,6 +63,7 @@ function ProjectShell({
 }) {
   const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
   const [dialog, setDialog] = useState<DialogName>();
+  const deferredDialog = useDeferredValue(dialog);
   const picker = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -256,9 +265,10 @@ function ProjectShell({
           </p>
         )}
       </main>
-      {dialog && (
-        <Suspense fallback={null}>
-          {dialog === "usage" || dialog === "settings" ? (
+      <Suspense fallback={null}>
+        {dialog &&
+          dialog === deferredDialog &&
+          (dialog === "usage" || dialog === "settings" ? (
             <Preferences initial={dialog} dismiss={dismiss} />
           ) : (
             <Dialogs
@@ -270,9 +280,8 @@ function ProjectShell({
               refresh={refresh}
               create={() => setDialog("new")}
             />
-          )}
-        </Suspense>
-      )}
+          ))}
+      </Suspense>
     </Tabs.Root>
   );
 }
