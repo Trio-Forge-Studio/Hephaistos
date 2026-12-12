@@ -1,14 +1,10 @@
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Combobox } from "@base-ui/react/combobox";
 import { Dialog } from "@base-ui/react/dialog";
-import { useAtomSet } from "@effect/atom-react";
-import type { Project, ProjectId } from "@hephaistos/contracts";
-import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
-import { Box, FolderOpen, LoaderCircle, Plus, Search, X } from "lucide-react";
+import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
+import { Box, FolderOpen, Plus, Search, X } from "lucide-react";
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { createProjectAtom } from "./atoms.ts";
 import type { ProjectTabs } from "./projectTabs.ts";
 
 interface ModalProps {
@@ -139,7 +135,7 @@ export function ProjectSwitcher({
   readonly projects: readonly Project[];
   readonly tabs: ProjectTabs;
   readonly select: (id: ProjectId) => void;
-  readonly create: () => void;
+  readonly create: (() => void) | undefined;
 }) {
   const virtualized = projects.length > 20;
   const items = useMemo(() => projects.toReversed(), [projects]);
@@ -233,7 +229,7 @@ export function ProjectSwitcher({
         <p className="p-8 text-center text-muted">No projects yet.</p>
       )}
       <div className="border-t border-line p-2">
-        <button className="row text-ink" onClick={create}>
+        <button className="row text-ink" disabled={!create} onClick={create}>
           <Plus size={16} />
           New project
         </button>
@@ -242,48 +238,26 @@ export function ProjectSwitcher({
   );
 }
 
-export function NewProject({
-  open,
-  dismiss,
-  created,
-}: ModalProps & { readonly created: (game: Project) => void }) {
-  const [name, setName] = useState("");
-  const [parentFolder, setFolder] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const create = useAtomSet(createProjectAtom, { mode: "promiseExit" });
+interface ProjectFormProps {
+  readonly dismiss: () => void;
+  readonly initial: NewProject | undefined;
+  readonly submit: (input: NewProject) => void;
+}
+
+function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [parentFolder, setFolder] = useState(initial?.parentFolder ?? "");
+  const valid = Boolean(name.trim() && parentFolder.trim());
   return (
-    <Modal
-      open={open}
-      dismiss={() => {
-        setError("");
-        dismiss();
-      }}
-      title="New project"
-      icon={<Box size={17} />}
-      busy={busy}
-    >
+    <Modal open dismiss={dismiss} title="New project" icon={<Box size={17} />}>
       <form
         className="p-5"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          if (busy) return;
-          setBusy(true);
-          setError("");
-          const result = await create({ name, parentFolder });
-          setBusy(false);
-          if (Exit.isFailure(result)) {
-            const reason = Cause.squash(result.cause);
-            setError(
-              reason instanceof Error ? reason.message : "The server could not create the project.",
-            );
-            return;
-          }
-          setName("");
-          created(result.value);
+          if (valid) submit({ name, parentFolder });
         }}
       >
-        <fieldset disabled={busy} className="space-y-4">
+        <fieldset className="space-y-4">
           <label className="block">
             Game name
             <input
@@ -318,25 +292,13 @@ export function NewProject({
               </button>
             </div>
           </div>
-          <p className="text-[13px] text-muted" role="status">
-            {busy
-              ? "Installing tools and preparing the game…"
-              : "Hephaistos creates a new folder and commits the starter files to Git."}
+          <p className="text-[13px] text-muted">
+            Hephaistos creates a new folder and commits the starter files to Git.
           </p>
-          {error && (
-            <p role="alert" className="text-danger">
-              {error}
-            </p>
-          )}
           <div className="flex justify-end gap-2 pt-2">
             <Dialog.Close className="secondary">Cancel</Dialog.Close>
-            <button
-              type="submit"
-              className="primary"
-              disabled={!name.trim() || !parentFolder.trim()}
-            >
-              {busy && <LoaderCircle size={16} className="motion-safe:animate-spin" />}
-              {busy ? "Creating…" : "Create project"}
+            <button type="submit" className="primary" disabled={!valid}>
+              Create project
             </button>
           </div>
         </fieldset>
@@ -351,16 +313,15 @@ export function ProjectDialogs({
   projects,
   tabs,
   open,
-  refresh,
+  initial,
+  submit,
   create,
-}: {
+}: ProjectFormProps & {
   readonly dialog: "projects" | "new";
-  readonly dismiss: () => void;
   readonly projects: readonly Project[];
   readonly tabs: ProjectTabs;
   readonly open: (id: ProjectId) => void;
-  readonly refresh: () => void;
-  readonly create: () => void;
+  readonly create: (() => void) | undefined;
 }) {
   if (dialog === "projects")
     return (
@@ -373,14 +334,5 @@ export function ProjectDialogs({
         create={create}
       />
     );
-  return (
-    <NewProject
-      open
-      dismiss={dismiss}
-      created={(project) => {
-        open(project.id);
-        refresh();
-      }}
-    />
-  );
+  return <ProjectForm dismiss={dismiss} initial={initial} submit={submit} />;
 }
