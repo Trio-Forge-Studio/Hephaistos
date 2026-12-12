@@ -10,7 +10,8 @@ export default defineConfig({
   sourcemap: true,
   outExtensions: () => ({ js: ".cjs" }),
   define: { "import.meta.env": "undefined" },
-  outputOptions: { codeSplitting: false },
+  minify: true,
+  outputOptions: { codeSplitting: false, charset: "ascii", keepNames: true },
   deps: {
     alwaysBundle: (id) => !id.startsWith("node:") && id !== "@anthropic-ai/claude-agent-sdk",
     onlyBundle: false,

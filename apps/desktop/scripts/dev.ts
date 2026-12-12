@@ -69,6 +69,8 @@ const watchBundles = (cwd: string) =>
     cwd,
     config: NodePath.join(cwd, "pack.config.ts"),
     watch: true,
+    minify: "dce-only",
+    outputOptions: { charset: "utf8", keepNames: false },
     onSuccess({ entry }, signal) {
       for (const name of Object.keys(entry)) {
         ready(name);

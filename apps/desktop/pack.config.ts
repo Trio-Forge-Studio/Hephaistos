@@ -19,7 +19,8 @@ export default defineConfig([
     clean: true,
     // Effect reads `import.meta.env` next to `process.env`. A CommonJS bundle has no `import.meta`.
     define: { "import.meta.env": "undefined" },
-    outputOptions: { codeSplitting: false },
+    minify: true,
+    outputOptions: { codeSplitting: false, charset: "ascii", keepNames: true },
     deps: {
       alwaysBundle: (id) => !isProvidedByElectron(id),
       neverBundle: isProvidedByElectron,
