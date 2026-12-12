@@ -1,0 +1,48 @@
+name: Windows release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Check the release tag
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Expected tag v$version" }
+          "SETUP=out/windows/Hephaistos-Setup-$version-x64.exe" >> $env:GITHUB_ENV
+
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
+        with:
+          node-version-file: .node-version
+          run-install: false
+
+      - run: vp install --frozen-lockfile
+      - run: vp run check
+      - run: vp run test
+      - run: vp run installer
+
+      - name: Install and launch Hephaistos
+        run: |
+          $directory = Join-Path $env:RUNNER_TEMP "Hephaistos"
+          $setup = Start-Process -FilePath $env:SETUP -ArgumentList "/S /D=$directory" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Setup exited with code $($setup.ExitCode)" }
+          vp exec node apps/desktop/scripts/smoke.ts "--packaged=$directory\Hephaistos.exe"
+
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          files: ${{ env.SETUP }}
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          body: The Windows x64 installer and app are unsigned. Windows may show an unknown publisher warning.
