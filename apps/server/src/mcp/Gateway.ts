@@ -21,7 +21,7 @@ export interface Workspace {
 export interface ToolResult {
   readonly structuredContent: Schema.JsonObject;
   readonly isError?: boolean;
-  readonly image?: { readonly data: string; readonly mimeType: "image/png" };
+  readonly images?: readonly { readonly data: string; readonly mimeType: "image/png" }[];
 }
 type Observe = (name: string, result: ToolResult) => void;
 export interface Tool {
@@ -69,13 +69,14 @@ function register(tool: Tool) {
   };
 }
 
-function toolResponse({ structuredContent, image, isError = false }: ToolResult) {
+function toolResponse({ structuredContent, images = [], isError = false }: ToolResult) {
   return {
     isError,
     structuredContent,
-    content: image
-      ? [{ type: "image", ...image }]
-      : [{ type: "text", text: JSON.stringify(structuredContent) }],
+    content: [
+      { type: "text", text: JSON.stringify(structuredContent) },
+      ...images.map(({ data, mimeType }) => ({ type: "image", data, mimeType })),
+    ],
   };
 }
 
@@ -163,7 +164,10 @@ export const make = Effect.fn("Gateway.make")(function* (
         if (Result.isFailure(decoded)) return invalid();
         if (grants.get(headers.authorization ?? "") !== grant) return unauthorized;
         const run = Effect.suspend(() => tool.run(grant.workspace, decoded.success));
-        const result = params.name === "build" ? grant.buildLock.withPermits(1)(run) : run;
+        const result =
+          params.name === "build" || params.name === "playtest"
+            ? grant.buildLock.withPermits(1)(run)
+            : run;
         return yield* result.pipe(
           Effect.tap((value) => (value.isError ? log("tool.failed") : Effect.void)),
           Effect.tapCause(logFailure("tool.failed")),

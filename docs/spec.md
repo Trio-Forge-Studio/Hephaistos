@@ -163,6 +163,26 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 - **Scenarios keep the format of [Lessons](lessons.md#the-scenario-format).** The tool owns the control flow, and the file owns the Luau reads. They live in `scenarios/` in the game repository, outside `src/`.
 - **The `studio_*` tools use the companion plugin.** The server sends each call to the companion connection owned by the authenticated thread.
 
+### Playtest proof on Windows
+
+Call `playtest` with `{"scenario":"boot"}` to run [boot](../packages/game-template/template/scenarios/boot.toml) in the calling thread's Studio. It checks that a player joins and sees the initial counter. [Loop](../packages/game-template/template/scenarios/loop.toml) saves the displayed count, clicks Add and compares the new HUD value with the increment configured on the server. It takes a screenshot before and after the click.
+
+Format 1 supports one player. A step can move the character with `goto`, activate a `prompt`, `click` a GUI element, `press` a key, `arrange` state on either peer, or take a named `screenshot`. The report counts arrangements. Use `[luau]` for shared server and client definitions and `save` for values needed by later steps. Checks support Luau expressions, equality with TOML values and visible text in PlayerGui. A wait can compare server and client values. The first poll where every `wait_for` succeeds also supplies the `expect` results. The parser rejects unsupported settings, multiple actions in a step and duplicate step or capture names.
+
+The hub waits for an error-free Forge build and compares Rojo script paths, classes and source hashes in edit mode and on the Play server. After Play it checks the files and the build start time again. Roblox adds scripts at runtime, so the server comparison permits extra scripts. The proof covers scripts only. The companion reads both consoles with fresh markers before stopping Play. Errors raised during shutdown can escape those reads.
+
+Completed rounds keep the full manifests, scenario, observations and verdict in `playtests/<round>/report.json` under the hub data folder. A step lists its waits first, then its expectations. The Play client captures each frame with `CaptureService`. After Play, the edit plugin reads the temporary images one at a time. The hub saves `<name>.png` next to the report and sends the PNGs to the agent. A missing capture prevents PASS.
+
+Run `pnpm run verify:playtest` with Studio installed and signed in. The check uses a disposable starter and two successive hidden Studios. It verifies the ten historical cases from [Lessons](lessons.md#the-playtest-verdict), repeats boot and loop on a kept session, and tests movement and a proximity prompt. It checks the hashes, markers, observations and images before deleting the test profile. The hub can attach Studio to its own running compiler and leave that compiler alive when Studio closes.
+
+The [Windows acceptance check](../apps/server/src/playtest/verify.ts) passed all ten cases on 12 December 2026. Each completed round compared 143 scripts. The stale-place case changed the source of `ReplicatedStorage.TS.config` in Studio and stopped before Play.
+
+| Verdict      | Cases                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| PASS         | Boot with a running compiler, a jump after Space, boot after restoring the script                                              |
+| FAIL         | A false expectation, a timed-out wait, an error in the server console, an error in the client console                          |
+| INCONCLUSIVE | A missing button and a throwing expression both gave `step-did-not-finish`. The changed script gave `place-not-current-build`. |
+
 ### Studio supervisor
 
 - **Start Studio on demand.** The first Studio tool call starts a session for the calling thread. Each session has a worktree, a place file, a Forge session, a Rojo server and port, and a companion connection. Keep the session open until the thread ends or the user closes it.
@@ -176,7 +196,7 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 
 The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 and the managed sync plugin provided by Forge 2.4.1. On a [direct Studio launch](https://github.com/christopher-buss/rbx-forge/blob/v2.4.1/docs/studio.md#managed-rojo-plugin), Forge prepares the managed Rojo plugin. Its launch script creates a marker. The managed plugin consumes the marker and acknowledges initial sync through Forge's callback.
 
-The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the viewport with `CaptureService`, and later drives playtests. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
+The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the edit viewport with `CaptureService`, and drives playtests with `StudioTestService`. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
 
 On Windows the hub installs one `Hephaistos.lua` in the user's local Roblox Plugins folder. It checks the bundled version and contents on startup and before a managed launch. An unchanged installation stays in place. The hub replaces an intact older copy atomically and leaves unfamiliar or locally edited files alone. If the installed plugin is newer, update the older hub before opening a managed Studio. Reopen Studio to load a plugin update.
 

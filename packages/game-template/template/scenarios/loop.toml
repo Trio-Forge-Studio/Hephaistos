@@ -1,0 +1,38 @@
+format = 1
+summary = "Press the counter once and check that the HUD changes by the configured amount."
+
+[luau]
+server = '''
+local config = require(game.ReplicatedStorage.TS.config).config
+'''
+client = '''
+local player = game:GetService("Players").LocalPlayer
+local function displayed()
+    return tonumber(player.PlayerGui.Counter.Panel.Count.Text:match("^Count (%d+)$"))
+end
+'''
+
+[[step]]
+id = "counter-ready"
+timeout = 22
+wait_for = [{ text = "Count 0", at = "PlayerGui.Counter.Panel.Count" }]
+
+[[step]]
+id = "save-count"
+screenshot = "before"
+expect = [{ server = "config.startingCount", equals = 0 }]
+save = { before = { client = "displayed()" } }
+
+[[step]]
+id = "press-once"
+click = "PlayerGui.Counter.Panel.Press"
+wait_for = [
+  { server = "saved.before == config.startingCount" },
+  { client = "displayed()", equals = 1 },
+  { server = "saved.before + config.perPress", client = "displayed()" },
+]
+expect = [{ text_contains = "Count 1", at = "PlayerGui.Counter.Panel.Count" }]
+
+[[step]]
+id = "capture-result"
+screenshot = "after"

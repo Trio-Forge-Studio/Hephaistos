@@ -107,14 +107,21 @@ try {
   ])
     assert.ok(place.includes(fragment), fragment);
   assert.ok(!place.includes("counter-syncs"));
-  const scenario = Bun.TOML.parse(read("scenarios/boot.toml"));
-  assert.deepEqual(scenario.step[1].wait_for, [
-    { text: "Count 0", at: "PlayerGui.Counter.Panel.Count" },
-  ]);
+  const scenario = (name) => Bun.TOML.parse(read("thread/scenarios/" + name + ".toml")).step;
+  const boot = scenario("boot");
+  assert.deepEqual(boot[1].wait_for, [{ text: "Count 0", at: "PlayerGui.Counter.Panel.Count" }]);
+  assert.equal(boot.at(-1).screenshot, "boot");
+  const loop = scenario("loop");
+  assert.equal(loop.find((step) => step.click)?.click, "PlayerGui.Counter.Panel.Press");
+  assert.deepEqual(
+    loop.filter((step) => step.screenshot).map((step) => step.screenshot),
+    ["before", "after"],
+  );
+  assert.ok(!place.includes("press-once"));
   writeFileSync(join(cwd, "src/client/raw.tsx"), 'export const raw = <textlabel Text="Bad" />;');
   assert.match(run("bun", ["run", "lint"], 1), /no-raw-text/);
   console.log(
-    "PASS: receipt replay, locked toolchain, lint, compile, place contents, boot scenario format and raw text rejection",
+    "PASS: receipt replay, locked toolchain, lint, compile, place contents, boot and loop scenarios and raw text rejection",
   );
 } finally {
   rmSync(cwd, { recursive: true, force: true });
