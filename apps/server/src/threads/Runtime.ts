@@ -22,14 +22,21 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   tools: readonly Gateway.Tool[],
   memory: ReturnType<typeof Memory.make> = Memory.make(dataDirectory),
 ) {
-  const worktrees: Pick<Services, "create" | "verify" | "discard"> = {
-    create: (project, threadId) =>
+  const worktrees: Pick<Services, "create" | "rename" | "verify" | "discard"> = {
+    create: (project, threadId, title) =>
       Worktrees.create({
         dataDirectory,
         project,
         threadId,
+        title,
         prepare: (folder) => prepare(dataDirectory, folder),
       }),
+    rename: (project, thread, title, save) =>
+      Worktrees.rename(
+        { dataDirectory, project, threadId: thread.id, worktree: thread },
+        title,
+        save,
+      ),
     verify: (project, thread) =>
       Worktrees.verify({ dataDirectory, project, threadId: thread.id, worktree: thread }),
     discard: (project, threadId, worktree) =>

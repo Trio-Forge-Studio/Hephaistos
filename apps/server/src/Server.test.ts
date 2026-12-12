@@ -44,6 +44,7 @@ const startAt = (directory?: string) =>
                     branch: id,
                     baseCommit: "test",
                   }),
+                rename: (_, _thread, title, save) => save(title),
                 verify: () => Effect.void,
                 discard: () => Effect.void,
                 generateTitle: (provider, name, prompt) =>

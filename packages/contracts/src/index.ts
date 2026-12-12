@@ -22,6 +22,7 @@ export {
   ThreadId,
 } from "./ipc.ts";
 export * from "./providers.ts";
+export { worktreeSlug } from "./worktreeSlug.ts";
 
 export const ProjectEmoji = Schema.String.check(
   Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
