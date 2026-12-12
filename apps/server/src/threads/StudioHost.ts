@@ -1,7 +1,7 @@
 import * as Path from "node:path";
 import { type StudioState, ThreadId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
-import * as Schedule from "effect/Schedule";
+import * as Latch from "effect/Latch";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -20,6 +20,7 @@ const io = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: fa
 
 export const make = Effect.fn("StudioHost.make")(function* (dataDirectory: string) {
   const guard = yield* Semaphore.make(1);
+  const active = yield* Latch.make();
   const state = yield* SubscriptionRef.make<StudioState>(null);
   let current: Session | undefined;
   const recover = Effect.gen(function* () {
@@ -36,6 +37,7 @@ export const make = Effect.fn("StudioHost.make")(function* (dataDirectory: strin
   );
   const retire = Effect.fnUntraced(function* (session: Session) {
     current = undefined;
+    yield* active.close;
     yield* SubscriptionRef.set(state, null);
     yield* io(session.close);
   });
@@ -70,6 +72,7 @@ export const make = Effect.fn("StudioHost.make")(function* (dataDirectory: strin
           }),
         );
         current = session;
+        yield* active.open;
         yield* SubscriptionRef.set(state, {
           threadId,
           phase: "ready",
@@ -96,11 +99,10 @@ export const make = Effect.fn("StudioHost.make")(function* (dataDirectory: strin
     guard.withPermits(1),
   );
   yield* Effect.addFinalizer(() => close(undefined).pipe(report));
-  yield* checkExit.pipe(
-    Effect.uninterruptible,
-    guard.withPermits(1),
-    report,
-    Effect.schedule(Schedule.spaced("2 seconds")),
+  yield* active.await.pipe(
+    Effect.andThen(Effect.sleep("2 seconds")),
+    Effect.andThen(checkExit.pipe(Effect.uninterruptible, guard.withPermits(1), report)),
+    Effect.forever,
     Effect.forkScoped,
   );
 

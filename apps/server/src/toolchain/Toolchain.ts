@@ -106,8 +106,10 @@ export const provision = Effect.fn("Toolchain.provision")(function* (dataDirecto
     BUN_INSTALL: join(root, "bun"),
     BUN_INSTALL_CACHE_DIR: join(root, "cache"),
   };
-  const bun = yield* ensureBinary("bun", root, env);
-  const rojo = yield* ensureBinary("rojo", root, env);
+  const [bun, rojo] = yield* Effect.all(
+    [ensureBinary("bun", root, env), ensureBinary("rojo", root, env)],
+    { concurrency: "unbounded" },
+  );
   const path = process.env.PATH;
   for (const key of Object.keys(env)) if (key.toUpperCase() === "PATH") delete env[key];
   env.PATH = [dirname(bun), dirname(rojo), path].filter(Boolean).join(delimiter);
@@ -146,9 +148,17 @@ export const prepare = Effect.fn("Toolchain.prepare")(function* (
   const tools = yield* provision(dataDirectory);
   const { bun, env } = tools;
   yield* run(bun, ["install", "--frozen-lockfile", "--ignore-scripts"], folder, env);
-  for (const [name, command] of packages) {
-    yield* io(() => access(join(folder, "node_modules", ".bin", command + ".exe")));
-    yield* verify(yield* run(bun, ["x", command, "--version"], folder, env), versions[name], name);
-  }
+  yield* Effect.forEach(
+    packages,
+    Effect.fnUntraced(function* ([name, command]) {
+      yield* io(() => access(join(folder, "node_modules", ".bin", command + ".exe")));
+      yield* verify(
+        yield* run(bun, ["x", command, "--version"], folder, env),
+        versions[name],
+        name,
+      );
+    }),
+    { concurrency: "unbounded", discard: true },
+  );
   return tools;
 });

@@ -80,15 +80,10 @@ export const logout = (provider: Provider) =>
       new ProviderError({ message: "Could not sign out. Check the provider CLI and try again." }),
   });
 
-type Account = Omit<ProviderInfo, "runtimePath">;
-const base = { models: [], limits: [], version: "", plan: "" };
+type Account = Omit<ProviderInfo, "runtimePath" | "version">;
+const base = { models: [], limits: [], plan: "" };
 const modelValid = Schema.is(ModelId);
-async function claude(
-  exe: string,
-  version: string,
-  limits: boolean,
-  signal: AbortSignal,
-): Promise<Account> {
+async function claude(exe: string, limits: boolean, signal: AbortSignal): Promise<Account> {
   const auth = await execute(exe, ["auth", "status", "--json"], {
     cwd,
     env: environment("claude"),
@@ -107,7 +102,7 @@ async function claude(
   const status = Schema.decodeSync(
     Schema.fromJsonString(Schema.Struct({ loggedIn: Schema.Boolean })),
   )(auth.stdout);
-  if (!status.loggedIn) return { ...base, version, status: "signedOut" };
+  if (!status.loggedIn) return { ...base, status: "signedOut" };
   const { query } = await import("@anthropic-ai/claude-agent-sdk");
   signal.throwIfAborted();
   const controller = new AbortController();
@@ -162,7 +157,6 @@ async function claude(
     for (const row of rates?.model_scoped ?? []) add("Weekly · " + row.display_name, row);
     return {
       status: "connected",
-      version,
       account: account.email,
       plan: account.subscriptionType ?? "Claude Code",
       limits: windows,
@@ -235,12 +229,7 @@ export function readLimits(data: unknown) {
   return result;
 }
 
-async function codex(
-  exe: string,
-  version: string,
-  limits: boolean,
-  signal: AbortSignal,
-): Promise<Account> {
+async function codex(exe: string, limits: boolean, signal: AbortSignal): Promise<Account> {
   const child = spawn(exe, ["app-server", "--stdio"], {
     cwd,
     env: environment("codex"),
@@ -283,7 +272,6 @@ async function codex(
     const plan = account?.planType;
     return {
       status: account ? "connected" : "signedOut",
-      version,
       account: account?.email ?? undefined,
       plan:
         account?.type === "chatgpt"
@@ -308,6 +296,7 @@ async function codex(
     };
   } finally {
     lines.close();
+    child.stdout.destroy();
     child.stdin.end();
     child.kill();
   }
@@ -316,23 +305,26 @@ async function codex(
 export const info = (provider: Provider, limits: boolean) =>
   Effect.promise(async (fiber): Promise<ProviderInfo> => {
     const signal = AbortSignal.any([fiber, AbortSignal.timeout(25000)]);
-    let version = "";
+    const unavailable = { ...base, status: "unavailable" as const, version: "" };
     let runtimePath = "";
     try {
-      const exe = binary(provider);
-      runtimePath = exe;
-      const { stdout } = await execute(exe, ["--version"], {
-        signal,
-        env: environment(provider),
-        cwd,
-        windowsHide: true,
-      });
-      version = stdout.match(/\d+\.\d+\.\d+/)?.[0] ?? "";
+      runtimePath = binary(provider);
+      const [binaryInfo, account] = await Promise.allSettled([
+        execute(runtimePath, ["--version"], {
+          signal,
+          env: environment(provider),
+          cwd,
+          windowsHide: true,
+        }),
+        (provider === "codex" ? codex : claude)(runtimePath, limits, signal),
+      ]);
+      if (binaryInfo.status === "rejected") return { ...unavailable, runtimePath };
       return {
-        ...(await (provider === "codex" ? codex : claude)(exe, version, limits, signal)),
+        ...(account.status === "fulfilled" ? account.value : unavailable),
+        version: binaryInfo.value.stdout.match(/\d+\.\d+\.\d+/)?.[0] ?? "",
         runtimePath,
       };
     } catch {
-      return { ...base, version, status: "unavailable", runtimePath };
+      return { ...unavailable, runtimePath };
     }
   });
