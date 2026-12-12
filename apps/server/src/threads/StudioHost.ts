@@ -12,9 +12,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { build } from "../mcp/Build.ts";
 import type { Tool, Workspace } from "../mcp/Gateway.ts";
+import { playtestTool } from "../playtest/Playtest.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { bundledPlugin } from "../studio/Plugin.ts";
-import { createStudio, recoverStudio } from "../studio/Studio.ts";
+import { createStudio, recoverStudio, startCompiler as createCompiler } from "../studio/Studio.ts";
 import { provision } from "../toolchain/Toolchain.ts";
 import { problem } from "./Conversation.ts";
 
@@ -64,6 +65,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const guard = yield* Semaphore.make(1);
   const active = yield* Latch.make();
   const live = new Map<string, { session: Session; folder: string }>();
+  const compilers = new Map<string, Awaited<ReturnType<typeof createCompiler>>>();
   const sessions = new Map<string, StudioSession>();
   function snapshot(): StudioState {
     const availableBytes = available();
@@ -78,7 +80,9 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const recover = Effect.gen(function* () {
     if (!(yield* io(() => hasOwner(dataDirectory)))) return;
     const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
-    yield* io(() => recoverStudio(dataDirectory, env, new Set(live.keys())));
+    yield* io(() =>
+      recoverStudio(dataDirectory, env, new Set([...live.keys(), ...compilers.keys()])),
+    );
   });
   const report = Effect.catch(() => log("studio.maintenanceFailed"));
   yield* recover.pipe(
@@ -98,8 +102,46 @@ export const make = Effect.fn("StudioHost.make")(function* (
     for (const { session } of live.values())
       if (session.exited()) yield* retire(session).pipe(report);
   });
+  const studioOptions = (workspace: Workspace, env: NodeJS.ProcessEnv) => ({
+    dataDirectory,
+    env,
+    threadId: ThreadId.make(workspace.threadId),
+    worktree: workspace.folder,
+    pluginSource: options.pluginSource ?? bundledPlugin(),
+    desktop:
+      options.desktop ??
+      (process.env["HEPHAISTOS_STUDIO_HIDDEN"] === "1" ? ("hidden" as const) : ("user" as const)),
+  });
+  const startCompiler = Effect.fn("StudioHost.startCompiler")(
+    function* (workspace: Workspace) {
+      const { threadId } = workspace;
+      if (live.has(threadId) || compilers.has(threadId))
+        return yield* problem("This thread already owns a Forge session.");
+      const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
+      const compiler = yield* io(() => createCompiler(studioOptions(workspace, env)));
+      compilers.set(threadId, compiler);
+      return { sessionId: compiler.sessionId, running: compiler.running };
+    },
+    Effect.uninterruptible,
+    guard.withPermits(1),
+  );
+  const stopCompiler = Effect.fn("StudioHost.stopCompiler")(
+    function* (threadId: string) {
+      const compiler = compilers.get(threadId);
+      if (!compiler) return false;
+      if (live.has(threadId)) return yield* problem("Close Studio before stopping its compiler.");
+      yield* io(compiler.close);
+      return compilers.delete(threadId);
+    },
+    Effect.uninterruptible,
+    guard.withPermits(1),
+  );
   const launch = Effect.fn("StudioHost.launch")(
-    function* (workspace: Workspace, confirmLowMemory: boolean = false) {
+    function* (
+      workspace: Workspace,
+      confirmLowMemory = false,
+      prepared?: Effect.Success<ReturnType<typeof build>>,
+    ) {
       yield* inspect;
       const existing = live.get(workspace.threadId);
       if (existing) {
@@ -114,22 +156,13 @@ export const make = Effect.fn("StudioHost.make")(function* (
       sessions.set(threadId, { threadId, phase: "starting" });
       yield* publish();
       return yield* Effect.gen(function* () {
-        const compiled = yield* build(dataDirectory, workspace.folder).pipe(
-          Effect.mapError(failure),
-        );
+        const compiled =
+          prepared ??
+          (yield* build(dataDirectory, workspace.folder).pipe(Effect.mapError(failure)));
         if (compiled.isError) return yield* problem("Fix the build errors before opening Studio.");
         const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
         const session = yield* io(() =>
-          createStudio({
-            dataDirectory,
-            threadId,
-            env,
-            worktree: workspace.folder,
-            pluginSource: options.pluginSource ?? bundledPlugin(),
-            desktop:
-              options.desktop ??
-              (process.env["HEPHAISTOS_STUDIO_HIDDEN"] === "1" ? "hidden" : "user"),
-          }),
+          createStudio(studioOptions(workspace, env), compilers.get(threadId)),
         );
         live.set(threadId, { session, folder: workspace.folder });
         yield* active.open;
@@ -171,7 +204,12 @@ export const make = Effect.fn("StudioHost.make")(function* (
     Effect.uninterruptible,
     guard.withPermits(1),
   );
-  yield* Effect.addFinalizer(() => close(undefined).pipe(report));
+  yield* Effect.addFinalizer(() =>
+    Effect.gen(function* () {
+      yield* close(undefined).pipe(report);
+      for (const id of compilers.keys()) yield* stopCompiler(id).pipe(report);
+    }),
+  );
   yield* active.await.pipe(
     Effect.andThen(Effect.sleep("2 seconds")),
     Effect.andThen(inspect.pipe(Effect.uninterruptible, guard.withPermits(1), report)),
@@ -192,6 +230,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const strings = Schema.Array(Schema.String);
   const query = { path: strings, properties: Schema.optionalKey(strings) };
   const tools: Tool[] = [
+    playtestTool(dataDirectory, (workspace, compiled) => launch(workspace, false, compiled)),
     {
       name: "studio_query",
       description:
@@ -248,7 +287,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
         Effect.gen(function* () {
           const session = yield* acquire(workspace);
           const { width, height, data, mimeType } = yield* io(session.screenshot);
-          return { structuredContent: { width, height }, image: { data, mimeType } };
+          return { structuredContent: { width, height }, images: [{ data, mimeType }] };
         }),
     },
   ];
@@ -256,5 +295,13 @@ export const make = Effect.fn("StudioHost.make")(function* (
     const entry = live.get(threadId);
     return entry && entry.folder === folder && !entry.session.exited() ? entry.session : undefined;
   };
-  return { tools, acquire, close, connected, watch: SubscriptionRef.changes(state) };
+  return {
+    tools,
+    acquire,
+    close,
+    connected,
+    startCompiler,
+    stopCompiler,
+    watch: SubscriptionRef.changes(state),
+  };
 });

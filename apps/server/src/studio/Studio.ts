@@ -174,7 +174,26 @@ export async function recoverStudio(
   if (failed) throw failed.reason;
 }
 
-export async function createStudio(options: StudioOptions) {
+const compiling = Schema.is(
+  Schema.Struct({
+    ...session.fields,
+    services: Schema.Struct({ compiler: Schema.Struct({ status: Schema.Literal("ready") }) }),
+  }),
+);
+const built = Schema.is(
+  Schema.Struct({
+    ...session.fields,
+    services: Schema.Struct({
+      compiler: Schema.Struct({
+        status: Schema.Literal("ready"),
+        building: Schema.Literal(false),
+        lastBuild: Schema.Struct({ startedAt: Schema.NonEmptyString, errors: Schema.Literal(0) }),
+      }),
+    }),
+  }),
+);
+
+async function beginForge(options: StudioOptions, compiler: boolean) {
   const { dataDirectory, worktree, env, threadId } = options;
   const record = await prepareOwner(dataDirectory, threadId, worktree);
   const { run, forge } = commands(worktree, env);
@@ -188,25 +207,69 @@ export async function createStudio(options: StudioOptions) {
   await installPlugin(options.pluginSource, env);
   if (await forge("status"))
     throw new StudioError({ message: "Worktree already has a Forge session" });
-  const owner = await forge("up", "--no-compiler");
+  const owner = compiler ? await forge("up") : await forge("up", "--no-compiler");
   if (!started(owner)) throw new StudioError({ message: "Worktree already has a Forge session" });
   const { sessionId } = owner;
-  let ownerRecord: Owner | undefined;
+  const signed = await record(sessionId).catch(async (error: unknown) => {
+    await stop(forge, sessionId);
+    throw error;
+  });
+  return {
+    threadId,
+    sessionId,
+    worktree,
+    running: async () => {
+      const current = await forge("status");
+      return compiling(current) && current.sessionId === sessionId;
+    },
+    close: () => release(dataDirectory, plugins, signed, forge),
+  };
+}
+
+export const startCompiler = (options: StudioOptions) => beginForge(options, true);
+
+export async function createStudio(
+  options: StudioOptions,
+  compiler?: Awaited<ReturnType<typeof startCompiler>>,
+) {
+  const { dataDirectory, worktree, env, threadId } = options;
+  const { forge } = commands(worktree, env);
+  const plugins = pluginFolder(env);
+  if (compiler) {
+    const owner = await readOwner(dataDirectory, "studio-owner-" + threadId + ".json");
+    if (
+      compiler.worktree !== worktree ||
+      compiler.threadId !== threadId ||
+      owner?.sessionId !== compiler.sessionId ||
+      !(await compiler.running())
+    )
+      throw new StudioError({ message: "The thread's compiler session changed." });
+  }
+  const sessionHandle = compiler ?? (await beginForge(options, false));
+  const { sessionId } = sessionHandle;
+  let studioPid: number | undefined;
   let companion: Awaited<ReturnType<typeof listenCompanion>> | undefined;
   let closing: Promise<void> | undefined;
   const close = () => {
     if (closing) return closing;
     companion?.close();
-    return (closing = ownerRecord
-      ? release(dataDirectory, plugins, ownerRecord, forge)
-      : stop(forge, sessionId));
+    return (closing = compiler ? closeStudioOnly() : sessionHandle.close());
   };
+  async function closeStudioOnly() {
+    const current = await forge("status");
+    if (!Schema.is(session)(current) || current.sessionId !== sessionId)
+      throw new StudioError({ message: "Forge session changed. Refusing teardown." });
+    if (!opened(current)) return;
+    if (studioPid !== undefined && current.services.studio.pid !== studioPid)
+      throw new StudioError({ message: "Studio changed. Refusing teardown." });
+    await forge("stop");
+  }
   try {
-    ownerRecord = await record(sessionId);
     const up = await forge("up", "--studio", "--desktop", options.desktop ?? "user");
     if (!opened(up) || up.sessionId !== sessionId)
       throw new StudioError({ message: "Missing managed Studio or Rojo" });
     const { studio, rojo } = up.services;
+    studioPid = studio.pid;
     const marker = join(worktree, ".forge", "sessions", sessionId, "studio-marker.lua");
     const bridge = await listenCompanion(readLaunch(await readFile(marker, "utf8"), rojo.port), {
       isDev: Boolean(env["HEPHAISTOS_DEV_SERVER_URL"]),
@@ -222,6 +285,14 @@ export async function createStudio(options: StudioOptions) {
       rojo,
       rojoSessionId,
       companionVersion,
+      buildStamp: async () => {
+        const status = await forge("status", "--wait");
+        if (!built(status) || status.sessionId !== sessionId)
+          throw new StudioError({
+            message: "Expected a finished, error-free build in the owned Forge session.",
+          });
+        return status.services.compiler.lastBuild.startedAt;
+      },
       exited() {
         try {
           process.kill(studio.pid, 0);
@@ -231,6 +302,9 @@ export async function createStudio(options: StudioOptions) {
         }
       },
       capturePart: bridge.capturePart,
+      fingerprint: bridge.fingerprint,
+      play: bridge.play,
+      playResult: bridge.playResult,
       confirmPart: bridge.confirmPart,
       run: bridge.run,
       logs: bridge.logs,
@@ -256,6 +330,10 @@ export const scopedStudio = (options: StudioOptions) =>
         logs,
         screenshot,
         capturePart: _capturePart,
+        buildStamp: _buildStamp,
+        fingerprint: _fingerprint,
+        play: _play,
+        playResult: _playResult,
         confirmPart: _confirmPart,
         close: _close,
         ...metadata

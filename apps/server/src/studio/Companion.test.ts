@@ -105,6 +105,30 @@ test("queries are delivered once, correlated and isolated across connections", a
   expect(await first).toEqual(result);
 });
 
+test("a reply must match the Play round and contain valid script hashes", async ({
+  onTestFinished,
+}) => {
+  const { bridge, post, pair } = await setup();
+  onTestFinished(() => bridge.close());
+  const token = await pair();
+  const poll = async (body: unknown) => (await post("/poll", token, body)).json();
+  const stale = expect(bridge.playResult("current")).rejects.toThrow("Unexpected playtest round");
+  const request = await poll({});
+  expect(request).toMatchObject({ kind: "playResult", round: "current" });
+  await poll({ id: request.id, ok: true, result: { status: "running", round: "old" } });
+  await stale;
+  const invalid = expect(bridge.fingerprint(["Workspace"])).rejects.toThrow(
+    "Invalid companion fingerprint",
+  );
+  const hash = await poll({});
+  await poll({
+    id: hash.id,
+    ok: true,
+    result: { scripts: [{ path: ["Workspace", "A"], className: "Script", sha256: "bad" }] },
+  });
+  await invalid;
+});
+
 test("a stale Studio capture returns false and is never mistaken for a synced part", async ({
   onTestFinished,
 }) => {

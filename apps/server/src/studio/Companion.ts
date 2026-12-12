@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import * as Schema from "effect/Schema";
+import type { Scenario } from "../playtest/Scenario.ts";
 import { Pixels, encodePng } from "./Screenshot.ts";
 
 export class StudioError extends Schema.TaggedError<StudioError>()("StudioError", {
@@ -22,10 +23,69 @@ const Result = Schema.Struct({
 export type StudioResult = typeof Result.Type;
 
 const Output = Schema.Struct({ output: Schema.String });
+const scripts = Schema.Array(
+  Schema.Struct({
+    path: Schema.NonEmptyArray(Schema.NonEmptyString),
+    className: Schema.NonEmptyString,
+    sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  }),
+);
+const consoleRead = Schema.Struct({
+  problem: Schema.optionalKey(Schema.String),
+  marker: Schema.String,
+  errors: Schema.Array(Schema.String),
+  entries: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+const running = Schema.Struct({ status: Schema.Literal("running"), round: Schema.String });
+const completed = Schema.Struct({
+  status: Schema.Literal("done"),
+  round: Schema.String,
+  scripts,
+  steps: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      outcome: Schema.Literals(["passed", "false", "error", "capture-error"]),
+      checks: Schema.Array(Schema.Boolean),
+      observed: Schema.Array(Schema.Record(Schema.String, Schema.Json)),
+      message: Schema.String,
+    }),
+  ),
+  server: consoleRead,
+  client: consoleRead,
+  arrangements: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  captureError: Schema.optionalKey(Schema.String),
+  images: Schema.Tuple([]),
+});
+export type PlayReport = typeof completed.Type;
+const playResult = Schema.Union([
+  running,
+  Schema.Struct({
+    status: Schema.Literal("image"),
+    round: Schema.String,
+    image: Schema.Struct({ name: Schema.NonEmptyString, ...Pixels.fields }),
+  }),
+  completed,
+  Schema.Struct({
+    status: Schema.Literal("error"),
+    round: Schema.String,
+    code: Schema.Literals([
+      "playtest-did-not-start",
+      "playtest-did-not-stop",
+      "studio-tool-failed",
+      "place-not-current-build",
+      "consoles-not-read",
+      "step-did-not-finish",
+    ]),
+    message: Schema.String,
+  }),
+]);
 const Logs = Schema.Array(
   Schema.Struct({ message: Schema.String, messageType: Schema.String, timestamp: Schema.Finite }),
 );
 type Command =
+  | { kind: "fingerprint"; services: readonly string[] }
+  | { kind: "play"; round: string; scenario: Scenario; services: readonly string[] }
+  | { kind: "playResult"; round: string }
   | { kind: "query"; path: readonly string[]; properties: readonly string[] }
   | { kind: "run"; code: string }
   | { kind: "logs"; limit: number }
@@ -33,7 +93,7 @@ type Command =
   | { kind: "confirmPart"; nonce: string; finish: boolean }
   | { kind: "screenshot" };
 
-export const companionVersion = "1.4.0";
+export const companionVersion = "1.5.0";
 
 interface Launch {
   sessionId: string;
@@ -147,7 +207,11 @@ export async function listenCompanion(
       return;
     }
     const maxBytes =
-      !pairing && [...pending.values()].some((job) => job.sent && job.request.kind === "screenshot")
+      !pairing &&
+      [...pending.values()].some(
+        (job) =>
+          job.sent && (job.request.kind === "screenshot" || job.request.kind === "playResult"),
+      )
         ? 24 * 1024 * 1024
         : 1024 * 1024;
     const chunks: Buffer[] = [];
@@ -214,6 +278,18 @@ export async function listenCompanion(
       if (!id || closed)
         throw new StudioError({ message: "Companion unavailable. Check Studio localhost access." });
       return id;
+    },
+    fingerprint: (services: readonly string[]) =>
+      call({ kind: "fingerprint", services }, Schema.is(Schema.Struct({ scripts }))),
+    play: async (round: string, scenario: Scenario, services: readonly string[]) => {
+      const result = await call({ kind: "play", round, scenario, services }, Schema.is(running));
+      if (result.round !== round) throw new StudioError({ message: "Unexpected playtest round." });
+      return result;
+    },
+    playResult: async (round: string) => {
+      const result = await call({ kind: "playResult", round }, Schema.is(playResult));
+      if (result.round !== round) throw new StudioError({ message: "Unexpected playtest round." });
+      return result;
     },
     query: (request: StudioQuery) =>
       call(

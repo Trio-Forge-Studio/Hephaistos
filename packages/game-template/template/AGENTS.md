@@ -8,7 +8,9 @@ Use Bun 1.4.5. In a fresh checkout run `bun install --frozen-lockfile`. For stan
 
 Run `bun run lint` and `bun run compile` after edits. Use `bun run build` for a local game.rbxl. Report commands and observed results. Compilation alone cannot establish gameplay.
 
-Use the hub tools when available. The hub alone starts and stops Studio. Use build, then studio_query or studio_run to inspect this thread's paired place, studio_logs for output and studio_screenshot for captures. Edit scripts in source and never sync a whole place back over the worktree. Use playtest for `scenarios/boot.toml` and relevant scenarios. Report unavailable checks explicitly. Use memory tools for project notes when available.
+Use the hub tools when available. The hub alone starts and stops Studio. Use build, then studio_query or studio_run to inspect this thread's paired place, studio_logs for output and studio_screenshot for captures. Edit scripts in source and never sync a whole place back over the worktree. Use memory tools for project notes when available.
+
+Call `playtest` with `{"scenario":"boot"}` to check a fresh join and `{"scenario":"loop"}` to check the counter button and the HUD against the server configuration. Both scenarios capture Play screenshots. Keep scenario files in `scenarios/`. Report unavailable checks and the reasons for any INCONCLUSIVE verdict.
 
 Only propose staging through `publish_request` when asked. A human must Accept each commit in the hub. Never upload, publish live or handle keys.
 

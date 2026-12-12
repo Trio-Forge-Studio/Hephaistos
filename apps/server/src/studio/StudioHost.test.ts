@@ -7,10 +7,15 @@ import { vi } from "vitest";
 import { make } from "../threads/StudioHost.ts";
 
 const launch = vi.hoisted(() => vi.fn());
+const compiler = vi.hoisted(() => vi.fn());
 const pending = vi.hoisted(() => vi.fn(async () => false));
 const recover = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("./Ownership.ts", () => ({ hasOwner: pending }));
-vi.mock("./Studio.ts", () => ({ createStudio: launch, recoverStudio: recover }));
+vi.mock("./Studio.ts", () => ({
+  createStudio: launch,
+  recoverStudio: recover,
+  startCompiler: compiler,
+}));
 vi.mock("../mcp/Build.ts", () => ({ build: () => Effect.succeed({ isError: false }) }));
 vi.mock("../toolchain/Toolchain.ts", () => ({ provision: () => Effect.succeed({ env: {} }) }));
 
@@ -24,6 +29,44 @@ const session = () => ({
   close: vi.fn(async () => {}),
   exited: vi.fn(() => false),
 });
+
+it.effect(
+  "only the owner's Studio attaches to a live compiler and closing it preserves compilation",
+  () =>
+    Effect.gen(function* () {
+      const host = yield* make("home", {
+        available: () => 9 * 1024 ** 3,
+        sample: async () => new Map(),
+      });
+      const handle = {
+        sessionId: randomUUID(),
+        running: async () => true,
+        close: vi.fn(async () => {}),
+      };
+      const other = { threadId: randomUUID(), folder: "other" };
+      const first = session();
+      compiler.mockResolvedValueOnce(handle);
+      launch
+        .mockReset()
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce({ ...session(), ...other });
+      assert.equal((yield* host.startCompiler(workspace)).sessionId, handle.sessionId);
+      yield* host.acquire(workspace);
+      yield* host.acquire(other);
+      assert.strictEqual(launch.mock.calls[0]?.[1], handle);
+      assert.isUndefined(launch.mock.calls[1]?.[1]);
+      assert.match(
+        (yield* Effect.flip(host.stopCompiler(workspace.threadId))).reason,
+        /Close Studio/,
+      );
+      yield* host.close(workspace.threadId);
+      assert.equal(first.close.mock.calls.length, 1);
+      assert.equal(handle.close.mock.calls.length, 0);
+      assert.isTrue(yield* host.stopCompiler(workspace.threadId));
+      assert.isFalse(yield* host.stopCompiler(workspace.threadId));
+      assert.equal(handle.close.mock.calls.length, 1);
+    }),
+);
 
 it.effect("close failure clears readiness and permits another launch", () =>
   Effect.gen(function* () {

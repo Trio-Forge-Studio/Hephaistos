@@ -14,7 +14,8 @@
     "@hephaistos/contracts": "workspace:*",
     "@openai/codex": "catalog:",
     "drizzle-orm": "catalog:",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "smol-toml": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
