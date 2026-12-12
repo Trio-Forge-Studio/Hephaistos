@@ -1,5 +1,15 @@
-import { PublishInput, type PublishResult } from "@hephaistos/contracts/ipc";
-import { confirmation, publishApproved } from "../publishing/Approval.ts";
+import {
+  AssetUploadInput,
+  PublishInput,
+  type AssetUploadResult,
+  type PublishResult,
+} from "@hephaistos/contracts/ipc";
+import {
+  assetConfirmation,
+  confirmation,
+  confirmUpload,
+  uploadWithProjectKey,
+} from "../publishing/Approval.ts";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
@@ -15,6 +25,7 @@ import {
   BOOTSTRAP,
   CHOOSE_FOLDER,
   ACCEPT_PUBLICATION,
+  ACCEPT_ASSET_UPLOAD,
   SET_CAPTION_COLOR,
 } from "../../shared/channels.ts";
 import { DesktopUpdates } from "../electron/DesktopUpdates.ts";
@@ -37,6 +48,17 @@ const run = Backend.supervise((ready) =>
     const runWithContext = Effect.runPromiseWith(yield* Effect.context());
     const updates = yield* DesktopUpdates;
     let uploads = 0;
+    const trackUpload = <A>(action: Effect.Effect<A>) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          uploads++;
+        }),
+        () => action,
+        () =>
+          Effect.sync(() => {
+            uploads--;
+          }),
+      );
     const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
       appVersion: app.version,
@@ -74,7 +96,7 @@ const run = Backend.supervise((ready) =>
         });
         Electron.ipcMain.handle(
           ACCEPT_PUBLICATION,
-          async (event, input: unknown): Promise<PublishResult> => {
+          (event, input: unknown): PublishResult | Promise<PublishResult> => {
             const owner = Electron.BrowserWindow.fromWebContents(event.sender);
             if (!mainWindow.isTrustedSender(event) || !owner || !Schema.is(PublishInput)(input)) {
               return {
@@ -82,32 +104,65 @@ const run = Backend.supervise((ready) =>
                 message: "Check the publication target, universe and place IDs.",
               };
             }
-            const { publish } = await runWithContext(ready);
-            const choice = await Electron.dialog.showMessageBox(owner, confirmation(input));
-            if (choice.response !== 1) return { ok: false, message: "Publication cancelled." };
-            const waitForUpload = (e: Electron.Event) => e.preventDefault();
-            uploads++;
-            owner.on("close", waitForUpload);
-            Electron.app.on("before-quit", waitForUpload);
-            try {
-              return await runWithContext(
-                publishApproved(
-                  paths.dataDirectory,
-                  input,
-                  publish,
-                  Effect.sync(() =>
-                    Electron.dialog.showErrorBox(
-                      "Published to " + input.target,
-                      "The upload succeeded but the key could not be saved. Re-enter it for your next upload.",
+            return runWithContext(
+              Effect.flatMap(ready, ({ publish }) =>
+                trackUpload(
+                  confirmUpload(
+                    owner,
+                    () => Electron.dialog.showMessageBox(owner, confirmation(input)),
+                    "Publication cancelled.",
+                    uploadWithProjectKey(
+                      paths.dataDirectory,
+                      input,
+                      publish,
+                      Effect.sync(() =>
+                        Electron.dialog.showErrorBox(
+                          "Published to " + input.target,
+                          "The upload succeeded but the key could not be saved. Re-enter it for your next upload.",
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              );
-            } finally {
-              uploads--;
-              owner.off("close", waitForUpload);
-              Electron.app.off("before-quit", waitForUpload);
+              ),
+            );
+          },
+        );
+        Electron.ipcMain.handle(
+          ACCEPT_ASSET_UPLOAD,
+          (event, input: unknown): AssetUploadResult | Promise<AssetUploadResult> => {
+            if (!mainWindow.isTrustedSender(event))
+              return { ok: false, message: "Open the asset library to approve an upload." };
+            const owner = Electron.BrowserWindow.fromWebContents(event.sender);
+            const request = Schema.decodeUnknownOption(AssetUploadInput)(input);
+            if (!owner || Option.isNone(request)) {
+              return {
+                ok: false,
+                message: "Check the asset version, Roblox creator ID and Open Cloud key.",
+              };
             }
+            return runWithContext(
+              Effect.flatMap(ready, ({ uploadAsset }) =>
+                trackUpload(
+                  confirmUpload(
+                    owner,
+                    () => Electron.dialog.showMessageBox(owner, assetConfirmation(request.value)),
+                    "Asset upload cancelled.",
+                    uploadWithProjectKey(
+                      paths.dataDirectory,
+                      request.value,
+                      uploadAsset,
+                      Effect.sync(() =>
+                        Electron.dialog.showErrorBox(
+                          "Asset uploaded to Roblox",
+                          "The upload succeeded but the key could not be saved. Re-enter it for your next upload.",
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
           },
         );
         Electron.ipcMain.handle(SET_CAPTION_COLOR, (event, color: unknown) => {
@@ -140,6 +195,7 @@ const run = Backend.supervise((ready) =>
           Electron.ipcMain.removeHandler(RESTART_UPDATE);
           Electron.ipcMain.removeHandler(BOOTSTRAP);
           Electron.ipcMain.removeHandler(ACCEPT_PUBLICATION);
+          Electron.ipcMain.removeHandler(ACCEPT_ASSET_UPLOAD);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),

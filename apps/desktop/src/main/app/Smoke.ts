@@ -513,6 +513,61 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => !find(modal));
   }
   if (game) {
+    const projectView = text => [...document.querySelectorAll('[aria-label="Project views"] [role="tab"]')]
+      .find(tab => tab.textContent.trim() === text);
+    const action = text => [...document.querySelectorAll('button')]
+      .find(button => button.textContent.trim() === text && button.checkVisibility() && !button.disabled);
+    await waitFor(() => projectView("Assets"));
+    projectView("Assets").click();
+    await waitFor(() => find('button[aria-label="Create asset"]'));
+    if (find('[aria-label="Toggle sidebar"]') || !find('button[aria-label="Settings"]') ||
+      !find('button[aria-label="Usage"]')) throw new Error("Assets must keep the title bar utilities accessible");
+    const card = () => find(".m5-catalog-card-main");
+    const createVariation = async (text, save) => {
+      const field = () => find('[aria-label="Generation prompt"]');
+      await waitFor(() => field()?.checkVisibility());
+      if (find('[aria-label="Generator"]').value !== "local") throw new Error("Expected offline generation");
+      const count = find('[aria-label="Batch size"]');
+      count.value = "2";
+      count.dispatchEvent(new Event("change", { bubbles: true }));
+      fill(field(), text);
+      await waitFor(() => action("Generate"));
+      action("Generate").click();
+      const expected = save === "Save revision" ? 3 : 2;
+      await waitFor(() => action("Keep") && find('[aria-label="Variation filmstrip"]')?.children.length === expected);
+      const original = () => find(".creator-media img");
+      await waitFor(() => original()?.src !== find('[aria-label="Variation filmstrip"] [aria-pressed="true"] img')?.src);
+      await original().decode();
+      if (original().naturalWidth !== 1280 || original().naturalHeight !== 720) throw new Error("The focused thumbnail is not the full image");
+      action("Keep").click();
+      await waitFor(() => action(save));
+      action(save).click();
+      await waitFor(card);
+      await card().querySelector("img").decode();
+      card().click();
+    };
+    if (parent) {
+      await waitFor(() => action("Create asset"));
+      action("Create asset").click();
+      await createVariation("Sunrise over a blue mountain lake", "Save to catalog");
+      await waitFor(() => action("Accept v1"));
+      if (action("Upload to Roblox")) throw new Error("An unaccepted draft can upload");
+      action("Accept v1").click();
+      await waitFor(() => action("Upload to Roblox"));
+      action("Revise").click();
+      await createVariation("Sunset over a blue mountain lake", "Save revision");
+    } else {
+      await waitFor(card);
+      card().click();
+    }
+    await waitFor(() => action("Accept v2"));
+    await find(".m5-revision-preview img").decode();
+    if (action("Upload to Roblox") || !action("v1")) throw new Error("Revision history or approval isolation failed");
+    projectView("My Game").click();
+    await waitFor(() => find('[aria-label="Game map"]')?.innerText.includes("Counter service") &&
+      find('section[aria-label="My Game"]')?.innerText.includes("1 saved"));
+    projectView("Agents").click();
+    await waitFor(() => find('[aria-label="Toggle sidebar"]'));
     const sidebar = label => [...document.querySelectorAll('nav[aria-label="Threads"] button')].find(node=>node.textContent===label);
     const enter = (name,value) => fill(find('[name="'+name+'"]'),value);
     await waitFor(()=>sidebar("Project memory"));
@@ -720,7 +775,11 @@ export const run = Effect.fn("Smoke.run")(function* (
         true,
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),
-  });
+  }).pipe(
+    Effect.tapError((error) =>
+      fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
+    ),
+  );
   const report = yield* Schema.decodeUnknownEffect(PageReport)(page).pipe(
     Effect.mapError((error) => new SmokeError({ reason: error.message })),
   );

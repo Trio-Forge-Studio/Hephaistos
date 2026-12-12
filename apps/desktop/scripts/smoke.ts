@@ -181,7 +181,12 @@ function launch(first: boolean) {
       } else if (report.projectCount !== 0 || !report.text.includes("Create your first game"))
         failures.push("the empty project list is not shown");
     } else {
-      failures.push("the app wrote no report");
+      const failure = NodePath.join(workDirectory, "failure.txt");
+      failures.push(
+        NodeFS.existsSync(failure)
+          ? NodeFS.readFileSync(failure, "utf8")
+          : "the app wrote no report",
+      );
     }
 
     if (failures.length > 0) {

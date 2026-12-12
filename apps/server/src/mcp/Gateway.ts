@@ -35,6 +35,7 @@ export interface Tool {
 }
 
 const reviewTools = new Set([
+  "asset_list",
   "memory_read",
   "memory_search",
   "orchestrator_capabilities",

@@ -3,8 +3,11 @@ import { randomUUID } from "node:crypto";
 
 import { log } from "@hephaistos/contracts/diagnostics";
 import {
+  AssetUploadReply,
   Connection,
   PublishReply,
+  type AssetUploadInput,
+  type AssetUploadResult,
   type PublishInput,
   type PublishResult,
 } from "@hephaistos/contracts/ipc";
@@ -28,29 +31,32 @@ type Server = {
   readonly pid: number;
   readonly connection: Connection;
   readonly publish: (input: PublishInput) => Effect.Effect<PublishResult>;
+  readonly uploadAsset: (input: AssetUploadInput) => Effect.Effect<AssetUploadResult>;
 };
 
 const forward =
-  (child: ChildProcess.ChildProcess): Server["publish"] =>
-  (input) =>
+  <Input, Result>(
+    child: ChildProcess.ChildProcess,
+    type: string,
+    isReply: (value: unknown) => value is { readonly nonce: string; readonly result: Result },
+    disconnected: (input: Input) => Result,
+  ) =>
+  (input: Input): Effect.Effect<Result> =>
     Effect.suspend(() => {
-      const unavailable: PublishResult = {
-        ok: false,
-        message: "The server disconnected. Check " + input.target + " before retrying.",
-      };
+      const unavailable = disconnected(input);
       if (!child.connected) return Effect.succeed(unavailable);
       const nonce = randomUUID();
-      const reply = Deferred.makeUnsafe<PublishResult>();
+      const reply = Deferred.makeUnsafe<Result>();
       const disconnect = () => Deferred.doneUnsafe(reply, Effect.succeed(unavailable));
       const receive = (value: unknown) => {
-        if (Schema.is(PublishReply)(value) && value.nonce === nonce)
+        if (isReply(value) && value.nonce === nonce)
           Deferred.doneUnsafe(reply, Effect.succeed(value.result));
       };
       return Effect.try({
         try: () => {
           child.on("message", receive);
           child.once("disconnect", disconnect);
-          child.send({ type: "publish", nonce, input }, (error) => {
+          child.send({ type, nonce, input }, (error) => {
             if (error) disconnect();
           });
         },
@@ -116,7 +122,23 @@ const launch = Effect.fn("Backend.launch")(function* () {
     Effect.catchTag("SchemaError", () =>
       Effect.fail(new ServerError({ reason: "invalid startup message" })),
     ),
-    Effect.map((connection) => ({ connection, pid, publish: forward(server) })),
+    Effect.map((connection): Server => ({
+      connection,
+      pid,
+      publish: forward(server, "publish", Schema.is(PublishReply), (input: PublishInput) => ({
+        ok: false,
+        message: "The server disconnected. Check " + input.target + " before retrying.",
+      })),
+      uploadAsset: forward<AssetUploadInput, AssetUploadResult>(
+        server,
+        "upload-asset",
+        Schema.is(AssetUploadReply),
+        () => ({
+          ok: false,
+          message: "The server disconnected. Check Roblox before retrying the asset upload.",
+        }),
+      ),
+    })),
     Effect.tap(() => log("backend.ready")),
     Effect.withSpan("Backend.handshake"),
     Effect.forkScoped,

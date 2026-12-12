@@ -163,3 +163,52 @@ it.live("publication approvals correlate replies and release their child listene
     ).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
+
+it.live("asset approvals use their own private command and reply", () =>
+  Effect.gen(function* () {
+    const { layer } = yield* fixture(`
+      process.on("message", ({type, nonce, input}) => {
+        if (type !== "upload-asset" || input.apiKey !== "asset-fixture") return;
+        if (Object.values(process.env).includes(input.apiKey)) return;
+        process.send({type: "result", nonce, result: {ok: true, robloxId: "99"}});
+        process.send({type: "asset-upload-result", nonce: require("node:crypto").randomUUID(), result: {ok: true, robloxId: "94"}});
+        if (input.version === 3) process.disconnect();
+        else process.send({type: "asset-upload-result", nonce, result: {ok: true, robloxId: String(input.version)}});
+      });
+      process.send({port: 1, token: "a".repeat(64)});
+    `);
+    const input = {
+      projectId: ProjectId.make(randomUUID()),
+      assetId: randomUUID(),
+      version: 1,
+      sha256: "a".repeat(64),
+      name: "Gate",
+      kind: "model",
+      creatorType: "user" as const,
+      creatorId: "123",
+      apiKey: "asset-fixture",
+    };
+    yield* Backend.supervise((ready) =>
+      Effect.gen(function* () {
+        const { uploadAsset } = yield* ready;
+        const spawned = vi.mocked(fork).mock.results.at(-1);
+        assert(spawned?.type === "return");
+        const child = spawned.value;
+        const listeners = () => [child.listenerCount("message"), child.listenerCount("disconnect")];
+        const baseline = listeners();
+        assert.deepStrictEqual(
+          yield* Effect.all([uploadAsset(input), uploadAsset({ ...input, version: 2 })], {
+            concurrency: 2,
+          }),
+          [
+            { ok: true, robloxId: "1" },
+            { ok: true, robloxId: "2" },
+          ],
+        );
+        assert.deepStrictEqual(listeners(), baseline);
+        assert.isFalse((yield* uploadAsset({ ...input, version: 3 })).ok);
+        assert.deepStrictEqual(listeners(), baseline);
+      }),
+    ).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);

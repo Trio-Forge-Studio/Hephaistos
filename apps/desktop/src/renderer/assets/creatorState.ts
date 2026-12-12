@@ -1,0 +1,185 @@
+import type {
+  Asset,
+  AssetGenerator,
+  AssetKind,
+  AssetRef,
+  AssetRequest,
+  AssetRevision,
+  AssetSample,
+  AssetSave,
+  ProjectId,
+} from "@hephaistos/contracts";
+import * as Atom from "effect/reactivity/Atom";
+
+export type CreatorStart = { nonce: number; kind: AssetKind; asset?: Asset };
+
+export const batchSizes = [1, 2, 4, 8] as const;
+export const maxKept = 64;
+export const generators = {
+  thumbnail: ["local", "openai"],
+  icon: ["local", "openai"],
+  image: ["local", "openai"],
+  model: ["blender", "meshy"],
+  sound: ["local", "elevenlabs"],
+  music: ["local", "elevenlabs"],
+} as const satisfies Record<AssetKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
+
+type Revision = { previous: AssetRef; source: AssetRevision; name: string };
+type Batch = { prompt: string; results: readonly AssetSample[] };
+
+export type CreationSession = {
+  prompt: string;
+  generator: AssetGenerator;
+  count: AssetRequest["count"];
+  reference: AssetSample | null;
+  batches: readonly Batch[];
+  selected: string | null;
+  kept: readonly AssetSample[];
+  saved: readonly string[];
+  board: boolean;
+  pending: "generate" | "save" | null;
+  error: string;
+};
+
+type Creation = {
+  kind: AssetKind;
+  start: CreatorStart | null;
+  completed: { start: CreatorStart | null; saved: readonly Asset[] } | null;
+  tray: boolean;
+  revision: Revision | null;
+  sessions: Readonly<Record<string, CreationSession | undefined>>;
+};
+
+export const creatorState = Atom.family((_id: ProjectId) =>
+  Atom.make<Creation>({
+    kind: "thumbnail",
+    start: null,
+    completed: null,
+    tray: true,
+    revision: null,
+    sessions: {},
+  }).pipe(Atom.keepAlive),
+);
+
+export function canReference(kind: AssetKind, generator: AssetGenerator) {
+  if (kind === "model") return false;
+  if (kind === "sound" || kind === "music") return generator === "local";
+  return generator === "local" || generator === "openai";
+}
+
+export function online(generator: AssetGenerator) {
+  return generator !== "local" && generator !== "blender";
+}
+
+export async function generateBatch(
+  request: AssetRequest,
+  generate: (request: AssetRequest) => Promise<readonly AssetSample[]>,
+) {
+  const results: AssetSample[] = [];
+  try {
+    if (online(request.generator)) {
+      await Array.fromAsync({ length: request.count }, async () => {
+        results.push(...(await generate({ ...request, count: 1 })));
+      });
+    } else {
+      results.push(...(await generate(request)));
+    }
+    return { results, error: results.length ? "" : "No variations were returned." };
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : "Generation failed.";
+    return {
+      results,
+      error: results.length ? `Received ${results.length} of ${request.count}. ${reason}` : reason,
+    };
+  }
+}
+
+export function sessionKey({ kind, revision }: Creation) {
+  return revision ? `${revision.previous.assetId}:${revision.previous.version}` : kind;
+}
+
+export function sessionFor(state: Creation, key = sessionKey(state)): CreationSession {
+  const { kind, revision } = state;
+  const source = revision?.source;
+  const choices: readonly AssetGenerator[] = generators[kind];
+  const generator =
+    source && choices.includes(source.generator) ? source.generator : generators[kind][0];
+  return (
+    state.sessions[key] ?? {
+      prompt: source?.prompt ?? "",
+      generator,
+      count: online(generator) ? 1 : 4,
+      reference: source && generator === "local" && canReference(kind, generator) ? source : null,
+      batches: [],
+      selected: source?.id ?? null,
+      kept: [],
+      saved: [],
+      board: false,
+      pending: null,
+      error: "",
+    }
+  );
+}
+
+export function startCreation(state: Creation, start: CreatorStart): Creation {
+  const asset = start.asset;
+  if (!asset) return { ...state, start, completed: null, kind: start.kind, revision: null };
+  const source = asset.revisions[0];
+  return {
+    ...state,
+    start,
+    completed: null,
+    kind: asset.kind,
+    tray: true,
+    revision: {
+      previous: { assetId: asset.id, version: source.version },
+      source,
+      name: asset.name,
+    },
+  };
+}
+
+export function makeRequest(kind: AssetKind, session: CreationSession): AssetRequest {
+  return {
+    kind,
+    generator: session.generator,
+    prompt: session.prompt.trim(),
+    count: session.count,
+    ...(session.reference &&
+    session.reference.kind === kind &&
+    canReference(kind, session.generator)
+      ? { reference: session.reference.id }
+      : {}),
+  };
+}
+
+export function toggleKept(session: CreationSession, sample: AssetSample, revision: boolean) {
+  if (session.saved.includes(sample.id)) return session.kept;
+  const existing = session.kept.some(({ id }) => id === sample.id);
+  if (existing) return session.kept.filter(({ id }) => id !== sample.id);
+  if (revision) return [sample];
+  return session.kept.length < maxKept ? [...session.kept, sample] : session.kept;
+}
+
+export function saveItems(
+  kept: readonly AssetSample[],
+  catalog: readonly Asset[],
+  revision: Revision | null,
+): readonly AssetSave[] {
+  if (revision) {
+    const sample = kept[0];
+    return sample
+      ? [{ sampleId: sample.id, name: revision.name, previous: revision.previous }]
+      : [];
+  }
+  const used = new Set(catalog.map(({ name }) => name.toLowerCase()));
+  return kept.map((sample) => {
+    let name = sample.name;
+    for (let copy = 2; used.has(name.toLowerCase()); copy++) {
+      const suffix = ` ${copy}`;
+      name = sample.name.slice(0, 96 - suffix.length).trimEnd() + suffix;
+    }
+    used.add(name.toLowerCase());
+    return { sampleId: sample.id, name };
+  });
+}

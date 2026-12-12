@@ -34,6 +34,7 @@ import {
 } from "react";
 
 import { Anvil } from "./Anvil.tsx";
+import { projectView } from "./drafts.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { createProjectAtom, projectsAtom, threadActivityAtom, updateAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
@@ -140,6 +141,8 @@ function ProjectShell({
   const initialTabs = useRef(tabs);
   const byId = new Map(projects.map((game) => [game.id, game]));
   const current = tabs.active ? byId.get(tabs.active) : undefined;
+  const view = useAtomValue(projectView(current?.id));
+  const hasSidebar = !!current && view === "agents";
   const hasCurrent = Boolean(current);
   const dismiss = () => setDialog(undefined);
   const open = (id: ProjectId) => {
@@ -242,10 +245,10 @@ function ProjectShell({
   return (
     <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
       <header className="titlebar">
-        <div className="brand" data-sidebar={!!current && sidebarOpen}>
+        <div className="brand" data-sidebar={hasSidebar && sidebarOpen}>
           <Anvil dev={import.meta.env.DEV} size={20} />
           <span>Hephaistos</span>
-          {current && (
+          {hasSidebar && (
             <button
               className="icon ml-auto"
               title="Toggle sidebar"
@@ -361,7 +364,7 @@ function ProjectShell({
               <RefreshCw size={15} /> Restart to update
             </button>
           )}
-          {(!current || !sidebarOpen) && (
+          {(!hasSidebar || !sidebarOpen) && (
             <>
               <button
                 className="icon"

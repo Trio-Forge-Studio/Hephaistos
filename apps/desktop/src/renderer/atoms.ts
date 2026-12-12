@@ -37,6 +37,9 @@ declare global {
       readonly acceptPublication: (
         input: import("@hephaistos/contracts").PublishInput,
       ) => Promise<unknown>;
+      readonly acceptAssetUpload: (
+        input: import("@hephaistos/contracts/ipc").AssetUploadInput,
+      ) => Promise<import("@hephaistos/contracts/ipc").AssetUploadResult>;
       readonly chooseFolder: () => Promise<string | undefined>;
       readonly bootstrap: () => Promise<unknown>;
     };

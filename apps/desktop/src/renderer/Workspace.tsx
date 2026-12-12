@@ -1,4 +1,6 @@
 import { ProjectTools } from "./ProjectTools.tsx";
+import { ProjectAssets } from "./assets/ProjectAssets.tsx";
+import { MyGame } from "./assets/MyGame.tsx";
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   Project,
@@ -31,6 +33,7 @@ import {
 } from "./atoms.ts";
 import {
   currentThread,
+  projectView,
   draftMessage,
   selectedThread,
   draftSetup,
@@ -99,73 +102,112 @@ export function Workspace({
       if (latest) select(latest);
     }
   }, [selected, threads, select]);
+  const [view, setView] = useAtom(projectView(project.id));
   const prompt = useRef<HTMLTextAreaElement>(null);
   const starting = useAtomValue(startThreadAtom(project.id), (request) => request.waiting);
   const drafted = useAtomValue(draftMessage(`draft:${project.id}`), (text) => !!text?.trim());
+  function createThread() {
+    setView("agents");
+    select("draft");
+    window.requestAnimationFrame(() => prompt.current?.focus());
+  }
+  const toolbar = (
+    <ProjectAssets
+      project={project}
+      view={view}
+      onView={setView}
+      onCreateThread={createThread}
+      onThread={(id) => {
+        if (!AsyncResult.isSuccess(threads)) return;
+        const thread = threads.value.find((item) => item.id === id);
+        if (thread) {
+          select(thread);
+          setView("agents");
+        }
+      }}
+    />
+  );
+  if (view === "assets") return toolbar;
+  if (view === "game")
+    return (
+      <>
+        {toolbar}
+        <MyGame project={project} />
+      </>
+    );
   if (AsyncResult.isFailure(threads))
     return (
-      <div className="flex items-center gap-3 p-5">
-        <p className="text-danger" role="alert">
-          {describe(threads.cause)}
-        </p>
-        <button className="secondary" onClick={refresh}>
-          Retry
-        </button>
-      </div>
+      <>
+        {toolbar}
+        <div className="flex items-center gap-3 p-5">
+          <p className="text-danger" role="alert">
+            {describe(threads.cause)}
+          </p>
+          <button className="secondary" onClick={refresh}>
+            Retry
+          </button>
+        </div>
+      </>
     );
-  if (!AsyncResult.isSuccess(threads)) return <p className="p-5 text-muted">Loading threads…</p>;
+  if (!AsyncResult.isSuccess(threads))
+    return (
+      <>
+        {toolbar}
+        <p className="p-5 text-muted">Loading threads…</p>
+      </>
+    );
   const current = currentThread(threads.value, selected);
   return (
-    <div className="flex min-h-0 flex-1">
-      {sidebarOpen && (
-        <nav className="thread-sidebar" aria-label="Threads">
-          <ThreadList
-            threads={threads.value}
-            current={current}
+    <>
+      {toolbar}
+      <div className="flex min-h-0 flex-1">
+        {sidebarOpen && (
+          <nav className="thread-sidebar" aria-label="Threads">
+            <ThreadList
+              threads={threads.value}
+              current={current}
+              onSelect={select}
+              onCreate={createThread}
+              draftStatus={starting ? "starting" : drafted ? "unsent" : undefined}
+            />
+            <div className="shrink-0 px-2 py-1.5">
+              <ProjectTools projectId={project.id} threads={threads.value} />
+            </div>
+            <ProjectArtwork projectId={project.id} onEdit={onProjects} />
+            <div className="thread-utilities">
+              <button
+                onClick={onUsage}
+                aria-label="Usage"
+                aria-keyshortcuts="Control+Shift+U"
+                aria-haspopup="dialog"
+                title="Usage (Ctrl+Shift+U)"
+              >
+                <ChartNoAxesColumn size={15} /> Usage
+              </button>
+              <button
+                onClick={onSettings}
+                aria-label="Settings"
+                aria-keyshortcuts="Control+,"
+                aria-haspopup="dialog"
+                title="Settings (Ctrl+,)"
+              >
+                <Settings size={15} /> Settings
+              </button>
+            </div>
+          </nav>
+        )}
+        {current ? (
+          <Chat
+            key={current.id}
+            thread={current}
+            parent={threads.value.find((t) => t.id === current.parentThreadId)}
             onSelect={select}
-            onCreate={() => {
-              select("draft");
-              prompt.current?.focus();
-            }}
-            draftStatus={starting ? "starting" : drafted ? "unsent" : undefined}
           />
-          <div className="shrink-0 px-2 py-1.5">
-            <ProjectTools projectId={project.id} threads={threads.value} />
-          </div>
-          <ProjectArtwork projectId={project.id} onEdit={onProjects} />
-          <div className="thread-utilities">
-            <button
-              onClick={onUsage}
-              aria-label="Usage"
-              aria-keyshortcuts="Control+Shift+U"
-              aria-haspopup="dialog"
-              title="Usage (Ctrl+Shift+U)"
-            >
-              <ChartNoAxesColumn size={15} /> Usage
-            </button>
-            <button
-              onClick={onSettings}
-              aria-label="Settings"
-              aria-keyshortcuts="Control+,"
-              aria-haspopup="dialog"
-              title="Settings (Ctrl+,)"
-            >
-              <Settings size={15} /> Settings
-            </button>
-          </div>
-        </nav>
-      )}
-      {current ? (
-        <Chat
-          key={current.id}
-          thread={current}
-          parent={threads.value.find((t) => t.id === current.parentThreadId)}
-          onSelect={select}
-        />
-      ) : (
-        <NewThread project={project} promptRef={prompt} />
-      )}
-    </div>
+        ) : (
+          <NewThread project={project} promptRef={prompt} />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -292,10 +334,6 @@ function StudioIndicator({ session }: { readonly session: StudioSession }) {
   return <span className="studio-ready shrink-0" title="Studio active" />;
 }
 
-function focusSearch(node: HTMLInputElement | null) {
-  node?.focus();
-}
-
 function ThreadList({
   threads,
   current,
@@ -310,53 +348,39 @@ function ThreadList({
   readonly onCreate: () => void;
 }) {
   const host = useAtomValue(studioAtom);
-  const [query, setQuery] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const days = threadDays(threads, query ?? "", now);
-  const search = useRef<HTMLButtonElement>(null);
+  const days = threadDays(threads, query, now);
+  const search = useRef<HTMLInputElement>(null);
   const closeSearch = () => {
-    setQuery(null);
-    window.requestAnimationFrame(() => search.current?.focus());
+    setQuery("");
+    search.current?.focus();
   };
   return (
     <>
-      {query === null ? (
-        <div className="thread-actions">
-          <button className="new-thread" aria-label="New thread" onClick={onCreate}>
-            <SquarePen size={16} /> New thread
-          </button>
-          <button
-            ref={search}
-            aria-label="Search threads"
-            title="Search threads"
-            onClick={() => setQuery("")}
-          >
-            <Search size={16} />
-          </button>
-        </div>
-      ) : (
-        <div className="thread-search">
-          <Search size={15} />
-          <input
-            ref={focusSearch}
-            aria-label="Search threads"
-            placeholder="Find a thread"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") closeSearch();
-            }}
-          />
-          <button aria-label="Close search" onClick={closeSearch}>
+      <div className="thread-search">
+        <Search size={15} />
+        <input
+          ref={search}
+          aria-label="Search threads"
+          placeholder="Find a thread"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") closeSearch();
+          }}
+        />
+        {query && (
+          <button aria-label="Clear search" onClick={closeSearch}>
             <X size={15} />
           </button>
-        </div>
-      )}
+        )}
+      </div>
       <div className="thread-list">
         {current && draftStatus && !query && (
           <button onClick={onCreate}>

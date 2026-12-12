@@ -1,0 +1,121 @@
+import {
+  AssetId,
+  AssetKind,
+  AssetPrompt,
+  AssetRevision,
+  ThreadId,
+  type Asset,
+  type ThreadError,
+} from "@hephaistos/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { Tool } from "../mcp/Gateway.ts";
+import { problem } from "../threads/Conversation.ts";
+import type { make } from "./Library.ts";
+
+const isThreadId = Schema.is(ThreadId);
+
+function metadata(asset: Asset, revision: AssetRevision) {
+  return {
+    assetId: asset.id,
+    name: revision.name,
+    kind: asset.kind,
+    favorite: asset.favorite,
+    version: revision.version,
+    status: revision.status,
+    mime: revision.mime,
+    bytes: revision.bytes,
+    sha256: revision.sha256,
+    createdAt: revision.createdAt,
+    ...(revision.robloxId === undefined ? {} : { robloxId: revision.robloxId }),
+    provenance: {
+      generator: revision.generator,
+      model: revision.model,
+      prompt: revision.prompt,
+      seed: revision.seed,
+      ...(revision.threadId === undefined ? {} : { threadId: revision.threadId }),
+      ...(revision.reference === undefined ? {} : { reference: revision.reference }),
+    },
+  };
+}
+
+export function assetTools(library: ReturnType<typeof make>): Tool[] {
+  const tool = <S extends Tool["parameters"]>(
+    name: string,
+    description: string,
+    parameters: S,
+    run: (
+      store: ReturnType<typeof library.forProject>,
+      input: Schema.Struct<S>["Type"],
+      threadId: ThreadId,
+    ) => Effect.Effect<Schema.JsonObject, ThreadError>,
+  ): Tool => ({
+    name,
+    description,
+    parameters,
+    run: ({ projectId, threadId }, args) =>
+      Effect.gen(function* () {
+        if (!projectId || !isThreadId(threadId)) return yield* problem("Missing project thread.");
+        const input = yield* Schema.decodeUnknownEffect(Schema.Struct(parameters))(args);
+        return { structuredContent: yield* run(library.forProject(projectId), input, threadId) };
+      }).pipe(
+        Effect.catchTag("ThreadError", (error) =>
+          Effect.succeed({ isError: true, structuredContent: { message: error.reason } }),
+        ),
+      ),
+  });
+
+  return [
+    tool(
+      "asset_list",
+      "List revision metadata and Roblox IDs in this project's asset library. Filter by asset ID, kind, status, or text in the name and prompt. Return up to 20 results by default, with a maximum of 50. Use nextOffset to continue.",
+      {
+        assetId: Schema.optionalKey(AssetId),
+        kind: Schema.optionalKey(AssetKind),
+        status: Schema.optionalKey(AssetRevision.fields.status),
+        query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+        limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 }))),
+        offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+      },
+      (store, { assetId, kind, status, query = "", limit = 20, offset = 0 }) =>
+        Effect.map(store.list, (assets) => {
+          const search = query.trim().toLowerCase();
+          const revisions = assets.flatMap((asset) => {
+            if ((assetId && asset.id !== assetId) || (kind && asset.kind !== kind)) return [];
+            const nameMatches = asset.name.toLowerCase().includes(search);
+            return asset.revisions
+              .filter(
+                (revision) =>
+                  (!status || revision.status === status) &&
+                  (nameMatches ||
+                    revision.name.toLowerCase().includes(search) ||
+                    revision.prompt.toLowerCase().includes(search)),
+              )
+              .map((revision) => ({ asset, revision }));
+          });
+          return {
+            revisions: revisions
+              .slice(offset, offset + limit)
+              .map(({ asset, revision }) => metadata(asset, revision)),
+            nextOffset: revisions.length > offset + limit ? offset + limit : null,
+          };
+        }),
+    ),
+    tool(
+      "asset_generate",
+      "Create one local asset for human review in this project. Models use Blender. Other assets use built-in presets.",
+      { kind: AssetKind, prompt: AssetPrompt },
+      (store, { kind, prompt }, threadId) =>
+        Effect.gen(function* () {
+          const [sample] = yield* store.generate(
+            { kind, prompt, generator: kind === "model" ? "blender" : "local", count: 1 },
+            threadId,
+          );
+          if (!sample) return yield* problem("No asset was generated.");
+          const [asset] = yield* store.save([{ sampleId: sample.id, name: sample.name }]);
+          if (!asset) return yield* problem("The generated asset could not be saved for review.");
+          return { asset: metadata(asset, asset.revisions[0]) };
+        }),
+    ),
+  ];
+}

@@ -1,15 +1,27 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, type PublishInput, ThreadId } from "@hephaistos/contracts/ipc";
-import { safeStorage } from "electron";
+import {
+  type AssetUploadInput,
+  ProjectId,
+  type PublishInput,
+  ThreadId,
+} from "@hephaistos/contracts/ipc";
+import { app, safeStorage } from "electron";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { KeyError, readKey, writeKey } from "./Keys.ts";
-import { confirmation, publishApproved } from "./Approval.ts";
+import {
+  assetConfirmation,
+  confirmation,
+  confirmUpload,
+  uploadWithProjectKey,
+} from "./Approval.ts";
 
-vi.mock("electron", () => ({
+vi.mock("electron", async () => ({
+  app: new (await import("node:events")).EventEmitter(),
   safeStorage: {
     isAsyncEncryptionAvailable: vi.fn(async () => true),
     encryptStringAsync: vi.fn(async (value: string) =>
@@ -93,7 +105,7 @@ it("confirms each destination separately and rotates one shared key only after s
   );
   const warn = vi.fn();
   const accept = (input: PublishInput) =>
-    Effect.runPromise(publishApproved(dataDirectory, input, upload, Effect.sync(warn)));
+    Effect.runPromise(uploadWithProjectKey(dataDirectory, input, upload, Effect.sync(warn)));
   expect((await accept({ ...staging, apiKey: "" })).ok).toBe(false);
   expect(upload).not.toHaveBeenCalled();
   expect((await accept(staging)).ok).toBe(true);
@@ -109,4 +121,83 @@ it("confirms each destination separately and rotates one shared key only after s
   expect((await accept(staging)).ok).toBe(true);
   expect(warn).toHaveBeenCalledOnce();
   expect(await Effect.runPromise(readKey({ dataDirectory, projectId }))).toBe("rotated");
+});
+
+it("shows the exact asset and creator, and only uploads after native Accept", async () => {
+  const { dataDirectory, projectId, apiKey } = fixture();
+  const input: AssetUploadInput = {
+    projectId: ProjectId.make(projectId),
+    assetId: randomUUID(),
+    name: "Gate \u202eSign",
+    kind: "image",
+    version: 3,
+    sha256: "f".repeat(64),
+    creatorType: "group",
+    creatorId: "12345",
+    apiKey,
+  };
+  const prompt = assetConfirmation(input);
+  expect(prompt.detail).toBe(
+    [
+      `Project ID: "${input.projectId}"`,
+      'Asset: "Gate \\u{202e}Sign"',
+      `Asset ID: ${input.assetId}`,
+      'Kind: "image"',
+      "Version: 3",
+      `SHA-256: ${input.sha256}`,
+      "Roblox creator: group 12345",
+      "",
+      "Accept uploads this asset immediately.",
+    ].join("\n"),
+  );
+  expect(prompt.buttons).toEqual(["Cancel", "Accept"]);
+  expect(prompt.defaultId).toBe(0);
+  expect(prompt.cancelId).toBe(0);
+  expect(JSON.stringify(prompt)).not.toContain(apiKey);
+
+  await Effect.runPromise(writeKey({ dataDirectory, projectId, apiKey }));
+  const emitter = new EventEmitter();
+  const choose = vi.fn<() => Promise<{ response: number }>>();
+  const upload = vi.fn((request: AssetUploadInput) =>
+    Effect.sync(() => {
+      expect(emitter.listenerCount("close")).toBe(1);
+      expect(app.listenerCount("before-quit")).toBe(1);
+      return request.apiKey === "replacement-rejected"
+        ? { ok: false as const, message: "Invalid key" }
+        : { ok: true as const, robloxId: "455" };
+    }),
+  );
+  const accept = (request: AssetUploadInput) =>
+    Effect.runPromise(
+      confirmUpload(
+        emitter,
+        choose,
+        "Asset upload cancelled.",
+        uploadWithProjectKey(dataDirectory, request, upload, Effect.void),
+      ),
+    );
+  choose.mockResolvedValueOnce({ response: 0 });
+  expect(await accept({ ...input, apiKey: "cancelled-replacement" })).toEqual({
+    ok: false,
+    message: "Asset upload cancelled.",
+  });
+  expect(upload).not.toHaveBeenCalled();
+
+  choose.mockResolvedValue({ response: 1 });
+  expect(await accept({ ...input, apiKey: "" })).toEqual({ ok: true, robloxId: "455" });
+  expect(upload).toHaveBeenLastCalledWith(input);
+  expect(await accept({ ...input, apiKey: "replacement-rejected" })).toEqual({
+    ok: false,
+    message: "Invalid key",
+  });
+  expect(await Effect.runPromise(readKey({ dataDirectory, projectId }))).toBe(apiKey);
+  expect(await accept({ ...input, apiKey: "replacement" })).toEqual({
+    ok: true,
+    robloxId: "455",
+  });
+  expect(upload).toHaveBeenLastCalledWith({ ...input, apiKey: "replacement" });
+  expect(emitter.listenerCount("close")).toBe(0);
+  expect(app.listenerCount("before-quit")).toBe(0);
+  expect(await Effect.runPromise(readKey({ dataDirectory, projectId }))).toBe("replacement");
+  expect(readdirSync(join(dataDirectory, "publishing"))).toHaveLength(1);
 });

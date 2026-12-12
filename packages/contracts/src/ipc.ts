@@ -55,3 +55,34 @@ export const PublishReply = Schema.Struct({
   nonce: Schema.String,
   result: PublishResult,
 });
+
+export const AssetUploadInput = Schema.Struct({
+  projectId: ProjectId,
+  assetId: Schema.String.check(Schema.isUUID()),
+  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(96)),
+  kind: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32)),
+  creatorType: Schema.Literals(["user", "group"]),
+  creatorId: TargetId,
+  apiKey: Schema.String.check(Schema.isPattern(/^[!-~]*$/)),
+});
+export type AssetUploadInput = typeof AssetUploadInput.Type;
+
+export const AssetUploadResult = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), robloxId: Schema.String }),
+  Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
+]);
+export type AssetUploadResult = typeof AssetUploadResult.Type;
+
+export const AssetUploadCommand = Schema.Struct({
+  type: Schema.Literal("upload-asset"),
+  nonce: Schema.String.check(Schema.isUUID()),
+  input: AssetUploadInput,
+});
+
+export const AssetUploadReply = Schema.Struct({
+  type: Schema.Literal("asset-upload-result"),
+  nonce: Schema.String.check(Schema.isUUID()),
+  result: AssetUploadResult,
+});

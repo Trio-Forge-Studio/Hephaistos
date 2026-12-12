@@ -1,3 +1,7 @@
+// @game-system counter-service Counter service
+// @game-depends counter-service -> counter-network
+// @game-depends counter-service -> player-saves
+
 import { Service, type OnStart } from "@flamework/core";
 import { atom, type Atom } from "@rbxts/charm";
 import { server } from "@rbxts/charm-sync";
