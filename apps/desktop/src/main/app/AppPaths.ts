@@ -10,6 +10,8 @@ export interface AppPathsShape {
   /** Chromium's own profile, kept inside the data directory. */
   readonly electronUserData: string;
   readonly preloadPath: string;
+  readonly iconPath: string;
+  readonly devIconPath: string;
   /** The built renderer, loaded when no dev server URL is given. */
   readonly rendererIndexPath: string;
 }
@@ -35,6 +37,8 @@ export const make = (input: {
   electronUserData: NodePath.join(input.dataDirectory, "electron"),
   serverPath: NodePath.resolve(input.bundleDirectory, "../../server/dist/server.cjs"),
   preloadPath: NodePath.join(input.bundleDirectory, "preload.cjs"),
+  iconPath: NodePath.join(input.bundleDirectory, "../resources/icon.ico"),
+  devIconPath: NodePath.join(input.bundleDirectory, "../resources/icon-dev.ico"),
   rendererIndexPath: NodePath.join(input.bundleDirectory, "../dist/index.html"),
 });
 
