@@ -25,14 +25,19 @@ const reportPath = NodePath.join(workDirectory, "report.json");
 
 function addHistory() {
   const db = new DatabaseSync(NodePath.join(home, "hephaistos.sqlite"));
-  const messages = Array.from({ length: 240 }, (_, index) => ({
-    id: String(index),
-    kind: "assistant",
-    text: "Saved reply " + index,
-  }));
-  db.prepare(
-    "INSERT INTO turns (id, threadId, prompt, createdAt, result) SELECT 'smoke', id, 'First prompt', ?, ? FROM threads WHERE title = 'Counter updates'",
-  ).run(new Date().toISOString(), JSON.stringify(messages));
+  const insert = db.prepare(
+    "INSERT INTO turns (id, threadId, prompt, createdAt, result) SELECT ?, id, ?, ?, ? FROM threads WHERE title = 'Counter updates'",
+  );
+  db.exec("BEGIN");
+  for (let index = 0; index < 120; index++) {
+    insert.run(
+      "turn-" + index,
+      index === 0 ? "First prompt" : "Prompt " + index,
+      new Date(index).toISOString(),
+      JSON.stringify([{ id: String(index), kind: "assistant", text: "Saved reply " + index }]),
+    );
+  }
+  db.exec("COMMIT");
   db.close();
 }
 

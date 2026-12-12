@@ -20,14 +20,18 @@ export const connect = Effect.fn("Hub.connect")(function* (connection: Connectio
     client.watchThread(...args).pipe(
       Stream.mapAccum(
         (): ReadonlyArray<Message> => [],
-        (previous, { offset, messages, running, permission }) => {
-          const next =
-            messages.length === 0
-              ? previous
-              : offset === 0
-                ? messages
-                : previous.toSpliced(offset, previous.length - offset, ...messages);
-          const conversation: Conversation = { messages: next, running, permission };
+        (previous, { append, messages, running, permission, before }) => {
+          const last = previous.at(-1);
+          const updated =
+            append && last
+              ? previous.with(previous.length - 1, { ...last, text: last.text + append })
+              : previous;
+          const next = !updated.length
+            ? messages
+            : messages.length
+              ? updated.concat(messages)
+              : updated;
+          const conversation: Conversation = { messages: next, running, permission, before };
           return [next, [conversation]];
         },
       ),

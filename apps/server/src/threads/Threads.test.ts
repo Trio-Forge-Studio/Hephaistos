@@ -92,3 +92,52 @@ it.effect("closed threads reload from storage, but idle controls never need the 
     assert.match(missing.reason, /no longer exists/);
   }).pipe(Effect.provide(database)),
 );
+
+it.effect(
+  "earlier pages stay ordered across timestamp ties, new turns and session resumption",
+  () =>
+    Effect.gen(function* () {
+      const { db, threadId, service, read, watch } = yield* setup;
+      const rows = Array.from({ length: 47 }, (_, i) => ({
+        id: randomUUID(),
+        threadId,
+        prompt: String(i),
+        createdAt: "1",
+        result: "[]",
+        sessionId: i === 0 ? "previous session" : null,
+      }));
+      yield* db.insert(turns).values(rows);
+      const latest = yield* read;
+      assert.isNotNull(latest.before);
+      assert.equal(latest.messages.at(-1)?.text, "46");
+      yield* service.sendMessage({ threadId, prompt: "Next" });
+      const [request] = yield* watch.pipe(
+        Stream.filter((state) => !!state.permission),
+        Stream.take(1),
+        Stream.runCollect,
+      );
+      yield* service.respond({ threadId, requestId: request!.permission!.id, allow: true });
+      yield* watch.pipe(
+        Stream.filter((state) => !state.running),
+        Stream.runHead,
+      );
+      assert.equal((yield* read).messages.at(-1)?.text, "previous session");
+      const page = (before: string, all = false) => service.readHistory({ threadId, before, all });
+      const earlier = yield* page(latest.before);
+      assert.isNotNull(earlier.before);
+      const first = yield* page(earlier.before);
+      assert.isNull(first.before);
+      const all = yield* page(latest.before, true);
+      assert.deepStrictEqual(all.messages, [...first.messages, ...earlier.messages]);
+      assert.deepStrictEqual(
+        [...all.messages, ...latest.messages].map((m) => m.id),
+        rows.map((row) => row.id),
+      );
+      const other = yield* service.readHistory({
+        threadId: ThreadId.make(randomUUID()),
+        before: latest.before,
+        all: true,
+      });
+      assert.deepStrictEqual(other.messages, []);
+    }).pipe(Effect.provide(database)),
+);
