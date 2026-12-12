@@ -88,6 +88,9 @@ export const layer = (
         createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
         updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
+        getProjectArtwork: ({ projectId }) => projects.getArtwork(projectId),
+        updateProjectArtwork: ({ projectId, artwork }) =>
+          projects.updateArtwork(projectId, artwork),
         serverInfo: () =>
           Effect.gen(function* () {
             const rows = yield* sql<{

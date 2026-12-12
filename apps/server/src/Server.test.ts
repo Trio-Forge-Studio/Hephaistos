@@ -2,7 +2,13 @@ import * as Path from "node:path";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ProjectIcon, ProjectSettings, rpcUrl } from "@hephaistos/contracts";
+import {
+  ProjectId,
+  ProjectArtwork,
+  ProjectIcon,
+  ProjectSettings,
+  rpcUrl,
+} from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import { Diagnostics } from "@hephaistos/contracts/diagnostics";
 import * as Schema from "effect/Schema";
@@ -40,6 +46,8 @@ const startAt = (directory?: string) =>
                   }),
                 verify: () => Effect.void,
                 discard: () => Effect.void,
+                generateTitle: (provider, name, prompt) =>
+                  Effect.succeed([provider, name, prompt].join(" ")),
                 run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
                   Effect.promise(async () => {
                     emit({ kind: "tool", text: "Edit" });
@@ -148,21 +156,40 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       name: "Conversation",
       parentFolder: info.dataDirectory,
     });
-    const { id: threadId } = yield* client.createThread({
-      projectId: project.id,
-      title: "Change config",
+    const threads = yield* Stream.toQueue(client.watchThreads({ projectId: project.id }), {
+      capacity: 1,
     });
-    const other = yield* client.createThread({
+    assert.deepStrictEqual(yield* Queue.take(threads), []);
+    const { id: threadId } = yield* client.startThread({
       projectId: project.id,
-      title: "Another task",
+      prompt: "Change config",
+      provider: "claude",
+    });
+    const renamed = yield* Queue.take(threads).pipe(
+      Effect.repeat({ until: (items) => items[0]?.title === "claude Conversation Change config" }),
+    );
+    assert.strictEqual(renamed[0]?.id, threadId);
+    const other = yield* client.startThread({
+      projectId: project.id,
       provider: "codex",
+      prompt: "Update Codex",
+      model: "local-test",
+      effort: "high",
+      fast: true,
     });
+    const both = yield* Queue.take(threads).pipe(
+      Effect.repeat({ until: (items) => items[1]?.title === "codex Conversation Update Codex" }),
+    );
+    assert.deepStrictEqual(
+      both.map((item) => item.id),
+      [threadId, other.id],
+    );
     assert.deepEqual(
-      (yield* client.listThreads({ projectId: project.id })).map((t) => t.provider),
+      both.map((t) => t.provider),
       ["claude", "codex"],
     );
-    const wait = (running: boolean, id = threadId) =>
-      client.watchThread({ threadId: id }).pipe(
+    const wait = (running: boolean) =>
+      client.watchThread({ threadId: other.id }).pipe(
         Stream.filter((state) => (running ? !!state.permission : !state.running)),
         Stream.take(1),
         Stream.runCollect,
@@ -173,10 +200,13 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       Effect.repeat({ until: (state) => !!state.permission }),
     );
     const idle = Queue.take(updates).pipe(Effect.repeat({ until: (state) => !state.running }));
-    assert.deepStrictEqual((yield* idle).messages, []);
-    for (const text of ["First turn", "Resumed turn"]) {
-      yield* client.sendMessage({ threadId, prompt: "Update config" });
+    for (const [index, text] of ["First turn", "Resumed turn"].entries()) {
+      if (index > 0) yield* client.sendMessage({ threadId, prompt: "Update config" });
       const { permission, messages } = yield* pending;
+      assert.deepStrictEqual(
+        messages.filter((message) => message.kind === "user").map((message) => message.text),
+        ["Change config", "Update config"].slice(0, index + 1),
+      );
       const requestId = permission!.id;
       yield* Effect.flip(client.sendMessage({ threadId, prompt: "race" }));
       yield* Effect.flip(client.respond({ threadId: other.id, requestId, allow: true }));
@@ -194,14 +224,7 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
     assert.strictEqual((yield* idle).messages, waiting.messages);
     yield* client.sendMessage({ threadId, prompt: "Stop this" });
     yield* pending;
-    yield* client.sendMessage({
-      threadId: other.id,
-      prompt: "Update Codex",
-      model: "local-test",
-      effort: "high",
-      fast: true,
-    });
-    const second = yield* wait(true, other.id);
+    const second = yield* wait(true);
     yield* client.interrupt({ threadId });
     const stopped = yield* idle;
     assert.strictEqual(stopped.messages.at(-1)?.text, "Turn stopped.");
@@ -212,7 +235,7 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
     assert.deepStrictEqual(restored, stopped);
     yield* client.respond({ threadId: other.id, requestId: second.permission!.id, allow: true });
     assert.strictEqual(
-      (yield* wait(false, other.id)).messages.at(-2)?.text,
+      (yield* wait(false)).messages.at(-2)?.text,
       "codex local-test high true turn",
     );
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
@@ -290,51 +313,19 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide([NodeFileSystem.layer, Diagnostics.layer])),
 );
 
-it.live("snapshots project presets and persists only that project's memory through restart", () =>
+it.live("persists a thread and isolates project memory through restart", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    const preset = {
-      name: "Inspect",
-      mode: "review",
-      skills: [],
-      model: "test-model",
-      effort: "high",
-      provider: "codex",
-      prompt: "Inspect the score.",
-    } as const;
     const { thread, other, fact } = yield* Effect.gen(function* () {
       const client = yield* connect(yield* startAt(home));
       const { id: projectId } = yield* client.createProject({ name: "First", parentFolder: home });
       const second = yield* client.createProject({ name: "Second", parentFolder: home });
-      yield* client.savePreset({ projectId, preset });
-      yield* Effect.flip(
-        client.savePreset({ projectId, preset: { ...preset, skills: ["missing"] } }),
-      );
-      yield* Effect.flip(
-        client.createThread({
-          projectId: second.id,
-          provider: "codex",
-          presetName: preset.name,
-          title: "Other",
-        }),
-      );
-      yield* Effect.flip(
-        client.createThread({
-          projectId,
-          provider: "claude",
-          presetName: preset.name,
-          title: "Wrong provider",
-        }),
-      );
       const created = yield* client.createThread({
         projectId,
         provider: "codex",
-        presetName: preset.name,
         title: "Review",
       });
-      assert.deepEqual(created.preset, preset);
-      yield* client.savePreset({ projectId, preset: { ...preset, prompt: "Inspect the HUD." } });
       const saved = yield* client.saveFact({
         projectId,
         fact: { title: "HUD", kind: "convention", body: "Keep the score visible." },
@@ -349,12 +340,6 @@ it.live("snapshots project presets and persists only that project's memory throu
     }).pipe(Effect.scoped);
     const reopened = yield* connect(yield* startAt(home));
     const projectId = thread.projectId;
-    assert.deepEqual((yield* reopened.agentPresets({ projectId: other })).presets, []);
-    assert.equal(
-      (yield* reopened.agentPresets({ projectId })).presets[0]?.prompt,
-      "Inspect the HUD.",
-    );
-    yield* reopened.deletePreset({ projectId, name: preset.name });
     assert.deepEqual((yield* reopened.listThreads({ projectId }))[0], thread);
     const facts = (id: typeof projectId) =>
       reopened.watchMemory({ projectId: id }).pipe(Stream.take(1), Stream.runCollect);
@@ -433,6 +418,87 @@ it("accepts a single emoji including flags, skin tones and joined sequences", ()
     assert.isTrue(valid({ kind: "emoji", value }));
   for (const value of ["", "A", "1", "🇧", "🚀✨", "hello 👋", "🐱‍🐶"])
     assert.isFalse(valid({ kind: "emoji", value }));
+});
+
+it.live("keeps artwork per project across restarts without changing project listings", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped();
+    const image =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAFwAQAAAABIyZV7AAAAKklEQVR4nO3BAQEAAACAkP6v7ggKAAAAAAAAAAAAAAAAAAAAAAAAAAAAGFewAAFHY2PmAAAAAElFTkSuQmCC";
+    const [first, second] = yield* Effect.gen(function* () {
+      const client = yield* connect(yield* startAt(home));
+      const castle = yield* client.createProject({ name: "Castle", parentFolder: home });
+      const lake = yield* client.createProject({ name: "Lake", parentFolder: home });
+      const projectId = castle.id;
+      assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), {
+        kind: "none",
+        image: null,
+        hidden: false,
+      });
+      yield* client.updateProjectArtwork({
+        projectId,
+        artwork: { kind: "sky", image: null, hidden: false },
+      });
+      assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), {
+        kind: "sky",
+        image: null,
+        hidden: false,
+      });
+      yield* client.updateProjectArtwork({
+        projectId,
+        artwork: { kind: "image", image, hidden: true },
+      });
+      yield* client.updateProjectArtwork({
+        projectId: lake.id,
+        artwork: { kind: "peaks", image: null, hidden: false },
+      });
+      return [castle, lake] as const;
+    }).pipe(Effect.scoped);
+    const client = yield* connect(yield* startAt(home));
+    const projectId = first.id;
+    assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), {
+      kind: "image",
+      image,
+      hidden: true,
+    });
+    assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId: second.id }), {
+      kind: "peaks",
+      image: null,
+      hidden: false,
+    });
+    yield* client.updateProjectArtwork({
+      projectId,
+      artwork: { kind: "none", image, hidden: false },
+    });
+    assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), {
+      kind: "none",
+      image,
+      hidden: false,
+    });
+    assert.sameDeepMembers([...(yield* client.listProjects())], [first, second]);
+    const missing = ProjectId.make("missing");
+    yield* Effect.flip(client.getProjectArtwork({ projectId: missing }));
+    yield* Effect.flip(
+      client.updateProjectArtwork({
+        projectId: missing,
+        artwork: { kind: "sky", image: null, hidden: false },
+      }),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it("rejects unknown artwork, missing images, external sources and oversized or unscaled images", () => {
+  const valid = Schema.is(ProjectArtwork);
+  assert.isFalse(valid({ kind: "other", image: null, hidden: false }));
+  for (const image of [
+    null,
+    "https://example.com/image.png",
+    "data:image/svg+xml;base64,AAAA",
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABA",
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAFw" + "A".repeat(1024 * 1024),
+  ])
+    assert.isFalse(valid({ kind: "image", image, hidden: false }));
 });
 
 it("rejects invalid names, model IDs, icon data, external logos and oversized images", () => {

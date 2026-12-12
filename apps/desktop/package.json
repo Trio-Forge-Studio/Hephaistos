@@ -16,6 +16,7 @@
     "@base-ui/react": "catalog:",
     "@effect/atom-react": "catalog:",
     "@effect/platform-node": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
     "@hephaistos/contracts": "workspace:*",
     "@pierre/highlights": "catalog:",
     "@pierre/words": "catalog:",

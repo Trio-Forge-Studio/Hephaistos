@@ -1,5 +1,6 @@
 import {
   codeToTokens,
+  githubLight,
   isSupportedLanguage,
   LiveTokenizer,
   oneDarkPro,
@@ -11,8 +12,8 @@ function renderLine(tokens: ThemedToken[], line: number) {
   return (
     <Fragment key={line}>
       {line > 0 && "\n"}
-      {tokens.map(({ content, offset, color }) => (
-        <span key={offset} style={{ color }}>
+      {tokens.map(({ content, offset, htmlStyle }) => (
+        <span key={offset} style={{ color: htmlStyle?.color }}>
           {content}
         </span>
       ))}
@@ -28,7 +29,11 @@ export function createCodeRenderer() {
 
   return (code: string, lang: string, streaming: boolean) => {
     if (!isSupportedLanguage(lang) || lang === "ansi") return code;
-    const options = { lang, theme: oneDarkPro };
+    const options = {
+      lang,
+      themes: { light: githubLight, dark: oneDarkPro },
+      defaultColor: "light-dark()",
+    };
     try {
       if (!streaming) {
         live?.dispose();

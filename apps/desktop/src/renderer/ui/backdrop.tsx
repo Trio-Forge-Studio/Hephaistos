@@ -1,13 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useLayoutEffect } from "react";
 
-let openDialogs = 0;
-function dimCaption() {
-  if (++openDialogs === 1) void window.hephaistos.dimCaption(true);
-  return () => {
-    if (--openDialogs === 0) void window.hephaistos.dimCaption(false);
-  };
-}
+import { dimCaption } from "../appearance.ts";
 
 export function Backdrop() {
   useLayoutEffect(dimCaption, []);

@@ -1,33 +1,20 @@
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
-  AgentPreset,
   Fact,
   FactInput,
   PermissionMode,
   ProjectId,
-  Provider,
   Thread,
   TurnOptions,
 } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { BookOpen, ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
+import { BookOpen, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import {
-  presetsAtom,
-  savePresetAtom,
-  deletePresetAtom,
-  memoryAtom,
-  saveFactAtom,
-  deleteFactAtom,
-} from "./atoms.ts";
+import { memoryAtom, saveFactAtom, deleteFactAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { Select } from "./ui/select.tsx";
-import { ProviderMark } from "./ProviderControls.tsx";
-import { ids, usePreferences, useProviderNames, useProviderAtom } from "./providers.ts";
-import { allModels } from "./modelPreferences.ts";
-
 export const modes = [
   { value: "ask", label: "Ask first" },
   { value: "review", label: "Review only" },
@@ -99,226 +86,6 @@ function Actions({
 }
 
 type EditorProps = { projectId: ProjectId; done: () => void };
-function PresetEditor({
-  projectId,
-  done,
-  initial,
-  skills,
-  names,
-}: {
-  initial: AgentPreset | null;
-  skills: readonly string[];
-  names: readonly string[];
-} & EditorProps) {
-  const preferences = usePreferences();
-  const providers = useProviderNames();
-  const [provider, setProvider] = useState<Provider>(
-    initial?.provider ?? ids.find((id) => preferences[id].enabled) ?? "claude",
-  );
-  const [name, setName] = useState(initial?.name ?? "");
-  const [model, setModel] = useState(initial?.model ?? "");
-  const [mode, setMode] = useState<PermissionMode>(initial?.mode ?? "ask");
-  const [effort, setEffort] = useState<NonNullable<TurnOptions["effort"]> | "auto">(
-    initial?.effort ?? "auto",
-  );
-  const [selected, setSelected] = useState(initial?.skills ?? []);
-  const [prompt, setPrompt] = useState(initial?.prompt ?? "");
-  const pref = preferences[provider];
-  const profile = useAtomValue(useProviderAtom(provider, false));
-  const models = allModels(
-    AsyncResult.isSuccess(profile) && profile.value.models.length
-      ? { ...pref, models: profile.value.models }
-      : pref,
-  ).filter((m) => !pref.hidden.includes(m.id));
-  const save = useAtomSet(savePresetAtom, { mode: "promiseExit" });
-  const remove = useAtomSet(deletePresetAtom, { mode: "promiseExit" });
-  const { submit, error, busy } = useMutation(done);
-  const issue =
-    !initial && names.includes(name.trim())
-      ? "A preset with that name already exists."
-      : model && !models.some((m) => m.id === model)
-        ? "Choose an available model."
-        : "";
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (issue || busy) return;
-        void submit(
-          save({
-            projectId,
-            preset: {
-              provider,
-              name: name.trim(),
-              mode,
-              skills: selected,
-              prompt,
-              ...(model ? { model } : {}),
-              ...(effort === "auto" ? {} : { effort }),
-            },
-          }),
-        );
-      }}
-    >
-      <fieldset disabled={busy} className="space-y-4">
-        <label className="block">
-          Preset name
-          <input
-            name="presetName"
-            required
-            maxLength={64}
-            readOnly={!!initial}
-            placeholder="Review gameplay"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
-            Provider
-            <Select
-              label="Preset provider"
-              value={provider}
-              items={ids.map((id) => ({ value: id, label: providers[id] }))}
-              onValueChange={(id) => {
-                setProvider(id);
-                setModel("");
-              }}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            Model
-            <Select
-              label="Preset model"
-              value={model}
-              items={[
-                { value: "", label: "Provider default" },
-                ...models.map((m) => ({ value: m.id, label: m.name })),
-              ]}
-              onValueChange={setModel}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            Reasoning
-            <Select
-              label="Preset effort"
-              value={effort}
-              items={efforts}
-              onValueChange={setEffort}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            Permissions
-            <Select label="Preset permissions" value={mode} items={modes} onValueChange={setMode} />
-          </div>
-        </div>
-        <div className="text-xs text-muted">
-          {mode === "ask"
-            ? "Approve individual edits, shell requests and hub tools."
-            : "Inspect code and read project memory. Changes and elevated commands are blocked."}
-        </div>
-        <label className="block">
-          Starting prompt
-          <textarea
-            className="mt-2 block w-full resize-y"
-            rows={3}
-            maxLength={12000}
-            name="starter"
-            placeholder="Describe the first task. You can edit it before sending."
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-          />
-        </label>
-        <div>
-          Project skills <span className="text-muted">· {selected.length} selected</span>
-        </div>
-        <div className="max-h-32 overflow-auto rounded-lg border border-line p-2">
-          {!skills.length && !selected.length && (
-            <p className="p-1 text-muted">This project has no installed skills.</p>
-          )}
-          {Array.from(new Set([...skills, ...selected])).map((skill) => (
-            <label
-              key={skill}
-              className="flex items-center gap-2 rounded px-2 py-1 text-[13px] hover:bg-raised"
-            >
-              <input
-                type="checkbox"
-                className="!m-0 size-3.5 !w-3.5 flex-none accent-ember"
-                checked={selected.includes(skill)}
-                onChange={(event) =>
-                  setSelected(
-                    event.target.checked
-                      ? [...selected, skill]
-                      : selected.filter((s) => s !== skill),
-                  )
-                }
-              />
-              {skill}
-              {!skills.includes(skill) && " (missing)"}
-            </label>
-          ))}
-        </div>
-        <Actions
-          cancel={done}
-          remove={
-            initial ? () => void submit(remove({ projectId, name: initial.name })) : undefined
-          }
-          label="Save preset"
-          error={issue || error}
-          busy={busy}
-        />
-      </fieldset>
-    </form>
-  );
-}
-
-function Presets({ projectId }: { projectId: ProjectId }) {
-  const data = useAtomValue(presetsAtom(projectId));
-  const refresh = useAtomRefresh(presetsAtom(projectId));
-  const [editor, edit] = useState<AgentPreset | null>();
-  const providers = useProviderNames();
-  if (AsyncResult.isFailure(data)) return <p role="alert">{describe(data.cause)}</p>;
-  if (!AsyncResult.isSuccess(data)) return <p>Loading presets…</p>;
-  const { presets, skills } = data.value;
-  if (editor !== undefined)
-    return (
-      <PresetEditor
-        projectId={projectId}
-        initial={editor}
-        names={presets.map((p) => p.name)}
-        skills={skills}
-        done={() => {
-          refresh();
-          edit(undefined);
-        }}
-      />
-    );
-  return (
-    <>
-      <p className="mb-4 text-muted">
-        Reuse an agent setup for new threads in this project. Changes leave existing threads intact.
-      </p>
-      {presets.map((p) => (
-        <button className="row gap-3 !py-3" key={p.name} onClick={() => edit(p)}>
-          <ProviderMark id={p.provider} size={18} />
-          <span className="min-w-0 flex-1 truncate text-left">
-            {p.name}
-            <span className="block truncate text-xs text-muted">
-              {providers[p.provider]} · {p.model || "Default"} ·{" "}
-              {p.mode === "ask" ? "Ask first" : "Review only"} · {p.skills.length} skills
-            </span>
-          </span>
-          <ChevronRight size={14} />
-        </button>
-      ))}
-      <button className="secondary mt-3" onClick={() => edit(null)}>
-        <Plus size={14} />
-        New preset
-      </button>
-    </>
-  );
-}
-
 const kinds = [
   { value: "decision", label: "Decision" },
   { value: "convention", label: "Convention" },
@@ -447,31 +214,26 @@ export function ProjectTools({
   projectId: ProjectId;
   threads: readonly Thread[];
 }) {
-  const [panel, setPanel] = useState<"memory" | "presets">();
+  const [open, setOpen] = useState(false);
   return (
-    <div className="mt-auto border-t border-line pt-2">
-      <button className="row gap-2" onClick={() => setPanel("memory")}>
+    <div className="border-t border-sidebar-line pt-1.5">
+      <button
+        className="row py-1.5 text-sidebar-muted hover:bg-selection hover:text-selection-ink"
+        onClick={() => setOpen(true)}
+      >
         <BookOpen size={15} />
         Project memory
       </button>
-      <button className="row gap-2" onClick={() => setPanel("presets")}>
-        <SlidersHorizontal size={15} />
-        Agent presets
-      </button>
-      {panel && (
+      {open && (
         <Modal
           wide
           open
-          dismiss={() => setPanel(undefined)}
-          title={panel === "memory" ? "Project memory" : "Agent presets"}
-          icon={panel === "memory" ? <BookOpen size={16} /> : <SlidersHorizontal size={16} />}
+          dismiss={() => setOpen(false)}
+          title="Project memory"
+          icon={<BookOpen size={16} />}
         >
           <div className="max-h-[calc(100vh-160px)] overflow-y-auto p-5">
-            {panel === "memory" ? (
-              <Memory projectId={projectId} threads={threads} />
-            ) : (
-              <Presets projectId={projectId} />
-            )}
+            <Memory projectId={projectId} threads={threads} />
           </div>
         </Modal>
       )}

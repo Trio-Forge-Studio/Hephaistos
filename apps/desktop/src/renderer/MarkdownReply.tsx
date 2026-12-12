@@ -26,8 +26,8 @@ function CopyButton({
         code
           ? "toolbar"
           : children
-            ? "text-ember underline underline-offset-2"
-            : "icon absolute -top-1 right-0 text-muted opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100"
+            ? "text-mark underline underline-offset-2"
+            : "icon mt-1 -ml-1 size-6"
       }
       aria-label={children ? undefined : label}
       title={children ? label + " · " + value : label}
@@ -61,8 +61,8 @@ const components: Partial<Components> = {
     const code = source?.type === "text" ? source.value : "";
     const streaming = node?.properties.dataMarkdownIncomplete !== undefined;
     return (
-      <div className="overflow-hidden rounded-lg border border-line bg-panel">
-        <div className="flex items-center justify-between border-b border-line py-1 pr-1.5 pl-3 text-xs text-muted">
+      <div className="overflow-hidden rounded-lg border border-line bg-panel text-panel-ink">
+        <div className="flex items-center justify-between border-b border-line py-1 pr-1.5 pl-3 text-xs text-panel-muted">
           <span className="truncate font-mono">{language || "text"}</span>
           <CopyButton code value={code} />
         </div>

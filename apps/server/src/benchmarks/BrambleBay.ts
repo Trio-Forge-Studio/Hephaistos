@@ -187,26 +187,6 @@ function seed(home: string, template: string, artifacts: string) {
     const binary = yield* io(() => readFile(place));
     assert(binary.byteLength > 0);
     const placeSha256 = createHash("sha256").update(binary).digest("hex");
-    const reviewer = {
-      name: "Inspect catches",
-      provider: "codex",
-      mode: "review",
-      effort: "high",
-      skills: ["game-verification"],
-      prompt: "Review the catch radius.",
-    } as const;
-    const builder = {
-      name: "Tune rewards",
-      provider: "claude",
-      mode: "ask",
-      effort: "medium",
-      skills: ["game-engineering"],
-      prompt: "Check the nest reward.",
-    } as const;
-    if (verify) {
-      for (const preset of [builder, reviewer])
-        yield* client.savePreset({ projectId: project.id, preset });
-    }
     const threadStart = performance.now();
     const [claude, codex] = yield* Effect.all(
       [
@@ -214,13 +194,11 @@ function seed(home: string, template: string, artifacts: string) {
           projectId: project.id,
           title: "Nest rewards",
           provider: "claude",
-          ...(verify ? { presetName: builder.name } : {}),
         }),
         client.createThread({
           projectId: project.id,
           title: "Feeding and aim",
           provider: "codex",
-          ...(verify ? { presetName: reviewer.name } : {}),
         }),
       ],
       { concurrency: "unbounded" },
@@ -232,8 +210,6 @@ function seed(home: string, template: string, artifacts: string) {
     assert.notEqual(claude.branch, codex.branch);
     assert.equal(claude.baseCommit, codex.baseCommit);
     if (verify) {
-      assert.deepEqual(saved.find((t) => t.id === claude.id)?.preset, builder);
-      assert.deepEqual(saved.find((t) => t.id === codex.id)?.preset, reviewer);
       const note = yield* client.saveFact({
         projectId: claude.projectId,
         fact: {
@@ -246,7 +222,7 @@ function seed(home: string, template: string, artifacts: string) {
         .watchMemory({ projectId: codex.projectId })
         .pipe(Stream.take(1), Stream.runCollect);
       assert.deepEqual(facts, [note]);
-      console.log("Both presets and shared project memory verified.");
+      console.log("Shared project memory verified.");
     }
     const changes = (thread: Thread) => client.threadChanges({ threadId: thread.id });
     for (const thread of [claude, codex]) assert.equal(yield* changes(thread), "");
@@ -338,7 +314,7 @@ try {
       digest,
       measuredAt: new Date().toISOString(),
       verifiedWorktreeEdits: verify,
-      verifiedPresetsAndMemory: verify,
+      verifiedProjectMemory: verify,
       studio,
       ...result,
     };

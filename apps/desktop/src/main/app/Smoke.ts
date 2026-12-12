@@ -56,8 +56,18 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     });
   };
   const find = (selector) => document.querySelector(selector);
+  const optionNamed = name => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent===name);
+  const choose = async (label,value)=>{
+    const trigger=find('[aria-label="'+label+'"]');
+    if(trigger.innerText.includes(value))return;
+    trigger.click();
+    await waitFor(()=>optionNamed(value));
+    optionNamed(value).click();
+    await waitFor(()=>!find('[role="option"]')&&trigger.textContent.includes(value));
+  };
   const fill = (input, value) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value").set.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const tabs = '[aria-label="Open projects"] [role="tab"]';
@@ -65,10 +75,19 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const modal = '[role="dialog"]';
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
+  const artwork = 'button[aria-label="Edit project artwork"]';
+  const root = document.documentElement;
+  const prompt = () => find('textarea[name="prompt"]');
+  const typeMessage = text => fill(prompt(), text);
+  const firstMessage = "Show the player a counter when they join.";
   await waitFor(() => find(switcher));
   if (${reopen}) {
     await waitFor(() => find(active)?.textContent === "Renamed Game" &&
-      find('[name="prompt"]')?.checkVisibility() && document.body.innerText.includes("Counter updates"));
+      prompt()?.checkVisibility() && find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
+      find('[role="log"]')?.textContent.includes("Counter ready"));
+    await waitFor(() => find(artwork));
+    if (root.dataset.theme !== "indigo" || root.dataset.mode !== "dark")
+      throw new Error("The selected palette did not survive restart");
   } else {
     await waitFor(() => find("h1")?.innerText === "Create your first game");
   }
@@ -81,7 +100,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (!windows) return;
     const overlay=navigator.windowControlsOverlay;
     const area=overlay?.getTitlebarAreaRect();
-    const settings=find('header button[aria-label="Settings"]').getBoundingClientRect();
+    const settings=(find('header button[aria-label="Settings"]') ?? find('header button[aria-label="New project"]')).getBoundingClientRect();
     if (!overlay?.visible || !area || area.width >= innerWidth || area.height < 30 ||
         settings.right > area.right || getComputedStyle(find("header")).webkitAppRegion !== (dialog?"no-drag":"drag") ||
         getComputedStyle(find(switcher)).webkitAppRegion!=="no-drag")
@@ -98,10 +117,65 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     find(modal + ' button[aria-label="Close"]').click();
     await waitFor(() => !find(modal));
   };
-  await waitFor(()=>buttonWithText("Add custom model"));
+  await waitFor(()=>buttonWithText("Create theme"));
   await afterPaint();
   const settingsMs = Math.round(performance.now() - settingsStart);
   checkCaption(true);
+  if (!find(modal+' [aria-label="Chat width"]') || !find(modal+' [aria-label="Interface font"]') ||
+      buttonWithText("Interface") || buttonWithText("Typography") || find('[aria-label="Show sidebar artwork"]'))
+    throw new Error("Appearance should contain interface and typography controls but no project artwork settings");
+  if (${reopen}) {
+    if (!find('[aria-label="Edit Smoke theme"]')) throw new Error("Missing custom theme after restart");
+    buttonWithText("Projects").click();
+    const visibility=()=>find('[aria-label="Show sidebar artwork"]');
+    await waitFor(()=>visibility()?.getAttribute("aria-checked")==="true");
+    visibility().click();
+    await waitFor(()=>!find(artwork) && visibility()?.getAttribute("aria-checked")==="false" && !visibility().hasAttribute("data-disabled"));
+    if (buttonWithText("Sky castle").getAttribute("aria-pressed") !== "true")
+      throw new Error("Hiding artwork should preserve the selected image");
+    visibility().click();
+    await waitFor(()=>find(artwork) && visibility()?.getAttribute("aria-checked")==="true");
+  } else {
+    if (buttonWithText("System").getAttribute("aria-pressed") !== "true")
+      throw new Error("A new profile should follow the system");
+    const size = find(modal+' [aria-label="Interface font size"]');
+    if (size.innerText !== "16 px" || getComputedStyle(root).fontSize !== "16px")
+      throw new Error("The interface should start at a 16 px base");
+    await choose("Interface font size", "14 px");
+    if (getComputedStyle(root).fontSize !== "14px")
+      throw new Error("The selected interface size should apply without an extra scale factor");
+    find(modal+' [aria-label="Reset typography"]').click();
+    await waitFor(()=>size.innerText==="16 px" && getComputedStyle(root).fontSize==="16px");
+    for (const [label, expected] of [["Light","rgb(255, 255, 255)"],["Dark","rgb(0, 0, 0)"]]) {
+      buttonWithText(label).click();
+      await afterPaint();
+      if (getComputedStyle(document.body).backgroundColor !== expected)
+        throw new Error("Incorrect canvas for "+label);
+      if(label==="Dark") {
+        const selected=find(modal+' [aria-current="page"]');
+        await Promise.all(selected.getAnimations().map(animation=>animation.finished));
+        if (getComputedStyle(find("header")).backgroundColor!==expected ||
+          getComputedStyle(find(modal+" aside")).backgroundColor!==expected ||
+          getComputedStyle(selected).backgroundColor!=="rgb(17, 17, 17)")
+          throw new Error("Default dark should have black chrome and a near-black selection");
+      }
+    }
+    buttonWithText("Create theme").click();
+    await waitFor(()=>buttonWithText("Save theme"));
+    fill(find(modal+" label input"),"Smoke theme");
+    fill(find('[aria-label="Accent hex"]'),"#88AADD");
+    await afterPaint();
+    buttonWithText("Save theme").click();
+    await waitFor(()=>find('[aria-label="Edit Smoke theme"]'));
+    if (getComputedStyle(root).getPropertyValue("--color-ember").trim().toLowerCase() !== "#88aadd")
+      throw new Error("Custom theme was not applied");
+    find('[aria-label="Use Indigo for dark mode"]').click();
+    await afterPaint();
+    if (root.dataset.theme !== "indigo" || find('[aria-label="Use Smoke theme for light mode"]').getAttribute("aria-pressed") !== "true")
+      throw new Error("Light and dark themes should be independent");
+  }
+  buttonWithText("Providers").click();
+  await waitFor(()=>buttonWithText("Add custom model"));
   const addModel = async (id) => {
     buttonWithText("Add custom model").click();
     await waitFor(()=>find('[aria-label="Model ID"]'));
@@ -141,7 +215,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
   };
   await closeDialog();
-  find('header button[aria-label="Usage"]').click();
+  find('button[aria-label="Usage"]').click();
   await waitFor(()=>buttonWithText("Limits")?.getAttribute("aria-pressed")==="true");
   await waitFor(()=>!find('[aria-label="Refresh usage"]')?.disabled, 35000);
   checkCaption(true);
@@ -149,11 +223,20 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const filter = find(modal+' [aria-label="Filter by provider"]');
   filter.click();
   await waitFor(()=>find('[role="option"]'));
-  const optionNamed = name => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent===name);
   optionNamed("Claude Code").click();
   await waitFor(()=>filter.textContent.includes("Claude Code") && !find('[role="option"]'));
   await closeDialog();
   const parent = ${JSON.stringify(parent)};
+  const checkDraft = async () => {
+    await waitFor(() => prompt()?.checkVisibility() && !find('[role="log"]'));
+    await afterPaint();
+    if (document.activeElement !== prompt() || prompt().value || find('nav [aria-current="true"]'))
+      throw new Error("Expected a focused, empty composer with no thread selected");
+    if (!prompt().form.querySelector('[aria-label="Provider and model"]') || find('[aria-label="Thread provider"]'))
+      throw new Error("Expected one provider and model picker in the composer");
+    if (!prompt().form.querySelector('button[type="submit"][aria-label="Send"]')?.disabled)
+      throw new Error("Send is enabled on an empty draft");
+  };
   if (parent) {
     document.querySelector('button[aria-label="New project"]').click();
     await waitFor(() => find(modal + " form"));
@@ -187,8 +270,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       open.click();
       await waitForCreation(opened);
     }
+    await checkDraft();
 
-    find('header button[aria-label="Settings"]').click();
+    await waitFor(()=>find('button[aria-label="Settings"]'));
+    find('button[aria-label="Settings"]').click();
+    await waitFor(()=>buttonWithText("Providers"));
+    buttonWithText("Providers").click();
     await waitFor(() => buttonWithText("Add custom model"));
     const claude = [...document.querySelectorAll(modal + " h3")].find(h => h.textContent === "Claude Code");
     claude.closest("button").click();
@@ -197,7 +284,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const projects = buttonWithText("Projects");
     if (!projects) throw new Error("Missing Projects in Settings");
     projects.click();
-    await waitFor(() => find(modal + ' input[type="file"]'));
+    await waitFor(() => buttonWithText("Sky castle"));
+    if(buttonWithText("None").getAttribute("aria-pressed")!=="true" || find(artwork))
+      throw new Error("New projects should start without artwork");
+    buttonWithText("Sky castle").click();
+    await waitFor(()=>find(artwork));
     const name = find("#project-name");
     fill(name, "Renamed Game");
     name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
@@ -257,7 +348,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const blob = await new Promise(resolve => canvas.toBlob(resolve));
     const transfer = new DataTransfer();
     transfer.items.add(new File([blob], "logo.png", { type: blob.type }));
-    const upload = find(modal + ' input[type="file"]');
+    const upload = find(modal + ' input[aria-label="Import project logo"]');
     upload.files = transfer.files;
     upload.dispatchEvent(new Event("change", { bubbles: true }));
     await waitFor(() => find(active + " img"));
@@ -276,7 +367,10 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const log = find('[role="log"]');
     const rows = () => log.querySelectorAll("[data-message]");
     const count = rows().length;
-    if (!log.textContent.includes("Saved reply 119") || log.textContent.includes("First prompt") ||
+    if (root.scrollHeight > innerHeight || root.scrollWidth > innerWidth)
+      throw new Error("The transcript should scroll inside the workspace");
+    if (!log.textContent.includes(firstMessage) || !log.textContent.includes("Counter ready") ||
+        !log.textContent.includes("Saved reply 119") || log.textContent.includes("First prompt") ||
         log.scrollHeight - log.clientHeight - log.scrollTop > 1)
       throw new Error("The saved conversation did not open on its latest page");
     if (log.querySelector("strong")?.textContent !== "Saved reply 119" ||
@@ -293,11 +387,9 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Loading older messages moved the reading position");
     log.querySelector("button")?.click();
     await waitFor(() => log.textContent.includes("First prompt"));
-    if (rows().length !== 242) throw new Error("Missing or repeated messages");
+    if (rows().length !== 244) throw new Error("Missing or repeated messages");
     if (!log.textContent.includes("Turn · 45 tokens") || !log.textContent.includes("Turn · 65 tokens")) throw new Error("Missing turn usage");
-    const draft = find('[name="prompt"]');
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(draft,"Unsent draft");
-    draft.dispatchEvent(new Event("input",{bubbles:true}));
+    typeMessage("Unsent draft");
     await afterPaint();
     find('button[aria-label="Close Renamed Game"]').click();
     await waitFor(() => !find(active));
@@ -321,20 +413,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   }
   if (game) {
     const sidebar = label => [...document.querySelectorAll('nav[aria-label="Threads"] button')].find(node=>node.textContent===label);
-    const enter = (name,value) => {
-      const field = find('[name="'+name+'"]');
-      const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      Object.getOwnPropertyDescriptor(prototype,"value").set.call(field,value);
-      field.dispatchEvent(new Event("input",{bubbles:true}));
-    };
-    const choose = async (label,value)=>{
-      const trigger=find('[aria-label="'+label+'"]');
-      if(trigger.innerText.includes(value))return;
-      trigger.click();
-      await waitFor(()=>optionNamed(value));
-      optionNamed(value).click();
-      await waitFor(()=>!find('[role="option"]')&&trigger.textContent.includes(value));
-    };
+    const enter = (name,value) => fill(find('[name="'+name+'"]'),value);
     await waitFor(()=>sidebar("Project memory"));
     sidebar("Project memory").click();
     await waitFor(()=>buttonWithText("New fact"));
@@ -347,45 +426,50 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     }
     await waitFor(()=>find(modal)?.innerText.includes("Increase once per click."));
     await closeDialog();
+    await waitFor(() => prompt()?.checkVisibility());
+    if (getComputedStyle(prompt()).fontSize !== "14px" || prompt().form.offsetWidth !== 736)
+      throw new Error("Expected 14 px prompt text in the default 736 px chat column");
+    const checkReviewSettings = () => waitFor(() =>
+      find('[aria-label="Permission mode"]')?.innerText.includes("Review only") &&
+      find('[aria-label="Reasoning effort"]')?.innerText.includes("High"));
     if(parent) {
-      await waitFor(()=>find('[name="threadName"]'));
-      const claudeTitle=find('[name="threadName"]');
-      fill(claudeTitle,"Project default");
-      claudeTitle.form.requestSubmit();
+      const sendFirst = async (message, title) => {
+        typeMessage(message);
+        await afterPaint();
+        const newline = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true });
+        prompt().dispatchEvent(newline);
+        await afterPaint();
+        if (newline.defaultPrevented || prompt()?.value !== message || prompt().disabled || prompt().readOnly)
+          throw new Error("Shift+Enter did not leave the draft editable");
+        prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        await waitFor(() => find('[role="alert"]') ||
+          (find('[role="log"]')?.textContent.includes("Counter ready") &&
+          !find('[role="log"] [role="status"]') &&
+          find('nav[aria-label="Threads"] button[aria-current="true"]')?.title === title &&
+          find('[aria-label="Conversation"] h2')?.textContent === title), 120000);
+        const log = find('[role="log"]');
+        if (find('[role="alert"]') || log?.querySelectorAll("[data-message]").length !== 2 ||
+            !log.textContent.includes(message) || prompt()?.value !== "" || find('[aria-label="Provider and model"]'))
+          throw new Error("First send failed: " + document.body.innerText.slice(0,400));
+      };
+      await waitFor(()=>find('[aria-label="Provider and model"]')?.innerText.includes("smoke-claude"));
+      await sendFirst("Plan the counter.", "Project default");
       await waitFor(()=>find('[aria-label="Claude Code model"]')?.innerText.includes("smoke-claude"),120000);
       find('button[aria-label="New thread"]').click();
-      await waitFor(()=>find('[name="threadName"]'));
-      const provider=find('[aria-label="Thread provider"]');
-      provider.click();
-      await waitFor(()=>optionNamed("Codex"));
-      optionNamed("Codex").click();
-      await waitFor(()=>provider.textContent.includes("Codex") && !find('[role="option"]'));
-      sidebar("Agent presets").click();
-      await waitFor(()=>buttonWithText("New preset"));
-      buttonWithText("New preset").click();
-      await waitFor(()=>find('[name="presetName"]'));
-      enter("presetName","Gameplay review");
-      await choose("Preset provider","Codex");
-      await choose("Preset effort","High");
-      await choose("Preset permissions","Review only");
-      enter("starter","Inspect the counter.");
-      find(modal+' input[type="checkbox"]').click();
-      buttonWithText("Save preset").click();
-      await waitFor(()=>buttonWithText("New preset"));
-      await closeDialog();
-      await waitFor(()=>find('[aria-label="Thread preset"]'));
-      await choose("Thread preset","Gameplay review");
-      const title=find('[name="threadName"]');
-      fill(title, "Counter updates");
-      title.form.requestSubmit();
+      await checkDraft();
+      await choose("Provider and model","Codex · Default");
+      await choose("Provider and model","smoke-claude");
+      await choose("Provider and model","Codex · Default");
+      await choose("Reasoning effort","High");
+      await choose("Permission mode","Review only");
+      await checkReviewSettings();
+      await sendFirst(firstMessage, "Counter updates");
     }
-    await waitFor(()=>find('[name="prompt"]')||find('[role="alert"]'),120000);
-    if(!find('[name="prompt"]')||!document.body.innerText.includes("Counter updates")) throw new Error("Thread did not open: "+document.body.innerText.slice(0,400));
+    await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates");
     if (find('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
-    if (!parent && find('[name="prompt"]').value !== "Unsent draft") throw new Error("Lost the thread draft");
+    if (!parent && prompt().value !== "Unsent draft") throw new Error("Lost the thread draft");
     if(!find('[aria-label="Codex model"]')||!find('[aria-label="Reasoning effort"]'))throw new Error("Missing Codex thread controls");
-    await waitFor(()=>find('[aria-label="Permission mode"]')?.innerText.includes("Review only")&&find('[aria-label="Reasoning effort"]')?.innerText.includes("High"));
-    if(find('[name="prompt"]').value!==(parent?"Inspect the counter.":"Unsent draft"))throw new Error("Incorrect initial prompt");
+    await checkReviewSettings();
     if (!parent) {
       await waitFor(()=>find('[aria-label="Thread usage"]')?.textContent === "110 tokens");
     }
@@ -405,8 +489,32 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const reviewError = find('[role="alert"]');
     if (reviewError) throw new Error("Cannot review the game: " + reviewError.textContent);
     if(!find(modal+' [name="apiKey"]') || !/^[a-f0-9]{40,64}$/.test(find(modal+" .font-mono").innerText)) throw new Error("The staging review did not show a commit");
-    find(modal+' button[aria-label="Close"]').click();
-    await waitFor(()=>!find(modal));
+    await closeDialog();
+    find('button[aria-label="New thread"]').click();
+    await checkDraft();
+    if (!parent) {
+      typeMessage("New idea");
+      await afterPaint();
+      find('nav button[title="Counter updates"]').click();
+      await waitFor(() => find('[role="log"]') && prompt());
+      if (prompt().value !== "Unsent draft") throw new Error("Draft leaked between threads");
+      find('button[aria-label="New thread"]').click();
+      await waitFor(() => prompt() && !find('[role="log"]'));
+      if (prompt().value !== "New idea") throw new Error("Lost the new thread draft");
+      find('button[aria-label="Close Renamed Game"]').click();
+      await waitFor(() => !find(active));
+      [...document.querySelectorAll("main button")].find(button => button.textContent.includes(game)).click();
+      await waitFor(() => prompt()?.checkVisibility());
+      await afterPaint();
+      if (document.activeElement !== prompt() || prompt().value !== "New idea")
+        throw new Error("Reopening a project did not focus its saved draft");
+      find('nav button[title="Counter updates"]').click();
+      await waitFor(() => find('[role="log"]') && prompt());
+    } else {
+      await Promise.all([...document.querySelectorAll("nav button")].flatMap(button =>
+        button.getAnimations().map(animation => animation.finished)
+      ));
+    }
   }
   await afterPaint();
   return { readyAt, settingsMs, projectsMs, title: document.title, appInfo, projectCount, text: document.body.innerText };

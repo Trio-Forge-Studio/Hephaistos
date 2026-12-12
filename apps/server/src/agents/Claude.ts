@@ -2,12 +2,67 @@ import type { CanUseTool, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { type AgentInput, output, validGateway } from "./Agent.ts";
+import {
+  type AgentInput,
+  output,
+  redactor,
+  titleInput,
+  titleInstructions,
+  validGateway,
+} from "./Agent.ts";
 import { claudeEnvironment } from "./Binaries.ts";
 export class ClaudeError extends Schema.TaggedError<ClaudeError>()("ClaudeError", {
   reason: Schema.Literals(["cancelled", "gateway", "authentication", "turn", "sdk"]),
   message: Schema.String,
 }) {}
+
+const credentials = () => [
+  process.env.ANTHROPIC_API_KEY,
+  process.env.ANTHROPIC_AUTH_TOKEN,
+  process.env.CLAUDE_CODE_OAUTH_TOKEN,
+];
+
+export const generateTitle = (cwd: string, project: string, prompt: string) =>
+  Effect.tryPromise({
+    try: async (signal) => {
+      const { query } = await import("@anthropic-ai/claude-agent-sdk");
+      signal.throwIfAborted();
+      const clean = redactor(credentials());
+      const abortController = new AbortController();
+      const stream = query({
+        prompt: titleInput(project, prompt, clean),
+        options: {
+          cwd,
+          env: claudeEnvironment(),
+          abortController,
+          model: "claude-haiku-5-5",
+          maxTurns: 1,
+          persistSession: false,
+          permissionMode: "dontAsk",
+          settingSources: [],
+          settings: { disableClaudeAiConnectors: true, disableAllHooks: true },
+          tools: [],
+          strictMcpConfig: true,
+          mcpServers: {},
+          systemPrompt: titleInstructions,
+        },
+      });
+      const cancel = () => abortController.abort();
+      signal.addEventListener("abort", cancel, { once: true });
+      try {
+        for await (const frame of stream) {
+          if (frame.type !== "result") continue;
+          if (frame.subtype === "success" && !frame.is_error) return clean(frame.result);
+          break;
+        }
+        return "";
+      } finally {
+        signal.removeEventListener("abort", cancel);
+        stream.close();
+      }
+    },
+    catch: () => new ClaudeError({ reason: "sdk", message: "Claude could not name the thread." }),
+  });
 
 function permissions(
   input: AgentInput,
@@ -146,11 +201,7 @@ export const run = (input: AgentInput) =>
       }
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
       signal.throwIfAborted();
-      const streamOutput = output(input, [
-        process.env.ANTHROPIC_API_KEY,
-        process.env.ANTHROPIC_AUTH_TOKEN,
-        process.env.CLAUDE_CODE_OAUTH_TOKEN,
-      ]);
+      const streamOutput = output(input, credentials());
       const { clean } = streamOutput;
       const abortController = new AbortController();
       const cancel = () => abortController.abort();

@@ -7,34 +7,14 @@ import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import { lazy, Suspense, useState, useRef } from "react";
 import { projectsAtom, projectUpdates } from "./atoms.ts";
+import { imageTypes, projectImage } from "./artworkImage.ts";
 import { visibleModels } from "./modelPreferences.ts";
 import { usePreferences } from "./providers.ts";
+import { ArtworkPicker } from "./ProjectArtwork.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { Select } from "./ui/select.tsx";
 
 const ProjectIconDialog = lazy(() => import("./ProjectIconDialog.tsx"));
-
-async function logo(file: File): Promise<ProjectIcon> {
-  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024)
-    throw new Error("Choose a PNG, JPEG or WebP up to 5 MB.");
-  const image = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 64;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Could not resize the logo.");
-    const scale = canvas.width / Math.max(image.width, image.height);
-    const w = image.width * scale,
-      h = image.height * scale;
-    ctx.drawImage(image, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
-    return Schema.decodeSync(ProjectIcon)({
-      kind: "logo",
-      src: canvas.toDataURL("image/png"),
-    });
-  } finally {
-    image.close();
-  }
-}
 
 export function ProjectPreferences({
   projects,
@@ -48,11 +28,11 @@ export function ProjectPreferences({
   if (!project)
     return (
       <p className="pref-content text-muted">
-        Create a project to customize its name, icon and default model.
+        Create a project to customize its name, icon, sidebar artwork and default model.
       </p>
     );
   return (
-    <div className="pref-content">
+    <div className="pref-content @container max-w-[calc(740px+4rem)]">
       <div className="mb-6 flex items-center gap-2 px-4 text-muted">
         Settings for
         <Select
@@ -135,6 +115,7 @@ function ProjectForm({ project }: { project: Project }) {
         </div>
         <IconPicker project={project} save={(icon) => save(setIcon(icon))} onError={setError} />
       </section>
+      <ArtworkPicker projectId={project.id} />
       <h3 className="mx-4 mt-7 mb-3 text-base">New threads</h3>
       <div className="pref-line rounded-xl border border-line bg-panel/40">
         <div>
@@ -225,14 +206,16 @@ function IconPicker({
           hidden
           ref={file}
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          aria-label="Import project logo"
+          accept={imageTypes.join(",")}
           onChange={async (event) => {
             const picked = event.target.files?.[0];
             event.target.value = "";
             if (!picked) return;
             setImporting(true);
             try {
-              await save(await logo(picked));
+              const src = await projectImage(picked, "logo");
+              await save(Schema.decodeSync(ProjectIcon)({ kind: "logo", src }));
             } catch {
               onError("Could not import that logo. Choose a valid PNG, JPEG or WebP up to 5 MB.");
             }

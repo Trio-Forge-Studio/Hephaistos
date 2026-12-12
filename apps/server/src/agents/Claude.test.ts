@@ -9,11 +9,12 @@ import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import { expect, it, vi, onTestFinished } from "vitest";
 
-import { ClaudeError, run } from "./Claude.ts";
+import { ClaudeError, generateTitle, run } from "./Claude.ts";
 import type { AgentEvent, AgentInput } from "./Agent.ts";
 
 const query = vi.hoisted(() => vi.fn<(params: { prompt: string; options: Options }) => unknown>());
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({ query }));
+vi.mock("./TitleCodex.ts", () => ({ generateTitle: () => Effect.succeed("Codex session") }));
 const result = {
   type: "result",
   subtype: "success",
@@ -49,6 +50,72 @@ function fixture(frames: (options: Options) => AsyncIterable<unknown>) {
   };
   return { input, controller, start, close, events };
 }
+
+it("names the conversation separately without tools, credentials in the prompt or a saved session", async () => {
+  const { start, close } = fixture(async function* () {
+    yield { ...result, result: "Counter speed " + token };
+  });
+  vi.stubEnv("ANTHROPIC_API_KEY", token);
+  try {
+    const title = await Effect.runPromise(generateTitle("home", "Counter", "Speed up " + token));
+    expect(title).toBe("Counter speed [redacted]");
+    const request = start.mock.calls[0]?.[0];
+    expect(request).toMatchObject({
+      prompt: JSON.stringify({ project: "Counter", message: "Speed up [redacted]" }),
+      options: {
+        cwd: "home",
+        maxTurns: 1,
+        persistSession: false,
+        tools: [],
+        permissionMode: "dontAsk",
+        strictMcpConfig: true,
+        settingSources: [],
+        settings: { disableClaudeAiConnectors: true, disableAllHooks: true },
+      },
+    });
+    expect(request?.options.mcpServers).toEqual({});
+    expect(request?.options.resume).toBeUndefined();
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("sends the title request only to the thread provider", async () => {
+  const { start } = fixture(async function* () {
+    yield { ...result, result: "Claude session" };
+  });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const services = yield* makeServices("home", []);
+      expect(yield* services.generateTitle("codex", "Game", "Codex task")).toBe("Codex session");
+      expect(start).not.toHaveBeenCalled();
+      expect(yield* services.generateTitle("claude", "Game", "Claude task")).toBe("Claude session");
+      expect(start.mock.calls[0]?.[0].prompt).toBe(
+        JSON.stringify({ project: "Game", message: "Claude task" }),
+      );
+    }).pipe(Effect.scoped),
+  );
+});
+
+it("interrupting title generation cancels the SDK and closes its stream", async () => {
+  const started = Promise.withResolvers<AbortSignal>();
+  const { close } = fixture(async function* ({ abortController }) {
+    const signal = abortController!.signal;
+    started.resolve(signal);
+    await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+    yield result;
+  });
+  const controller = new AbortController();
+  const running = Effect.runPromise(generateTitle("home", "Counter", "Speed up"), {
+    signal: controller.signal,
+  });
+  const sdk = await started.promise;
+  controller.abort();
+  await expect(running).rejects.toBeDefined();
+  expect(sdk.aborted).toBe(true);
+  expect(close).toHaveBeenCalledOnce();
+});
 
 it("resumes in the worktree and reports successful edits once in result order", async () => {
   const { input, start, events, close } = fixture(async function* () {
@@ -229,7 +296,7 @@ it("streams a text block once and redacts a credential across chunks", async () 
   ]);
 });
 
-it("gives a Claude reviewer the selected skills and index but refuses writes, commands and staging requests", async () => {
+it("gives a Claude reviewer the project memory index but refuses writes, commands and staging requests", async () => {
   const home = await mkdtemp(join(tmpdir(), "hephaistos-claude-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
@@ -274,13 +341,6 @@ it("gives a Claude reviewer the selected skills and index but refuses writes, co
           branch: "test",
           baseCommit: "test",
           createdAt: "",
-          preset: {
-            provider: "claude",
-            name: "Review",
-            mode: "review",
-            prompt: "",
-            skills: ["game-verification"],
-          },
         },
         sessionId: undefined,
         prompt: "Inspect the score.",
@@ -296,6 +356,6 @@ it("gives a Claude reviewer the selected skills and index but refuses writes, co
   expect(params.options.tools).toEqual(["Read", "Glob", "Grep", "ToolSearch"]);
   expect(params.prompt).toContain("Show the streak");
   expect(params.prompt).not.toContain("Private detail.");
-  expect(params.prompt).toContain("game-verification/SKILL.md");
+  expect(params.prompt).toContain("Review only.");
   expect(params.prompt).toContain("Inspect the score.");
 });
