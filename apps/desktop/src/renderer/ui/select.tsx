@@ -1,10 +1,11 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import type { ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
 type SelectProps<T extends string> = {
   label: string;
   value: T;
-  items: { value: T; label: string }[];
+  items: { value: T; label: ReactNode }[];
   onValueChange: (value: T) => void;
   disabled?: boolean;
   variant?: "default" | "ghost";

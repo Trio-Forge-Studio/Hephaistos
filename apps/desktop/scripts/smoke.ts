@@ -121,7 +121,7 @@ function launch(first: boolean) {
         const folder = NodePath.join(workDirectory, "Smoke Game");
         if (
           report.projectCount !== 1 ||
-          !report.text.includes("Smoke Game") ||
+          !report.text.includes("Renamed Game") ||
           !report.text.includes("Counter updates") ||
           !NodeFS.existsSync(NodePath.join(folder, ".git", "HEAD"))
         )

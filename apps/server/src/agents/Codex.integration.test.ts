@@ -17,6 +17,7 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
     const home = await mkdtemp(join(root, "codex-test-"));
     const folder = join(home, "game");
     const thread: Thread = {
+      defaultModel: null,
       id: ThreadId.make(randomUUID()),
       projectId: ProjectId.make(randomUUID()),
       title: "Test",

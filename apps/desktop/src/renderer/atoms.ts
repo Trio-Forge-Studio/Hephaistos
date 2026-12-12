@@ -5,6 +5,7 @@ import type {
   MapAction,
   NewProject,
   ProjectId,
+  ProjectSettings,
   ThreadId,
   Provider,
   TurnOptions,
@@ -62,6 +63,14 @@ export const appInfoAtom = runtime
   .pipe(Atom.keepAlive);
 
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
+
+export const projectUpdates = Atom.family((projectId: ProjectId) => {
+  const field = <K extends keyof ProjectSettings>(key: K) =>
+    runtime.fn((value: Required<ProjectSettings>[K]) =>
+      Session.use(({ client }) => client.updateProject({ projectId, settings: { [key]: value } })),
+    );
+  return { name: field("name"), icon: field("icon"), defaultModel: field("defaultModel") };
+});
 
 export const createProjectAtom = runtime.fn((input: NewProject) =>
   Session.use(({ client }) => client.createProject(input)),

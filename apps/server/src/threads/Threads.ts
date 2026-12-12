@@ -186,6 +186,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
           title: title.trim(),
           preset: preset ?? null,
           provider,
+          defaultModel: provider === "claude" ? project.defaultModel : null,
           createdAt: new Date().toISOString(),
           ...tree,
         };

@@ -87,6 +87,7 @@ export const layer = (
         closeStudio: ({ threadId }) => studio.close(threadId),
         createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
+        updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
         serverInfo: () =>
           Effect.gen(function* () {
             const rows = yield* sql<{

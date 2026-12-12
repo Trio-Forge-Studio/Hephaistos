@@ -27,7 +27,14 @@ function fixture() {
   writeFileSync(join(folder, ".gitignore"), "ignored.txt\n");
   git(folder, "add", ".");
   git(folder, "commit", "-m", "base");
-  const project = { id: ProjectId.make(randomUUID()), name: "Game", createdAt: "", folder };
+  const project = {
+    id: ProjectId.make(randomUUID()),
+    name: "Game",
+    icon: { kind: "automatic" as const },
+    defaultModel: null,
+    createdAt: "",
+    folder,
+  };
   return { dataDirectory, project, threadId: randomUUID(), prepare: () => Effect.void };
 }
 

@@ -23,13 +23,49 @@ export {
 } from "./ipc.ts";
 export * from "./providers.ts";
 
+export const ProjectEmoji = Schema.String.check(
+  Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
+);
+
+export const ProjectIcon = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("automatic") }),
+  Schema.Struct({ kind: Schema.Literal("emoji"), value: ProjectEmoji }),
+  Schema.Struct({
+    kind: Schema.Literal("lucide"),
+    name: Schema.String.check(Schema.isPattern(/^[A-Z][A-Za-z0-9]{0,79}$/)),
+    color: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^#[a-fA-F0-9]{6}$/))),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("logo"),
+    src: Schema.String.check(
+      Schema.isMaxLength(32768),
+      Schema.isPattern(
+        /^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABA[A-Za-z0-9+/]+={0,2}$/,
+      ),
+    ),
+  }),
+]);
+export type ProjectIcon = typeof ProjectIcon.Type;
+
 export const Project = Schema.Struct({
   id: ProjectId,
   name: Schema.NonEmptyString,
+  icon: ProjectIcon,
+  defaultModel: Schema.NullOr(ModelId),
   folder: Schema.NonEmptyString,
   createdAt: Schema.String,
 });
 export type Project = typeof Project.Type;
+
+export const projectNameLimit = 255;
+export const ProjectSettings = Schema.Struct({
+  name: Schema.optionalKey(
+    Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(projectNameLimit)),
+  ),
+  icon: Schema.optionalKey(ProjectIcon),
+  defaultModel: Schema.optionalKey(Project.fields.defaultModel),
+});
+export type ProjectSettings = typeof ProjectSettings.Type;
 
 export const NewProject = Schema.Struct({
   name: Schema.String,
@@ -83,6 +119,7 @@ export const Thread = Schema.Struct({
   title: Schema.NonEmptyString,
   provider: Provider,
   preset: Schema.optionalKey(Schema.NullOr(AgentPreset)),
+  defaultModel: Schema.NullOr(ModelId),
   folder: Schema.NonEmptyString,
   branch: Schema.NonEmptyString,
   baseCommit: Schema.NonEmptyString,
@@ -288,6 +325,10 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("serverInfo", { success: ServerInfo }),
   Rpc.make("createProject", { payload: NewProject, success: Project, error: ProjectError }),
+  Rpc.make("updateProject", {
+    payload: { ...project, settings: ProjectSettings },
+    error: ProjectError,
+  }),
   Rpc.make("listProjects", { success: Schema.Array(Project) }),
 );
 

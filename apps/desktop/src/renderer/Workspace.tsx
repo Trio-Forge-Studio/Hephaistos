@@ -29,7 +29,7 @@ import { draftMessage } from "./drafts.ts";
 import { threadUsage, usageLabel } from "./threadUsage.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { Select } from "./ui/select.tsx";
-import { allModels } from "./modelPreferences.ts";
+import { visibleModels, threadModel } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { FileDiff, Zap, ArrowUp, Square, RefreshCw } from "lucide-react";
 import { Modal } from "./Dialogs.tsx";
@@ -372,12 +372,10 @@ function Chat({ thread }: { readonly thread: Thread }) {
   const providerProfile = useProviderAtom(thread.provider, false);
   const profile = useAtomValue(pref.enabled ? providerProfile : noProfile);
   const info = AsyncResult.isSuccess(profile) ? profile.value : null;
-  const options = allModels(info?.models.length ? { ...pref, models: info.models } : pref).filter(
-    (m) => !pref.hidden.includes(m.id),
-  );
-  const selected = options.find((m) => m.id === (settings.model ?? pref.preferred));
+  const options = visibleModels(info?.models.length ? { ...pref, models: info.models } : pref);
+  const model = settings.model ?? threadModel(options, pref.preferred, thread.defaultModel);
+  const selected = options.find((m) => m.id === model);
   const unavailable = !!settings.model && !selected;
-  const model = settings.model ?? selected?.id ?? "";
   const fast = !!selected?.fast && !!settings.fast;
   const source = conversationAtom(threadId);
   const state = useAtomValue(source, (result) =>

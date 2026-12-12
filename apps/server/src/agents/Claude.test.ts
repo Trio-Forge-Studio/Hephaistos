@@ -265,6 +265,7 @@ it("gives a Claude reviewer the selected skills and index but refuses writes, co
         );
       yield* services.run({
         thread: {
+          defaultModel: null,
           id: ThreadId.make(randomUUID()),
           projectId,
           title: "Review",

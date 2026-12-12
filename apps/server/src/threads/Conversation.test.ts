@@ -30,6 +30,7 @@ it.effect(
           projectId: ProjectId.make("game"),
           provider: "claude",
           title: "Test",
+          defaultModel: null,
           folder: "game",
           branch: "main",
           baseCommit: "test",

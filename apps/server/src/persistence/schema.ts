@@ -4,6 +4,8 @@ import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlit
 export const projects = sqliteTable("projects", {
   id: text().primaryKey(),
   name: text().notNull(),
+  icon: text({ mode: "json" }).notNull().default({ kind: "automatic" }),
+  defaultModel: text(),
   folder: text().notNull().unique(),
   createdAt: text().notNull(),
 });
@@ -32,6 +34,7 @@ export const threads = sqliteTable(
     provider: text({ enum: ["claude", "codex"] })
       .notNull()
       .default("claude"),
+    defaultModel: text(),
     folder: text().notNull().unique(),
     branch: text().notNull(),
     baseCommit: text().notNull(),
