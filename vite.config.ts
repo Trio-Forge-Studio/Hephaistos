@@ -6,7 +6,7 @@ const GENERATED = ["**/dist/**", "**/dist-electron/**", "**/node_modules/**", "p
 export default defineConfig({
   fmt: {
     // Drizzle Kit writes the migrations and their snapshots.
-    ignorePatterns: [...GENERATED, "apps/desktop/drizzle/**"],
+    ignorePatterns: [...GENERATED, "apps/server/drizzle/**"],
     sortPackageJson: {},
   },
   lint: {

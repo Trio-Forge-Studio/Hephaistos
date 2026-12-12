@@ -1,55 +1,71 @@
 # Hephaistos: product spec
 
-Status: draft of 11 December 2026. Nothing here is built yet.
+M0 is in progress. The Windows build has completed a real Claude edit, build and source check in a paired Studio. Staging publication still needs a human to approve an upload to a real staging place.
+
+The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
+
+Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
+
+Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub removes the owned Studio session and companion before opening another Studio. It verifies source sync, edit-mode Luau, logs and a viewport capture.
 
 ## What it is
 
-Hephaistos is a desktop hub where coding agents build a Roblox game from an empty folder to a published place. It holds the projects, the agents that work on them, the memory of each project, and the tools the agents need to check their own work and ship it.
+Hephaistos is a desktop hub where coding agents build a Roblox game and check their work before a human publishes it. The hub holds each game's project, agent threads, memory, and verification reports. Windows on Hezaerd's laptop comes first. [Commercial use](#commercial-use) lists what a wider release needs.
 
-It plays the same role as [Vibestarter](https://vibestarter.pro), and it aims to do the job much better. [Where we go further](#where-we-go-further) lists how. Two ideas carry most of it:
-
-- **Every agent works at full speed.** Each agent has its own worktree, place and Studio, so ten agents on one game do ten things at once. Vibestarter queues agents on a place, so more agents do not speed up one game.
-- **The tools decide, not the agent.** A playtest verdict comes from the tool, with evidence for every fact behind a PASS. [Lessons](lessons.md) records how the first Hephaistos did that.
+[Vibestarter](https://vibestarter.pro) is the comparison. Hephaistos gives each agent thread its own worktree and Studio session so threads can work on the same game at once. The playtest tool decides the verdict and records the evidence for every fact behind a PASS. [Lessons](lessons.md) records how the first Hephaistos proved those facts.
 
 ## The loop
 
-Everything in this spec serves one loop, from A to Z:
-
-1. **Create.** Make a new game from the template, in one click.
-2. **Spawn.** Start one or more agents on it, each with a task.
-3. **Build.** Each agent writes code in its own worktree. Hephaistos Sync, the hub's Studio plugin, syncs that worktree into its own Studio, and the agent reads and drives that Studio through the hub's tools.
-4. **Check.** The agents play the game in Studio and get a verdict.
-5. **Ship.** You review and press Accept, and the hub publishes the place to Roblox.
-
-The roadmap builds the thinnest version of the whole loop first, then makes each step deeper.
-
-The first user is Hezaerd, on a Windows laptop. Every choice below should still allow selling it later, and [Commercial use](#commercial-use) lists what that needs.
+1. **Create.** Make a new game from the template in one click.
+2. **Spawn.** Start one or more agent threads on the game, each with a task.
+3. **Build.** Each agent writes code in its own worktree. Rojo syncs the build to that thread's Studio. The agent controls that Studio through the hub's tools.
+4. **Check.** The playtest tool runs a scenario in Studio and returns a verdict with evidence.
+5. **Ship.** You review the build and approve publication to Roblox.
 
 ## Principles
 
-1. **A claim needs evidence.** "It works" means a tool gave PASS, and the report shows why. A build that compiles proves nothing about the game.
-2. **One owner for Studio.** The hub is the only thing that starts, uses and stops Studio. Agents ask the hub through tools. They never start Studio themselves.
-3. **Our own plugin, our own tools.** The hub talks to Studio only through its own plugin, [Hephaistos Sync](#hephaistos-sync). It uses neither Roblox's Studio MCP nor a third-party plugin, so a Studio update or a change in someone else's tool cannot break the loop without the hub's own checks catching it.
-4. **A human approves what leaves the machine.** Nothing is published without an explicit Accept in the hub.
-5. **Fixed versions.** Every dependency and every external tool has an exact version, and the hub checks it.
-6. **Agents stay swappable.** The hub drives agents through one adapter interface. Claude Code and Codex are the first two.
+1. **A claim needs evidence.** A passing playtest report shows what the tool observed in Studio.
+2. **The server owns managed Studio sessions.** Agents use the tool gateway to ask for a session. The server starts and stops its sessions through Forge.
+3. **Sync and Studio tools pair independently.** Rojo applies the worktree build. The Hephaistos companion plugin handles Studio tools. The server verifies both connections before it runs a tool against the synced place.
+4. **A human approves publication.** An explicit Accept in the hub authorizes each Roblox upload.
+5. **The hub checks exact versions.** Pin every dependency and external tool and rerun its checks when it changes.
+6. **Agent adapters are interchangeable.** Claude Code and Codex implement the same interface.
 
 ## Architecture
 
-```text
-Electron app
-├─ Renderer (UI)
-│   Projects, agent threads, approvals, reports, settings
-├─ Main process (Node)
-│   ├─ Project store       projects, threads, settings, memory (SQLite and files in app data)
-│   ├─ Agent runner        one adapter per agent: Claude Agent SDK, Codex SDK
-│   ├─ Tool gateway        MCP over HTTP on localhost, one endpoint per project
-│   ├─ Studio supervisor   rbx-forge sessions, one Studio and one sync server per thread
-│   ├─ Toolchain manager   rokit, Bun, rbx-forge, roblox-ts at pinned versions
-│   └─ Publisher           Open Cloud, behind an approval
-├─ Hephaistos Sync         our fork of Rojo: the sync server and the Studio plugin, with the hub's tools
-└─ Game projects on disk   each a git repository made from the template, one worktree per thread
-```
+The distribution target is one installer for the desktop app and local server. Today the launchers run these builds from the workspace. The desktop app owns the local server's lifetime.
+
+| Path                     | Responsibility                                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop`           | Electron main process, sandboxed preload, and React renderer. Owns windows, native APIs, and server supervision. |
+| `apps/server`            | Effect 4 services. Owns SQLite, Git worktrees, Claude Code, the tool gateway and Studio supervision.             |
+| `apps/studio-plugin`     | First-party Studio companion for the supervised edit place.                                                      |
+| `packages/game-template` | Pinned game starter, project instructions, skills and a clean-copy build check.                                  |
+| `packages/contracts`     | Effect schemas and RPC definitions shared by the UI and server.                                                  |
+
+The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately from the main process and preload. It ships with the shell and uses the preload to connect. A separate UI workspace would make sense if another client needed its own build and release cycle.
+
+### Desktop and server lifecycle
+
+Electron takes the single-instance lock for the data directory. It starts the server with its own executable under `ELECTRON_RUN_AS_NODE` and passes the data directory in `HEPHAISTOS_HOME`. The server binds an ephemeral port on `127.0.0.1` and applies pending SQLite migrations before accepting RPC calls. It sends the port and a fresh random credential over the private parent-child IPC channel.
+
+The sandboxed preload exposes bootstrap, a native folder picker and the staging confirmation dialog. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
+
+If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. Sessions that outlive the app would need a separate ownership and recovery policy.
+
+### Desktop workspace
+
+The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
+
+The server owns product operations. UI requests and agent tools use the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
+
+### Settings and usage
+
+Provider settings apply to all projects in the local profile. The desktop uses the pinned Codex app server and Claude Code CLI for local account status, sign-in and model discovery. Each provider owns its credentials. The provider panel saves display names, model visibility, favorites, ordering and custom IDs on this device. Favorites appear first. Fast mode labels reflect capabilities reported by the provider. Account changes and sign-out require confirmation because other apps can share the same CLI session. Claude Code uses the selected model on the next turn. Codex account and usage support precede its M1 thread runner.
+
+Ctrl+Shift+U opens Usage. Limits come from the connected accounts. Cost and Tokens summarize the selected providers’ local CLI sessions across projects. The server reads session files on demand and returns hourly token counts and model names. Conversation content stays out of these reports. Turning off usage access excludes that provider from new reports. The desktop shares account data between settings and limits, and shares each history period between cost and tokens. It keeps unused results for five minutes and refreshes results older than two minutes in the background on return. Refresh requests new data immediately.
+
+The cost view estimates standard API prices using a [models.dev](https://models.dev/api.json) snapshot from 11 December 2026. Rates in `prices.json` are USD per million uncached input, cache read, cache write and output tokens, in that order. Estimates exclude speed and long-context premiums and do not represent subscription charges. Unknown models contribute tokens only.
 
 ### Projects
 
@@ -58,7 +74,7 @@ A project is one game. It has:
 - **A folder on disk.** This is a git repository made from the template. The hub never stores its own state inside it, except for the agent instructions and skills it installs.
 - **A record in the hub.** This holds the name, the folder, the Roblox universe and place ids, settings, and agent presets.
 - **A memory.** See [Memory](#memory).
-- **Threads.** Each thread is one agent conversation with its own git worktree, always. Agents never edit the same files, and none waits for another to finish.
+- **Threads.** Each thread is one agent conversation with its own git worktree. Threads on one project can edit in parallel.
 
 The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on Windows.
 
@@ -87,7 +103,7 @@ Each project has a memory that both agents read and write. It uses the same shap
 
 ### Tool gateway
 
-The hub serves one MCP endpoint per project on `127.0.0.1`, with a random token per project. Both agents connect to it as a remote MCP server. Because the tools run inside the hub, the hub knows which project and thread called them and sends each call to that thread's Studio.
+The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread a credential scoped to that thread and revoke it when the thread ends. Derive the project and thread from the credential on each call. The gateway resolves the workspace and Studio from the server's ownership records.
 
 | Tool                | What it does                                                                         | Needs Studio |
 | ------------------- | ------------------------------------------------------------------------------------ | ------------ |
@@ -100,66 +116,56 @@ The hub serves one MCP endpoint per project on `127.0.0.1`, with a random token 
 | `memory_*`          | Reads, searches and writes the project memory.                                       | No           |
 | `publish_request`   | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
 
-- **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The four facts behind a PASS, the named INCONCLUSIVE reasons and their precedence carry over unchanged. The port from Rust to TypeScript is a rewrite with the same acceptance cases.
+- **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The server's TypeScript service carries over the four facts behind a PASS, the named INCONCLUSIVE reasons, and their precedence. Run the same acceptance cases.
 - **Scenarios keep the format of [Lessons](lessons.md#the-scenario-format).** The tool owns the control flow, and the file owns the Luau reads. They live in `scenarios/` in the game repository, outside `src/`.
-- **The `studio_*` tools go through Hephaistos Sync.** The hub sends each call to the plugin of the calling thread's Studio, so it can never reach another thread's Studio.
+- **The `studio_*` tools use the companion plugin.** The server sends each call to the companion connection owned by the authenticated thread.
 
 ### Studio supervisor
 
-- **One Studio per thread, with no fixed limit.** Each thread that needs Studio gets its own session on its own worktree: a place file, a Hephaistos Sync server on its own port, and an rbx-forge Studio. The hub starts a session on the first Studio call and keeps it open until the thread ends or the user closes it.
-- **Studio is visible.** The hub does not hide Studio windows, so you can watch each agent work. Each window shows which project and thread it belongs to.
-- **Memory is shown, not limited.** How many agents run at once depends on the machine. One Studio takes 2.1 to 2.9 GB once the NVIDIA shader cache is cleared, and two ran together on the 15 GB laptop (see [Lessons](lessons.md#memory)). The hub shows the memory of each Studio and the memory left. When too little is left, it warns before it starts another one. It never refuses one.
-- **Each call reaches the right Studio.** The hub knows each Studio by the session id its plugin reports (see [Hephaistos Sync](#hephaistos-sync)). It never acts on a Studio it did not start, and it never closes one.
-- **The hub starts rbx-forge outside any job object,** so a session survives as long as the hub needs it.
-- **Updates are visible.** When the Roblox installer runs, the hub says so and waits. It never reports a failure of the game instead.
+- **Start Studio on demand.** The first Studio tool call starts a session for the calling thread. Each session has a worktree, a place file, a Forge session, a Rojo server and port, and a companion connection. Keep the session open until the thread ends or the user closes it.
+- **Give each thread its own mutable state.** The server records the owning thread and session before launch and routes tool calls by that record. Scope process handles, build output, pairing data, and tool state to the session. Stage map exports separately for each worktree. The server acts only on Studios it started.
+- **Show each Studio.** The window identifies its project and thread. The UI shows each Studio's memory and the memory left, and warns before another launch when memory runs low. Two Studios ran together on the 15 GB laptop. With the NVIDIA shader cache cleared, one Studio used 2.1 to 2.9 GB of working set. [Memory findings](lessons.md#memory)
+- **Track processes through launch and quit.** Run Forge as `bun x forge` at the pinned version, outside the Windows job object that prevented detachment in the first Hephaistos. Record launches in progress so the supervisor can handle an interrupted launch. Stop owned sessions when the server shuts down.
+- **Report Studio updates.** If the Roblox installer interrupts a launch, show the update state and wait for recovery. [Studio launch findings](lessons.md#the-studio-loop)
 
-### Hephaistos Sync
+### Rojo sync and the companion plugin
 
-Hephaistos Sync is our fork of [Rojo](https://github.com/rojo-rbx/rojo), started from tag `v7.7.1` and renamed. It plays the part VibeStarter Sync plays for Vibestarter, and we own all of it: the sync server, the Studio plugin, and the protocol between them. Studio's own MCP and third-party plugins play no part.
+The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 and the managed sync plugin provided by Forge 2.4.1. On a [direct Studio launch](https://github.com/christopher-buss/rbx-forge/blob/v2.4.1/docs/studio.md#managed-rojo-plugin), Forge prepares the managed Rojo plugin. Its launch script creates a marker. The managed plugin consumes the marker and acknowledges initial sync through Forge's callback.
 
-- **Server.** It is the Rojo CLI, forked. The hub starts one per session, on its own port, on the thread's worktree. The same connection carries the sync and the tool calls, so a tool call always reaches the Studio of its own worktree.
-- **Plugin.** It is the Rojo plugin, forked. It applies the sync and runs the hub's Studio tools:
-  - reading the instance tree and properties;
-  - running Luau;
-  - reading the server and client output;
-  - capturing the viewport with `CaptureService`;
-  - starting and stopping a playtest, and driving input.
-- **Sync both ways, the whole place.** Vibestarter syncs code one way, and leaves the map, terrain and lighting out. Our goal is that the whole place lives in git: scripts, map, terrain and lighting. An edit in Studio then comes back to the worktree, so a map an agent builds is reviewed, merged and versioned like code. M1 decides the file format for the map and terrain.
-- **Pairing.** When the hub builds a session's place, it adds a session record outside the synced tree, holding the session id and the server port. On load, the plugin reads that record and connects to that session only. In a place with no record, such as one you open yourself, it does nothing. This replaces the bridge and the tag of pull request #25 (see [Lessons](lessons.md#parallel-studios)).
-- **One-time ids.** The hub accepts a plugin only for a session it started, and only while that Studio runs. The publisher builds from the commit, so a published place never holds a session record.
-- **Install.** The hub installs the plugin at first launch and after each hub update, in Studio's local plugins folder (`%LOCALAPPDATA%\Roblox\Plugins` on Windows). The plugin reports its version when it connects. On a mismatch, the hub reinstalls it and says which open Studios need a restart.
-- **Next to Rojo.** It has its own name, toolbar, settings and port range, so the stock Rojo plugin can stay installed.
-- **Source.** The fork lives in this repository, in `sync/`, next to the hub. One change can then touch the hub, the server and the plugin together. We merge upstream Rojo releases on purpose, never automatically. The Rust server builds on the laptop or the VPS, never on the Mac. The hub ships the built server and plugin.
-- **Checks for M0.**
-  - Whether rbx-forge can start our server in place of Rojo. If not, the hub starts the server itself and uses rbx-forge only for Studio.
-  - Whether Studio asks to allow the plugin's requests to `localhost`.
-  - Whether a capture still fails with `rbxtemp` beside another Studio. It did once in eight with robloxstudio-mcp.
+The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the viewport with `CaptureService`, and later drives playtests. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
+
+The server supplies session-specific pairing data outside the synced tree. A companion in a place without pairing data stays idle. The server accepts a companion only for a live session it created and rejects expired or mismatched pairing data. Build publish artifacts from an approved commit without session data.
+
+For the prototype, confirm Forge readiness through that callback and companion readiness through its separate handshake. Change a file in the worktree and read the synced result through the companion in the paired place. Check Studio's localhost permission prompt, coexistence of both plugins, and clean teardown. Consider a Rojo or Forge change only after the prototype identifies a gap.
+
+### Studio map edits
+
+The worktree owns scripts and other code. In M1, the server stages supported Studio map edits outside the live worktree, then shows the diff before applying it. Never run whole-place syncback against a live worktree. A stale snapshot can replace newer worktree files. Record the source revision and file hashes. Report conflicts if affected files changed since the edit began. Keep the pending Studio edits available for review and leave conflicting files intact. Exports never write scripts or overwrite code. The map file format, lighting coverage, and terrain representation remain open. Research terrain separately before promising a round trip.
 
 ### Toolchain manager
 
-The hub installs and checks the external tools at pinned versions, with rokit where it can.
+The hub installs and checks external tools at exact versions. On Windows x64 the hub downloads the pinned Bun and Rojo release archives directly, verifies their SHA-256 digests and checks both executable versions. This avoids GitHub API rate limits during setup. The template retains a Rokit manifest for standalone use.
 
-| Tool            | Version         | Use                                                   |
-| --------------- | --------------- | ----------------------------------------------------- |
-| rbx-forge       | 2.4.1           | Studio sessions                                       |
-| roblox-ts       | 3.0.0           | Compiler                                              |
-| Bun             | pinned          | Packages and scripts                                  |
-| Hephaistos Sync | same as the hub | Sync server and Studio plugin, forked from Rojo 7.7.1 |
+| Tool                | Version | Use                                      |
+| ------------------- | ------- | ---------------------------------------- |
+| Forge (`rbx-forge`) | 2.4.1   | Managed Studio launches and sync plugin  |
+| Rojo                | 7.7.1   | Worktree to Studio sync and place builds |
+| roblox-ts           | 3.0.0   | Game compiler                            |
+| Bun                 | 1.4.5   | Run Forge and game scripts               |
 
-These are the versions of 11 December 2026, and an upgrade is a deliberate change with its checks re-run.
+Upgrade a tool deliberately and rerun its acceptance checks.
 
 ### Skills and instructions
 
-Each new game gets agent instructions and a skills pack.
+Each new game ships with Hephaistos game pack 1.0.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
 
 - **`AGENTS.md` and `CLAUDE.md`** give the commands, the rules of the template and the tool list.
-- **Engineering skills** come from pstack, through tristack. They cover the principles, TDD, Luau and TypeScript best practices, and verification skills.
-- **Roblox skills** come from tristack: `roblox-best-practices`, `-monetization`, `-retention`, `-discovery`, `-progression`, `-niches`, `-thumbnail`, and the `roblox-principle-*` rules, among them `leave-publishing-to-the-human` and `protect-player-saves`.
-- **The hub installs each skill** where each agent reads skills, at a pinned version of the pack. It updates the pack only when asked.
+- **Engineering and Roblox skills** cover feature design, TDD, TypeScript, Luau, verification, player saves, server authority, publishing and game design. The public starter uses its own guidance. Private plugin content stays outside the repository.
+- **Updates** apply to new games. Existing games retain their committed version until the user chooses to update.
 
 ### Game template
 
-The template starts from the old one (see [Lessons](lessons.md#the-game-template)): Flamework, Tether, Charm, Vide, Ripple, Janitor, rbx-log, ProfileStore behind an adapter, and oxlint with the `no-raw-text` rule. It leaves out the Jest specs and their ree runner until the offline checks come back, and it keeps the rules of the game in pure modules so that specs are easy to add then. It adds:
+The starter lives in `packages/game-template/template`. The hub creates a temporary folder, installs the frozen dependencies with the private toolchain and commits the starter before moving it into place. The template starts from the old one (see [Lessons](lessons.md#the-game-template)): Flamework, Tether, Charm, Vide, Ripple, Janitor, rbx-log, ProfileStore behind an adapter, and oxlint with the `no-raw-text` rule. It leaves out the Jest specs and their ree runner until the offline checks come back, and it keeps the rules of the game in pure modules so that specs are easy to add then. It adds:
 
 - `scenarios/` with a `boot` scenario that passes on a new game
 - Purchases granted once and recorded in the save
@@ -167,10 +173,11 @@ The template starts from the old one (see [Lessons](lessons.md#the-game-template
 
 ### Publisher
 
-- **Credentials.** The user creates an Open Cloud API key. The hub stores it with Electron `safeStorage` and never puts it in a project, a log or an agent prompt.
-- **Request.** An agent calls `publish_request`. The hub shows the commit, the diff since the last publish, the latest verdict of each scenario, and the renders.
-- **Accept.** Only a click in the hub publishes. The hub builds the place from the commit, uploads it to a staging place first, then to the live place on a second Accept.
-- **Record.** Each publish records the commit, the version number Roblox returns, and who accepted.
+- **Credentials.** The user creates an Open Cloud API key. The desktop stores it with Electron `safeStorage` after the first successful upload. The server uses it during an approved publish, and the credential stays out of projects, logs, and agent prompts.
+- **Request.** An agent calls `publish_request`. The hub shows the commit and the diff since the last publish. For the first publish it compares against the initial commit. The user can also open a review directly from a thread. The dialog flags missing evidence until scenario verdicts and renders are available.
+- **Accept.** The native dialog shows the target IDs and commit. Accept passes the request and key over the parent process channel. The server verifies the pending request, builds the reviewed commit and uploads it to staging. A project keeps its first successful staging destination. The agent can request review and wait for a decision. Only the desktop can authorize it. M3 adds a second Accept for the live place.
+- **Retry.** A failed build or a rejected key leaves the review open for another human decision. An uncertain upload expires the review. Check staging version history before requesting a fresh review.
+- **Record.** Each publish records the commit, the version number Roblox returns, and who accepted. The thread header shows the latest staging version.
 
 ## Stack
 
@@ -194,24 +201,13 @@ Every exact version is in one place, the catalog of `pnpm-workspace.yaml`. The C
 
 Three versions are held back on purpose:
 
-- **Node 24.23.0.** The hub has no server outside Electron, so all its code runs on the Node that Electron embeds: 24.23.0 in Electron 45.7.0. `.node-version` names the same version, so a unit test runs on the Node the app runs on. A newer Node would only run the tooling. Change the two together: `vp run smoke` fails when they differ.
+- **Node 24.23.0.** Electron 45.7.0 embeds Node 24.23.0, which also runs the local server under `ELECTRON_RUN_AS_NODE`. Tooling and tests use the same version from `.node-version`. Change Electron, `.node-version`, and `engines.node` together. `vp run smoke` checks the match.
 - **Vite+ 1.9.0.** `@effect/tsgo` 0.76.2 refuses the TypeScript build inside Vite+ 1.10.0.
 - **Drizzle ORM 1.0.0-rc.6.** It is a release candidate. No stable release has the Effect 4 driver for SQLite yet.
 
 ### Repository layout
 
-```text
-apps/
-  desktop/   The hub: main process, preload and renderer in one package
-sync/        Hephaistos Sync: the server and the Studio plugin (not imported yet)
-```
-
-The hub is one package with no separate server. It runs on one Windows machine, and no remote client and no other system is planned. The main process holds the services, and the renderer reaches them through a typed bridge:
-
-- `src/shared` holds the contract: the channel names and the schema of each result.
-- `src/main` answers each channel and encodes the result with its schema. It refuses a call that does not come from the hub's own window.
-- `src/preload` gives the page one function per channel, and nothing else of Electron.
-- `src/renderer` decodes each result with the same schema before it uses it.
+The [architecture table](#architecture) lists the current workspaces. Keep the product services in `apps/server`.
 
 ## Where we go further
 
@@ -219,15 +215,15 @@ The hub is one package with no separate server. It runs on one Windows machine, 
 
 | Area                 | Vibestarter 4.6.0                                                                                                                  | Hephaistos                                                                                                                                                             |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agents on one game   | One agent drives a place at a time, and the others wait in line. More agents do not speed up one game.                             | Each agent has its own worktree, place and Studio, so they all work at once (M1).                                                                                      |
-| Where agents run     | In an Ubuntu VM that reserves a little under half of the RAM, never less than 3 GB. It conflicts with VMware, VBS and anti-cheats. | On the host. The memory goes to Studios, and nothing conflicts. A sandbox is an option later.                                                                          |
-| Sync                 | One-way. The map, terrain and lighting are not synced, and Studio edits to scripts are overwritten.                                | Both ways, the whole place in git, through our Rojo fork (M1).                                                                                                         |
+| Agents on one game   | One agent drives a place at a time, and the others wait in line. More agents do not speed up one game.                             | Each thread has its own worktree, place, and Studio (M1).                                                                                                              |
+| Where agents run     | In an Ubuntu VM that reserves a little under half of the RAM, never less than 3 GB. It conflicts with VMware, VBS and anti-cheats. | On the host. A sandbox is an option later.                                                                                                                             |
+| Sync                 | One-way. The map, terrain and lighting are not synced, and Studio edits to scripts are overwritten.                                | Upstream Rojo syncs the build to Studio (M0). The server stages supported map edits for review before applying them (M1). Terrain remains open.                        |
 | Playtest verdict     | A PASS needs the console read and the latest build.                                                                                | A PASS needs four facts with evidence: the hash of each script, console markers, every step finished, every expected result true. INCONCLUSIVE has named reasons (M2). |
 | Multi-player tests   | 1 or 2 players, and no screenshots.                                                                                                | As many players as memory allows, with a capture per client (M4).                                                                                                      |
 | Previews             | UI, animation and effect previews in the app, which the docs call approximate.                                                     | Real Studio captures first, then rur and ror, measured against Studio (later).                                                                                         |
 | Existing games       | No import, and roblox-ts only.                                                                                                     | Import a Rojo project, in Luau or roblox-ts (M4).                                                                                                                      |
 | Permissions          | No approval per tool.                                                                                                              | Each tool call that needs approval shows in the hub (M1).                                                                                                              |
-| Versions             | Agent CLIs are not pinned.                                                                                                         | Every tool is pinned and checked, and an upgrade is deliberate (M0).                                                                                                   |
+| Versions             | Agent CLIs are not pinned.                                                                                                         | Pin and check the tools as they enter the product (M0 onward).                                                                                                         |
 | Memory               | A notes folder inside the game.                                                                                                    | A memory per project that both agents read and write, kept outside the repo and editable in the hub (M1).                                                              |
 | Usage                | AI quota is hidden.                                                                                                                | Cost and tokens per thread, where the agent reports them (M1).                                                                                                         |
 | Projects             | 8 open at most.                                                                                                                    | No fixed limit.                                                                                                                                                        |
@@ -245,20 +241,20 @@ After M3, Hephaistos catches up with the rest of Vibestarter, in this order:
 
 ## Roadmap
 
-Each milestone ends with a check that proves it, run on the laptop.
+Each milestone ends with a check on the laptop. The scaffold is the first part of M0. Its smoke test checks the rendered empty project list, diagnostics, and child process shutdown.
 
-| Milestone       | Scope                                                                                                                                                                                                                                                                                                         | Done when                                                                                                                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M0 The loop     | Electron app, project list, create a game from the template, toolchain manager, one Claude Code thread per project, the Studio supervisor with one session, Hephaistos Sync installed by the hub with sync and the Studio tools, the gateway with `build` and `studio_*`, and a Publish button with an Accept | From an empty hub: create a game, spawn an agent, the agent changes the game and shows the change in Studio, and an Accept publishes it to a staging place                                                      |
-| M1 Many agents  | Codex adapter, parallel threads, presets, permissions in the UI, cost per thread, memory and `memory_*`, one Studio per thread, sync both ways with the map in git                                                                                                                                            | Two threads, one per agent, work at once on one project. Each drives its own Studio, no Studio call reaches the other thread's Studio, and a part one agent places in Studio shows up as a file in its worktree |
-| M2 Proof        | `playtest` with the full verdict, scenarios in the template                                                                                                                                                                                                                                                   | The acceptance cases of the old engine give the same verdicts: PASS, each FAIL, each INCONCLUSIVE, the stale place                                                                                              |
-| M3 Ship well    | Staging then live, the review screen with diff, verdicts and screenshots for each thread's branch before it merges, publish records, the skills pack, and the template extras                                                                                                                                 | A game goes from a new folder to the live place with two Accepts, and the record names the commit                                                                                                               |
-| M4 Studio depth | Audits, device profiles, multi-player tests, filming, freeze detection, pause and resume, import of an existing Rojo project                                                                                                                                                                                  | See [To match](#to-match)                                                                                                                                                                                       |
-| M5 Assets       | Asset library, image, icon, sound and music generation, 3D, the game map                                                                                                                                                                                                                                      |                                                                                                                                                                                                                 |
-| M6 Go live      | Game page, thumbnails, release history and rollback, restarts, scheduled releases, several places                                                                                                                                                                                                             |                                                                                                                                                                                                                 |
-| M7 After launch | Analytics and community tools                                                                                                                                                                                                                                                                                 |                                                                                                                                                                                                                 |
+| Milestone         | Scope                                                                                                                                                                                                                                                   | Done when                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0 The loop       | Game template, pinned toolchain, one Claude Code thread and its worktree, one managed Studio session, upstream Rojo, the separate companion plugin, the MCP gateway with a thread credential and `build` and `studio_*`, and staging publish on Accept. | Create a game in an empty hub. An agent edits the game and proves that the edit reached its Studio. Forge and the companion each report ready through their own signal. The companion reads the edit. The human accepts publication to a staging place.                                                                                                                                  |
+| M1 Many agents    | Codex, parallel worktrees and Studios, presets, approvals, cost, project memory, and staged Studio map edits.                                                                                                                                           | Two threads on one game each change and query their own Studio while both run. Reject cross-session calls and keep an unrelated Studio open. Recheck captures with both sessions active. A part added in Studio appears in its owner's worktree after review. A conflicting map edit leaves the files intact and reports the conflict. A Studio script edit leaves worktree code intact. |
+| M2 Playtest proof | `playtest` with the full verdict and scenarios in the template.                                                                                                                                                                                         | The historical acceptance cases return the expected PASS, FAIL, and named INCONCLUSIVE outcomes, including the stale-place case. A PASS report has evidence for all four required facts.                                                                                                                                                                                                 |
+| M3 Ship well      | Staging then live, branch review with diffs, verdicts and screenshots, publish records, the skills pack, and template extras.                                                                                                                           | A new game reaches the live place after two Accepts. The publish record names the commit and the version that Roblox returns.                                                                                                                                                                                                                                                            |
+| M4 Studio depth   | Audits, device profiles, multi-player tests, filming, freeze detection, pause and resume, and existing Rojo project import.                                                                                                                             | Define the checks when M4 starts.                                                                                                                                                                                                                                                                                                                                                        |
+| M5 Assets         | Asset library, image, icon, sound, and music generation, 3D, and the game map.                                                                                                                                                                          | Define the checks when M5 starts.                                                                                                                                                                                                                                                                                                                                                        |
+| M6 Go live        | Game page, thumbnails, release history and rollback, restarts, scheduled releases, and several places.                                                                                                                                                  | Define the checks when M6 starts.                                                                                                                                                                                                                                                                                                                                                        |
+| M7 After launch   | Analytics and community tools.                                                                                                                                                                                                                          | Define the checks when M7 starts.                                                                                                                                                                                                                                                                                                                                                        |
 
-M4 to M7 get their "done when" checks when they start. Later, in no fixed order: offline checks, macOS, and a sandbox for agents.
+Offline checks, macOS, and an agent sandbox are later work.
 
 ### Offline checks, later
 
@@ -281,8 +277,8 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 ## Open decisions
 
-- How the hub talks to Codex: the SDK or the app-server protocol of the CLI.
-- How the map, terrain and lighting are stored as files for sync both ways.
-- How upstream Rojo releases are merged into `sync/`. `git subtree` is the first candidate.
-- How a thread's branch reaches the main branch: a merge in the hub after review, or a pull request.
-- Whether agents run on the host, as now, or in a sandbox later.
+- Choose the Codex SDK or the CLI app-server protocol.
+- Choose a file format and conflict model for staged map edits and decide which lighting edits it supports.
+- Research terrain capture, storage, and conflict handling before choosing a format.
+- Choose whether a reviewed thread branch merges in the hub or reaches the main branch through a pull request.
+- Decide whether to add an agent sandbox after the host workflow is in use.

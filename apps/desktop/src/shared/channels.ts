@@ -1,11 +1,4 @@
-// The sandboxed preload bundles this file, so it must not import anything.
-export const Channels = {
-  appInfo: "hephaistos:app.info",
-  listProjects: "hephaistos:projects.list",
-} as const;
-
-export type BridgeMethod = keyof typeof Channels;
-
-export type HubBridge = { readonly [Method in BridgeMethod]: () => Promise<unknown> };
-
-export const BRIDGE_GLOBAL = "hephaistos";
+export const BOOTSTRAP = "hephaistos:bootstrap";
+export const CHOOSE_FOLDER = "hephaistos:choose-folder";
+export const ACCEPT_STAGING = "hephaistos:accept-staging";
+export const DIM_CAPTION = "hephaistos:dim-caption";

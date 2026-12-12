@@ -5,6 +5,8 @@ import * as NodePath from "node:path";
 
 export const desktopDirectory = NodePath.resolve(import.meta.dirname, "..");
 export const repositoryRoot = NodePath.resolve(desktopDirectory, "..", "..");
+export const serverDirectory = NodePath.join(repositoryRoot, "apps/server");
+export const serverBundle = NodePath.join(serverDirectory, "dist/server.cjs");
 export const mainBundle = NodePath.join(desktopDirectory, "dist-electron", "main.cjs");
 export const preloadBundle = NodePath.join(desktopDirectory, "dist-electron", "preload.cjs");
 
@@ -40,7 +42,12 @@ export const ensureElectron = (): string => {
 };
 
 export const requireBundles = (): void => {
-  for (const bundle of [mainBundle, preloadBundle]) {
+  for (const bundle of [
+    mainBundle,
+    preloadBundle,
+    serverBundle,
+    NodePath.join(desktopDirectory, "dist/index.html"),
+  ]) {
     if (!NodeFS.existsSync(bundle)) {
       throw new Error(`${bundle} is missing. Run \`vp run build\` first.`);
     }

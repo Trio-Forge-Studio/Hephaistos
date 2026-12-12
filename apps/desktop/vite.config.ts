@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from "vite-plus";
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
+  "connect-src ws://127.0.0.1:*",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
@@ -65,7 +66,4 @@ export default defineConfig({
       deps: { neverBundle: ["electron"] },
     },
   ],
-  test: {
-    include: ["src/**/*.test.ts"],
-  },
 });

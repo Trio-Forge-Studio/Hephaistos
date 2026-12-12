@@ -8,13 +8,18 @@ Read [docs/spec.md](docs/spec.md) before you change anything. It holds the archi
 
 ```text
 apps/
-  desktop/          The hub, an Electron app
-    src/shared/     The bridge contract: channel names and result schemas
-    src/main/       The main process: Effect services and layers
-    src/preload/    The bridge that the page sees
-    src/renderer/   The React UI
-    scripts/        The dev, start and smoke launchers
-    drizzle/        SQL migrations, written by Drizzle Kit
+  desktop/          Electron shell, React UI and server lifecycle
+    src/main/       Window, native APIs, server supervision and bootstrap IPC
+    src/preload/    Sandboxed bootstrap for the renderer
+    src/renderer/   React UI and Effect atoms
+    src/shared/     Desktop bootstrap types and IPC channel
+    scripts/        Dev, start and smoke launchers
+  server/           Local Effect RPC server and product services
+    src/persistence/ SQLite and Drizzle schema
+    drizzle/        SQL migrations written by Drizzle Kit
+packages/
+  contracts/        Effect schemas, RPC definitions and client transport
+  game-template/    Locked Roblox game starter and clean-copy verification
 docs/
   spec.md           The product spec, the stack and the roadmap
   lessons.md        What the first Hephaistos proved
@@ -27,29 +32,30 @@ The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read
 
 Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It takes the Node version from `.node-version` and the pnpm version from `package.json`.
 
-| Command        | What it does                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| `vp install`   | Installs the dependencies                                                                          |
-| `vp run check` | Checks the format, the lint rules and the types                                                    |
-| `vp fmt`       | Fixes the format                                                                                   |
-| `vp run test`  | Runs the unit tests                                                                                |
-| `vp run build` | Builds the renderer, the main process and the preload                                              |
-| `vp run smoke` | Starts the built app on an empty data folder, checks what its window shows, and saves a screenshot |
-| `vp run dev`   | Starts the app with hot reload. Its data goes to `.hephaistos/`, never to the real data folder     |
-| `vp run start` | Starts the built app on the real data folder, `%APPDATA%\Hephaistos`                               |
+| Command                | What it does                                                                                       |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| `vp install`           | Installs the dependencies                                                                          |
+| `vp run check`         | Checks the format, the lint rules and the types                                                    |
+| `vp fmt`               | Fixes the format                                                                                   |
+| `vp run test`          | Runs the unit tests                                                                                |
+| `vp run build`         | Builds the local server, Electron main process, preload and renderer                               |
+| `vp run smoke`         | Starts the built app on an empty data folder, checks what its window shows, and saves a screenshot |
+| `vp run smoke:project` | Creates a temporary game and worktree, then checks the thread after restarting Electron            |
+| `vp run dev`           | Starts the app with hot reload. Its data goes to `.hephaistos/`, never to the real data folder     |
+| `vp run start`         | Starts the built app on the real data folder, `%APPDATA%\Hephaistos`                               |
 
 - `vp run check` must pass before a commit. A lint rule is an error or it is off.
-- `vp run smoke` needs `vp run build` first. It is the proof for any change to the main process, the preload or the bridge.
+- `vp run smoke` needs `vp run build` first. It is the proof for any change to the desktop, server or contracts.
 - pnpm does not download Electron's binary. The launchers download it on their first run.
-- To change the database, edit `apps/desktop/src/main/persistence/schema.ts`, then run `vp exec drizzle-kit generate --name <name>` in `apps/desktop`. Never edit a migration that is merged.
+- To change the database, edit `apps/server/src/persistence/schema.ts`, then run `vp exec drizzle-kit generate --name <name>` in `apps/server`. Never edit a migration that is merged.
 
 ## Code
 
 - **Effect 4, not Effect 3.** Many names changed. Read `apps/desktop/node_modules/effect/AGENTS.md` and the code next to yours before you write from memory. [t3code](https://github.com/pingdotgg/t3code) is the reference for an Electron app on Effect.
-- **Services.** A service is a `Context.Service` class with a `static readonly layer`. `src/main/main.ts` is the only place that puts the layers together.
+- **Services.** A service is a `Context.Service` class with a `static readonly layer`. Compose desktop layers in `apps/desktop/src/main/main.ts` and server layers in `apps/server/src/main.ts` and `apps/server/src/Server.ts`.
 - **Errors.** An error is a `Schema.TaggedError`. Main-process code uses no `try`, no `throw` and no `async`, except inside a callback that Electron calls.
-- **The bridge.** To add a call from the page to the main process, add the channel in `src/shared/channels.ts`, its result schema in `src/shared/contract.ts`, the handler in `src/main/app/Hub.ts`, and the function in `src/preload/preload.ts`. The preload imports nothing but `channels.ts` and Electron.
-- **One Node version.** The main process runs on the Node inside Electron, and `.node-version` names the same version for the tooling and the tests. When you update Electron, update `.node-version` and `engines.node` in `package.json` with it. `vp run smoke` fails when they differ.
+- **RPC.** Add each product operation to `packages/contracts/src/index.ts`, implement its handler in `apps/server/src/Server.ts`, and call it in `apps/desktop/src/renderer`. Server services have no Electron dependencies. Reserve desktop IPC for bootstrap and native actions. The preload imports only `channels.ts` and Electron.
+- **One Node version.** The desktop and its server run on the Node inside Electron, and `.node-version` names the same version for the tooling and the tests. When you update Electron, update `.node-version` and `engines.node` in `package.json` with it. `vp run smoke` fails when they differ.
 
 ## Rules
 

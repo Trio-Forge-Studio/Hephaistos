@@ -8,6 +8,12 @@ import * as Electron from "electron";
 
 import { AppPaths } from "../app/AppPaths.ts";
 
+export const captionOverlay = (dimmed: boolean) => ({
+  color: "#01000000",
+  symbolColor: dimmed ? "#898a90" : "#f3f1ed",
+  height: 40,
+});
+
 export class MainWindow extends Context.Service<
   MainWindow,
   {
@@ -32,13 +38,20 @@ export class MainWindow extends Context.Service<
         );
 
         const open = Effect.promise(async () => {
+          if (current !== undefined) {
+            await current.loadURL(rendererUrl);
+            return current;
+          }
           const window = new Electron.BrowserWindow({
             width: 1280,
             height: 800,
             minWidth: 960,
             minHeight: 600,
             show: false,
-            backgroundColor: "#0b0d10",
+            backgroundColor: "#141518",
+            ...(process.platform === "win32"
+              ? { titleBarStyle: "hidden", titleBarOverlay: captionOverlay(false) }
+              : {}),
             title: "Hephaistos",
             autoHideMenuBar: true,
             webPreferences: {
@@ -54,6 +67,7 @@ export class MainWindow extends Context.Service<
           });
           // The hub is the only page this window shows. Links open nothing until a feature needs them.
           window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+          window.webContents.on("will-redirect", (event) => event.preventDefault());
           window.webContents.on("will-navigate", (event, url) => {
             if (url !== rendererUrl) event.preventDefault();
           });
@@ -71,7 +85,8 @@ export class MainWindow extends Context.Service<
         const isTrustedSender = (event: Electron.IpcMainInvokeEvent) =>
           current !== undefined &&
           event.sender === current.webContents &&
-          event.senderFrame === current.webContents.mainFrame;
+          event.senderFrame === current.webContents.mainFrame &&
+          event.senderFrame.url === rendererUrl;
 
         return MainWindow.of({ open, focus, isTrustedSender });
       }),

@@ -1,0 +1,16 @@
+format = 1
+summary = "A new player sees the counter after their save loads."
+
+[[step]]
+id = "player-joins"
+timeout = 15
+wait_for = [{ server = '#game:GetService("Players"):GetPlayers() > 0' }]
+
+[[step]]
+id = "counter-syncs"
+timeout = 22
+wait_for = [{ text = "Count 0", at = "PlayerGui.Counter.Panel.Count" }]
+
+[[step]]
+id = "counter-visible"
+screenshot = "boot"

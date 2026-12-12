@@ -1,9 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "types": ["node", "vite/client"],
-    "jsx": "react-jsx"
+    "types": ["node"]
   },
-  "include": ["src", "scripts", "vite.config.ts", "drizzle.config.ts"]
+  "include": ["src/main", "src/preload", "src/shared", "scripts", "vite.config.ts"]
 }

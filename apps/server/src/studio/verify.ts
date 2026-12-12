@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
+import { inflateSync } from "node:zlib";
+import * as Effect from "effect/Effect";
+import { provision, versions } from "../toolchain/Toolchain.ts";
+import { readOwner } from "./Ownership.ts";
+import { createStudio, recoverStudio } from "./Studio.ts";
+
+const pluginSource = resolve("apps/studio-plugin/Companion.lua");
+if (process.argv[2] === "--launch-child") {
+  const [, , , home, id] = process.argv;
+  assert(home && id);
+  const studio = await createStudio({
+    dataDirectory: home,
+    threadId: id,
+    worktree: join(home, "worktrees", id),
+    env: process.env,
+    pluginSource,
+    desktop: "hidden",
+  });
+  console.log(studio.studio.pid);
+  process.exit(0);
+}
+
+const dataDirectory = await realpath(await mkdtemp(join(tmpdir(), "hephaistos-studio-")));
+const threadId = randomUUID();
+const worktree = join(dataDirectory, "worktrees", threadId);
+await mkdir(worktree, { recursive: true });
+let safe = true;
+try {
+  const { env } = await Effect.runPromise(provision(dataDirectory));
+  const user = env.USERPROFILE;
+  assert(user);
+  const run = (file: string, ...args: string[]) =>
+    promisify(execFile)(file, args, { cwd: worktree, env });
+  const probe = join(worktree, "Probe.luau");
+  const read = { path: ["ReplicatedStorage", "Probe"], properties: ["Source"] };
+  await run("git", "init", "--quiet");
+  await writeFile(
+    join(worktree, "package.json"),
+    JSON.stringify({ devDependencies: { "rbx-forge": versions["rbx-forge"] } }),
+  );
+  await writeFile(join(worktree, "rbx-forge.config.json"), JSON.stringify({ projectType: "luau" }));
+  await writeFile(
+    join(worktree, "default.project.json"),
+    JSON.stringify({
+      name: "HephaistosProbe",
+      tree: { $className: "DataModel", ReplicatedStorage: { Probe: { $path: "Probe.luau" } } },
+    }),
+  );
+  await writeFile(probe, "return 1");
+  await run("bun", "install", "--ignore-scripts");
+  safe = false;
+  const options = {
+    threadId,
+    dataDirectory,
+    worktree,
+    env,
+    pluginSource,
+    desktop: "hidden" as const,
+  };
+  if (process.argv.includes("--recover")) {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [import.meta.filename, "--launch-child", dataDirectory, threadId],
+      { env },
+    );
+    const pid = Number(stdout.trim());
+    assert(Number.isSafeInteger(pid) && pid > 0);
+    const owner = await readOwner(dataDirectory);
+    assert(owner);
+    const plugin = join(
+      user,
+      "AppData",
+      "Local",
+      "Roblox",
+      "Plugins",
+      `Hephaistos-${owner.sessionId}.lua`,
+    );
+    await access(plugin);
+    process.kill(pid, 0);
+    await recoverStudio(dataDirectory, env);
+    assert.equal(await readOwner(dataDirectory), undefined);
+    await assert.rejects(access(plugin), { code: "ENOENT" });
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    console.log("Recovered after owner exit. Studio PID, plugin and ownership record gone.");
+  }
+  const studio = await createStudio(options);
+  try {
+    console.log(
+      "Forge",
+      studio.studio.status,
+      "Rojo",
+      studio.rojo.status,
+      "port",
+      studio.rojo.port,
+    );
+    console.log("Companion", studio.companionVersion, "paired with the launched Rojo session");
+    await assert.rejects(createStudio(options), /recovery is pending/);
+    console.log("Rejected a second owner");
+    await assert.rejects(studio.query({ path: ["Absent"] }), /Missing child/);
+    assert.ok(
+      (await studio.query({ path: ["ReplicatedStorage"] })).children.some(
+        (child) => child.name === "Probe",
+      ),
+    );
+    assert.equal((await studio.query(read)).properties.Source, "return 1");
+    const edit = 'return "' + randomUUID() + '"';
+    await writeFile(probe, edit);
+    const deadline = Date.now() + 15000;
+    async function check(): Promise<void> {
+      const result = await studio.query(read);
+      if (result.properties.Source === edit || Date.now() > deadline) {
+        assert.equal(result.properties.Source, edit);
+        console.log("ModuleScript.Source changed from return 1 to", edit);
+        return;
+      }
+      await delay(250);
+      return check();
+    }
+    await check();
+    const marker = randomUUID();
+    const output = await studio.run(
+      `print("${marker}") return game.ReplicatedStorage.Probe.Source`,
+    );
+    assert.equal(output.output, edit);
+    console.log("Edit Luau read the synced source");
+    assert.ok((await studio.logs()).some((entry) => entry.message.includes(marker)));
+    console.log("Found unique print in Studio logs");
+    const capture = await studio.screenshot();
+    const png = Buffer.from(capture.data, "base64");
+    assert.equal(png.readUInt32BE(16), capture.width);
+    assert.equal(png.readUInt32BE(20), capture.height);
+    const rows = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+    assert.equal(rows.length, capture.height * (1 + 4 * capture.width));
+    assert.ok(new Set(rows).size > 16, "Expected a non-uniform viewport");
+    console.log("Captured PNG", capture.width, capture.height, png.length);
+    await assert.rejects(studio.run('error("intentional")'), /intentional/);
+    await assert.rejects(studio.run('return string.rep("x", 1048576)'), /exceeds/);
+    await assert.rejects(
+      studio.run('task.wait(12) workspace:SetAttribute("Late", true)'),
+      /timed out/,
+    );
+    await delay(3000);
+    assert.equal((await studio.run('return workspace:GetAttribute("Late")')).output, "nil");
+    console.log("Recovered from errors, large output and cancelled yielding Luau");
+  } finally {
+    await Promise.all([studio.close(), studio.close()]);
+    await assert.rejects(
+      access(
+        join(user, "AppData", "Local", "Roblox", "Plugins", `Hephaistos-${studio.sessionId}.lua`),
+      ),
+      { code: "ENOENT" },
+    );
+    await assert.rejects(studio.query(read), /offline/);
+    assert.throws(() => process.kill(studio.studio.pid, 0), { code: "ESRCH" });
+    console.log("Forge stopped. Studio PID exited.");
+    safe = true;
+  }
+} finally {
+  if (safe) await rm(dataDirectory, { recursive: true, force: true });
+  else console.error("Retained for diagnosis", worktree);
+}

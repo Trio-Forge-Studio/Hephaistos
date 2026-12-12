@@ -1,19 +1,31 @@
 # Hephaistos
 
-Hephaistos is a desktop hub where coding agents build a Roblox game, from an empty folder to a published place. It holds the projects, the Claude Code and Codex agents that work on them, a memory per project, and the tools that let an agent check its own work.
+Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Give Claude Code a task in a separate Git worktree, check the build in a Forge-managed Studio and review a commit before publishing to staging.
 
-The project restarted on 11 December 2026. The app shell is built: a window, a database, and a typed bridge between them. The first milestone, a game that goes from an empty hub to a published place, is not finished.
+M0 is in progress. One managed Studio can run at a time. The desktop and server have passed the live edit and sync check. A real staging upload still needs human approval.
 
 ## Run it
 
-Hephaistos runs on Windows. Install [Vite+](https://viteplus.dev), then:
+Install Git and [Vite+](https://viteplus.dev) on Windows x64. Run these commands from the repository root.
 
 ```sh
 vp install
 vp run dev
 ```
 
-[AGENTS.md](AGENTS.md) lists the other commands.
+Sign in to Claude Code for agent turns. Install Roblox Studio and sign in before opening a managed session. The hub provisions the pinned game tools on first use.
+
+| Shortcut                  | Action                  |
+| ------------------------- | ----------------------- |
+| Ctrl+N                    | Create a game           |
+| Ctrl+P                    | Find a project          |
+| Ctrl+Tab / Ctrl+Shift+Tab | Switch project tabs     |
+| Ctrl+W                    | Close a tab             |
+| Ctrl+,                    | Show system diagnostics |
+
+Open a thread and use **Request review** after committing the game changes. Enter the staging universe and place IDs and a staging-only Open Cloud key in the hub. Check the destination in the native dialog before choosing **Accept**. The first successful publication fixes that project's staging destination.
+
+[AGENTS.md](AGENTS.md) lists the build, test and smoke commands.
 
 | Document                                     | Content                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |

@@ -1,10 +1,9 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { BOOTSTRAP, CHOOSE_FOLDER, ACCEPT_STAGING, DIM_CAPTION } from "../shared/channels.ts";
 
-import { BRIDGE_GLOBAL, Channels, type HubBridge } from "../shared/channels.ts";
-
-const bridge: HubBridge = {
-  appInfo: () => ipcRenderer.invoke(Channels.appInfo),
-  listProjects: () => ipcRenderer.invoke(Channels.listProjects),
-};
-
-contextBridge.exposeInMainWorld(BRIDGE_GLOBAL, bridge);
+contextBridge.exposeInMainWorld("hephaistos", {
+  dimCaption: (dimmed: boolean) => ipcRenderer.invoke(DIM_CAPTION, dimmed),
+  acceptStaging: (input: unknown): Promise<unknown> => ipcRenderer.invoke(ACCEPT_STAGING, input),
+  chooseFolder: (): Promise<string | undefined> => ipcRenderer.invoke(CHOOSE_FOLDER),
+  bootstrap: () => ipcRenderer.invoke(BOOTSTRAP),
+});
