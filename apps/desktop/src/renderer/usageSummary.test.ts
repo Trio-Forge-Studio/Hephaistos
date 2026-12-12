@@ -38,3 +38,15 @@ it("fills unused hours with zero and excludes events outside the range", () => {
   expect(data.buckets[0]?.all.tokens).toBe(0);
   expect(data.all.tokens).toBe(19);
 });
+it("labels hourly and daily buckets in local time across midnight", () => {
+  const midnight = new Date(2026, 1, 15, 0);
+  const hour = Math.floor(midnight.getTime() / 3600000) * 3600000;
+  const hours = summarize([], 1, midnight).buckets;
+  const days = summarize([], 90, midnight).buckets;
+  expect(hours.at(-1)?.label).toBe(
+    new Date(hour).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+  );
+  expect(days.at(-2)?.label).toBe(
+    new Date(2026, 1, 14).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+  );
+});
