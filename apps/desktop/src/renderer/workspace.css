@@ -310,38 +310,36 @@
   }
 }
 
+.thread-chat:has(.model-control [aria-expanded="true"]) > h1 {
+  visibility: hidden;
+}
 .thread-composer {
+  border-radius: 19px;
+  padding: 14px 10px 10px;
+  border-color: color-mix(in srgb, currentColor 18%, transparent);
   box-shadow:
     0 4px 16px #0000000c,
     0 1px 2px #0000000c;
-  &:focus-within {
+  &:has(textarea:focus) {
+    border-color: color-mix(in srgb, var(--color-ember) 60%, var(--color-edge));
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ember) 12%, transparent);
   }
   & textarea {
     display: block;
     width: 100%;
-    min-height: 1lh;
+    min-height: 47px;
     max-height: 20vh;
     field-sizing: content;
     resize: none;
-    padding: 0 3px;
+    padding: 0 6px;
+    color: inherit;
+    font-size: 0.875rem;
     border: 0;
     outline: none;
     background: transparent;
-    line-height: 1.625;
+    line-height: 1.45;
     &::placeholder {
       color: var(--color-panel-muted);
-    }
-  }
-  & [data-slot="select-trigger"] {
-    color: inherit;
-    &:not(:hover) {
-      opacity: 0.75;
-    }
-    font-size: 0.8125rem;
-    gap: 5px;
-    &:hover {
-      color: var(--color-raised-ink);
     }
   }
 }
@@ -350,9 +348,10 @@
   display: grid;
   place-items: center;
   flex: none;
-  height: 32px;
-  width: 32px;
-  border-radius: 10px;
+  margin-left: auto;
+  height: 34px;
+  width: 34px;
+  border-radius: 50%;
   color: var(--color-on-ember);
   background: var(--color-ember);
   box-shadow:

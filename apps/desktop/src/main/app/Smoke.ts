@@ -453,9 +453,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => prompt()?.checkVisibility());
     if (getComputedStyle(prompt()).fontSize !== "14px" || prompt().form.offsetWidth !== 736)
       throw new Error("Expected 14 px prompt text in the default 736 px chat column");
+    const composerEffort = () => find('[aria-label="Composer effort"]');
+    const effortIs = value => composerEffort()?.getAttribute("aria-valuetext") === value;
     const checkReviewSettings = () => waitFor(() =>
       find('[aria-label="Permission mode"]')?.innerText.includes("Review only") &&
-      find('[aria-label="Reasoning effort"]')?.innerText.includes("High"));
+      effortIs("High"));
     if(parent) {
       const sendFirst = async (message, title) => {
         typeMessage(message);
@@ -481,18 +483,62 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await waitFor(()=>find('[aria-label="Claude Code model"]')?.innerText.includes("smoke-claude"),120000);
       find('button[aria-label="New thread"]').click();
       await checkDraft();
-      await choose("Provider and model","Codex · Default");
-      await choose("Provider and model","smoke-claude");
-      await choose("Provider and model","Codex · Default");
-      await choose("Reasoning effort","High");
-      await choose("Permission mode","Review only");
+      const model = () => find('[aria-label="Provider and model"]');
+      const search = () => find('[aria-label="Search models"]');
+      const press = (element, key) => element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      model().click();
+      await waitFor(search);
+      await afterPaint();
+      const pickerLeft = find('[aria-label="Model picker"]').getBoundingClientRect().left;
+      if (Math.abs(pickerLeft - prompt().form.getBoundingClientRect().left) > 1)
+        throw new Error("The model picker and composer should share a left edge");
+      find('[aria-label="Codex"]').click();
+      await waitFor(() => find('[aria-label="Codex"][aria-pressed="true"]'));
+      if (buttonWithText("Codex · Default")) throw new Error("Unexpected default model row");
+      find('button[aria-label="Add a custom model"]').click();
+      await waitFor(() => find('[aria-label="Model ID"]'));
+      fill(find('[aria-label="Model ID"]'), "smoke-codex");
+      await waitFor(() => !find('[aria-label="Add model"]').disabled);
+      find('[aria-label="Add model"]').click();
+      await waitFor(() => model().innerText.includes("smoke-codex") && !find('[aria-label="Model ID"]'));
+      fill(search(), "smoke-claude");
+      const rowEffort = () => find('[aria-label="smoke-claude effort"]');
+      await waitFor(rowEffort);
+      const favorite = () => find('[aria-label="Favorite smoke-claude"]');
+      if (favorite().getAttribute("aria-pressed") !== "true") favorite().click();
+      await waitFor(() => favorite()?.getAttribute("aria-pressed") === "true");
+      find('[aria-label="Favorites"]').click();
+      await waitFor(() => rowEffort() && find('[aria-label="Favorites"][aria-pressed="true"]'));
+      press(rowEffort(), "End");
+      await waitFor(() => model().innerText.includes("smoke-claude") && effortIs("High"));
+      find('[aria-label="Codex"]').click();
+      await waitFor(() => buttonWithText("smoke-codex"));
+      buttonWithText("smoke-codex").click();
+      await waitFor(() => model().innerText.includes("smoke-codex"));
+      model().click();
+      await waitFor(() => !search());
+      press(composerEffort(), "Home");
+      await waitFor(() => effortIs("Auto"));
+      const meter = composerEffort().getBoundingClientRect();
+      composerEffort().dispatchEvent(new PointerEvent("pointermove", {
+        bubbles: true, isPrimary: true, clientX: meter.right - 1, clientY: meter.top + meter.height / 2
+      }));
+      await afterPaint();
+      if (!effortIs("Auto") || !prompt().form.innerText.includes("High"))
+        throw new Error("Hover should preview High while leaving Auto selected");
+      press(composerEffort(), "End");
+      await waitFor(() => effortIs("High"));
+      if (search() || prompt().value) throw new Error("Changing composer effort opened the picker or edited the draft");
+      find('[aria-label="Permission mode"]').click();
+      await waitFor(() => buttonWithText("Review only"));
+      buttonWithText("Review only").click();
       await checkReviewSettings();
       await sendFirst(firstMessage, "Counter updates");
     }
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates");
     if (find('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
     if (!parent && prompt().value !== "Unsent draft") throw new Error("Lost the thread draft");
-    if(!find('[aria-label="Codex model"]')||!find('[aria-label="Reasoning effort"]'))throw new Error("Missing Codex thread controls");
+    if(!find('[aria-label="Codex model"]')||!composerEffort())throw new Error("Missing Codex thread controls");
     await checkReviewSettings();
     if (!parent) {
       await waitFor(()=>find('[aria-label="Thread usage"]')?.textContent === "110 tokens");

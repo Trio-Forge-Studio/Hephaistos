@@ -1,4 +1,4 @@
-import { ProjectTools, modes, efforts } from "./ProjectTools.tsx";
+import { ProjectTools } from "./ProjectTools.tsx";
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   Project,
@@ -35,7 +35,7 @@ import {
 } from "./drafts.ts";
 import { threadUsage, usageLabel } from "./threadUsage.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
-import { Select } from "./ui/select.tsx";
+import { ModelPicker } from "./ModelPicker.tsx";
 import { visibleModels, threadModel } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
@@ -46,7 +46,6 @@ import {
   LoaderCircle,
   FileDiff,
   RefreshCw,
-  Zap,
   Search,
   Settings,
   ShieldQuestionMark,
@@ -166,16 +165,16 @@ function NewThread({
   const busy = request.waiting;
   return (
     <section className="thread-chat overflow-y-auto" aria-label="New thread">
-      <div className="thread-dock my-auto">
-        <h1 className="mb-2 flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
-          <span>What should we build in</span>
-          <span className="flex min-w-0 max-w-full">
-            <span className="truncate font-semibold" title={project.name}>
-              {project.name}
-            </span>
-            ?
+      <h1 className="my-auto flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
+        <span>What should we build in</span>
+        <span className="flex min-w-0 max-w-full">
+          <span className="truncate font-semibold" title={project.name}>
+            {project.name}
           </span>
-        </h1>
+          ?
+        </span>
+      </h1>
+      <div className="thread-dock">
         <div className="space-y-3">
           <Composer
             draftKey={`draft:${project.id}`}
@@ -462,12 +461,13 @@ function Prompt({
   );
 }
 
-function useModels(id: Provider, active: boolean) {
+function useModelCatalog(id: Provider, active: boolean) {
   const pref = usePreferences()[id];
   const source = useProviderAtom(id, false);
   const profile = useAtomValue(active && pref.enabled ? source : noProfile);
   const models = AsyncResult.isSuccess(profile) ? profile.value.models : [];
-  return visibleModels(models.length ? { ...pref, models } : pref);
+  const preference = models.length ? { ...pref, models } : pref;
+  return { preference, models: visibleModels(preference) };
 }
 
 function Composer({
@@ -500,34 +500,18 @@ function Composer({
   const running = !!onStop;
   const mode = settings.mode ?? "ask";
   const hasDraft = useAtomValue(draftMessage(draftKey), (value) => !!value?.trim());
-  const models = {
-    claude: useModels("claude", provider === "claude" || !!onProviderChange),
-    codex: useModels("codex", provider === "codex" || !!onProviderChange),
+  const catalogs = {
+    claude: useModelCatalog("claude", provider === "claude" || !!onProviderChange),
+    codex: useModelCatalog("codex", provider === "codex" || !!onProviderChange),
   };
-  const options = models[provider];
+  const options = catalogs[provider].models;
   const model = settings.model ?? threadModel(options, pref.preferred, defaultModel);
   const selected = options.find((m) => m.id === model);
   const unavailable = !!settings.model && !selected;
   const fast = !!selected?.fast && !!settings.fast;
 
   const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
-  const choices = providers.flatMap((id) =>
-    [
-      { id: "", name: names[id] + " · Default" },
-      ...(id === provider && unavailable ? [{ id: model, name: model + " · Unavailable" }] : []),
-      ...models[id],
-    ].map((item) => ({
-      value: id + ":" + item.id,
-      provider: id,
-      model: item.id,
-      label: (
-        <span className="flex min-w-0 items-center gap-2">
-          <ProviderMark id={id} size={16} />
-          <span className="truncate">{item.name}</span>
-        </span>
-      ),
-    })),
-  );
+  const composer = useRef<HTMLDivElement>(null);
   const canSend = pref.enabled && !unavailable && !pending && !running && hasDraft;
   return (
     <form
@@ -552,62 +536,27 @@ function Composer({
           The saved model is unavailable. Choose a different model or enable it in Settings.
         </p>
       )}
-      <div className="thread-composer grid min-w-0 gap-3 rounded-2xl border border-edge bg-glass px-3 pt-3 pb-2 text-glass-ink backdrop-blur-md focus-within:border-ember">
+      <div
+        ref={composer}
+        className="thread-composer grid min-w-0 gap-2 border bg-glass text-glass-ink backdrop-blur-md"
+      >
         <Prompt draftKey={draftKey} name={name} pending={pending} promptRef={promptRef} />
-        <div className="flex items-center justify-between gap-2">
+        <div className="composer-controls flex items-center gap-1">
           {pref.enabled ? (
-            <div className="flex min-w-0 flex-wrap items-center gap-1">
-              <Select
-                variant="ghost"
-                label={onProviderChange ? "Provider and model" : name + " model"}
-                disabled={running || pending}
-                value={provider + ":" + model}
-                items={choices}
-                onValueChange={(value) => {
-                  const choice = choices.find((item) => item.value === value);
-                  if (!choice) return;
-                  const next = {
-                    mode,
-                    ...(settings.effort ? { effort: settings.effort } : {}),
-                    model: choice.model,
-                    fast: false,
-                  };
-                  if (choice.provider === provider) configure(next);
-                  else onProviderChange?.(choice.provider, next);
-                }}
-              />
-              <Select<"auto" | NonNullable<TurnOptions["effort"]>>
-                variant="ghost"
-                label="Reasoning effort"
-                disabled={running || pending}
-                value={settings.effort ?? "auto"}
-                onValueChange={(effort) =>
-                  configure({ mode, model, fast, ...(effort === "auto" ? {} : { effort }) })
-                }
-                items={efforts}
-              />
-              <Select
-                label="Permission mode"
-                variant="ghost"
-                disabled={running || pending}
-                value={mode}
-                items={modes}
-                onValueChange={(value) => configure({ ...settings, mode: value })}
-              />
-              {selected?.fast && (
-                <button
-                  type="button"
-                  className={"icon " + (fast ? "text-ember" : "")}
-                  title="Fast mode"
-                  aria-label="Fast mode"
-                  aria-pressed={fast}
-                  disabled={running || pending}
-                  onClick={() => configure({ ...settings, fast: !fast })}
-                >
-                  <Zap size={15} fill={fast ? "currentColor" : "none"} />
-                </button>
-              )}
-            </div>
+            <ModelPicker
+              anchor={composer}
+              label={onProviderChange ? "Provider and model" : name + " model"}
+              disabled={running || pending}
+              providers={providers}
+              catalogs={catalogs}
+              selected={selected}
+              provider={provider}
+              settings={{ ...settings, mode, model, fast }}
+              configure={(id, next) => {
+                if (id === provider) configure(next);
+                else onProviderChange?.(id, next);
+              }}
+            />
           ) : (
             <span className="text-xs text-muted">Enable {name} in Settings to send a message.</span>
           )}

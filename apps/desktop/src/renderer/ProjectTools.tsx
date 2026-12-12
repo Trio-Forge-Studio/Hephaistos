@@ -1,12 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  Fact,
-  FactInput,
-  PermissionMode,
-  ProjectId,
-  Thread,
-  TurnOptions,
-} from "@hephaistos/contracts";
+import type { Fact, FactInput, ProjectId, Thread } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -15,16 +8,6 @@ import { useState } from "react";
 import { memoryAtom, saveFactAtom, deleteFactAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { Select } from "./ui/select.tsx";
-export const modes = [
-  { value: "ask", label: "Ask first" },
-  { value: "review", label: "Review only" },
-] satisfies { value: PermissionMode; label: string }[];
-export const efforts = [
-  { value: "auto", label: "Auto effort" },
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-] satisfies { value: "auto" | NonNullable<TurnOptions["effort"]>; label: string }[];
 function describe(cause: Cause.Cause<unknown>) {
   const error = Cause.squash(cause);
   return error instanceof Error ? error.message : "Could not reach the server.";

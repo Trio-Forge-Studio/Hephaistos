@@ -1,0 +1,399 @@
+.composer-controls,
+.model-picker,
+.model-bubble {
+  --subtle: color-mix(in srgb, currentColor 68%, transparent);
+  --subtle-line: color-mix(in srgb, currentColor 10%, transparent);
+  --soft: color-mix(in srgb, currentColor 5%, transparent);
+  --over: color-mix(in srgb, currentColor 9%, transparent);
+}
+.composer-controls {
+  container-type: inline-size;
+}
+.model-control,
+.permission-trigger,
+.model-tools button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 31px;
+  border-radius: 8px;
+  padding-inline: 9px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.permission-trigger,
+.model-tools button {
+  flex: none;
+  color: var(--subtle);
+}
+.permission-trigger svg:first-child {
+  color: light-dark(#087f69, #10b797);
+}
+.permission-trigger svg:last-child {
+  opacity: 0.8;
+}
+.model-control {
+  position: relative;
+  min-width: 0;
+  & button {
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    min-width: 0;
+    max-width: max(16px, 100cqi - 320px - 3rem);
+  }
+  & button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+  }
+  &:has(button:enabled):is(:hover, :has([aria-expanded="true"])) {
+    background: var(--over);
+  }
+  &:has(button:disabled) {
+    opacity: 0.5;
+  }
+  & button:disabled {
+    opacity: 1;
+  }
+}
+.effort-meter {
+  --meter-inset: 9px;
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  flex: none;
+  height: 100%;
+  font-size: 0.75rem;
+  &:not(.compact) > span:first-child {
+    text-box: trim-both cap alphabetic;
+    margin-bottom: var(--meter-inset);
+  }
+  &.compact {
+    align-items: center;
+    flex-direction: row-reverse;
+    gap: 7px;
+    margin-left: 2px;
+    color: var(--subtle);
+    font-size: inherit;
+  }
+}
+.effort-bars {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  padding: 0 2px var(--meter-inset);
+  height: 100%;
+  position: relative;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  &[aria-disabled="true"] {
+    cursor: default;
+  }
+  & i {
+    width: 4px;
+    border-radius: 4px;
+    background: currentColor;
+    pointer-events: none;
+  }
+}
+.compact .effort-bars {
+  gap: 2px;
+  padding-inline: 0;
+  & i {
+    width: 2.5px;
+  }
+}
+.model-picker,
+.model-bubble {
+  background: var(--color-panel);
+  color: var(--color-panel-ink);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 16px;
+  box-shadow:
+    0 12px 32px #0002,
+    0 2px 6px #0001;
+  max-height: var(--available-height);
+  overflow: auto;
+  outline: none;
+  & button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+}
+.model-bubble {
+  width: min(308px, var(--available-width));
+  padding: 14px;
+  font-size: 0.8125rem;
+  border-radius: 13px;
+  & strong {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  & input {
+    width: 100%;
+    flex-basis: 100%;
+  }
+}
+.permission-switch {
+  display: flex;
+  padding: 3px;
+  margin-top: 10px;
+  border-radius: 9px;
+  background: var(--soft);
+  touch-action: none;
+  user-select: none;
+  & button {
+    flex: 1;
+    height: 29px;
+  }
+  & button[aria-pressed="true"] {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
+}
+.model-picker {
+  display: flex;
+  flex-direction: column;
+  width: min(365px, var(--available-width));
+  border-radius: 13px;
+  font-size: 0.8125rem;
+  & > :not(.model-list) {
+    flex: none;
+  }
+}
+.model-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  margin: 0 11px;
+  border-bottom: 1px solid var(--subtle-line);
+  & input {
+    border: 0;
+    outline: none;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+  }
+  & button {
+    font-size: 11px;
+    border: 1px solid var(--subtle-line);
+    border-radius: 5px;
+    height: 18px;
+    min-width: 25px;
+  }
+  & svg,
+  button {
+    opacity: 0.68;
+  }
+}
+.model-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 7px 10px 5px;
+  & button {
+    width: 30px;
+    height: 28px;
+    color: var(--subtle);
+  }
+  & button[aria-pressed="true"] {
+    color: inherit;
+    background: color-mix(in srgb, var(--color-ember) 31%, transparent);
+  }
+}
+.model-list {
+  height: 178px;
+  overflow: auto;
+  min-height: 60px;
+  padding: 0 8px;
+  scrollbar-width: thin;
+}
+.model-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 27px;
+  align-items: center;
+  height: 28px;
+  margin-bottom: 2px;
+  gap: 2px;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  &:last-child {
+    margin-bottom: 0;
+  }
+  &:is(:hover, :has(:focus-visible)) {
+    background: var(--over);
+  }
+  & .model-choice {
+    min-width: 0;
+    height: 100%;
+    justify-content: start;
+    gap: 8px;
+    font-size: inherit;
+  }
+  & .model-choice > :first-child {
+    opacity: 0.64;
+  }
+  & .model-choice svg {
+    color: var(--subtle);
+  }
+  & .model-favorite {
+    width: 24px;
+    height: 24px;
+    margin-left: 3px;
+    color: var(--subtle);
+  }
+  @media (hover: hover) {
+    &:not(:hover, :has(:focus-visible)) :is(.effort-meter, .model-favorite[aria-pressed="false"]) {
+      opacity: 0;
+    }
+  }
+}
+.model-effort {
+  border-top: 1px solid var(--subtle-line);
+  margin-top: 8px;
+  padding: 8px 13px 9px;
+  & > div:first-child {
+    color: var(--subtle);
+  }
+}
+.effort-slider {
+  --track-height: 22px;
+  --inset: calc(var(--track-height) / 2);
+}
+.effort-track {
+  height: var(--track-height);
+  position: relative;
+  border-radius: 19px;
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--subtle-line);
+  padding: 0 calc(var(--inset) - 2px);
+  &:has(:focus-visible) {
+    outline: 2px solid var(--color-ember);
+    outline-offset: 2px;
+  }
+  & input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    appearance: none;
+    touch-action: none;
+  }
+  & input::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--track-height);
+    height: var(--track-height);
+  }
+}
+.effort-progress {
+  position: absolute;
+  inset: 0 var(--inset);
+  pointer-events: none;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 calc(-1 * var(--inset));
+    border-radius: 19px;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--color-ember) 10%, transparent),
+      color-mix(in srgb, var(--color-ember) 37%, transparent)
+    );
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    transform: translateX(50%);
+    top: 2px;
+    height: calc(100% - 4px);
+    aspect-ratio: 1;
+    border-radius: 7px;
+    background: currentColor;
+    box-shadow: 0 1px 4px #0006;
+  }
+}
+.effort-labels {
+  position: relative;
+  margin: 3px var(--inset) 0;
+  height: 20px;
+}
+.effort-labels button {
+  position: absolute;
+  transform: translateX(-50%);
+  height: 20px;
+  padding: 0 3px;
+  color: var(--subtle);
+  font-size: 0.75rem;
+  &[aria-pressed="true"] {
+    color: inherit;
+    font-weight: 600;
+  }
+}
+.model-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--subtle-line);
+  padding: 6px 10px 7px;
+  & button {
+    height: 28px;
+    padding-inline: 7px;
+    gap: 5px;
+    font-size: 0.75rem;
+  }
+  & button:first-child {
+    background: var(--soft);
+  }
+  & button[aria-pressed="true"] {
+    color: light-dark(#926108, #e8ae43);
+    background: #e8ae4318;
+  }
+}
+.permission-trigger:enabled:hover,
+.model-picker button:not(.model-choice):enabled:hover {
+  background: var(--over);
+  color: inherit;
+}
+@container (max-width:440px) {
+  .model-control,
+  .permission-trigger {
+    gap: 5px;
+    padding-inline: 5px;
+    font-size: 0.75rem;
+  }
+  .permission-trigger svg:last-child {
+    display: none;
+  }
+  .model-control button {
+    max-width: max(16px, 100cqi - 288px);
+  }
+}
+@container (max-width:355px) {
+  .permission-trigger span {
+    display: none;
+  }
+  .model-control button {
+    max-width: max(16px, 100cqi - 222px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .effort-bars i,
+  .model-row :is(.effort-meter, .model-favorite) {
+    transition: opacity 0.1s;
+  }
+  .effort-track:not(:active) .effort-progress {
+    transition: width 0.12s;
+  }
+}
