@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import * as NodeURL from "node:url";
 
 import * as Context from "effect/Context";
@@ -7,6 +8,8 @@ import * as Option from "effect/Option";
 import * as Electron from "electron";
 
 import { AppPaths } from "../app/AppPaths.ts";
+
+type WindowMode = "offscreen" | "visible";
 
 export const captionOverlay = (dimmed: boolean) => ({
   color: "#01000000",
@@ -18,7 +21,7 @@ export class MainWindow extends Context.Service<
   MainWindow,
   {
     /** Creates the window and resolves once the renderer has loaded. Call it after the app is ready. */
-    readonly open: Effect.Effect<Electron.BrowserWindow>;
+    readonly open: (mode: WindowMode) => Effect.Effect<Electron.BrowserWindow>;
     readonly focus: Effect.Effect<void>;
     /** True when an IPC message comes from the top frame of the hub's own window. */
     readonly isTrustedSender: (event: Electron.IpcMainInvokeEvent) => boolean;
@@ -37,10 +40,11 @@ export class MainWindow extends Context.Service<
           () => NodeURL.pathToFileURL(paths.rendererIndexPath).href,
         );
 
-        const open = Effect.promise(async () => {
+        const open = Effect.fn("MainWindow.open")(function* (mode: WindowMode) {
           if (current !== undefined) {
-            await current.loadURL(rendererUrl);
-            return current;
+            const window = current;
+            yield* Effect.promise(() => window.loadURL(rendererUrl));
+            return window;
           }
           const window = new Electron.BrowserWindow({
             width: 1280,
@@ -55,6 +59,7 @@ export class MainWindow extends Context.Service<
             title: "Hephaistos",
             autoHideMenuBar: true,
             webPreferences: {
+              offscreen: mode === "offscreen",
               preload: paths.preloadPath,
               contextIsolation: true,
               sandbox: true,
@@ -71,13 +76,17 @@ export class MainWindow extends Context.Service<
           window.webContents.on("will-navigate", (event, url) => {
             if (url !== rendererUrl) event.preventDefault();
           });
-          window.once("ready-to-show", () => window.show());
-          await window.loadURL(rendererUrl);
+          yield* Effect.promise(() => {
+            const firstPaint = once(window, "ready-to-show").then(() => {
+              if (mode === "visible") window.show();
+            });
+            return Promise.all([firstPaint, window.loadURL(rendererUrl)]);
+          });
           return window;
-        }).pipe(Effect.withSpan("MainWindow.open"));
+        });
 
         const focus = Effect.sync(() => {
-          if (current === undefined) return;
+          if (current === undefined || current.webContents.isOffscreen()) return;
           if (current.isMinimized()) current.restore();
           current.focus();
         });

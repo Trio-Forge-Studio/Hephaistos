@@ -46,6 +46,7 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 
 - `vp run check` must pass before a commit. A lint rule is an error or it is off.
 - `vp run smoke` needs `vp run build` first. It is the proof for any change to the desktop, server or contracts.
+- Both smoke commands render offscreen by default. To watch a run, use `vp run smoke --headed` or `vp run smoke:project --headed`.
 - pnpm does not download Electron's binary. The launchers download it on their first run.
 - To change the database, edit `apps/server/src/persistence/schema.ts`, then run `vp exec drizzle-kit generate --name <name>` in `apps/server`. Never edit a migration that is merged.
 
