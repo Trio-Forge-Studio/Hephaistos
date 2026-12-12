@@ -96,7 +96,7 @@ export function make(catalog: (provider: Provider) => Effect.Effect<readonly Mod
     launch("thread_launch", "Start an independent thread on this project in a new worktree."),
     launch(
       "delegate_task",
-      "Start a child agent in a new worktree with only the task. Use task_status with the returned threadId for its result.",
+      "Start a child agent in a new worktree with only the task. Its result automatically wakes you. If waiting on the child, end your turn and wait for that notification without polling.",
     ),
     tool(
       "thread_list",
@@ -107,7 +107,7 @@ export function make(catalog: (provider: Provider) => Effect.Effect<readonly Mod
     ),
     tool(
       "task_status",
-      "Read the original task status and final reply of a subagent you started.",
+      "Read the original task status and full reply of a subagent you started. Completion wakes you automatically.",
       { threadId: ThreadId },
       (caller, { threadId }) => caller.api.taskStatus(caller.projectId, caller.threadId, threadId),
     ),

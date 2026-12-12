@@ -131,9 +131,13 @@ Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `me
 
 The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. If the server exits, the conversation marks unfinished turns as interrupted. The server does not replay them on restart.
 
-Call `task_status` with a delegated `threadId` to check the original task. Only the parent can retrieve its final reply. Later messages to the child leave that result intact. A child can use `thread_send` to notify its parent directly.
+When a delegated task finishes, the hub resumes its parent with the child's ID, status and final reply or error. A busy parent receives the result after its current turn and any earlier messages. The parent can end its turn while it waits. It does not need to poll or ask the child to send a second message. Each completion starts a turn that can use model credits.
 
-Run `vp exec node apps/server/src/threads/verifyOrchestration.ts` with both accounts connected. This uses model credits. The check creates a disposable game, asks Codex to launch a thread and delegate to Claude, and verifies that the receiving thread echoes Claude's message. It reopens the database to check the parent link, sender and reply.
+If the notification exceeds 16,000 UTF-8 bytes, the parent gets a pointer to the full result through `task_status`. Only the parent can read that result. A subagent that delegates work of its own resumes to handle the answers before reporting its final result up the chain. Independent threads and later messages to an already completed child do not trigger another notification.
+
+Stopping a child reports an interruption to its parent. Stopping a parent cancels queued notifications and suppresses future notifications from its outstanding children. Those children can still finish and the parent can read their results with `task_status`. Restarting the server never replays a notification.
+
+Run `vp exec node apps/server/src/threads/verifyOrchestration.ts` with both accounts connected. This uses model credits. The check creates a disposable game, asks Codex to launch a thread and delegate to Claude, and verifies that the receiving thread echoes Claude's message. Claude's completion resumes the Codex parent automatically. The check reopens the database and verifies a single notification, the parent link, sender and exact reply.
 
 ### Thread rendering
 

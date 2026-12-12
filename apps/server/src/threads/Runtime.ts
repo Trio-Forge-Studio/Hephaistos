@@ -60,7 +60,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         const context = [
           review &&
             "Review only. Inspect files and project memory. Do not edit, build, publish or request elevated access.",
-          thread.parentThreadId && `You are a subagent of thread ${thread.parentThreadId}.`,
+          thread.parentThreadId &&
+            `You are a subagent of thread ${thread.parentThreadId}. Your delegated task's final reply automatically goes to its parent. Avoid sending a duplicate with thread_send.`,
           index,
         ]
           .filter(Boolean)

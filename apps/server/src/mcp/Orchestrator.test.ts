@@ -16,7 +16,7 @@ import { expect, it, onTestFinished } from "vitest";
 import * as Database from "../persistence/Database.ts";
 import { agentCatalog } from "../providers/Providers.ts";
 import { eq } from "drizzle-orm";
-import { projects, threads as savedThreads } from "../persistence/schema.ts";
+import { projects, threads as savedThreads, turns } from "../persistence/schema.ts";
 import * as Threads from "../threads/Threads.ts";
 import * as Gateway from "./Gateway.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -60,11 +60,11 @@ const setup = Effect.fnUntraced(function* (run: Threads.Services["run"]) {
   const orchestrator = Orchestrator.make(catalog.models);
   yield* orchestrator.bind(threads.agents);
   const gateway = yield* Gateway.make("", orchestrator.tools);
-  function connect(review: boolean) {
+  function connect(review: boolean, source = caller) {
     const { url, token } = gateway.issue({
       projectId,
-      threadId: caller.id,
-      folder: caller.folder,
+      threadId: source.id,
+      folder: source.folder,
       review,
     });
     return (name: string, args = {}) =>
@@ -82,7 +82,15 @@ const setup = Effect.fnUntraced(function* (run: Threads.Services["run"]) {
         return (await response.json()) as unknown;
       });
   }
-  return { caller, threads, services, catalog, call: connect(false), review: connect(true) };
+  return {
+    caller,
+    threads,
+    services,
+    catalog,
+    connect,
+    call: connect(false),
+    review: connect(true),
+  };
 });
 const target = { provider: "codex", model: "codex-model", task: "Check trees" };
 const launched = Schema.decodeUnknownSync(
@@ -161,6 +169,201 @@ it("launches separate worktrees and restores the delegated result with its paren
           },
         },
       });
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  ));
+
+it("queues a completion behind its parent and resumes the parent's own review session once", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const release = yield* Deferred.make<void>();
+      const resumed = yield* Deferred.make<void>();
+      const wakes: unknown[] = [];
+      const { threads, call, caller } = yield* setup(
+        ({ prompt, emit, model, mode, sessionId, senderThreadId, thread }) =>
+          Effect.gen(function* () {
+            if (prompt === "Parent") {
+              yield* Deferred.await(release);
+              return "original";
+            }
+            if (thread.provider === "codex") {
+              emit({ kind: "assistant", text: "All clear" });
+              return "child";
+            }
+            wakes.push({ prompt, model, mode, sessionId, senderThreadId });
+            yield* Deferred.succeed(resumed, undefined);
+            return "original";
+          }),
+      );
+      yield* threads.sendMessage({
+        threadId: caller.id,
+        prompt: "Parent",
+        mode: "review",
+        model: "selected",
+      });
+      const { threadId } = launched(yield* call("delegate_task", target)).result.structuredContent;
+      yield* idle(threads, threadId);
+      const db = yield* Database.Database;
+      yield* Effect.gen(function* () {
+        const rows = yield* db.select().from(turns).where(eq(turns.threadId, caller.id));
+        return rows.length;
+      }).pipe(Effect.repeat({ until: (count) => count >= 2 }), Effect.timeout("2 seconds"));
+      expect(wakes).toEqual([]);
+      yield* Deferred.succeed(release, undefined);
+      yield* Deferred.await(resumed);
+      yield* idle(threads, caller.id);
+      yield* call("thread_send", { threadId, message: "Another turn" });
+      yield* idle(threads, threadId);
+      yield* call("thread_launch", target);
+      expect(wakes).toEqual([
+        {
+          prompt: `Delegated task ${threadId} [completed]\nAll clear`,
+          senderThreadId: threadId,
+          mode: "review",
+          model: "selected",
+          sessionId: "original",
+        },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  ));
+
+it("wakes an idle parent for failures and leaves oversized results available through task_status", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const long = "🌲".repeat(4100);
+      const wakes: string[] = [];
+      const { call, caller, threads } = yield* setup(({ thread, prompt, emit }) => {
+        if (thread.provider === "claude") wakes.push(prompt);
+        else if (prompt === "Fail") return Effect.fail(new ThreadError({ reason: "No trees" }));
+        else emit({ kind: "assistant", text: long });
+        return Effect.succeed("session");
+      });
+      for (const task of ["Fail", "Report"]) {
+        const { threadId } = launched(yield* call("delegate_task", { ...target, task })).result
+          .structuredContent;
+        yield* threads.watchThread({ threadId: caller.id }).pipe(
+          Stream.filter((s) => s.messages.some((m) => m.senderThreadId === threadId)),
+          Stream.runHead,
+        );
+        yield* idle(threads, caller.id);
+        if (task === "Fail")
+          expect(wakes).toEqual([`Delegated task ${threadId} [failed]\nNo trees`]);
+        else {
+          expect(wakes).toHaveLength(2);
+          expect(wakes[1]).toContain("task_status");
+          expect(wakes[1]).not.toContain("🌲");
+          expect(yield* call("task_status", { threadId })).toMatchObject({
+            result: { structuredContent: { status: "completed", result: long } },
+          });
+        }
+      }
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  ));
+
+it("waits for a nested task and preserves the intermediate agent's resumed answer", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const release = yield* Deferred.make<void>();
+      const nested = yield* Deferred.make<void>();
+      const reported = yield* Deferred.make<string>();
+      const { threads, caller, services, call, connect } = yield* setup(
+        ({ prompt, thread, emit }) =>
+          Effect.gen(function* () {
+            if (prompt === target.task) {
+              yield* Deferred.await(release);
+              emit({ kind: "assistant", text: "Delegated" });
+            } else if (prompt === "Nested") {
+              yield* Deferred.await(nested);
+              emit({ kind: "assistant", text: "42" });
+            } else if (thread.parentThreadId) {
+              emit({ kind: "assistant", text: "Answer " + prompt.slice(-2) });
+            } else yield* Deferred.succeed(reported, prompt);
+            return "session";
+          }),
+      );
+      const { threadId } = launched(yield* call("delegate_task", target)).result.structuredContent;
+      const child = yield* threads.verified(threadId);
+      yield* connect(false, child)("delegate_task", { ...target, task: "Nested" });
+      yield* Deferred.succeed(release, undefined);
+      yield* idle(threads, threadId);
+      expect(yield* threads.agents.taskStatus(projectId, caller.id, threadId)).toEqual({
+        status: "working",
+      });
+      expect(Deferred.isDoneUnsafe(reported)).toBe(false);
+      yield* Deferred.succeed(nested, undefined);
+      expect(yield* Deferred.await(reported)).toBe(
+        `Delegated task ${threadId} [completed]\nAnswer 42`,
+      );
+      const reopened = yield* Threads.make(services);
+      expect(yield* reopened.agents.taskStatus(projectId, caller.id, threadId)).toEqual({
+        status: "completed",
+        result: "Answer 42",
+      });
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  ));
+
+it("keeps a stopped parent asleep when a child finishes and allows new delegations", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const release = yield* Deferred.make<void>();
+      const resumed = yield* Deferred.make<void>();
+      const wakes: Array<ThreadId | undefined> = [];
+      const { threads, call, caller } = yield* setup(({ prompt, senderThreadId, emit }) =>
+        Effect.gen(function* () {
+          if (prompt === "Parent") return yield* Effect.never;
+          if (prompt === target.task) yield* Deferred.await(release);
+          else if (prompt !== "Next") {
+            wakes.push(senderThreadId);
+            yield* Deferred.succeed(resumed, undefined);
+          }
+          emit({ kind: "assistant", text: "Done" });
+          return "session";
+        }),
+      );
+      yield* threads.sendMessage({ threadId: caller.id, prompt: "Parent" });
+      const first = launched(yield* call("delegate_task", target)).result.structuredContent;
+      yield* threads.interrupt({ threadId: caller.id });
+      yield* idle(threads, caller.id);
+      yield* Deferred.succeed(release, undefined);
+      yield* idle(threads, first.threadId);
+      expect(yield* threads.agents.taskStatus(projectId, caller.id, first.threadId)).toEqual({
+        status: "completed",
+        result: "Done",
+      });
+      const next = launched(yield* call("delegate_task", { ...target, task: "Next" })).result
+        .structuredContent;
+      yield* Deferred.await(resumed);
+      expect(wakes).toEqual([next.threadId]);
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  ));
+
+it("records completion without running a disabled parent", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const release = yield* Deferred.make<void>();
+      const runs: string[] = [];
+      const { threads, call, caller, catalog } = yield* setup(({ prompt }) => {
+        runs.push(prompt);
+        return Deferred.await(release).pipe(Effect.as("session"));
+      });
+      const { threadId } = launched(yield* call("delegate_task", target)).result.structuredContent;
+      const enabled = { enabled: true, hidden: [], custom: [] };
+      yield* catalog.setAgentModels({
+        providers: { claude: { ...enabled, enabled: false }, codex: enabled },
+      });
+      yield* Deferred.succeed(release, undefined);
+      yield* threads.watchThread({ threadId: caller.id }).pipe(
+        Stream.filter((s) => s.messages.some((m) => m.senderThreadId === threadId)),
+        Stream.runHead,
+      );
+      yield* idle(threads, caller.id);
+      const [state] = yield* threads
+        .watchThread({ threadId: caller.id })
+        .pipe(Stream.take(1), Stream.runCollect);
+      expect(state?.messages.at(-1)).toMatchObject({
+        kind: "error",
+        text: expect.stringContaining("disabled"),
+      });
+      expect(runs).toEqual([target.task]);
     }).pipe(Effect.scoped, Effect.provide(database)),
   ));
 
@@ -336,7 +539,10 @@ it("stops queued deliveries too and keeps the original task outcome after later 
   Effect.runPromise(
     Effect.gen(function* () {
       const received: string[] = [];
-      const { threads, call, catalog } = yield* setup(({ prompt }) => {
+      const interrupted = yield* Deferred.make<string>();
+      const { threads, call, catalog } = yield* setup(({ prompt, thread }) => {
+        if (!thread.parentThreadId)
+          return Deferred.succeed(interrupted, prompt).pipe(Effect.as("parent"));
         received.push(prompt);
         return prompt === target.task ? Effect.never : Effect.succeed("session");
       });
@@ -351,6 +557,7 @@ it("stops queued deliveries too and keeps the original task outcome after later 
         });
       yield* threads.interrupt({ threadId });
       yield* idle(threads, threadId);
+      expect(yield* Deferred.await(interrupted)).toBe(`Delegated task ${threadId} [interrupted]`);
       expect(received).toEqual([target.task]);
       expect(yield* call("thread_send", { threadId, message: "Resume" })).toMatchObject({
         result: { structuredContent: { status: "started" } },

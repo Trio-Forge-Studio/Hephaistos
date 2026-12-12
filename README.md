@@ -23,6 +23,8 @@ Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned g
 
 Ask an agent to start an independent thread, delegate a task to a subagent, or message another thread in the same game. For example, try "Launch a Codex thread to plan the lobby. Delegate a review of the spawn rules to Claude and ask it to send its findings to the lobby thread." Each agent gets a separate worktree. The sidebar shows which threads need approval. Open a subagent and click **Subagent of** to return to its parent.
 
+When a subagent finishes, its result automatically starts a new turn in the parent thread. If the parent is busy, the result waits in its queue. **Stop** on the parent prevents outstanding subagents from waking it again.
+
 | Shortcut                  | Action                  |
 | ------------------------- | ----------------------- |
 | Ctrl+N                    | Create a game           |

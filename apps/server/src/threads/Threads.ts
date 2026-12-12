@@ -27,6 +27,7 @@ import * as Struct from "effect/Struct";
 import { Database } from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
 import { conversation, problem, promptMessage, type Run } from "./Conversation.ts";
+import { completionPrompt, delegations, outcome, type Task } from "./Delegation.ts";
 
 type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string };
 type FirstTurn = { projectId: ProjectId; provider: Provider } & TurnInput;
@@ -140,11 +141,16 @@ export const make = Effect.fn("Threads.make")(function* (
       }),
     );
 
-  const getThread = Effect.fn("Threads.get")(function* (id: ThreadId) {
+  const getThread = Effect.fn("Threads.get")(function* (id: ThreadId, projectId?: ProjectId) {
     const [thread] = yield* database
       .select()
       .from(threads)
-      .where(eq(threads.id, id))
+      .where(
+        and(
+          eq(threads.id, id),
+          projectId === undefined ? undefined : eq(threads.projectId, projectId),
+        ),
+      )
       .pipe(Effect.flatMap(decodeThreads), Effect.mapError(storageError));
     if (!thread) return yield* problem("This thread no longer exists.");
     return thread;
@@ -226,6 +232,7 @@ export const make = Effect.fn("Threads.make")(function* (
     );
   });
   const chats = yield* RcMap.make({ lookup: loadChat });
+  const tasks = delegations();
 
   const verified = Effect.fn("Threads.verified")(function* (
     threadId: ThreadId,
@@ -247,20 +254,40 @@ export const make = Effect.fn("Threads.make")(function* (
     yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
     return thread;
   });
+  const wakeParent = (
+    child: Thread,
+    task: Task,
+    prompt: string,
+  ): Effect.Effect<void, ThreadError> =>
+    Effect.gen(function* () {
+      if (task.notify) {
+        const parent = yield* getThread(task.parentId, child.projectId);
+        yield* submit(parent, { prompt }, false, child.id, task);
+      }
+    });
+
   const submit = Effect.fn("Threads.submit")(function* (
     thread: Thread,
     { prompt, ...options }: TurnInput,
     first: boolean,
     senderThreadId?: ThreadId,
+    wake?: Task,
   ) {
     const threadId = thread.id;
     const id = randomUUID();
+    let task = wake?.continuation;
+    let completion: string | undefined;
     const save = (messages: ReadonlyArray<Message>, sessionId: string | undefined) =>
-      database
-        .update(turns)
-        .set({ sessionId: sessionId ?? null, result: JSON.stringify(messages) })
-        .where(eq(turns.id, id))
-        .pipe(Effect.asVoid, Effect.mapError(storageError));
+      Effect.gen(function* () {
+        const result = task && outcome(messages);
+        const taskState = task && tasks.finish(threadId, task, result?.status === "completed");
+        yield* database
+          .update(turns)
+          .set({ sessionId: sessionId ?? null, result: JSON.stringify(messages), taskState })
+          .where(eq(turns.id, id))
+          .pipe(Effect.mapError(storageError));
+        if (taskState === "finished" && result) completion = completionPrompt(threadId, result);
+      });
     const accepted = yield* Deferred.make<"started" | "queued", ThreadError>();
     const incoming = !first && senderThreadId !== undefined;
     const permitted = () => !incoming || !allows || allows(thread.provider, options.model);
@@ -276,7 +303,8 @@ export const make = Effect.fn("Threads.make")(function* (
         options = yield* Schema.decodeEffect(TurnOptions)(
           last?.options ?? thread.initialOptions ?? {},
         );
-        if (!permitted()) return yield* disabled();
+        if (!wake && !permitted()) return yield* disabled();
+        if (wake && !wake.notify) return yield* problem("The parent was stopped.");
       }
       options = { ...options, mode: options.mode ?? thread.initialOptions?.mode ?? "ask" };
       const turn = {
@@ -287,11 +315,12 @@ export const make = Effect.fn("Threads.make")(function* (
         options,
         createdAt: new Date().toISOString(),
       };
-      if (first)
+      if (first) {
         yield* database.transaction((tx) =>
           Effect.andThen(tx.insert(threads).values(thread), tx.insert(turns).values(turn)),
         );
-      else yield* database.insert(turns).values(turn);
+        if (thread.parentThreadId) task = tasks.start(threadId, thread.parentThreadId);
+      } else yield* database.insert(turns).values(turn);
       return id;
     }).pipe(Effect.mapError((e) => (e instanceof ThreadError ? e : storageError())));
     yield* RcMap.get(chats, threadId).pipe(
@@ -301,12 +330,16 @@ export const make = Effect.fn("Threads.make")(function* (
           { prompt, ...(senderThreadId && { senderThreadId }) },
           (input) => {
             const started = Deferred.doneUnsafe(accepted, Effect.succeed("started"));
+            if (wake && (!wake.notify || task?.remaining === 0))
+              return Effect.fail(problem("The parent was stopped."));
             if (!permitted()) return Effect.fail(disabled());
-            const ready = started ? Effect.succeed(thread) : verified(threadId, thread.projectId);
+            const ready =
+              started && !wake ? Effect.succeed(thread) : verified(threadId, thread.projectId);
             return ready.pipe(
-              Effect.flatMap((recipient) =>
-                services.run({ ...input, thread: recipient, ...options }),
-              ),
+              Effect.flatMap((recipient) => {
+                if (task) tasks.enter(threadId, task);
+                return services.run({ ...input, thread: recipient, ...options });
+              }),
             );
           },
           save,
@@ -315,6 +348,18 @@ export const make = Effect.fn("Threads.make")(function* (
         ),
       ),
       Effect.scoped,
+      Effect.andThen(() =>
+        task && completion
+          ? wakeParent(thread, task, completion).pipe(
+              Effect.catch((error) => Effect.logWarning(error.reason)),
+            )
+          : Effect.void,
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (task?.remaining === 0) tasks.release(threadId);
+        }),
+      ),
       Effect.onError((cause) => Deferred.failCause(accepted, cause)),
       Effect.forkIn(lifetime),
     );
@@ -411,6 +456,7 @@ export const make = Effect.fn("Threads.make")(function* (
   });
   const interrupt = ({ threadId }: { threadId: ThreadId }) =>
     existing(threadId).pipe(
+      Effect.tap(() => Effect.sync(() => tasks.stop(threadId))),
       Effect.flatMap((current) => current?.interrupt ?? Effect.void),
       Effect.scoped,
     );
@@ -440,7 +486,7 @@ export const make = Effect.fn("Threads.make")(function* (
     child: ThreadId,
   ) {
     const [task] = yield* database
-      .select({ result: turns.result })
+      .select({ result: turns.result, taskState: turns.taskState })
       .from(turns)
       .innerJoin(threads, eq(threads.id, turns.threadId))
       .where(
@@ -450,21 +496,13 @@ export const make = Effect.fn("Threads.make")(function* (
           eq(threads.id, child),
         ),
       )
-      .orderBy(turns.createdAt, sql`turns.rowid`)
+      .orderBy(desc(eq(turns.taskState, "finished")), turns.createdAt, sql`turns.rowid`)
       .limit(1)
       .pipe(Effect.mapError(storageError));
     if (!task) return yield* problem("No delegated task with that ID belongs to this thread.");
-    if (task.result === null) return { status: activity.get(child) ?? "interrupted" };
-    const messages = yield* decodeTurn(task.result).pipe(Effect.mapError(storageError));
-    const end = messages.findLast(
-      ({ kind }) => kind === "assistant" || kind === "error" || kind === "notice",
-    );
-    if (end?.kind === "error") return { status: "failed", error: end.text };
-    if (end?.kind === "notice" && end.text === "Turn stopped.") return { status: "interrupted" };
-    return {
-      status: "completed",
-      result: messages.findLast((m) => m.kind === "assistant")?.text ?? null,
-    };
+    if (task.result === null || task.taskState === "waiting")
+      return { status: tasks.has(child) ? (activity.get(child) ?? "working") : "interrupted" };
+    return outcome(yield* decodeTurn(task.result).pipe(Effect.mapError(storageError)));
   });
   const respond = ({
     threadId,

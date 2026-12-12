@@ -69,6 +69,7 @@ export const turns = sqliteTable(
       .references(() => threads.id),
     prompt: text().notNull(),
     senderThreadId: text().references(() => threads.id),
+    taskState: text({ enum: ["waiting", "finished"] }),
     options: text({ mode: "json" }).$type<TurnOptions>(),
     createdAt: text().notNull(),
     sessionId: text(),

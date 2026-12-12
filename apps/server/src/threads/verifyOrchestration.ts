@@ -49,6 +49,7 @@ const run = Effect.gen(function* () {
       `2. Use delegate_task with provider claude, model ${claude}. Substitute the actual thread ID from step 1 in the following task:`,
       `Use the Hephaistos thread_send tool exactly once to send the message "${token}" to thread <ID>. Then reply SENT followed by a new random eight-letter word you invent. Do nothing else.`,
       "End your turn immediately after delegation. Do not wait for the other agents.",
+      "When the delegated task completion wakes you, call thread_list, then task_status on the Claude subagent. Reply with its exact final answer. No other tools.",
     ].join("\n"),
   });
   const finish = (thread: Thread, allowed: string[], turns = 1) =>
@@ -66,9 +67,14 @@ const run = Effect.gen(function* () {
           yield* client.respond({ threadId: thread.id, requestId: permission.id, allow });
         }),
       ),
-      Stream.filter(
-        (s) => !s.running && s.messages.filter((m) => m.kind === "user").length >= turns,
+      Stream.mapAccum(
+        () => 0,
+        (count, state) => {
+          const total = count + state.messages.filter((m) => m.kind === "user").length;
+          return [total, [!state.running && total >= turns]];
+        },
       ),
+      Stream.filter(Boolean),
       Stream.runHead,
     );
   yield* finish(parent, ["orchestrator_capabilities", "thread_launch", "delegate_task"]);
@@ -83,12 +89,6 @@ const run = Effect.gen(function* () {
   yield* finish(child, ["thread_send"]);
   yield* finish(peer, [], 2);
   console.log("Delegated to", claude, "and delivered a message to", codex);
-  yield* client.sendMessage({
-    threadId: parent.id,
-    model: codex,
-    prompt:
-      "Call thread_list, then task_status on the Claude subagent. Reply with its exact final answer. No other tools.",
-  });
   yield* finish(parent, ["thread_list", "task_status"], 2);
   return { parent, child, peer };
 });
@@ -114,12 +114,20 @@ await Effect.runPromise(
       const [chat] = yield* client
         .watchThread({ threadId: thread.id })
         .pipe(Stream.take(1), Stream.runCollect);
+      if (thread.id === parent.id) {
+        const prompts = chat?.messages.filter((message) => message.kind === "user");
+        assert.equal(prompts?.length, 2);
+        assert.equal(prompts[1]?.senderThreadId, child.id);
+        assert(prompts[1]?.text.includes(child.id));
+      }
       return chat?.messages.findLast((m) => m.kind === "assistant")?.text.trim();
     });
     const answer = yield* lastReply(child);
     assert(answer?.startsWith("SENT") && answer.length > 4);
     assert.equal(yield* lastReply(parent), answer);
-    console.log("The parent retrieved the child's original result.");
+    console.log(
+      "The child automatically woke its parent once. The parent returned the exact result.",
+    );
     console.log("Restart preserved the parent, attributed message and matching reply.");
   }).pipe(Effect.scoped, Effect.timeout("20 seconds")),
 );
