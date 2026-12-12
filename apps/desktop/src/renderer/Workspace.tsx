@@ -14,6 +14,7 @@ import {
   sendMessageAtom,
   threadsAtom,
 } from "./atoms.ts";
+import { draftMessage } from "./drafts.ts";
 import { Select } from "./ui/select.tsx";
 import { allModels } from "./modelPreferences.ts";
 import { usePreferences } from "./providers.ts";
@@ -23,7 +24,6 @@ import { ThreadTools } from "./ThreadTools.tsx";
 const selectedThread = Atom.family(() =>
   Atom.make<ThreadId | undefined>(undefined).pipe(Atom.keepAlive),
 );
-const draftMessage = Atom.family(() => Atom.make("").pipe(Atom.keepAlive));
 
 function describe(cause: Cause.Cause<unknown>) {
   const reason = Cause.squash(cause);
