@@ -1,109 +1,337 @@
-import { useAtomValue } from "@effect/atom-react";
+import { Tabs } from "@base-ui/react/tabs";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import type { Project, ProjectId } from "@hephaistos/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type { ReactNode } from "react";
+import { ChartNoAxesColumn, Settings, Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
+import { lazy, Suspense, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
-import type { Project } from "@hephaistos/contracts";
-import type { AppInfo } from "../shared/bootstrap.ts";
-import { appInfoAtom, projectsAtom } from "./atoms.ts";
+import { projectsAtom } from "./atoms.ts";
+import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
+import { StarterBrick } from "./StarterBrick.tsx";
+
+const Workspace = lazy(() =>
+  import("./Workspace.tsx").then((module) => ({ default: module.Workspace })),
+);
+const Dialogs = lazy(() =>
+  import("./Dialogs.tsx").then(({ ProjectDialogs }) => ({ default: ProjectDialogs })),
+);
+
+const Preferences = lazy(() =>
+  import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
+);
+const storageKey = "project-tabs";
+type DialogName = "projects" | "new" | "settings" | "usage";
 
 export function App() {
-  return (
-    <div className="flex h-full">
-      <Sidebar />
-      <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-        <header className="border-b border-line px-8 py-5">
-          <h1 className="text-lg font-semibold">Hub</h1>
-          <p className="mt-1 text-sm text-muted">
-            Agents, projects and Studio sessions will live here.
-          </p>
-        </header>
-        <section className="px-8 py-6">
-          <SystemPanel />
-        </section>
-      </main>
-    </div>
-  );
-}
-
-function Sidebar() {
   const projects = useAtomValue(projectsAtom);
+  const refresh = useAtomRefresh(projectsAtom);
+  if (AsyncResult.isSuccess(projects)) {
+    return <ProjectShell projects={projects.value} refresh={refresh} />;
+  }
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-panel">
-      <div className="flex items-center gap-2 px-4 py-4">
-        <span className="size-2.5 rounded-full bg-ember" aria-hidden />
-        <span className="text-sm font-semibold tracking-wide">Hephaistos</span>
-      </div>
-      <h2 className="px-4 pt-2 pb-1 text-xs font-medium tracking-wider text-muted uppercase">
-        Projects
-      </h2>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2">
-        {AsyncResult.isSuccess(projects) ? (
-          <ProjectList projects={projects.value} />
-        ) : (
-          <SidebarNote>
-            {AsyncResult.isFailure(projects) ? "The project list could not be read." : "Loading…"}
-          </SidebarNote>
-        )}
-      </div>
-    </aside>
-  );
-}
-
-function ProjectList({ projects }: { readonly projects: ReadonlyArray<Project> }) {
-  if (projects.length === 0) return <SidebarNote>No projects yet.</SidebarNote>;
-  return (
-    <ul>
-      {projects.map((project) => (
-        <li
-          key={project.id}
-          className="truncate rounded-md px-2 py-1.5 text-sm"
-          title={project.folder}
-        >
-          {project.name}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function SidebarNote({ children }: { readonly children: ReactNode }) {
-  return <p className="px-2 py-1.5 text-sm text-muted">{children}</p>;
-}
-
-function SystemPanel() {
-  const appInfo = useAtomValue(appInfoAtom);
-  return (
-    <div className="max-w-2xl rounded-lg border border-line bg-panel">
-      <h2 className="border-b border-line px-4 py-3 text-sm font-medium">System</h2>
-      {AsyncResult.isSuccess(appInfo) ? (
-        <SystemRows info={appInfo.value} />
+    <main className="grid h-full place-content-center gap-3 text-center text-sm text-muted">
+      {AsyncResult.isFailure(projects) ? (
+        <>
+          <p role="alert">Could not read projects.</p>
+          <button className="secondary" onClick={refresh}>
+            Try again
+          </button>
+        </>
       ) : (
-        <p className="px-4 py-3 text-sm text-muted">
-          {AsyncResult.isFailure(appInfo) ? "The server did not answer." : "Loading…"}
-        </p>
+        <p role="status">Loading projects…</p>
       )}
-    </div>
+    </main>
   );
 }
 
-function SystemRows({ info }: { readonly info: AppInfo }) {
-  const rows: ReadonlyArray<readonly [label: string, value: string]> = [
-    ["Hephaistos", info.appVersion],
-    ["Electron", info.electronVersion],
-    ["Chromium", info.chromeVersion],
-    ["Node.js", info.nodeVersion],
-    ["SQLite", info.sqliteVersion],
-    ["Data folder", info.dataDirectory],
-    ["Database", info.databasePath],
-  ];
+function ProjectShell({
+  projects,
+  refresh,
+}: {
+  readonly projects: readonly Project[];
+  readonly refresh: () => void;
+}) {
+  const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
+  const [dialog, setDialog] = useState<DialogName>();
+  const picker = useRef<HTMLButtonElement>(null);
+  const selectedTab = useRef<HTMLElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const initialTabs = useRef(tabs);
+  const byId = new Map(projects.map((game) => [game.id, game]));
+  const current = tabs.active ? byId.get(tabs.active) : undefined;
+  const dismiss = () => setDialog(undefined);
+  const open = (id: ProjectId) => {
+    dismiss();
+    setTabs((previous) => openTab(previous, id));
+  };
+  const close = (id: ProjectId) => setTabs((previous) => closeTab(previous, id));
+
+  useLayoutEffect(() => {
+    localStorage.setItem(storageKey, JSON.stringify(tabs));
+    const target = current ? selectedTab.current : picker.current;
+    if (!target || (tabs.active && !current)) return undefined;
+    const reveal = () => target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const resize = new ResizeObserver(reveal);
+    if (strip.current) resize.observe(strip.current);
+    // Let Base UI register a newly added tab before moving keyboard focus to it.
+    const frame = requestAnimationFrame(() => {
+      if (initialTabs.current !== tabs) target.focus({ preventScroll: true });
+      reveal();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+    };
+  }, [tabs, current]);
+
+  const shortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      !event.ctrlKey ||
+      event.altKey ||
+      event.metaKey
+    )
+      return;
+    const key = event.key.toLowerCase();
+    if (document.querySelector('[role="dialog"]')) {
+      if (key === "w") event.preventDefault();
+      return;
+    }
+    if (key === "w" && !event.shiftKey) {
+      event.preventDefault();
+      if (!dialog && tabs.active && !event.repeat) close(tabs.active);
+      return;
+    }
+    if (dialog) return;
+    if (key === "," && !event.shiftKey) {
+      event.preventDefault();
+      setDialog("settings");
+    } else if (key === "u" && event.shiftKey) {
+      event.preventDefault();
+      setDialog("usage");
+    } else if (key === "tab" && tabs.active) {
+      event.preventDefault();
+      const index = tabs.open.indexOf(tabs.active) + (event.shiftKey ? -1 : 1);
+      const next = tabs.open.at(index % tabs.open.length);
+      if (next) open(next);
+    } else if (!event.shiftKey && (key === "p" || key === "n")) {
+      event.preventDefault();
+      setDialog(key === "p" ? "projects" : "new");
+    }
+  });
+  useLayoutEffect(() => {
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+
   return (
-    <dl className="divide-y divide-line">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex gap-4 px-4 py-2.5 text-sm">
-          <dt className="w-28 shrink-0 text-muted">{label}</dt>
-          <dd className="min-w-0 font-mono text-[13px] break-all">{value}</dd>
+    <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
+      <header className="titlebar flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel pl-3 select-none">
+        <div className="flex items-center gap-2 px-1 pr-3 text-[15px] font-semibold tracking-tight">
+          <svg
+            viewBox="0 0 32 32"
+            width="27"
+            fill="currentColor"
+            className="text-ember"
+            aria-hidden
+          >
+            <path d="M1 10h11V7h19v7l-6 2c-5 2-5 6-1 8l4 2v3H8v-3l4-2c3-2 3-5 1-7C8 17 4 15 1 10Z" />
+            <path d="m6 2 4 4-1 1-5-3zm9-2-2 5h-1V0z" />
+          </svg>
+          <span className="max-[800px]:sr-only">Hephaistos</span>
         </div>
-      ))}
-    </dl>
+        <button
+          ref={picker}
+          className="toolbar"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Control+P"
+          title="Switch project (Ctrl+P)"
+          onClick={() => setDialog("projects")}
+        >
+          <FolderClosed size={16} /> Projects <ChevronDown size={13} />
+        </button>
+        {tabs.open.length > 0 && (
+          <Tabs.List
+            ref={strip}
+            activateOnFocus
+            aria-label="Open projects"
+            className="tabs flex h-12 min-w-0 overflow-x-auto"
+            onWheel={(event) => {
+              if (!event.deltaX && !event.shiftKey && !event.ctrlKey) {
+                event.currentTarget.scrollLeft += event.deltaY;
+              }
+            }}
+          >
+            {tabs.open.map((id) => {
+              const project = byId.get(id);
+              if (!project) return null;
+              const active = id === tabs.active;
+              return (
+                <div
+                  key={id}
+                  role="presentation"
+                  className="group relative flex w-48 min-w-36 items-center border-r border-line first:border-l"
+                  onAuxClick={(event) => {
+                    if (event.button === 1) close(id);
+                  }}
+                >
+                  <Tabs.Tab
+                    ref={active ? selectedTab : null}
+                    value={id}
+                    className="project-tab"
+                    title={project.folder}
+                    aria-keyshortcuts="Delete Control+W"
+                    onKeyDown={(event) => {
+                      if (event.key === "Delete") close(id);
+                    }}
+                  >
+                    <Box size={15} className={active ? "text-ember" : ""} />
+                    <span className="truncate">{project.name}</span>
+                  </Tabs.Tab>
+                  <button
+                    tabIndex={-1}
+                    aria-label={`Close ${project.name}`}
+                    title={active ? "Close project (Ctrl+W)" : "Close project"}
+                    className="icon absolute right-1.5 size-6"
+                    onClick={() => close(id)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              );
+            })}
+          </Tabs.List>
+        )}
+        <button
+          className="toolbar"
+          aria-label="New project"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Control+N"
+          title="New project (Ctrl+N)"
+          onClick={() => setDialog("new")}
+        >
+          <Plus size={17} /> <span className="max-lg:hidden">New project</span>
+        </button>
+        <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+          <button
+            className="icon"
+            aria-label="Usage"
+            title="Usage (Ctrl+Shift+U)"
+            aria-keyshortcuts="Control+Shift+U"
+            aria-haspopup="dialog"
+            onClick={() => setDialog("usage")}
+          >
+            <ChartNoAxesColumn size={17} />
+          </button>
+          <button
+            className="icon"
+            aria-label="Settings"
+            title="Settings (Ctrl+,)"
+            aria-keyshortcuts="Control+,"
+            aria-haspopup="dialog"
+            onClick={() => setDialog("settings")}
+          >
+            <Settings size={16} />
+          </button>
+        </div>
+      </header>
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {current ? (
+          <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <Suspense fallback={<p className="p-5 text-muted">Opening workspace…</p>}>
+              <Workspace key={current.id} project={current} />
+            </Suspense>
+          </Tabs.Panel>
+        ) : !tabs.active ? (
+          <Home
+            projects={projects}
+            open={open}
+            create={() => setDialog("new")}
+            browse={() => setDialog("projects")}
+          />
+        ) : (
+          <p className="m-auto text-muted" role="status">
+            Opening project…
+          </p>
+        )}
+      </main>
+      {dialog && (
+        <Suspense fallback={null}>
+          {dialog === "usage" || dialog === "settings" ? (
+            <Preferences initial={dialog} dismiss={dismiss} />
+          ) : (
+            <Dialogs
+              dialog={dialog}
+              dismiss={dismiss}
+              projects={projects}
+              tabs={tabs}
+              open={open}
+              refresh={refresh}
+              create={() => setDialog("new")}
+            />
+          )}
+        </Suspense>
+      )}
+    </Tabs.Root>
+  );
+}
+
+function Home({
+  projects,
+  open,
+  create,
+  browse,
+}: {
+  readonly projects: readonly Project[];
+  readonly open: (id: ProjectId) => void;
+  readonly create: () => void;
+  readonly browse: () => void;
+}) {
+  return (
+    <section className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-8 text-center">
+      <div className="my-auto flex w-full max-w-lg flex-col items-center pb-10 [@media(max-height:640px)]:pb-0">
+        <StarterBrick />
+        <h1 className="mb-2 text-[28px] leading-tight font-semibold tracking-tight">
+          {projects.length ? "Open a project" : "Create your first game"}
+        </h1>
+        {projects.length ? (
+          <div className="mt-4 mb-5 w-full">
+            {projects
+              .slice(-3)
+              .toReversed()
+              .map((project) => (
+                <button
+                  key={project.id}
+                  className="row gap-3 text-left"
+                  title={project.folder}
+                  onClick={() => open(project.id)}
+                >
+                  <Box size={16} />
+                  <span className="max-w-1/2 truncate font-medium text-ink">{project.name}</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                    {project.folder}
+                  </span>
+                </button>
+              ))}
+          </div>
+        ) : (
+          <p className="mb-6 text-[15px] text-muted">
+            Start a Roblox project with TypeScript, Rojo and Git.
+          </p>
+        )}
+        <div className="flex gap-2">
+          {projects.length > 0 && (
+            <button className="secondary" onClick={browse}>
+              All projects <kbd>Ctrl P</kbd>
+            </button>
+          )}
+          <button className="primary" onClick={create}>
+            <Plus size={16} />
+            New project <kbd>Ctrl N</kbd>
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }

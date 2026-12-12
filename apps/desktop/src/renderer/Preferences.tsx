@@ -1,0 +1,418 @@
+import { Backdrop } from "./ui/backdrop.tsx";
+import { Dialog } from "@base-ui/react/dialog";
+import { ProviderModels } from "./ProviderModels.tsx";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { type Provider } from "@hephaistos/contracts";
+import type { Preference } from "./modelPreferences.ts";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  Activity,
+  ArrowDown,
+  Boxes,
+  ChevronRight,
+  Info,
+  ArrowUpRight,
+  Check,
+  Copy,
+  LoaderCircle,
+  RefreshCw,
+  Settings2,
+} from "lucide-react";
+import { useEffect, useState, useRef } from "react";
+import { appInfoAtom } from "./atoms.ts";
+import {
+  displayName,
+  accountChanged,
+  change,
+  ids,
+  loginAtom,
+  names,
+  providerAtom,
+  logoutAtom,
+  usePreferences,
+} from "./providers.ts";
+
+import { Usage } from "./Usage.tsx";
+
+import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
+export function Preferences({
+  initial,
+  dismiss,
+}: {
+  initial: "settings" | "usage";
+  dismiss: () => void;
+}) {
+  const [page, setPage] = useState<"Providers" | "About" | "Usage">(
+    initial === "usage" ? "Usage" : "Providers",
+  );
+  const [selected, select] = useState<Provider>("codex");
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) dismiss();
+      }}
+    >
+      <Dialog.Portal>
+        <Backdrop />
+        <Dialog.Popup className="preferences" initialFocus={false}>
+          <Dialog.Title className="sr-only">{page === "Usage" ? page : "Settings"}</Dialog.Title>
+          {page === "Usage" ? (
+            <Usage />
+          ) : (
+            <>
+              <aside className="flex w-[19%] min-w-40 flex-col border-r border-line bg-panel">
+                <div className="flex h-12 items-center gap-2 border-b border-line px-5 font-semibold">
+                  <Settings2 size={16} />
+                  Settings
+                </div>
+                <nav className="flex flex-col gap-1 p-3" aria-label="Settings">
+                  {(["Providers", "About"] as const).map((item) => (
+                    <button
+                      type="button"
+                      className="row"
+                      aria-current={page === item ? "page" : undefined}
+                      key={item}
+                      onClick={() => setPage(item)}
+                    >
+                      {item === "Providers" ? <Boxes size={16} /> : <Info size={16} />}
+                      {item}
+                    </button>
+                  ))}
+                </nav>
+                <div className="mt-auto border-t border-line p-3">
+                  <button className="row" onClick={() => setPage("Usage")}>
+                    <Activity size={16} />
+                    Usage
+                    <ArrowUpRight size={14} className="ml-auto" />
+                  </button>
+                </div>
+              </aside>
+              <section className="flex min-w-0 flex-1 flex-col">
+                <div className="pref-head">
+                  <span className="text-muted">Settings</span>
+                  <ChevronRight size={13} className="text-muted" />
+                  <strong className="mr-auto">{page}</strong>
+                  <Close />
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  {page === "Providers" ? (
+                    <Providers selected={selected} select={select} />
+                  ) : (
+                    <About />
+                  )}
+                </div>
+              </section>
+            </>
+          )}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {
+  const prefs = usePreferences();
+  return (
+    <div className="pref-content flex h-full flex-col !py-5">
+      <div className="mb-3 flex items-center justify-between">
+        <h2>Providers</h2>
+        <span className="text-xs text-muted">All projects · This device</span>
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(202px,32%)_minmax(0,1fr)] grid-rows-1 overflow-hidden rounded-xl border border-line bg-panel/40">
+        <div className="overflow-y-auto border-r border-line">
+          {ids.map((id) => (
+            <div key={id} className={"provider-tab " + (selected === id ? "chosen" : "")}>
+              <button
+                className="flex min-w-0 flex-1 items-start gap-2.5 py-4 pl-4 text-left"
+                aria-pressed={selected === id}
+                onClick={() => select(id)}
+              >
+                <ProviderMark id={id} size={17} />
+                <div className="min-w-0">
+                  {prefs[id].enabled ? (
+                    <Status id={id} />
+                  ) : (
+                    <>
+                      <h3 className="truncate">{displayName(id, prefs[id])}</h3>
+                      <span className="text-xs text-muted">Disabled</span>
+                    </>
+                  )}
+                </div>
+              </button>
+              <Toggle
+                label={"Enable " + names[id]}
+                checked={prefs[id].enabled}
+                set={(enabled) => change(id, { enabled })}
+              />
+            </div>
+          ))}
+        </div>
+        {prefs[selected].enabled ? (
+          <ProviderDetail key={selected} id={selected} pref={prefs[selected]} />
+        ) : (
+          <div className="grid place-content-center justify-items-center gap-3 p-5">
+            <ProviderMark id={selected} />
+            <strong>{names[selected]} is disabled</strong>
+            <button className="secondary" onClick={() => change(selected, { enabled: true })}>
+              Enable provider
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+function Status({ id }: { id: Provider }) {
+  const pref = usePreferences()[id];
+  const result = useAtomValue(providerAtom(id, pref.usage));
+  const info = AsyncResult.isSuccess(result) ? result.value : null;
+  useEffect(() => {
+    if (info?.models.length && JSON.stringify(info.models) !== JSON.stringify(pref.models))
+      change(id, { models: info.models });
+  }, [info, pref.models, id]);
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-1.5">
+        <h3 className="truncate">{displayName(id, pref)}</h3>
+        {info?.version && <span className="font-mono text-[10px] text-muted">v{info.version}</span>}
+      </div>
+      <p className="mt-0.5 text-xs leading-[18px] text-muted">
+        {info?.status === "connected"
+          ? ["Connected", info.plan].filter(Boolean).join(" · ")
+          : info?.status === "signedOut"
+            ? "Signed out"
+            : AsyncResult.isInitial(result)
+              ? "Checking…"
+              : "Unavailable"}
+      </p>
+    </>
+  );
+}
+
+function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
+  const result = useAtomValue(providerAtom(id, pref.usage));
+  const refresh = useAtomRefresh(providerAtom(id, pref.usage));
+  const login = useAtomSet(loginAtom(id), { mode: "promiseExit" });
+  const logout = useAtomSet(logoutAtom(id), { mode: "promiseExit" });
+  const filter = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<"login" | "logout">();
+  const [confirm, setConfirm] = useState<"login" | "logout">();
+  const [error, setError] = useState("");
+  const info = AsyncResult.isSuccess(result) ? result.value : null;
+  const connected = info?.status === "connected";
+  const loading = result.waiting || AsyncResult.isInitial(result);
+  const accountAction = async (action: "login" | "logout") => {
+    setBusy(action);
+    setConfirm(undefined);
+    setError("");
+    const done = await (action === "login" ? login() : logout());
+    if (Exit.isFailure(done))
+      setError(
+        action === "login"
+          ? "Sign-in did not finish. Retry or sign in with the provider CLI."
+          : "Could not sign out. Check the provider CLI and try again.",
+      );
+    setBusy(undefined);
+    if (Exit.isSuccess(done)) accountChanged(id);
+    else refresh();
+  };
+  return (
+    <div className="provider-detail min-w-0 overflow-y-auto">
+      <div className="flex items-center gap-2 px-4 pt-3">
+        <ProviderMark id={id} size={17} />
+        <h3 className="truncate text-base">{displayName(id, pref)}</h3>
+        <span className="ml-auto font-mono text-xs text-muted">
+          {info?.version && "v" + info.version}
+        </span>
+        <button
+          className="icon"
+          title="Refresh connection"
+          aria-label="Refresh connection"
+          disabled={loading || !!busy}
+          onClick={refresh}
+        >
+          <RefreshCw className={loading ? "animate-spin" : ""} size={14} />
+        </button>
+      </div>
+      <div className="pref-line">
+        <div>
+          <strong>Status</strong>
+          <p role="status">
+            {busy === "login"
+              ? "Finish sign-in in your browser."
+              : busy === "logout"
+                ? "Signing out…"
+                : connected
+                  ? ["Authenticated", info.plan].filter(Boolean).join(" · ")
+                  : loading
+                    ? "Checking local sign-in…"
+                    : info?.status === "signedOut"
+                      ? "Signed out"
+                      : "Unable to check the local runtime."}
+          </p>
+        </div>
+        <button
+          className="toolbar"
+          onClick={() => {
+            filter.current?.focus({ preventScroll: true });
+            filter.current?.scrollIntoView({ block: "center" });
+          }}
+        >
+          Models <ArrowDown size={13} />
+        </button>
+      </div>
+      <div className="pref-line">
+        <label className="shrink-0 font-semibold" htmlFor="provider-name">
+          Display name
+        </label>
+        <input
+          id="provider-name"
+          className="h-7 max-w-56 px-2 text-[13px]"
+          placeholder={names[id]}
+          maxLength={36}
+          value={pref.displayName ?? ""}
+          onChange={(event) => change(id, { displayName: event.target.value })}
+        />
+      </div>
+      <div className="pref-line">
+        <div>
+          <strong>Usage access</strong>
+          <p>Read local session totals and check plan limits.</p>
+        </div>
+        <Toggle
+          label={"Usage access for " + names[id]}
+          checked={pref.usage}
+          set={(usage) => change(id, { usage })}
+        />
+      </div>
+      <h3 className="px-4 pt-5 pb-1 text-base">Setup</h3>
+      <div className="pref-line">
+        <div>
+          <strong>Runtime</strong>
+          <p>{names[id]} CLI managed by Hephaistos.</p>
+        </div>
+        <span className="text-xs text-muted">
+          {info?.version ? "Installed" : loading ? "Checking…" : "Unavailable"}
+        </span>
+      </div>
+      <div className="pref-line flex-wrap">
+        <div className="min-w-0">
+          <strong>Account</strong>
+          <p className="break-all">
+            {connected
+              ? info.account || info.plan || "Signed in locally"
+              : info?.status === "signedOut"
+                ? "Sign in with the provider CLI."
+                : "Local CLI account"}
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            className="secondary"
+            disabled={loading || !!busy || !info?.version}
+            onClick={() => (connected ? setConfirm("login") : void accountAction("login"))}
+          >
+            {busy === "login" && <LoaderCircle size={14} className="animate-spin" />}
+            {connected ? "Change account" : "Sign in"}
+          </button>
+          {connected && (
+            <button
+              className="toolbar"
+              disabled={loading || !!busy}
+              onClick={() => setConfirm("logout")}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
+        {confirm && (
+          <div className="w-full rounded-lg border border-edge bg-panel p-3">
+            <strong>
+              {confirm === "login" ? "Change account" : "Sign out"} for {names[id]}?
+            </strong>
+            <p>This also affects other apps sharing this CLI account.</p>
+            <div className="mt-2 flex justify-end gap-2">
+              <button className="toolbar" onClick={() => setConfirm(undefined)}>
+                Cancel
+              </button>
+              <button className="secondary" onClick={() => void accountAction(confirm)}>
+                Continue
+              </button>
+            </div>
+          </div>
+        )}
+        {error && (
+          <span className="w-full text-xs text-danger" role="alert">
+            {error}
+          </span>
+        )}
+      </div>
+      <details className="border-b border-line px-4 py-3">
+        <summary className="cursor-pointer font-semibold">Runtime path</summary>
+        <p className="mt-2 font-mono text-xs leading-5 break-all text-muted">
+          {info?.runtimePath || "Unavailable"}
+        </p>
+      </details>
+      <ProviderModels id={id} pref={pref} filterRef={filter} />
+    </div>
+  );
+}
+
+function About() {
+  const result = useAtomValue(appInfoAtom);
+  const [copied, copy] = useState(false);
+  if (!AsyncResult.isSuccess(result))
+    return (
+      <p role="status" className="p-6 text-muted">
+        {AsyncResult.isFailure(result) ? "Could not load app information." : "Loading…"}
+      </p>
+    );
+  const app = result.value;
+  const runtime = [
+    ["Hephaistos", app.appVersion],
+    ["Electron", app.electronVersion],
+    ["Chromium", app.chromeVersion],
+    ["Node.js", app.nodeVersion],
+    ["SQLite", app.sqliteVersion],
+  ];
+  return (
+    <div className="pref-content">
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <h2>App</h2>
+        </div>
+        <button
+          className="secondary"
+          onClick={async () => {
+            await navigator.clipboard.writeText(runtime.map((pair) => pair.join(" ")).join("\n"));
+            copy(true);
+          }}
+        >
+          {copied ? <Check size={14} /> : <Copy size={14} />}
+          {copied ? "Copied" : "Copy versions"}
+        </button>
+      </div>
+      <Details rows={runtime} />
+      <h2 className="mt-8 mb-4">Local storage</h2>
+      <Details
+        rows={[
+          ["Data folder", app.dataDirectory],
+          ["Database", app.databasePath],
+        ]}
+      />
+    </div>
+  );
+}
+function Details({ rows }: { rows: string[][] }) {
+  return (
+    <dl className="divide-y divide-line rounded-xl border border-line bg-panel/60">
+      {rows.map(([name, value]) => (
+        <div key={name} className="pref-line">
+          <dt className="shrink-0 font-medium">{name}</dt>
+          <dd className="text-right font-mono text-[13px] break-all text-muted">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

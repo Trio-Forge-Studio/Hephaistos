@@ -1,6 +1,12 @@
 # Hephaistos: product spec
 
-The desktop, server, and contracts workspaces are in place as of 11 December 2026. M0 is in progress.
+M0 is in progress. The Windows build has completed a real Claude edit, build and source check in a paired Studio. Staging publication still needs a human to approve an upload to a real staging place.
+
+The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
+
+Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
+
+Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub removes the owned Studio session and companion before opening another Studio. It verifies source sync, edit-mode Luau, logs and a viewport capture.
 
 ## What it is
 
@@ -29,11 +35,13 @@ Hephaistos is a desktop hub where coding agents build a Roblox game and check th
 
 The distribution target is one installer for the desktop app and local server. Today the launchers run these builds from the workspace. The desktop app owns the local server's lifetime.
 
-| Path                 | Responsibility                                                                                                                                       |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/desktop`       | Electron main process, sandboxed preload, and React renderer. Owns windows, native APIs, and server supervision.                                     |
-| `apps/server`        | Effect 4 services. Owns the project store in SQLite through Drizzle. Worktrees, agent adapters, MCP, Studio supervision, and publishing are planned. |
-| `packages/contracts` | Effect schemas and RPC definitions shared by the UI and server.                                                                                      |
+| Path                     | Responsibility                                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop`           | Electron main process, sandboxed preload, and React renderer. Owns windows, native APIs, and server supervision. |
+| `apps/server`            | Effect 4 services. Owns SQLite, Git worktrees, Claude Code, the tool gateway and Studio supervision.             |
+| `apps/studio-plugin`     | First-party Studio companion for the supervised edit place.                                                      |
+| `packages/game-template` | Pinned game starter, project instructions, skills and a clean-copy build check.                                  |
+| `packages/contracts`     | Effect schemas and RPC definitions shared by the UI and server.                                                  |
 
 The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately from the main process and preload. It ships with the shell and uses the preload to connect. A separate UI workspace would make sense if another client needed its own build and release cycle.
 
@@ -41,15 +49,23 @@ The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately fro
 
 Electron takes the single-instance lock for the data directory. It starts the server with its own executable under `ELECTRON_RUN_AS_NODE` and passes the data directory in `HEPHAISTOS_HOME`. The server binds an ephemeral port on `127.0.0.1` and applies pending SQLite migrations before accepting RPC calls. It sends the port and a fresh random credential over the private parent-child IPC channel.
 
-The sandboxed preload exposes one bootstrap call. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
+The sandboxed preload exposes bootstrap, a native folder picker and the staging confirmation dialog. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
 
 If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. Sessions that outlive the app would need a separate ownership and recovery policy.
 
-### Scaffold scope
+### Desktop workspace
 
-The working calls are `listProjects` and `serverInfo`. The System panel combines versions from the desktop with Node, SQLite, and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
+The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
-The server owns product operations. Future UI requests and agent tools will call the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
+The server owns product operations. UI requests and agent tools use the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
+
+### Settings and usage
+
+Provider settings apply to all projects in the local profile. The desktop uses the pinned Codex app server and Claude Code CLI for local account status, sign-in and model discovery. Each provider owns its credentials. The provider panel saves display names, model visibility, favorites, ordering and custom IDs on this device. Favorites appear first. Fast mode labels reflect capabilities reported by the provider. Account changes and sign-out require confirmation because other apps can share the same CLI session. Claude Code uses the selected model on the next turn. Codex account and usage support precede its M1 thread runner.
+
+Ctrl+Shift+U opens Usage. Limits come from the connected accounts. Cost and Tokens summarize the selected providers’ local CLI sessions across projects. The server reads session files on demand and returns hourly token counts and model names. Conversation content stays out of these reports. Turning off usage access excludes that provider from new reports. The desktop shares account data between settings and limits, and shares each history period between cost and tokens. It keeps unused results for five minutes and refreshes results older than two minutes in the background on return. Refresh requests new data immediately.
+
+The cost view estimates standard API prices using a [models.dev](https://models.dev/api.json) snapshot from 11 December 2026. Rates in `prices.json` are USD per million uncached input, cache read, cache write and output tokens, in that order. Estimates exclude speed and long-context premiums and do not represent subscription charges. Unknown models contribute tokens only.
 
 ### Projects
 
@@ -116,7 +132,7 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 
 The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 and the managed sync plugin provided by Forge 2.4.1. On a [direct Studio launch](https://github.com/christopher-buss/rbx-forge/blob/v2.4.1/docs/studio.md#managed-rojo-plugin), Forge prepares the managed Rojo plugin. Its launch script creates a marker. The managed plugin consumes the marker and acknowledges initial sync through Forge's callback.
 
-The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the viewport with `CaptureService`, and later drives playtests. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. Add `apps/studio-plugin` when the prototype needs it. The hub installs and checks its version separately from Forge's plugin.
+The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the viewport with `CaptureService`, and later drives playtests. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
 
 The server supplies session-specific pairing data outside the synced tree. A companion in a place without pairing data stays idle. The server accepts a companion only for a live session it created and rejects expired or mismatched pairing data. Build publish artifacts from an approved commit without session data.
 
@@ -128,29 +144,28 @@ The worktree owns scripts and other code. In M1, the server stages supported Stu
 
 ### Toolchain manager
 
-The hub installs and checks external tools at exact versions. Use rokit where it can install the pinned tool.
+The hub installs and checks external tools at exact versions. On Windows x64 the hub downloads the pinned Bun and Rojo release archives directly, verifies their SHA-256 digests and checks both executable versions. This avoids GitHub API rate limits during setup. The template retains a Rokit manifest for standalone use.
 
-| Tool                | Version              | Use                                      |
-| ------------------- | -------------------- | ---------------------------------------- |
-| Forge (`rbx-forge`) | 2.4.1                | Managed Studio launches and sync plugin  |
-| Rojo                | 7.7.1                | Worktree to Studio sync and place builds |
-| roblox-ts           | 3.0.0                | Game compiler                            |
-| Bun                 | Pin before first use | Run Forge and game scripts               |
+| Tool                | Version | Use                                      |
+| ------------------- | ------- | ---------------------------------------- |
+| Forge (`rbx-forge`) | 2.4.1   | Managed Studio launches and sync plugin  |
+| Rojo                | 7.7.1   | Worktree to Studio sync and place builds |
+| roblox-ts           | 3.0.0   | Game compiler                            |
+| Bun                 | 1.4.5   | Run Forge and game scripts               |
 
 Upgrade a tool deliberately and rerun its acceptance checks.
 
 ### Skills and instructions
 
-Each new game gets agent instructions and a skills pack.
+Each new game ships with Hephaistos game pack 1.0.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
 
 - **`AGENTS.md` and `CLAUDE.md`** give the commands, the rules of the template and the tool list.
-- **Engineering skills** come from pstack, through tristack. They cover the principles, TDD, Luau and TypeScript best practices, and verification skills.
-- **Roblox skills** come from tristack: `roblox-best-practices`, `-monetization`, `-retention`, `-discovery`, `-progression`, `-niches`, `-thumbnail`, and the `roblox-principle-*` rules, among them `leave-publishing-to-the-human` and `protect-player-saves`.
-- **The hub installs each skill** where each agent reads skills, at a pinned version of the pack. It updates the pack only when asked.
+- **Engineering and Roblox skills** cover feature design, TDD, TypeScript, Luau, verification, player saves, server authority, publishing and game design. The public starter uses its own guidance. Private plugin content stays outside the repository.
+- **Updates** apply to new games. Existing games retain their committed version until the user chooses to update.
 
 ### Game template
 
-Add the template in `packages/game-template` when M0 creates the first game. The template starts from the old one (see [Lessons](lessons.md#the-game-template)): Flamework, Tether, Charm, Vide, Ripple, Janitor, rbx-log, ProfileStore behind an adapter, and oxlint with the `no-raw-text` rule. It leaves out the Jest specs and their ree runner until the offline checks come back, and it keeps the rules of the game in pure modules so that specs are easy to add then. It adds:
+The starter lives in `packages/game-template/template`. The hub creates a temporary folder, installs the frozen dependencies with the private toolchain and commits the starter before moving it into place. The template starts from the old one (see [Lessons](lessons.md#the-game-template)): Flamework, Tether, Charm, Vide, Ripple, Janitor, rbx-log, ProfileStore behind an adapter, and oxlint with the `no-raw-text` rule. It leaves out the Jest specs and their ree runner until the offline checks come back, and it keeps the rules of the game in pure modules so that specs are easy to add then. It adds:
 
 - `scenarios/` with a `boot` scenario that passes on a new game
 - Purchases granted once and recorded in the save
@@ -158,10 +173,11 @@ Add the template in `packages/game-template` when M0 creates the first game. The
 
 ### Publisher
 
-- **Credentials.** The user creates an Open Cloud API key. The desktop stores it with Electron `safeStorage`. The server uses it during an approved publish, and the credential stays out of projects, logs, and agent prompts.
-- **Request.** An agent calls `publish_request`. The hub shows the commit, the diff since the last publish, the latest verdict of each scenario, and the renders.
-- **Accept.** The server builds from the approved commit and uploads it to staging after an Accept. M3 adds a second Accept for the live place.
-- **Record.** Each publish records the commit, the version number Roblox returns, and who accepted.
+- **Credentials.** The user creates an Open Cloud API key. The desktop stores it with Electron `safeStorage` after the first successful upload. The server uses it during an approved publish, and the credential stays out of projects, logs, and agent prompts.
+- **Request.** An agent calls `publish_request`. The hub shows the commit and the diff since the last publish. For the first publish it compares against the initial commit. The user can also open a review directly from a thread. The dialog flags missing evidence until scenario verdicts and renders are available.
+- **Accept.** The native dialog shows the target IDs and commit. Accept passes the request and key over the parent process channel. The server verifies the pending request, builds the reviewed commit and uploads it to staging. A project keeps its first successful staging destination. The agent can request review and wait for a decision. Only the desktop can authorize it. M3 adds a second Accept for the live place.
+- **Retry.** A failed build or a rejected key leaves the review open for another human decision. An uncertain upload expires the review. Check staging version history before requesting a fresh review.
+- **Record.** Each publish records the commit, the version number Roblox returns, and who accepted. The thread header shows the latest staging version.
 
 ## Stack
 
@@ -191,7 +207,7 @@ Three versions are held back on purpose:
 
 ### Repository layout
 
-The [architecture table](#architecture) lists the current workspaces. Add `apps/studio-plugin` with the first Studio prototype and `packages/game-template` with game creation. Keep the product services in `apps/server`.
+The [architecture table](#architecture) lists the current workspaces. Keep the product services in `apps/server`.
 
 ## Where we go further
 

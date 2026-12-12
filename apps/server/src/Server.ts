@@ -2,6 +2,7 @@ import * as Crypto from "node:crypto";
 import * as Http from "node:http";
 import * as Path from "node:path";
 
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
 import { type Connection, Hub, RPC_PATH } from "@hephaistos/contracts";
@@ -10,16 +11,51 @@ import * as Layer from "effect/Layer";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import * as Providers from "./providers/Providers.ts";
+import { makeUsage } from "./providers/Usage.ts";
+import * as Approvals from "./publishing/Approvals.ts";
+import { makeServices } from "./threads/Runtime.ts";
+import * as StudioHost from "./threads/StudioHost.ts";
+import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
+import { create, type Starter } from "./projects/CreateProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
 
-export const layer = (dataDirectory: string, migrationsFolder: string) => {
+export const layer = (
+  dataDirectory: string,
+  migrationsFolder: string,
+  starter: Starter,
+  injected?: Threads.Services,
+) => {
   const databasePath = Path.join(dataDirectory, "hephaistos.sqlite");
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const sql = yield* SqliteClient.SqliteClient;
+      const studio = yield* StudioHost.make(dataDirectory);
+      const approvals = yield* Approvals.make(dataDirectory);
+      const services =
+        injected ??
+        (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool]).pipe(Effect.orDie));
+      const { verified, ...threads } = yield* Threads.make(services);
+      yield* Approvals.listen(approvals, verified);
       return {
+        ...threads,
+        providerInfo: ({ provider, limits }) => Providers.info(provider, limits),
+        providerLogin: ({ provider }) => Providers.login(provider),
+        providerLogout: ({ provider }) => Providers.logout(provider),
+        providerUsage: makeUsage(),
+        declineReview: approvals.decline,
+        watchReview: ({ threadId }) => approvals.watch(threadId),
+        requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),
+        watchStudio: () => studio.watch,
+        openStudio: ({ threadId }) =>
+          verified(threadId).pipe(
+            Effect.flatMap((thread) => studio.acquire({ threadId, folder: thread.folder })),
+            Effect.asVoid,
+          ),
+        closeStudio: ({ threadId }) => studio.close(threadId),
+        createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
         serverInfo: () =>
           Effect.gen(function* () {
@@ -38,6 +74,7 @@ export const layer = (dataDirectory: string, migrationsFolder: string) => {
   );
   return handlers.pipe(
     Layer.provide(ProjectStore.layer),
+    Layer.provide(NodeFileSystem.layer),
     Layer.provide(Database.layer({ filename: databasePath, migrationsFolder })),
     Layer.merge(RpcSerialization.layerJson),
     Layer.merge(

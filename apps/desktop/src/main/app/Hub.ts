@@ -1,19 +1,25 @@
+import { StagingInput, type StagingResult } from "@hephaistos/contracts";
+import * as Schema from "effect/Schema";
+import { AppPaths } from "./AppPaths.ts";
+import { readKey, writeKey } from "../publishing/Keys.ts";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Electron from "electron";
 
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
-import { BOOTSTRAP } from "../../shared/channels.ts";
+import { BOOTSTRAP, CHOOSE_FOLDER, ACCEPT_STAGING, DIM_CAPTION } from "../../shared/channels.ts";
 import { ElectronApp } from "../electron/ElectronApp.ts";
-import { MainWindow } from "../electron/MainWindow.ts";
+import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
 import * as Backend from "./Backend.ts";
 import * as Smoke from "./Smoke.ts";
 
-const run = Backend.supervise((connection, pid) =>
+const run = Backend.supervise((connection, pid, publish) =>
   Effect.gen(function* () {
     const app = yield* ElectronApp;
     const mainWindow = yield* MainWindow;
+    const paths = yield* AppPaths;
+    const runWithContext = Effect.runPromiseWith(yield* Effect.context());
     const bootstrap: DesktopBootstrap = {
       connection,
       appVersion: app.version,
@@ -22,13 +28,96 @@ const run = Backend.supervise((connection, pid) =>
     };
 
     yield* Effect.acquireRelease(
-      Effect.sync(() =>
+      Effect.sync(() => {
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
           return bootstrap;
+        });
+        Electron.ipcMain.handle(
+          ACCEPT_STAGING,
+          async (event, input: unknown): Promise<StagingResult> => {
+            const owner = Electron.BrowserWindow.fromWebContents(event.sender);
+            if (!mainWindow.isTrustedSender(event) || !owner || !Schema.is(StagingInput)(input)) {
+              return { ok: false, message: "Check the staging universe and place IDs." };
+            }
+            const choice = await Electron.dialog.showMessageBox(owner, {
+              type: "warning",
+              buttons: ["Cancel", "Accept"],
+              defaultId: 0,
+              cancelId: 0,
+              title: "Staging publication",
+              message: "Publish this commit to your staging place?",
+              detail: [
+                "Universe " + input.universeId,
+                "Place " + input.placeId,
+                "Commit " + input.commit,
+                "Verify that the destination is a staging place. Accept uploads this version immediately.",
+              ].join("\n"),
+            });
+            if (choice.response !== 1) return { ok: false, message: "Publication cancelled." };
+            const project = { dataDirectory: paths.dataDirectory, projectId: input.projectId };
+            const waitForUpload = (e: Electron.Event) => e.preventDefault();
+            owner.on("close", waitForUpload);
+            Electron.app.on("before-quit", waitForUpload);
+            try {
+              return await runWithContext(
+                Effect.gen(function* () {
+                  const apiKey = input.apiKey || (yield* readKey(project));
+                  const result = yield* publish({ ...input, apiKey });
+                  if (result.ok && input.apiKey) {
+                    yield* writeKey({ ...project, apiKey }).pipe(
+                      Effect.catch(() =>
+                        Effect.sync(() =>
+                          Electron.dialog.showErrorBox(
+                            "Staging published",
+                            "The upload succeeded but the key could not be saved. Re-enter it for your next upload.",
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  return result;
+                }).pipe(
+                  Effect.catch((error) =>
+                    Effect.succeed({ ok: false as const, message: error.message }),
+                  ),
+                ),
+              );
+            } finally {
+              owner.off("close", waitForUpload);
+              Electron.app.off("before-quit", waitForUpload);
+            }
+          },
+        );
+        Electron.ipcMain.handle(DIM_CAPTION, (event, dimmed: unknown) => {
+          if (
+            process.platform !== "win32" ||
+            !mainWindow.isTrustedSender(event) ||
+            typeof dimmed !== "boolean"
+          )
+            return;
+          Electron.BrowserWindow.fromWebContents(event.sender)?.setTitleBarOverlay(
+            captionOverlay(dimmed),
+          );
+        });
+        Electron.ipcMain.handle(CHOOSE_FOLDER, async (event) => {
+          if (!mainWindow.isTrustedSender(event)) return undefined;
+          const owner = Electron.BrowserWindow.fromWebContents(event.sender);
+          if (!owner) return undefined;
+          const result = await Electron.dialog.showOpenDialog(owner, {
+            title: "Choose the parent folder for your game",
+            properties: ["openDirectory", "createDirectory"],
+          });
+          return result.canceled ? undefined : result.filePaths[0];
+        });
+      }),
+      () =>
+        Effect.sync(() => {
+          Electron.ipcMain.removeHandler(BOOTSTRAP);
+          Electron.ipcMain.removeHandler(ACCEPT_STAGING);
+          Electron.ipcMain.removeHandler(DIM_CAPTION);
+          Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),
-      ),
-      () => Effect.sync(() => Electron.ipcMain.removeHandler(BOOTSTRAP)),
     );
 
     const window = yield* mainWindow.open;

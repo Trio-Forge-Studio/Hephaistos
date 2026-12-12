@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { Project } from "@hephaistos/contracts";
+import { Project, ProjectError } from "@hephaistos/contracts";
 import { Database } from "../persistence/Database.ts";
 import { projects } from "../persistence/schema.ts";
 
@@ -12,6 +12,7 @@ const decodeProjects = Schema.decodeUnknownEffect(Schema.Array(Project));
 export class ProjectStore extends Context.Service<
   ProjectStore,
   {
+    readonly register: (project: Project) => Effect.Effect<void, ProjectError>;
     /** Oldest first. */
     readonly list: Effect.Effect<ReadonlyArray<Project>>;
   }
@@ -27,7 +28,21 @@ export class ProjectStore extends Context.Service<
         .orderBy(projects.createdAt, projects.id)
         .pipe(Effect.flatMap(decodeProjects), Effect.orDie, Effect.withSpan("ProjectStore.list"));
 
-      return ProjectStore.of({ list });
+      const register = (project: Project) =>
+        database
+          .insert(projects)
+          .values(project)
+          .pipe(
+            Effect.asVoid,
+            Effect.mapError(
+              () =>
+                new ProjectError({
+                  reason:
+                    "Could not register the project. Check whether this folder already belongs to a game.",
+                }),
+            ),
+          );
+      return ProjectStore.of({ list, register });
     }),
   );
 }

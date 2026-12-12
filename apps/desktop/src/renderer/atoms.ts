@@ -1,7 +1,9 @@
+import type { NewProject, ProjectId, ThreadId } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 
@@ -9,7 +11,14 @@ import { DesktopBootstrap } from "../shared/bootstrap.ts";
 
 declare global {
   interface Window {
-    readonly hephaistos: { readonly bootstrap: () => Promise<unknown> };
+    readonly hephaistos: {
+      readonly dimCaption: (dimmed: boolean) => Promise<void>;
+      readonly acceptStaging: (
+        input: import("@hephaistos/contracts").StagingInput,
+      ) => Promise<unknown>;
+      readonly chooseFolder: () => Promise<string | undefined>;
+      readonly bootstrap: () => Promise<unknown>;
+    };
   }
 }
 
@@ -25,19 +34,70 @@ const makeClient = Effect.gen(function* () {
   return { client: yield* connect(connection), desktop };
 });
 
-class Session extends Context.Service<Session, Effect.Success<typeof makeClient>>()(
+export class Session extends Context.Service<Session, Effect.Success<typeof makeClient>>()(
   "@hephaistos/desktop/renderer/Session",
 ) {
   static readonly layer = Layer.effect(Session, makeClient);
 }
 
-const runtime = Atom.runtime(Session.layer);
+export const runtime = Atom.runtime(Session.layer);
 
-export const appInfoAtom = runtime.atom(
-  Effect.gen(function* () {
-    const { client, desktop } = yield* Session;
-    return { ...desktop, ...(yield* client.serverInfo()) };
-  }),
-);
+export const appInfoAtom = runtime
+  .atom(
+    Effect.gen(function* () {
+      const { client, desktop } = yield* Session;
+      return { ...desktop, ...(yield* client.serverInfo()) };
+    }),
+  )
+  .pipe(Atom.keepAlive);
 
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
+
+export const createProjectAtom = runtime.fn((input: NewProject) =>
+  Session.use(({ client }) => client.createProject(input)),
+);
+
+export const threadsAtom = Atom.family((projectId: ProjectId) =>
+  runtime
+    .atom(Session.use(({ client }) => client.listThreads({ projectId })))
+    .pipe(Atom.setIdleTTL("5 minutes")),
+);
+export const conversationAtom = Atom.family((threadId: ThreadId) =>
+  runtime
+    .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId }))))
+    .pipe(Atom.setIdleTTL("1 minute")),
+);
+export const createThreadAtom = runtime.fn((input: { projectId: ProjectId; title: string }) =>
+  Session.use(({ client }) => client.createThread(input)),
+);
+export const sendMessageAtom = runtime.fn(
+  (input: { threadId: ThreadId; prompt: string; model?: string }) =>
+    Session.use(({ client }) => client.sendMessage(input)),
+);
+export const interruptAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.interrupt({ threadId })),
+);
+export const respondAtom = runtime.fn(
+  (input: { threadId: ThreadId; requestId: string; allow: boolean }) =>
+    Session.use(({ client }) => client.respond(input)),
+);
+
+export const studioAtom = runtime.atom(
+  Stream.unwrap(Session.useSync(({ client }) => client.watchStudio())),
+);
+export const openStudioAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.openStudio({ threadId })),
+);
+export const closeStudioAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.closeStudio({ threadId })),
+);
+export const requestReviewAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.requestReview({ threadId })),
+);
+export const reviewAtom = Atom.family((threadId: ThreadId) =>
+  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchReview({ threadId })))),
+);
+
+export const declineReviewAtom = runtime.fn((input: { threadId: ThreadId; requestId: string }) =>
+  Session.use(({ client }) => client.declineReview(input)),
+);
