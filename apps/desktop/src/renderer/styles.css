@@ -74,8 +74,9 @@
   }
   .titlebar {
     -webkit-app-region: drag;
-    padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 56px);
+    padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 32px);
   }
+  body:has([role="dialog"], dialog[open]) .titlebar,
   .titlebar button,
   .titlebar .tabs {
     -webkit-app-region: no-drag;
@@ -107,5 +108,77 @@
   }
   label input {
     @apply mt-2 block w-full;
+  }
+}
+
+@layer components {
+  .preferences {
+    @apply fixed top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-edge bg-canvas text-sm text-ink shadow-2xl outline-none;
+    width: min(1180px, calc(100vw - 64px));
+    height: min(800px, calc(100vh - 88px));
+  }
+  .preferences nav .row {
+    @apply gap-2.5 px-3 font-medium;
+  }
+  .preferences nav .row[aria-current="page"] svg {
+    @apply text-ember;
+  }
+
+  .preferences strong,
+  .preferences h3 {
+    @apply font-semibold;
+  }
+  .preferences h2 {
+    @apply text-lg font-semibold tracking-tight;
+  }
+  .preferences .secondary {
+    @apply gap-1.5 px-2.5 py-1.5 text-[13px];
+  }
+  .pref-head {
+    @apply flex h-12 shrink-0 items-center gap-2 border-b border-line px-4 text-[13px];
+  }
+  .pref-content {
+    @apply mx-auto max-w-[920px] px-8 py-8 max-lg:px-5;
+  }
+  .provider-tab {
+    @apply flex items-center gap-2 border-b border-line pr-4 hover:bg-panel;
+  }
+  .provider-tab.chosen {
+    @apply bg-raised;
+  }
+  .pref-line {
+    @apply flex items-center justify-between gap-4 px-5 py-4;
+  }
+  .pref-line p {
+    @apply mt-1 text-[13px] leading-5 text-muted;
+  }
+  .provider-detail .pref-line {
+    @apply gap-2 border-b border-line px-4 py-3;
+  }
+  .provider-detail .pref-line p {
+    @apply mt-0.5 text-xs leading-[18px];
+  }
+  .switch {
+    @apply flex h-4.5 w-7.5 shrink-0 items-center rounded-full bg-muted p-0.5 data-checked:bg-ember;
+  }
+
+  .usage-body {
+    @apply mx-auto max-w-[1060px] px-10 py-7 tabular-nums max-lg:px-6;
+  }
+  .segment {
+    @apply inline-flex shrink-0 items-center rounded-lg border border-line bg-panel p-0.5 text-xs;
+  }
+  .segment button {
+    @apply rounded-md px-3 py-1 font-medium text-muted hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink;
+  }
+  .usage-table {
+    @apply w-full table-fixed text-right text-[13px];
+  }
+  .usage-table th {
+    @apply font-normal text-muted;
+  }
+  .usage-table th,
+  .usage-table td {
+    @apply truncate border-b border-line px-2 py-2.5 first:w-[48%] first:text-left;
   }
 }

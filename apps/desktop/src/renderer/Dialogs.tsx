@@ -1,15 +1,14 @@
+import { Backdrop } from "./ui/backdrop.tsx";
 import { Combobox } from "@base-ui/react/combobox";
 import { Dialog } from "@base-ui/react/dialog";
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import type { Project, ProjectId } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Activity, Box, FolderOpen, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { Box, FolderOpen, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 
-import type { AppInfo } from "../shared/bootstrap.ts";
-import { appInfoAtom, createProjectAtom } from "./atoms.ts";
+import { createProjectAtom } from "./atoms.ts";
 import type { ProjectTabs } from "./projectTabs.ts";
 
 interface ModalProps {
@@ -41,7 +40,7 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-black/55" />
+        <Backdrop />
         <Dialog.Popup
           ref={panel}
           initialFocus={() => panel.current?.querySelector("input") ?? true}
@@ -247,47 +246,6 @@ export function NewProject({
   );
 }
 
-export function System(props: ModalProps) {
-  return (
-    <Modal {...props} title="System diagnostics" icon={<Activity size={17} />} wide>
-      <SystemPanel />
-    </Modal>
-  );
-}
-
-function SystemPanel() {
-  const appInfo = useAtomValue(appInfoAtom);
-  return AsyncResult.isSuccess(appInfo) ? (
-    <SystemRows info={appInfo.value} />
-  ) : (
-    <p className="p-5 text-muted">
-      {AsyncResult.isFailure(appInfo) ? "The server did not answer." : "Loading…"}
-    </p>
-  );
-}
-
-function SystemRows({ info }: { readonly info: AppInfo }) {
-  const rows: ReadonlyArray<readonly [label: string, value: string]> = [
-    ["Hephaistos", info.appVersion],
-    ["Electron", info.electronVersion],
-    ["Chromium", info.chromeVersion],
-    ["Node.js", info.nodeVersion],
-    ["SQLite", info.sqliteVersion],
-    ["Data folder", info.dataDirectory],
-    ["Database", info.databasePath],
-  ];
-  return (
-    <dl className="divide-y divide-line px-5 py-2">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex gap-4 py-2.5">
-          <dt className="w-24 shrink-0 text-muted">{label}</dt>
-          <dd className="min-w-0 font-mono text-[13px] break-all">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 export function ProjectDialogs({
   dialog,
   dismiss,
@@ -297,7 +255,7 @@ export function ProjectDialogs({
   refresh,
   create,
 }: {
-  readonly dialog: "projects" | "new" | "system";
+  readonly dialog: "projects" | "new";
   readonly dismiss: () => void;
   readonly projects: readonly Project[];
   readonly tabs: ProjectTabs;
@@ -316,16 +274,14 @@ export function ProjectDialogs({
         create={create}
       />
     );
-  if (dialog === "new")
-    return (
-      <NewProject
-        open
-        dismiss={dismiss}
-        created={(project) => {
-          open(project.id);
-          refresh();
-        }}
-      />
-    );
-  return <System open dismiss={dismiss} />;
+  return (
+    <NewProject
+      open
+      dismiss={dismiss}
+      created={(project) => {
+        open(project.id);
+        refresh();
+      }}
+    />
+  );
 }

@@ -8,6 +8,12 @@ import * as Electron from "electron";
 
 import { AppPaths } from "../app/AppPaths.ts";
 
+export const captionOverlay = (dimmed: boolean) => ({
+  color: "#01000000",
+  symbolColor: dimmed ? "#898a90" : "#f3f1ed",
+  height: 40,
+});
+
 export class MainWindow extends Context.Service<
   MainWindow,
   {
@@ -44,10 +50,7 @@ export class MainWindow extends Context.Service<
             show: false,
             backgroundColor: "#141518",
             ...(process.platform === "win32"
-              ? {
-                  titleBarStyle: "hidden",
-                  titleBarOverlay: { color: "#1b1c20", symbolColor: "#f3f1ed", height: 48 },
-                }
+              ? { titleBarStyle: "hidden", titleBarOverlay: captionOverlay(false) }
               : {}),
             title: "Hephaistos",
             autoHideMenuBar: true,

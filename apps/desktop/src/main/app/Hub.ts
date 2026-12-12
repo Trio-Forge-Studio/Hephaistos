@@ -8,9 +8,9 @@ import * as Option from "effect/Option";
 import * as Electron from "electron";
 
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
-import { BOOTSTRAP, CHOOSE_FOLDER, ACCEPT_STAGING } from "../../shared/channels.ts";
+import { BOOTSTRAP, CHOOSE_FOLDER, ACCEPT_STAGING, DIM_CAPTION } from "../../shared/channels.ts";
 import { ElectronApp } from "../electron/ElectronApp.ts";
-import { MainWindow } from "../electron/MainWindow.ts";
+import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
 import * as Backend from "./Backend.ts";
 import * as Smoke from "./Smoke.ts";
 
@@ -89,6 +89,17 @@ const run = Backend.supervise((connection, pid, publish) =>
             }
           },
         );
+        Electron.ipcMain.handle(DIM_CAPTION, (event, dimmed: unknown) => {
+          if (
+            process.platform !== "win32" ||
+            !mainWindow.isTrustedSender(event) ||
+            typeof dimmed !== "boolean"
+          )
+            return;
+          Electron.BrowserWindow.fromWebContents(event.sender)?.setTitleBarOverlay(
+            captionOverlay(dimmed),
+          );
+        });
         Electron.ipcMain.handle(CHOOSE_FOLDER, async (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
           const owner = Electron.BrowserWindow.fromWebContents(event.sender);
@@ -104,6 +115,7 @@ const run = Backend.supervise((connection, pid, publish) =>
         Effect.sync(() => {
           Electron.ipcMain.removeHandler(BOOTSTRAP);
           Electron.ipcMain.removeHandler(ACCEPT_STAGING);
+          Electron.ipcMain.removeHandler(DIM_CAPTION);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),
     );

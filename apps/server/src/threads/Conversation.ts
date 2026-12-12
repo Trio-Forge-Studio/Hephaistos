@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 export type Run = (input: {
   readonly thread: Thread;
   readonly prompt: string;
+  readonly model?: string;
   readonly sessionId: string | undefined;
 
   readonly emit: (message: Omit<Message, "id">) => void;

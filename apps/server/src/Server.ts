@@ -11,6 +11,8 @@ import * as Layer from "effect/Layer";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import * as Providers from "./providers/Providers.ts";
+import { makeUsage } from "./providers/Usage.ts";
 import * as Approvals from "./publishing/Approvals.ts";
 import { makeServices } from "./threads/Runtime.ts";
 import * as StudioHost from "./threads/StudioHost.ts";
@@ -39,6 +41,10 @@ export const layer = (
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
+        providerInfo: ({ provider, limits }) => Providers.info(provider, limits),
+        providerLogin: ({ provider }) => Providers.login(provider),
+        providerLogout: ({ provider }) => Providers.logout(provider),
+        providerUsage: makeUsage(),
         declineReview: approvals.decline,
         watchReview: ({ threadId }) => approvals.watch(threadId),
         requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),

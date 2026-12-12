@@ -18,6 +18,7 @@ export interface AgentInput {
   folder: string;
   prompt: string;
   sessionId?: string;
+  model?: string;
   mcp: { url: string; token: string };
   signal: AbortSignal;
   onEvent: (event: AgentEvent) => void;
@@ -29,7 +30,7 @@ export class ClaudeError extends Schema.TaggedError<ClaudeError>()("ClaudeError"
   message: Schema.String,
 }) {}
 
-function claudeEnvironment() {
+export function claudeEnvironment() {
   const keys = new Set([
     "APPDATA",
     "LOCALAPPDATA",
@@ -191,6 +192,7 @@ export const makeRun = (start: Start) => (input: AgentInput) =>
           options: {
             cwd: input.folder,
             env: claudeEnvironment(),
+            ...(input.model ? { model: input.model } : {}),
             ...(input.sessionId === undefined ? {} : { resume: input.sessionId }),
             abortController,
             permissionMode: "default",

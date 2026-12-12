@@ -133,9 +133,11 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   const sendMessage = Effect.fn("Threads.send")(function* ({
     threadId,
     prompt,
+    model,
   }: {
     threadId: ThreadId;
     prompt: string;
+    model?: string;
   }) {
     if (!prompt.trim()) return yield* problem("Enter a message.");
     const thread = yield* verified(threadId);
@@ -152,7 +154,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         lifetime,
         thread,
         prompt,
-        services.run,
+        (input) => services.run({ ...input, ...(model ? { model } : {}) }),
         save,
         database
           .insert(turns)

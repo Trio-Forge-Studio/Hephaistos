@@ -24,7 +24,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       Worktrees.verify({ dataDirectory, project, threadId: thread.id, worktree: thread }),
     discard: (project, threadId, worktree) =>
       Worktrees.cleanup({ dataDirectory, project, threadId, worktree }),
-    run: ({ thread, prompt, sessionId, emit, ask }) =>
+    run: ({ thread, prompt, model, sessionId, emit, ask }) =>
       Effect.gen(function* () {
         const signal = yield* Effect.abortSignal;
         const mcp = yield* Effect.acquireRelease(
@@ -61,6 +61,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         yield* Claude.run({
           folder: thread.folder,
           prompt,
+          ...(model ? { model } : {}),
           signal,
           mcp,
           ask,

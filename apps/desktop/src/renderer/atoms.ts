@@ -12,6 +12,7 @@ import { DesktopBootstrap } from "../shared/bootstrap.ts";
 declare global {
   interface Window {
     readonly hephaistos: {
+      readonly dimCaption: (dimmed: boolean) => Promise<void>;
       readonly acceptStaging: (
         input: import("@hephaistos/contracts").StagingInput,
       ) => Promise<unknown>;
@@ -41,12 +42,14 @@ export class Session extends Context.Service<Session, Effect.Success<typeof make
 
 export const runtime = Atom.runtime(Session.layer);
 
-export const appInfoAtom = runtime.atom(
-  Effect.gen(function* () {
-    const { client, desktop } = yield* Session;
-    return { ...desktop, ...(yield* client.serverInfo()) };
-  }),
-);
+export const appInfoAtom = runtime
+  .atom(
+    Effect.gen(function* () {
+      const { client, desktop } = yield* Session;
+      return { ...desktop, ...(yield* client.serverInfo()) };
+    }),
+  )
+  .pipe(Atom.keepAlive);
 
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
 
@@ -55,16 +58,21 @@ export const createProjectAtom = runtime.fn((input: NewProject) =>
 );
 
 export const threadsAtom = Atom.family((projectId: ProjectId) =>
-  runtime.atom(Session.use(({ client }) => client.listThreads({ projectId }))),
+  runtime
+    .atom(Session.use(({ client }) => client.listThreads({ projectId })))
+    .pipe(Atom.setIdleTTL("5 minutes")),
 );
 export const conversationAtom = Atom.family((threadId: ThreadId) =>
-  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId })))),
+  runtime
+    .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId }))))
+    .pipe(Atom.setIdleTTL("1 minute")),
 );
 export const createThreadAtom = runtime.fn((input: { projectId: ProjectId; title: string }) =>
   Session.use(({ client }) => client.createThread(input)),
 );
-export const sendMessageAtom = runtime.fn((input: { threadId: ThreadId; prompt: string }) =>
-  Session.use(({ client }) => client.sendMessage(input)),
+export const sendMessageAtom = runtime.fn(
+  (input: { threadId: ThreadId; prompt: string; model?: string }) =>
+    Session.use(({ client }) => client.sendMessage(input)),
 );
 export const interruptAtom = runtime.fn((threadId: ThreadId) =>
   Session.use(({ client }) => client.interrupt({ threadId })),

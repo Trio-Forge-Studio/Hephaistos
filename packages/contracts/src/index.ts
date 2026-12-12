@@ -1,3 +1,5 @@
+import { providerCalls, ModelId } from "./providers.ts";
+export * from "./providers.ts";
 import * as Schema from "effect/Schema";
 import { Rpc, RpcGroup } from "effect/rpc";
 
@@ -137,6 +139,7 @@ const thread = { threadId: ThreadId };
 const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
+  ...providerCalls,
   Rpc.make("watchReview", {
     payload: thread,
     stream: true,
@@ -164,7 +167,7 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("sendMessage", {
-    payload: { ...thread, prompt: Schema.NonEmptyString },
+    payload: { ...thread, prompt: Schema.NonEmptyString, model: Schema.optionalKey(ModelId) },
     error: ThreadError,
   }),
   Rpc.make("interrupt", { payload: thread, error: ThreadError }),

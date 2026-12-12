@@ -2,7 +2,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project, ProjectId } from "@hephaistos/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
+import { ChartNoAxesColumn, Settings, Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
 import { lazy, Suspense, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { projectsAtom } from "./atoms.ts";
@@ -16,8 +16,11 @@ const Dialogs = lazy(() =>
   import("./Dialogs.tsx").then(({ ProjectDialogs }) => ({ default: ProjectDialogs })),
 );
 
+const Preferences = lazy(() =>
+  import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
+);
 const storageKey = "project-tabs";
-type DialogName = "projects" | "new" | "system";
+type DialogName = "projects" | "new" | "settings" | "usage";
 
 export function App() {
   const projects = useAtomValue(projectsAtom);
@@ -103,7 +106,10 @@ function ProjectShell({
     if (dialog) return;
     if (key === "," && !event.shiftKey) {
       event.preventDefault();
-      setDialog("system");
+      setDialog("settings");
+    } else if (key === "u" && event.shiftKey) {
+      event.preventDefault();
+      setDialog("usage");
     } else if (key === "tab" && tabs.active) {
       event.preventDefault();
       const index = tabs.open.indexOf(tabs.active) + (event.shiftKey ? -1 : 1);
@@ -121,7 +127,7 @@ function ProjectShell({
 
   return (
     <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
-      <header className="titlebar flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-3 select-none">
+      <header className="titlebar flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel pl-3 select-none">
         <div className="flex items-center gap-2 px-1 pr-3 text-[15px] font-semibold tracking-tight">
           <svg
             viewBox="0 0 32 32"
@@ -207,6 +213,28 @@ function ProjectShell({
         >
           <Plus size={17} /> <span className="max-lg:hidden">New project</span>
         </button>
+        <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+          <button
+            className="icon"
+            aria-label="Usage"
+            title="Usage (Ctrl+Shift+U)"
+            aria-keyshortcuts="Control+Shift+U"
+            aria-haspopup="dialog"
+            onClick={() => setDialog("usage")}
+          >
+            <ChartNoAxesColumn size={17} />
+          </button>
+          <button
+            className="icon"
+            aria-label="Settings"
+            title="Settings (Ctrl+,)"
+            aria-keyshortcuts="Control+,"
+            aria-haspopup="dialog"
+            onClick={() => setDialog("settings")}
+          >
+            <Settings size={16} />
+          </button>
+        </div>
       </header>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
@@ -230,15 +258,19 @@ function ProjectShell({
       </main>
       {dialog && (
         <Suspense fallback={null}>
-          <Dialogs
-            dialog={dialog}
-            dismiss={dismiss}
-            projects={projects}
-            tabs={tabs}
-            open={open}
-            refresh={refresh}
-            create={() => setDialog("new")}
-          />
+          {dialog === "usage" || dialog === "settings" ? (
+            <Preferences initial={dialog} dismiss={dismiss} />
+          ) : (
+            <Dialogs
+              dialog={dialog}
+              dismiss={dismiss}
+              projects={projects}
+              tabs={tabs}
+              open={open}
+              refresh={refresh}
+              create={() => setDialog("new")}
+            />
+          )}
         </Suspense>
       )}
     </Tabs.Root>

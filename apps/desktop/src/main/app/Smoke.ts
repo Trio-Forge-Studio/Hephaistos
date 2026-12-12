@@ -42,24 +42,62 @@ const readPage = (parent: string | undefined) => `(async () => {
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
   await waitFor(() => find(switcher));
-  const overlay = navigator.windowControlsOverlay;
-  if (${process.platform === "win32"}) {
-    const area = overlay?.getTitlebarAreaRect();
-    const bar = find("header");
+  const windows = ${process.platform === "win32"};
+  const checkCaption = (dialog) => {
+    if (!windows) return;
+    const overlay=navigator.windowControlsOverlay;
+    const area=overlay?.getTitlebarAreaRect();
+    const settings=find('header button[aria-label="Settings"]').getBoundingClientRect();
     if (!overlay?.visible || !area || area.width >= innerWidth || area.height < 30 ||
-        find('header button[aria-label="New project"]').getBoundingClientRect().right > area.right ||
-        getComputedStyle(bar).webkitAppRegion !== "drag" || getComputedStyle(find(switcher)).webkitAppRegion !== "no-drag")
-      throw new Error("Windows title bar does not reserve the caption controls: " + JSON.stringify({area, width:innerWidth, visible:overlay?.visible, region:getComputedStyle(bar).webkitAppRegion}));
-  }
+        settings.right > area.right || getComputedStyle(find("header")).webkitAppRegion !== (dialog?"no-drag":"drag") ||
+        getComputedStyle(find(switcher)).webkitAppRegion!=="no-drag")
+      throw new Error("Windows caption does not have a reserved area");
+    if (dialog && find(modal).getBoundingClientRect().top < area.bottom && find(modal).getBoundingClientRect().right > area.right)
+      throw new Error("Dialog overlaps Windows caption");
+  };
+  checkCaption(false);
   window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}));
+  const buttonWithText = text => [...document.querySelectorAll(modal+" button")].find(b=>b.textContent===text);
+  const closeDialog = async () => {
+    find(modal + ' button[aria-label="Close"]').click();
+    await waitFor(() => !find(modal));
+  };
+  await waitFor(()=>buttonWithText("Add custom model"));
+  checkCaption(true);
+  buttonWithText("Add custom model").click();
+  await waitFor(()=>find('[aria-label="Model ID"]'));
+  const model=find('[aria-label="Model ID"]');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(model,"smoke-custom");
+  model.dispatchEvent(new Event("input",{bubbles:true}));
+  await waitFor(()=>!buttonWithText("Add").disabled);
+  buttonWithText("Add").click();
+  await waitFor(()=>find('[aria-label="Remove smoke-custom"]'));
+  find('[aria-label="Favorite smoke-custom"]').click();
+  await waitFor(()=>find('[aria-label="Favorite smoke-custom"][aria-pressed="true"]'));
+  find('[aria-label="Enable smoke-custom"]').click();
+  await waitFor(()=>find('[aria-label="Enable smoke-custom"][aria-checked="false"]') && find(modal).innerText.includes("Hidden from picker"));
+  find('[aria-label="Remove smoke-custom"]').click();
+  await waitFor(()=>!find('[aria-label="Remove smoke-custom"]'));
+  buttonWithText("About").click();
   await waitFor(() => find(modal + " dl"));
   const rows = Object.fromEntries([...document.querySelectorAll(modal + " dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
   const appInfo = {
     appVersion: rows.Hephaistos, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
     nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
   };
-  find(modal + ' button[aria-label="Close"]').click();
-  await waitFor(() => !find(modal));
+  await closeDialog();
+  find('header button[aria-label="Usage"]').click();
+  await waitFor(()=>buttonWithText("Limits")?.getAttribute("aria-pressed")==="true");
+  await waitFor(()=>!find('[aria-label="Refresh usage"]')?.disabled, 35000);
+  checkCaption(true);
+  if (buttonWithText("Provider settings")) throw new Error("Unexpected settings button in Usage");
+  const filter = find(modal+' [aria-label="Filter by provider"]');
+  filter.click();
+  await waitFor(()=>find('[role="option"]'));
+  const providerOption = name => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent===name);
+  providerOption("Claude Code").click();
+  await waitFor(()=>filter.textContent.includes("Claude Code") && !find('[role="option"]'));
+  await closeDialog();
   const parent = ${JSON.stringify(parent)};
   if (parent) {
     document.querySelector('button[aria-label="New project"]').click();

@@ -14,6 +14,9 @@ import {
   sendMessageAtom,
   threadsAtom,
 } from "./atoms.ts";
+import { Select } from "./ui/select.tsx";
+import { allModels } from "./modelPreferences.ts";
+import { usePreferences } from "./providers.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 
 const selectedThread = Atom.family(() =>
@@ -145,6 +148,10 @@ const labels: Record<Message["kind"], string> = {
 
 function Chat({ thread }: { readonly thread: Thread }) {
   const threadId = thread.id;
+  const { claude } = usePreferences();
+  const [chosen, selectModel] = useState<string>();
+  const options = allModels(claude).filter((m) => !claude.hidden.includes(m.id));
+  const model = options.find((m) => m.id === (chosen ?? claude.preferred))?.id ?? "";
   const conversation = useAtomValue(conversationAtom(threadId));
   const send = useAtomSet(sendMessageAtom, { mode: "promiseExit" });
   const respond = useAtomSet(respondAtom, { mode: "promiseExit" });
@@ -227,9 +234,10 @@ function Chat({ thread }: { readonly thread: Thread }) {
         className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-5"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!draft.trim() || pending || running) return;
+          if (!claude.enabled || !draft.trim() || pending || running) return;
           pinned.current = true;
-          if (await handle(send({ threadId, prompt: draft }))) setDraft("");
+          if (await handle(send({ threadId, prompt: draft, ...(model ? { model } : {}) })))
+            setDraft("");
         }}
       >
         {permission && (
@@ -275,7 +283,22 @@ function Chat({ thread }: { readonly thread: Thread }) {
           placeholder="Message Claude…"
         />
         <div className="flex items-center justify-between">
-          <span className="text-xs text-muted">Claude Code</span>
+          {claude.enabled ? (
+            <Select
+              label="Claude Code model"
+              disabled={running || pending}
+              value={model}
+              onValueChange={selectModel}
+              items={[
+                { value: "", label: "Claude Code · Default" },
+                ...options.map((m) => ({ value: m.id, label: m.name })),
+              ]}
+            />
+          ) : (
+            <span className="text-xs text-muted">
+              Enable Claude Code in Settings to send a message.
+            </span>
+          )}
           {running ? (
             <button
               type="button"
@@ -286,7 +309,11 @@ function Chat({ thread }: { readonly thread: Thread }) {
               Stop
             </button>
           ) : (
-            <button type="submit" className="primary" disabled={!draft.trim() || pending}>
+            <button
+              type="submit"
+              className="primary"
+              disabled={!claude.enabled || !draft.trim() || pending}
+            >
               Send
             </button>
           )}
