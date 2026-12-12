@@ -91,6 +91,16 @@ it("reviews a clean Windows worktree after Git needs to recheck CRLF contents", 
   expect(error.message).toContain("Commit all");
 });
 
+it("rejects a subdirectory even when Git resolves HEAD and the index there", async () => {
+  const { folder, save } = game();
+  const nested = join(folder, "nested");
+  mkdirSync(nested);
+  writeFileSync(join(nested, "file"), "text");
+  save();
+  const error = await Effect.runPromise(Effect.flip(review({ folder: nested })));
+  expect(error.message).toContain("repository root");
+});
+
 it("ignores inherited Git overrides and repository helpers when reviewing", async () => {
   const { folder, save, git } = game();
   writeFileSync(join(folder, "game.ts"), "starter");
