@@ -1,0 +1,122 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { ProjectId } from "@hephaistos/contracts";
+import * as Effect from "effect/Effect";
+import { expect, it, onTestFinished } from "vitest";
+
+import { cleanup, create, verify, WorktreeError } from "./Worktrees.ts";
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true, stdio: "pipe" }).trim();
+
+function fixture() {
+  const dataDirectory = mkdtempSync(join(tmpdir(), "worktree & test "));
+  onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true, maxRetries: 3 }));
+  const folder = join(dataDirectory, "game");
+  mkdirSync(folder);
+  git(folder, "init", "-b", "main");
+  git(folder, "config", "user.name", "Test");
+  git(folder, "config", "user.email", "test@example.invalid");
+  git(folder, "config", "commit.gpgSign", "false");
+  writeFileSync(join(folder, "game.txt"), "base");
+  writeFileSync(join(folder, ".gitignore"), "ignored.txt\n");
+  git(folder, "add", ".");
+  git(folder, "commit", "-m", "base");
+  const project = { id: ProjectId.make(randomUUID()), name: "Game", createdAt: "", folder };
+  return { dataDirectory, project, threadId: randomUUID(), prepare: () => Effect.void };
+}
+
+const run = Effect.runPromise;
+const gitTimeout = { timeout: 20_000 };
+
+it(
+  "isolates concurrent checkouts from dirty project files and reopens edited threads",
+  gitTimeout,
+  async () => {
+    const first = fixture();
+    const second = { ...first, threadId: randomUUID() };
+    const main = first.project.folder;
+    writeFileSync(join(main, "game.txt"), "dirty");
+    const [a, b] = await Promise.all([run(create(first)), run(create(second))]);
+    expect(a.baseCommit).toBe(git(main, "rev-parse", "HEAD"));
+    expect(a.branch).not.toBe(b.branch);
+    writeFileSync(join(a.folder, "game.txt"), "thread");
+    expect(readFileSync(join(b.folder, "game.txt"), "utf8")).toBe("base");
+    expect(readFileSync(join(main, "game.txt"), "utf8")).toBe("dirty");
+    expect(await run(verify({ ...first, worktree: { ...a } }))).toEqual(a);
+    expect(await run(Effect.flip(verify({ ...second, worktree: a })))).toBeInstanceOf(
+      WorktreeError,
+    );
+    expect(await run(Effect.flip(cleanup({ ...first, worktree: a })))).toBeInstanceOf(
+      WorktreeError,
+    );
+    expect(readFileSync(join(a.folder, "game.txt"), "utf8")).toBe("thread");
+  },
+);
+
+it(
+  "rolls back failed preparation and failed registration and allows retry",
+  gitTimeout,
+  async () => {
+    const owner = fixture();
+    const error = await run(
+      Effect.flip(
+        create({ ...owner, prepare: () => Effect.fail(new WorktreeError({ message: "setup" })) }),
+      ),
+    );
+    expect(error).toBeInstanceOf(WorktreeError);
+    expect(error.message).toBe("setup");
+    const worktree = await run(create(owner));
+    expect(await run(Effect.flip(cleanup({ ...owner, worktree: { ...worktree } })))).toBeInstanceOf(
+      WorktreeError,
+    );
+    await run(cleanup({ ...owner, worktree }));
+    expect(existsSync(worktree.folder)).toBe(false);
+    expect(git(owner.project.folder, "branch", "--list", worktree.branch)).toBe("");
+    expect(git(owner.project.folder, "worktree", "list", "--porcelain")).not.toContain(
+      owner.threadId,
+    );
+  },
+);
+
+it.each(["ignored.txt", "untracked.txt"])("keeps %s after preparation fails", async (name) => {
+  const owner = fixture();
+  let path = "";
+  const prepare = (folder: string) => {
+    path = join(folder, name);
+    writeFileSync(path, "keep");
+    return Effect.fail(new WorktreeError({ message: "setup" }));
+  };
+  expect(await run(Effect.flip(create({ ...owner, prepare })))).toBeInstanceOf(WorktreeError);
+  expect(readFileSync(path, "utf8")).toBe("keep");
+});
+
+it(
+  "rejects foreign repositories, switched branches and committed changes during cleanup",
+  gitTimeout,
+  async () => {
+    const owner = fixture();
+    const worktree = await run(create(owner));
+    const input = { ...owner, worktree };
+    const foreign = { ...input, project: fixture().project };
+    expect(await run(Effect.flip(verify(foreign)))).toBeInstanceOf(WorktreeError);
+    expect(await run(Effect.flip(cleanup(foreign)))).toBeInstanceOf(WorktreeError);
+    git(worktree.folder, "switch", "-c", "other");
+    expect(await run(Effect.flip(verify(input)))).toBeInstanceOf(WorktreeError);
+    git(worktree.folder, "switch", worktree.branch);
+    git(worktree.folder, "commit", "--allow-empty", "-m", "keep");
+    expect(await run(verify(input))).toEqual(worktree);
+    expect(await run(Effect.flip(cleanup(input)))).toBeInstanceOf(WorktreeError);
+    expect(git(worktree.folder, "log", "-1", "--format=%s")).toBe("keep");
+  },
+);
+
+it("rejects path traversal before setup", gitTimeout, async () => {
+  expect(await run(Effect.flip(create({ ...fixture(), threadId: "../game" })))).toBeInstanceOf(
+    WorktreeError,
+  );
+});

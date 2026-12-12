@@ -1,0 +1,53 @@
+import { expect, it } from "vitest";
+import * as Schema from "effect/Schema";
+import {
+  Preference,
+  allModels,
+  defaults,
+  moveModel,
+  removeCustom,
+  toggleFavorite,
+  visibility,
+} from "./modelPreferences.ts";
+
+const pref = {
+  ...defaults,
+  models: ["a", "b", "c", "d"].map((id) => ({ id, name: id })),
+  preferred: "a",
+};
+const visible = (p: Preference) =>
+  allModels(p)
+    .map((m) => m.id)
+    .filter((id) => !p.hidden.includes(id));
+
+it("retains existing provider settings and places favorites first", () => {
+  const original = Schema.decodeSync(Preference)({ ...pref, hidden: ["c"] });
+  const pinned = { ...original, ...toggleFavorite(original, "c") };
+  expect(visible(pinned)).toEqual(["c", "a", "b", "d"]);
+  expect(visible({ ...pinned, ...toggleFavorite(pinned, "c") })).toEqual(["a", "b", "c", "d"]);
+});
+it("moves within a group, skipping hidden models, and appends newly discovered models", () => {
+  const p = { ...pref, hidden: ["b"], favorites: ["d"] };
+  const moved = { ...p, ...moveModel(p, "c", -1) };
+  expect(visible(moved)).toEqual(["d", "c", "a"]);
+  expect(moveModel(moved, "c", -1)).toEqual({});
+  expect(visible({ ...moved, models: [...p.models, { id: "e", name: "e" }] })).toEqual([
+    "d",
+    "c",
+    "a",
+    "e",
+  ]);
+});
+it("clears a hidden default and cleans up custom model metadata", () => {
+  const p = { ...pref, custom: ["custom"], order: ["custom", "a"], favorites: ["custom"] };
+  const disabled = { ...p, ...visibility(p, visible(p), false) };
+  expect(visible(disabled)).toEqual([]);
+  expect(disabled.preferred).toBe("");
+  expect(removeCustom(disabled, "custom")).toEqual({
+    custom: [],
+    favorites: [],
+    hidden: ["a", "b", "c", "d"],
+    order: ["a"],
+    preferred: "",
+  });
+});

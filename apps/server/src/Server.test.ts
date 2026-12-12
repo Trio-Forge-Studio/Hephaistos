@@ -5,6 +5,7 @@ import { assert, it } from "@effect/vitest";
 import { rpcUrl } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 
@@ -18,10 +19,33 @@ const start = Effect.gen(function* () {
   return yield* Server.listen.pipe(
     Effect.provide(
       yield* Layer.build(
-        Server.layer(home, Path.resolve(import.meta.dirname, "../drizzle"), {
-          template,
-          prepare: () => Effect.void,
-        }),
+        Server.layer(
+          home,
+          Path.resolve(import.meta.dirname, "../drizzle"),
+          {
+            template,
+            prepare: () => Effect.void,
+          },
+          {
+            create: (project, id) =>
+              Effect.succeed({
+                folder: Path.join(project.folder, id),
+                branch: id,
+                baseCommit: "test",
+              }),
+            verify: () => Effect.void,
+            discard: () => Effect.void,
+            run: ({ emit, ask, sessionId }) =>
+              Effect.promise(async () => {
+                emit({ kind: "tool", text: "Edit" });
+                if (await ask({ tool: "Edit", description: "config.ts" })) {
+                  emit({ kind: "assistant", text: sessionId ?? "First" });
+                  emit({ kind: "assistant", text: " turn" });
+                }
+                return "Resumed";
+              }),
+          },
+        ),
       ),
     ),
   );
@@ -61,5 +85,43 @@ it.live("one client can disconnect while another continues to query the same sto
       client.createProject({ name: project.name, parentFolder: info.dataDirectory }),
     );
     assert.match(duplicate.message, /already exists/);
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("routes permissions and interruptions only to the requesting turn", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(yield* start);
+    const info = yield* client.serverInfo();
+    const project = yield* client.createProject({
+      name: "Conversation",
+      parentFolder: info.dataDirectory,
+    });
+    const { id: threadId } = yield* client.createThread({
+      projectId: project.id,
+      title: "Change config",
+    });
+    const other = yield* client.createThread({ projectId: project.id, title: "Another task" });
+    assert.strictEqual((yield* client.listThreads({ projectId: project.id })).length, 2);
+    const wait = (running: boolean) =>
+      client.watchThread({ threadId }).pipe(
+        Stream.filter((state) => (running ? !!state.permission : !state.running)),
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.map((rows) => rows[0]!),
+      );
+    for (const text of ["First turn", "Resumed turn"]) {
+      yield* client.sendMessage({ threadId, prompt: "Update config" });
+      const { permission } = yield* wait(true);
+      const requestId = permission!.id;
+      yield* Effect.flip(client.sendMessage({ threadId, prompt: "race" }));
+      yield* Effect.flip(client.respond({ threadId: other.id, requestId, allow: true }));
+      yield* client.respond({ threadId, requestId, allow: true });
+      yield* Effect.flip(client.respond({ threadId, requestId, allow: true }));
+      assert.strictEqual((yield* wait(false)).messages.at(-1)?.text, text);
+    }
+    yield* client.sendMessage({ threadId, prompt: "Stop this" });
+    yield* wait(true);
+    yield* client.interrupt({ threadId });
+    assert.strictEqual((yield* wait(false)).messages.at(-1)?.text, "Turn stopped.");
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );

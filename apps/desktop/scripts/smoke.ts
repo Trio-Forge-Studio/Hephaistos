@@ -28,7 +28,7 @@ function launch(first: boolean) {
     env: electronEnvironment({
       HEPHAISTOS_HOME: home,
       HEPHAISTOS_SMOKE_DIR: workDirectory,
-      HEPHAISTOS_SMOKE_CREATE: create && first ? "1" : "0",
+      HEPHAISTOS_SMOKE_CREATE: create ? (first ? "1" : "reopen") : "0",
     }),
   });
   const timeout = setTimeout(() => {
@@ -76,10 +76,11 @@ function launch(first: boolean) {
         if (
           report.projectCount !== 1 ||
           !report.text.includes("Smoke Game") ||
+          !report.text.includes("Counter updates") ||
           !NodeFS.existsSync(NodePath.join(folder, ".git", "HEAD"))
         )
           failures.push("game was not created or reopened");
-      } else if (report.projectCount !== 0 || !report.text.includes("No projects yet."))
+      } else if (report.projectCount !== 0 || !report.text.includes("Create your first game"))
         failures.push("the empty project list is not shown");
     } else {
       failures.push("the app wrote no report");

@@ -1,0 +1,188 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import * as Schema from "effect/Schema";
+import { Pixels, encodePng } from "./Screenshot.ts";
+
+export class StudioError extends Schema.TaggedError<StudioError>()("StudioError", {
+  message: Schema.String,
+}) {}
+
+export interface StudioQuery {
+  readonly path: readonly string[];
+  readonly properties?: readonly string[];
+}
+
+const Instance = Schema.Struct({ name: Schema.String, className: Schema.String });
+const Result = Schema.Struct({
+  ...Instance.fields,
+  children: Schema.Array(Instance),
+  properties: Schema.Record(Schema.String, Schema.String),
+});
+export type StudioResult = typeof Result.Type;
+
+const Output = Schema.Struct({ output: Schema.String });
+const Logs = Schema.Array(
+  Schema.Struct({ message: Schema.String, messageType: Schema.String, timestamp: Schema.Finite }),
+);
+type Command =
+  | { kind: "query"; path: readonly string[]; properties: readonly string[] }
+  | { kind: "run"; code: string }
+  | { kind: "logs"; limit: number }
+  | { kind: "screenshot" };
+
+export const companionVersion = "1.1.0";
+const pair = Schema.is(
+  Schema.Struct({ version: Schema.Literal(companionVersion), sessionId: Schema.String }),
+);
+const reply = Schema.is(
+  Schema.Struct({ id: Schema.String, ok: Schema.Boolean, result: Schema.Unknown }),
+);
+
+export async function listenCompanion(matches: (id: string) => boolean, timeout = 10000) {
+  const secret = randomBytes(32).toString("hex");
+  const token = randomBytes(32).toString("hex");
+  const ready = Promise.withResolvers<string>();
+  let paired = false;
+  let expired = false;
+  let closed = false;
+  const pending = new Map<
+    string,
+    {
+      request: Command;
+      sent: boolean;
+      expiresAt: number;
+      resolve: (value: unknown) => void;
+      reject: (error: StudioError) => void;
+    }
+  >();
+
+  async function call<A>(request: Command, valid: (value: unknown) => value is A) {
+    if (!paired || closed) throw new StudioError({ message: "Companion is offline" });
+    if (pending.size >= 32) throw new StudioError({ message: "Studio queue full" });
+    const id = randomUUID();
+    const job = Promise.withResolvers<unknown>();
+    pending.set(id, { ...job, request, sent: false, expiresAt: Date.now() + timeout });
+    const timer = setTimeout(
+      () => job.reject(new StudioError({ message: "Studio " + request.kind + " timed out" })),
+      timeout,
+    );
+    try {
+      const result = await job.promise;
+      if (!valid(result))
+        throw new StudioError({ message: "Invalid companion " + request.kind + " result" });
+      return result;
+    } finally {
+      clearTimeout(timer);
+      pending.delete(id);
+    }
+  }
+
+  const server = createServer((req, res) => {
+    const reject = (status: number) => res.writeHead(status).end();
+    const pairing = req.url === "/pair";
+    if (
+      req.method !== "POST" ||
+      closed ||
+      (pairing ? paired : !paired || req.url !== "/poll") ||
+      req.headers["x-hephaistos"] !== (pairing ? secret : token)
+    ) {
+      reject(403);
+      return;
+    }
+    const maxBytes =
+      !pairing && [...pending.values()].some((job) => job.sent && job.request.kind === "screenshot")
+        ? 24 * 1024 * 1024
+        : 1024 * 1024;
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= maxBytes) chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (size > maxBytes) return reject(413);
+      let body: unknown;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString());
+      } catch {
+        return reject(400);
+      }
+      res.setHeader("Content-Type", "application/json");
+      if (pairing) {
+        if (expired || paired || closed || !pair(body) || !matches(body.sessionId))
+          return reject(403);
+        paired = true;
+        ready.resolve(body.sessionId);
+        return res.end(JSON.stringify({ token }));
+      }
+      if (reply(body)) {
+        const job = pending.get(body.id);
+        if (job?.sent && job.expiresAt > Date.now()) {
+          pending.delete(body.id);
+          if (!body.ok) {
+            job.reject(
+              new StudioError({
+                message: typeof body.result === "string" ? body.result : "Invalid companion result",
+              }),
+            );
+          } else job.resolve(body.result);
+        }
+      }
+      for (const [id, job] of pending) {
+        if (job.sent || job.expiresAt <= Date.now()) continue;
+        job.sent = true;
+        return res.end(JSON.stringify({ ...job.request, id, expiresAt: job.expiresAt }));
+      }
+      return res.end("{}");
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new StudioError({ message: "Missing companion port" });
+  return {
+    endpoint: "http://127.0.0.1:" + address.port,
+    secret,
+    async wait() {
+      const timer = setTimeout(() => {
+        expired = true;
+        ready.resolve("");
+      }, timeout);
+      const id = await ready.promise;
+      clearTimeout(timer);
+      if (!id || closed)
+        throw new StudioError({ message: "Companion unavailable. Check Studio localhost access." });
+      return id;
+    },
+    query: (request: StudioQuery) =>
+      call(
+        { kind: "query", path: request.path, properties: request.properties ?? [] },
+        Schema.is(Result),
+      ),
+    run: async (code: string) => {
+      if (!code.trim() || Buffer.byteLength(code) > 128 * 1024)
+        throw new StudioError({ message: "Expected 1 to 131072 bytes of Luau" });
+      return call({ kind: "run", code }, Schema.is(Output));
+    },
+    logs: async (limit = 100) => {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 200)
+        throw new StudioError({ message: "Expected a log limit from 1 to 200" });
+      return call({ kind: "logs", limit }, Schema.is(Logs));
+    },
+    screenshot: async () => {
+      const png = await encodePng(await call({ kind: "screenshot" }, Schema.is(Pixels)));
+      if (!png) throw new StudioError({ message: "Invalid screenshot pixels" });
+      return png;
+    },
+    close() {
+      closed = true;
+      ready.resolve("");
+      for (const job of pending.values()) job.reject(new StudioError({ message: "Studio closed" }));
+      pending.clear();
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}

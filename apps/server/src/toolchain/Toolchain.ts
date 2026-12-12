@@ -10,7 +10,6 @@ import * as Semaphore from "effect/Semaphore";
 
 export const versions = {
   bun: "1.4.5",
-  rokit: "1.2.0",
   rojo: "7.7.1",
   "rbx-forge": "2.4.1",
   "roblox-ts": "3.0.0",
@@ -47,11 +46,11 @@ const bootstrap = {
     member: "bun-windows-x64/bun.exe",
     expected: versions.bun,
   },
-  rokit: {
-    release: `rojo-rbx/rokit/releases/download/v${versions.rokit}/rokit-${versions.rokit}-windows-x86_64.zip`,
-    digest: "f9ba1704014ff67d51e8005f605955c7c26d2429a5312a9419dc477fc310e96d",
-    member: "rokit.exe",
-    expected: `rokit ${versions.rokit}`,
+  rojo: {
+    release: `rojo-rbx/rojo/releases/download/v${versions.rojo}/rojo-${versions.rojo}-windows-x86_64.zip`,
+    digest: "d4dfa3493a1613a43fc87312d6dac660d7c8bf38e6a99aa5dcd0d26154ba0b82",
+    member: "rojo.exe",
+    expected: `Rojo ${versions.rojo}`,
   },
 };
 
@@ -101,26 +100,14 @@ export const provision = Effect.fn("Toolchain.provision")(function* (dataDirecto
   if (process.platform !== "win32" || process.arch !== "x64")
     return yield* new ToolchainError({ message: "The toolchain requires Windows x64." });
   const root = resolve(dataDirectory, "toolchain");
-  const rokitRoot = join(root, "rokit-home");
-  yield* io(() => mkdir(rokitRoot, { recursive: true }));
+  yield* io(() => mkdir(root, { recursive: true }));
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    ROKIT_ROOT: rokitRoot,
     BUN_INSTALL: join(root, "bun"),
     BUN_INSTALL_CACHE_DIR: join(root, "cache"),
   };
   const bun = yield* ensureBinary("bun", root, env);
-  const rokit = yield* ensureBinary("rokit", root, env);
-  const rojo = join(rokitRoot, "tool-storage", "rojo-rbx", "rojo", versions.rojo, "rojo.exe");
-  const probe = run(rojo, ["--version"], root, env);
-  const expected = `Rojo ${versions.rojo}`;
-  if ((yield* Effect.orElseSucceed(probe, () => "")) !== expected) {
-    yield* io(() =>
-      writeFile(join(root, "rokit.toml"), `[tools]\nrojo = "rojo-rbx/rojo@${versions.rojo}"\n`),
-    );
-    yield* run(rokit, ["install", "--no-trust-check", "--force"], root, env);
-    yield* verify(yield* probe, expected, "rojo");
-  }
+  const rojo = yield* ensureBinary("rojo", root, env);
   const path = process.env.PATH;
   for (const key of Object.keys(env)) if (key.toUpperCase() === "PATH") delete env[key];
   env.PATH = [dirname(bun), dirname(rojo), path].filter(Boolean).join(delimiter);
