@@ -1,6 +1,6 @@
 # Hephaistos: product spec
 
-M1 includes review permissions, per-thread usage, shared memory and reviewed additions to a thread’s Studio map. Threads support Claude Code and Codex, with a worktree and an on-demand Studio session per thread. On Windows, Claude Code and Codex resumed their Bramble Bay threads after a server restart, edited in parallel, built, and read matching source hashes from separate live Studios. The remaining M0 staging check needs a human to approve an upload to a real staging place.
+**M1 is complete.** Claude Code and Codex can work on one game in parallel. Each thread has a worktree, an on-demand Studio session, review permissions and usage totals. Both agents share project memory. The remaining M0 check needs a human to approve an upload to a real staging place.
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
 
@@ -304,6 +304,16 @@ Each milestone ends with a check on the laptop. The scaffold is the first part o
 | M7 After launch   | Analytics and community tools.                                                                                                                                                                                                                          | Define the checks when M7 starts.                                                                                                                                                                                                                                                                                                                                                        |
 
 Offline checks, macOS, and an agent sandbox are later work.
+
+### M1 acceptance on Windows
+
+In the [live agent run](https://github.com/Trio-Forge-Studio/Hephaistos/pull/46), Claude Code and Codex resumed Bramble Bay threads after a server restart. Both edited and built in parallel. Each Studio returned the source hash of its own compiled module. The hub rejected approval responses from the other thread.
+
+On 12 December 2026, [the three-Studio check](../benchmarks/bramble-bay/README.md#check-m1-with-three-studios) passed with `pnpm run benchmark:m1 --confirm-low-memory`. This check applies the edits directly. The report recorded `studioMode: "parallel"` and `verifiedMapReview: true`. The Codex viewport showed the pier and Pippin. The Claude viewport showed the egg in the nest.
+
+The hub rejected the other thread's attempt to apply the review. Only the owning worktree received the reviewed block. A conflicting file and its pending review survived. A Studio script edit left the source and compiled files unchanged.
+
+After both Bramble Bay Studios exited, a third Studio in a separate profile returned its original marker and captured its viewport. The probe then closed that Studio. All three processes exited.
 
 ### Offline checks, later
 

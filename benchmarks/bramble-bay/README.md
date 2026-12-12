@@ -36,3 +36,11 @@ The Studio check also exercises **Map edits** through the desktop's RPC interfac
 To try it manually, use **Map edits** beside **Open Studio** in a connected thread. Start a capture for `Pier`, then add a plain anchored block named `Pier` directly under `Workspace.Map` in Studio. Choose **Capture part**, review the diff, and choose **Apply to worktree**. Expect `map/Pier.model.json` in **Thread changes** and one Pier in Studio. Reopen **Map edits** to resume a pending review. **Discard review** leaves the Studio scene unchanged.
 
 Each verification run prints its own report path. Compare the source digest, tool versions, place size, place SHA-256 and phase times in `report.json`. The launcher warms a private toolchain cache before timing starts. Project creation includes installation from that cache. The worktree time covers both checkouts. Build times include dependency verification, lint and compilation. Keep local Studio captures out of Git. No command publishes a place.
+
+## Check M1 with three Studios
+
+Run `pnpm run benchmark:m1` on Windows. The probe opens a separate game in a temporary profile and syncs a unique marker. A child process runs the Bramble Bay checks with both thread Studios open. A sequential run fails this check.
+
+Three Studios can exhaust physical memory. Use `pnpm run benchmark:m1 --confirm-low-memory` only if you accept the launch warning and possible Windows slowdown.
+
+Look for `studioMode: 'parallel'` and `verifiedMapReview: true` in the Bramble Bay output. Its report covers the two thread Studios. After both exit, the probe must read its original marker, capture its viewport and close its own Studio. The full command succeeds when it prints `Forge stopped. Studio PID exited.` and exits with code zero.

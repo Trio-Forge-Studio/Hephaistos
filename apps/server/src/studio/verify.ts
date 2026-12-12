@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -125,6 +126,24 @@ try {
       return check();
     }
     await check();
+    if (process.argv.includes("--bramble-bay")) {
+      const args = [
+        "apps/server/src/benchmarks/BrambleBay.ts",
+        "--verify",
+        "--studio",
+        "--require-parallel",
+      ];
+      if (process.argv.includes("--confirm-low-memory")) args.push("--confirm-low-memory");
+      console.log("Keeping the independent Studio open during Bramble Bay.");
+      const benchmark = spawn(process.execPath, args, { stdio: "inherit", windowsHide: true });
+      const [status] = await once(benchmark, "exit");
+      assert.equal(status, 0, "Parallel Bramble Bay verification failed.");
+      assert(!studio.exited());
+      assert.equal((await studio.query(read)).properties.Source, edit);
+      console.log(
+        "Independent Studio returned its original marker after both Bramble Bay Studios exited.",
+      );
+    }
     const marker = randomUUID();
     const output = await studio.run(
       `print("${marker}") return game.ReplicatedStorage.Probe.Source`,
