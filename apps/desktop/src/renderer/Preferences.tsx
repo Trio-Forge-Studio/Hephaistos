@@ -191,7 +191,7 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
       <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
         <div>
           <strong>Continue threads after restart</strong>
-          <p>Resume running agents once when Hephaistos reopens. This can use model credits.</p>
+          <p>Resume running agents when Hephaistos reopens. This can use model credits.</p>
         </div>
         <Toggle
           label="Continue threads after restart"

@@ -75,7 +75,7 @@ export const turns = sqliteTable(
     options: text({ mode: "json" }).$type<TurnOptions>(),
     createdAt: text().notNull(),
     sessionId: text(),
-    restart: text({ enum: ["pending", "delegated", "silent"] }),
+    restart: text({ enum: ["pending", "delegated"] }),
     restartOf: text().references((): AnySQLiteColumn => turns.id),
     result: text(),
   },

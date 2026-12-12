@@ -118,6 +118,7 @@ it.effect(
             "Continuing after the server restarted.",
           ],
         );
+        yield* hub.interrupt({ threadId });
       }).pipe(Effect.scoped);
       const again = yield* reopen();
       yield* again.syncRestarts(true);
@@ -126,6 +127,62 @@ it.effect(
       assert.lengthOf(rows, 2);
       assert.strictEqual(rows[1]?.restartOf, rows[0]?.id);
     }).pipe(Effect.provide(database)),
+);
+
+it.effect("allows another clean restart but limits a chain to three in five minutes", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const threadId = yield* interruptedThread();
+    const calls: LiveTurn[] = [];
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      yield* Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const hub = yield* make({
+          ...services,
+          run: (input) => {
+            calls.push(input);
+            input.onSession?.("native");
+            return Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never));
+          },
+        });
+        yield* hub.syncRestarts(true);
+        assert.strictEqual((yield* snapshot(hub.watchThread({ threadId }))).running, attempt <= 3);
+        if (attempt <= 3) yield* Deferred.await(started);
+        assert.lengthOf(calls, Math.min(attempt, 3));
+      }).pipe(Effect.scoped);
+    }
+    assert.isTrue(calls.every((input) => input.sessionId === "native"));
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a parent's Stop keeps its delegated child from restarting", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const child = yield* Effect.gen(function* () {
+      const started = yield* Deferred.make<LiveTurn>();
+      const hub = yield* make({
+        ...services,
+        generateTitle: () => Effect.succeed("Child"),
+        run: (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+      });
+      const parent = yield* hub.createThread({ projectId, title: "Parent" });
+      const task = yield* hub.agents.launch(
+        { projectId, prompt: "Task", provider: "claude" },
+        { senderThreadId: parent.id, parentThreadId: parent.id },
+      );
+      (yield* Deferred.await(started)).onSession?.("child");
+      yield* hub.interrupt({ threadId: parent.id });
+      return task;
+    }).pipe(Effect.scoped);
+    const hub = yield* make(services);
+    yield* hub.syncRestarts(true);
+    const chat = yield* snapshot(hub.watchThread({ threadId: child.id }));
+    assert.isFalse(chat.running);
+    assert.deepStrictEqual(
+      chat.messages.map((m) => m.text),
+      ["Task", "Turn stopped."],
+    );
+  }).pipe(Effect.provide(database)),
 );
 
 it.effect("never resumes stopped, blocked, failed, settled, disabled or unaccepted work", () =>

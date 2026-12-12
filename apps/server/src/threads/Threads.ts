@@ -41,6 +41,8 @@ type Restart = {
 };
 const restartPrompt =
   "Continue the interrupted task where you left off. Before repeating any action that changes state, check whether it already took effect or is still running. If you cannot tell, report the uncertainty instead of repeating it. Do not assume previous approvals still apply.";
+const maxRestarts = 3;
+const restartWindowMs = 5 * 60 * 1000;
 
 type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string };
 type FirstTurn = { projectId: ProjectId } & StartThreadInput;
@@ -346,8 +348,7 @@ export const make = Effect.fn("Threads.make")(function* (
           continueAfterRestart &&
           resumable &&
           !wake &&
-          !restart;
-        const kind = !task ? "pending" : task.notify ? "delegated" : "silent";
+          (!task || task.notify);
         const result = task && outcome(messages);
         const taskState =
           task && resume
@@ -356,7 +357,7 @@ export const make = Effect.fn("Threads.make")(function* (
         yield* database
           .update(turns)
           .set({
-            restart: resume ? kind : null,
+            restart: resume ? (task ? "delegated" : "pending") : null,
             sessionId: sessionId ?? null,
             result: JSON.stringify(messages),
             taskState,
@@ -412,9 +413,8 @@ export const make = Effect.fn("Threads.make")(function* (
             return yield* tx.insert(turns).values(turn);
           }),
         );
-        if (thread.parentThreadId && restart.kind !== "pending") {
+        if (thread.parentThreadId && restart.kind === "delegated") {
           task = tasks.start(threadId, thread.parentThreadId);
-          task.notify = restart.kind === "delegated";
         }
       } else {
         yield* cancelRestart(threadId);
@@ -470,6 +470,25 @@ export const make = Effect.fn("Threads.make")(function* (
     return yield* Deferred.await(accepted);
   });
 
+  const restartLimitReached = Effect.fn("Threads.restartLimitReached")(function* (source: {
+    createdAt: string;
+    restartOf: string | null;
+  }) {
+    const since = Date.now() - restartWindowMs;
+    let link = source;
+    for (let count = 1; link.restartOf && Date.parse(link.createdAt) >= since; count++) {
+      if (count >= maxRestarts) return true;
+      const [previous] = yield* database
+        .select({ createdAt: turns.createdAt, restartOf: turns.restartOf })
+        .from(turns)
+        .where(eq(turns.id, link.restartOf))
+        .pipe(Effect.mapError(storageError));
+      if (!previous) return true;
+      link = previous;
+    }
+    return false;
+  });
+
   let synced = false;
   const syncRestarts = Effect.fn("Threads.syncRestarts")(
     function* (enabled: boolean) {
@@ -484,14 +503,14 @@ export const make = Effect.fn("Threads.make")(function* (
           kind: turns.restart,
           options: turns.options,
           restartOf: turns.restartOf,
-          result: turns.result,
+          createdAt: turns.createdAt,
         })
         .from(turns)
         .where(pending)
         .pipe(Effect.mapError(storageError));
       for (const row of rows) {
         yield* Effect.gen(function* () {
-          if (!enabled || !row.sessionId || !row.kind || !row.result || row.restartOf) return;
+          if (!enabled || !row.sessionId || !row.kind || (yield* restartLimitReached(row))) return;
           const threadId = yield* Schema.decodeEffect(ThreadId)(row.threadId);
           const options = yield* Schema.decodeUnknownEffect(TurnOptions)(row.options);
           const recipient = yield* verified(threadId);

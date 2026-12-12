@@ -139,7 +139,7 @@ The hub saves each message before it reports it as queued. **Stop** cancels the 
 
 By default, when you close Hephaistos during a turn, the server saves the partial reply and the provider session ID. On the next launch, the hub checks the worktree and provider settings. It asks the same agent to continue and check what already ran before repeating an action. The new turn keeps the model and permission mode and can use model credits. To disable this behavior, turn off **Settings > Providers > Continue threads after restart**.
 
-The hub skips turns you stopped, turns waiting for approval, and turns without a confirmed provider session. A crash that prevents a clean shutdown leaves unfinished turns interrupted. Approvals expire when the original turn ends.
+The hub skips turns you stopped, turns waiting for approval, and turns without a confirmed provider session. Stopping a parent also prevents its outstanding delegated tasks from restarting. The hub continues the same task at most three times in five minutes. A crash that prevents a clean shutdown leaves unfinished turns interrupted. Approvals expire when the original turn ends.
 
 When a delegated task finishes, the hub resumes its parent with the child's ID, status and final reply or error. A busy parent receives the result after its current turn and any earlier messages. The parent can end its turn while it waits. It does not need to poll or ask the child to send a second message. Each completion starts a turn that can use model credits.
 
