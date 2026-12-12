@@ -6,7 +6,7 @@ import {
   PublishReply,
   type StagingInput,
   type StagingResult,
-} from "@hephaistos/contracts";
+} from "@hephaistos/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -32,29 +32,38 @@ type Server = {
 const forward =
   (child: ChildProcess.ChildProcess): Server["publish"] =>
   (input) =>
-    Effect.callback<StagingResult>((resume) => {
+    Effect.suspend(() => {
+      const unavailable: StagingResult = {
+        ok: false,
+        message: "The server disconnected. Check staging before retrying.",
+      };
+      if (!child.connected) return Effect.succeed(unavailable);
       const nonce = randomUUID();
-      const unavailable = () =>
-        resume(
-          Effect.succeed({
-            ok: false,
-            message: "The server disconnected. Check staging before retrying.",
-          }),
-        );
+      const reply = Deferred.makeUnsafe<StagingResult>();
+      const disconnect = () => Deferred.doneUnsafe(reply, Effect.succeed(unavailable));
       const receive = (value: unknown) => {
         if (Schema.is(PublishReply)(value) && value.nonce === nonce)
-          resume(Effect.succeed(value.result));
+          Deferred.doneUnsafe(reply, Effect.succeed(value.result));
       };
-      if (!child.connected) return unavailable();
-      child.on("message", receive);
-      child.once("disconnect", unavailable);
-      child.send({ type: "publish", nonce, input }, (error) => {
-        if (error) unavailable();
-      });
-      return Effect.sync(() => {
-        child.off("message", receive);
-        child.off("disconnect", unavailable);
-      });
+      return Effect.try({
+        try: () => {
+          child.on("message", receive);
+          child.once("disconnect", disconnect);
+          child.send({ type: "publish", nonce, input }, (error) => {
+            if (error) disconnect();
+          });
+        },
+        catch: () => unavailable,
+      }).pipe(
+        Effect.andThen(Deferred.await(reply)),
+        Effect.catch(Effect.succeed),
+        Effect.ensuring(
+          Effect.sync(() => {
+            child.off("message", receive);
+            child.off("disconnect", disconnect);
+          }),
+        ),
+      );
     });
 
 const launch = Effect.fn("Backend.launch")(function* () {

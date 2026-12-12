@@ -1,4 +1,4 @@
-import { StagingInput, type StagingResult } from "@hephaistos/contracts";
+import { StagingInput, type StagingResult } from "@hephaistos/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { AppPaths } from "./AppPaths.ts";
 import { readKey, writeKey } from "../publishing/Keys.ts";

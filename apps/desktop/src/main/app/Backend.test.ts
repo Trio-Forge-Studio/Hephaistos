@@ -1,16 +1,20 @@
+import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { ProjectId, ThreadId } from "@hephaistos/contracts";
 import * as Path from "node:path";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
+import { ProjectId, ThreadId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import { vi } from "vitest";
 
 import * as AppPaths from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
+
+vi.mock("node:child_process", { spy: true });
 
 const fixture = Effect.fnUntraced(function* (script: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -97,14 +101,15 @@ it.live("replaces a failed server once and releases the replacement on shutdown"
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 
-it.live("the parent sends staging approval only to its child and correlates the reply", () =>
+it.live("staging approvals correlate replies and release their child listeners", () =>
   Effect.gen(function* () {
     const { layer } = yield* fixture(`
     process.on("message",({type,nonce,input})=>{
+      if(input.placeId==="98")return;
       if(input.placeId==="99"){process.disconnect();return;}
       process.send({type:"result",nonce:"wrong",result:{ok:true,version:9}});
       if(type==="publish"&&input.apiKey==="fixture"&&!Object.values(process.env).includes("fixture"))
-        process.send({type:"result",nonce,result:{ok:true,version:42}});
+        process.send({type:"result",nonce,result:{ok:true,version:Number(input.placeId)}});
     });
     process.send({port:1,token:require("node:crypto").randomBytes(32).toString("hex")});
   `);
@@ -117,15 +122,40 @@ it.live("the parent sends staging approval only to its child and correlates the 
       requestId: randomUUID(),
       apiKey: "fixture",
     };
-    const result = yield* Backend.supervise((ready) =>
+    yield* Backend.supervise((ready) =>
       Effect.gen(function* () {
         const { publish } = yield* ready;
-        const reply = yield* publish(input);
+        const spawned = vi.mocked(fork).mock.results.at(-1);
+        assert(spawned?.type === "return");
+        const child = spawned.value;
+        const listeners = () => [child.listenerCount("message"), child.listenerCount("disconnect")];
+        const baseline = listeners();
+        const pending = yield* Effect.forkChild(publish({ ...input, placeId: "98" }), {
+          startImmediately: true,
+        });
+        const replies = yield* Effect.all([publish(input), publish({ ...input, placeId: "42" })], {
+          concurrency: 2,
+        });
+        assert.deepStrictEqual(replies, [
+          { ok: true, version: 1 },
+          { ok: true, version: 42 },
+        ]);
+        yield* Fiber.interrupt(pending);
+        assert.deepStrictEqual(listeners(), baseline);
+        using send = vi.spyOn(child, "send");
+        send.mockImplementationOnce((_message, callback: unknown) => {
+          if (typeof callback === "function") callback(new Error("channel closed"));
+          return false;
+        });
+        assert.isFalse((yield* publish(input)).ok);
+        assert.deepStrictEqual(listeners(), baseline);
+        const unserializable = { ...input, invalid: 0n };
+        assert.isFalse((yield* publish(unserializable)).ok);
+        assert.deepStrictEqual(listeners(), baseline);
         const lost = yield* publish({ ...input, placeId: "99" });
         assert.isFalse(lost.ok);
-        return reply;
+        assert.deepStrictEqual(listeners(), baseline);
       }),
     ).pipe(Effect.provide(layer));
-    assert.deepStrictEqual(result, { ok: true, version: 42 });
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
