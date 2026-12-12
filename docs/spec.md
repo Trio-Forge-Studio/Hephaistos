@@ -1,6 +1,6 @@
 # Hephaistos: product spec
 
-M1 Wave 2 adds project presets, review permissions, per-thread usage and shared memory. Staged Studio map edits are next. Threads support Claude Code and Codex, with a worktree and an on-demand Studio session per thread. On Windows, Claude Code and Codex resumed their Bramble Bay threads after a server restart, edited in parallel, built, and read matching source hashes from separate live Studios. The remaining M0 staging check needs a human to approve an upload to a real staging place.
+M1 includes project presets, review permissions, per-thread usage, shared memory and reviewed additions to a thread’s Studio map. Threads support Claude Code and Codex, with a worktree and an on-demand Studio session per thread. On Windows, Claude Code and Codex resumed their Bramble Bay threads after a server restart, edited in parallel, built, and read matching source hashes from separate live Studios. The remaining M0 staging check needs a human to approve an upload to a real staging place.
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
 
@@ -147,7 +147,13 @@ For the prototype, confirm Forge readiness through that callback and companion r
 
 ### Studio map edits
 
-The worktree owns scripts and other code. In M1, the server stages supported Studio map edits outside the live worktree, then shows the diff before applying it. Never run whole-place syncback against a live worktree. A stale snapshot can replace newer worktree files. Record the source revision and file hashes. Report conflicts if affected files changed since the edit began. Keep the pending Studio edits available for review and leave conflicting files intact. Exports never write scripts or overwrite code. The map file format, lighting coverage, and terrain representation remain open. Research terrain separately before promising a round trip.
+The worktree owns scripts and other code. In M1, the server stages supported Studio map edits outside the live worktree, then shows the diff before applying it. Never run whole-place syncback against a live worktree. A stale snapshot can replace newer worktree files. Record the source revision and file hashes. Report conflicts if affected files changed since the edit began. Keep the pending Studio edits available for review and leave conflicting files intact. Exports never write scripts or overwrite code. Research terrain separately before promising a round trip.
+
+Wave 3 supports one new plain anchored block Part per review. Use a block without children, tags, attributes, joints, custom material variants or custom physics. New games and Bramble Bay mount `map/` at `Workspace.Map`. Existing projects need that mapping and `map/init.meta.json` with `ignoreUnknownInstances` set to `true`. In **Map edits**, choose a name before creating the part in the thread’s Studio. Capture reads the transform, size, color, material, collision, touch, query, shadow, transparency and reflectance properties. Review the proposed `map/<name>.model.json` diff and apply it or discard the review. Discard leaves Studio unchanged.
+
+Each thread keeps one pending review in the local app profile. Capture requires the original Studio session. A captured diff can be reopened after a restart. Apply checks the Git revision, project and map metadata hashes, and name availability. It only creates a new file. The original Studio session also checks the captured instance and properties. A changed block requires **Recapture** and a fresh review. On conflict the pending diff remains available.
+
+When Rojo sends the new file back to the original Studio, the companion checks the synced copy against the original. It removes the original from the scene in an undoable Studio operation only if it is unchanged and the two match. If it cannot confirm the handoff, the app reports the possible duplicate and keeps the approved file. Studio undo affects the scene only. Existing map file updates, deletions, lighting and terrain remain open.
 
 ### Toolchain manager
 
@@ -284,7 +290,7 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 ## Open decisions
 
-- Choose a file format and conflict model for staged map edits and decide which lighting edits it supports.
+- Decide how to identify existing instances across renames and concurrent edits, and which lighting edits to support.
 - Research terrain capture, storage, and conflict handling before choosing a format.
 - Choose whether a reviewed thread branch merges in the hub or reaches the main branch through a pull request.
 - Decide whether to add an agent sandbox after the host workflow is in use.

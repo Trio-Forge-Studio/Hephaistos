@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import { hasOwner } from "../studio/Ownership.ts";
+import * as StudioHost from "../threads/StudioHost.ts";
 import { inspectBay } from "./InspectBay.ts";
 import * as Server from "../Server.ts";
 import { build } from "../mcp/Build.ts";
@@ -147,14 +148,23 @@ async function loopback(cwd: string) {
 }
 
 function seed(home: string, template: string, artifacts: string) {
-  const layer = Server.layer(home, resolve(import.meta.dirname, "../../drizzle"), {
-    template,
-    prepare: (folder) =>
-      prepare(home, folder).pipe(
-        Effect.mapError((error) => new ProjectError({ reason: error.message })),
-      ),
-  });
   return Effect.gen(function* () {
+    const host = yield* StudioHost.make(home, {
+      desktop: "hidden",
+      pluginSource: resolve(import.meta.dirname, "../../../studio-plugin/Companion.lua"),
+    });
+    const layer = Server.layer(
+      home,
+      resolve(import.meta.dirname, "../../drizzle"),
+      {
+        template,
+        prepare: (folder) =>
+          prepare(home, folder).pipe(
+            Effect.mapError((error) => new ProjectError({ reason: error.message })),
+          ),
+      },
+      { studio: host },
+    );
     console.log("Preparing the pinned Bun, Rojo and game dependencies…");
     yield* prepare(output, template);
     yield* io(() => cp(join(output, "toolchain"), join(home, "toolchain"), { recursive: true }));
@@ -282,20 +292,17 @@ function seed(home: string, template: string, artifacts: string) {
     if (studio) {
       const launched = performance.now();
       studioMode = yield* io(() =>
-        inspectBay(
-          home,
-          codex,
-          claude,
-          env,
-          artifacts,
-          process.argv.includes("--confirm-low-memory"),
-        ),
+        inspectBay(client, host, codex, claude, artifacts, {
+          confirmLowMemory: process.argv.includes("--confirm-low-memory"),
+          sequential: process.argv.includes("--sequential"),
+        }),
       );
       timings.studioMs = Math.round(performance.now() - launched);
     }
     return {
       timings,
       studioMode,
+      verifiedMapReview: studio,
       loopbackFrames: gameplay?.frames,
       placeBytes: binary.byteLength,
       placeSha256,

@@ -28,11 +28,10 @@ const session = () => ({
 it.effect("close failure clears readiness and permits another launch", () =>
   Effect.gen(function* () {
     launch.mockReset();
-    const host = yield* make(
-      "home",
-      () => 9 * 1024 ** 3,
-      async () => new Map(),
-    );
+    const host = yield* make("home", {
+      available: () => 9 * 1024 ** 3,
+      sample: async () => new Map(),
+    });
     const first = session();
     first.close.mockRejectedValue(new Error("down failed"));
     launch.mockResolvedValueOnce(first).mockResolvedValueOnce(session());
@@ -46,11 +45,10 @@ it.effect("close failure clears readiness and permits another launch", () =>
 it.effect("the host retires only an exited Studio and stops probing it", () =>
   Effect.gen(function* () {
     launch.mockReset();
-    const host = yield* make(
-      "home",
-      () => 9 * 1024 ** 3,
-      async () => new Map(),
-    );
+    const host = yield* make("home", {
+      available: () => 9 * 1024 ** 3,
+      sample: async () => new Map(),
+    });
     const first = session();
     launch.mockResolvedValueOnce(first);
     yield* host.acquire(workspace);
@@ -75,11 +73,10 @@ it.effect("the host retires only an exited Studio and stops probing it", () =>
 it.effect("startup recovers a recorded session before the next Studio opens", () =>
   Effect.gen(function* () {
     pending.mockResolvedValueOnce(true);
-    const host = yield* make(
-      "home",
-      () => 9 * 1024 ** 3,
-      async () => new Map(),
-    );
+    const host = yield* make("home", {
+      available: () => 9 * 1024 ** 3,
+      sample: async () => new Map(),
+    });
     yield* host.close(undefined);
     assert.equal(recover.mock.calls.length, 1);
   }),
@@ -90,15 +87,14 @@ it.effect(
   () =>
     Effect.gen(function* () {
       let free = 9 * 1024 ** 3;
-      const host = yield* make(
-        "home",
-        () => free,
-        async () =>
+      const host = yield* make("home", {
+        available: () => free,
+        sample: async () =>
           new Map([
             [123, 2000],
             [124, 3000],
           ]),
-      );
+      });
       const a = session(),
         b = {
           ...session(),

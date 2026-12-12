@@ -2,6 +2,7 @@ import type {
   AgentPreset,
   FactInput,
   FactVersion,
+  MapAction,
   NewProject,
   ProjectId,
   ThreadId,
@@ -104,6 +105,9 @@ export const openStudioAtom = runtime.fn(
 );
 export const closeStudioAtom = runtime.fn((threadId: ThreadId) =>
   Session.use(({ client }) => client.closeStudio({ threadId })),
+);
+export const mapReviewAtom = runtime.fn((input: { threadId: ThreadId; action: MapAction }) =>
+  Session.use(({ client }) => client.mapReview(input)),
 );
 export const requestReviewAtom = runtime.fn((threadId: ThreadId) =>
   Session.use(({ client }) => client.requestReview({ threadId })),
