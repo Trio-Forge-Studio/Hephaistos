@@ -5,6 +5,8 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import desktop from "../package.json" with { type: "json" };
 
 import {
   desktopDirectory,
@@ -12,17 +14,35 @@ import {
   ensureElectron,
   killTree,
   requireBundles,
+  windowsOutput,
 } from "./electron.ts";
 
 const create = process.argv.includes("--create");
 const headed = process.argv.includes("--headed");
 const TIMEOUT_MS = create ? 330_000 : 60_000;
 
-requireBundles();
-const electron = ensureElectron();
+const installed = process.argv
+  .find((arg) => arg.startsWith("--packaged="))
+  ?.slice("--packaged=".length);
+const packaged = installed !== undefined || process.argv.includes("--packaged");
+if (!packaged) requireBundles();
+const electron = packaged
+  ? NodePath.resolve(
+      installed ?? NodePath.join(windowsOutput, "win-unpacked", desktop.productName + ".exe"),
+    )
+  : ensureElectron();
 const workDirectory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "hephaistos-smoke-"));
 const home = NodePath.join(workDirectory, "home");
 const reportPath = NodePath.join(workDirectory, "report.json");
+
+if (packaged) {
+  const app = NodePath.join(NodePath.dirname(electron), "resources/app");
+  const modules = NodePath.join(app, "apps/server/node_modules");
+  const sdk = await import(
+    pathToFileURL(NodePath.join(modules, "@anthropic-ai/claude-agent-sdk/sdk.mjs")).href
+  );
+  if (typeof sdk.query !== "function") throw new Error("Missing Claude SDK query");
+}
 
 function addHistory() {
   const db = new DatabaseSync(NodePath.join(home, "hephaistos.sqlite"));
@@ -77,9 +97,10 @@ function addHistory() {
 
 function launch(first: boolean) {
   const startedAt = Date.now();
-  const args = headed ? [desktopDirectory, "--headed"] : [desktopDirectory];
+  const args = packaged ? [] : [desktopDirectory];
+  if (headed) args.push("--headed");
   const child = NodeChildProcess.spawn(electron, args, {
-    cwd: desktopDirectory,
+    cwd: packaged ? workDirectory : desktopDirectory,
     stdio: "inherit",
     env: electronEnvironment({
       HEPHAISTOS_HOME: home,
@@ -100,6 +121,8 @@ function launch(first: boolean) {
     if (NodeFS.existsSync(reportPath)) {
       const report = JSON.parse(NodeFS.readFileSync(reportPath, "utf8"));
       const info = report.appInfo;
+      if (info.appVersion !== desktop.version)
+        failures.push(`unexpected app version ${info.appVersion}`);
       if (
         report.visible !== headed ||
         report.offscreen !== !headed ||

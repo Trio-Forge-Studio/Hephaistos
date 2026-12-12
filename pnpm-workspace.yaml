@@ -26,6 +26,7 @@ catalog:
   drizzle-orm: 1.0.0-rc.6
   effect: 4.2.1
   electron: 45.7.0
+  electron-builder: 26.18.0
   hast-util-from-html: 2.1.0
   hast-util-sanitize: 5.0.2
   hast-util-to-jsx-runtime: 2.3.7
@@ -53,3 +54,5 @@ overrides:
 permissions:
   drizzle-kit:
     skills: false
+  electron-winstaller:
+    build: false

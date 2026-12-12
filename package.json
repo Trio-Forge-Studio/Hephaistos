@@ -11,6 +11,8 @@
     "check": "effect-tsgo vp check",
     "dev": "vp run @hephaistos/desktop#dev",
     "fmt": "vp fmt",
+    "installer": "vp run build && node apps/desktop/scripts/installer.ts && vp run smoke:packaged",
+    "smoke:packaged": "node apps/desktop/scripts/smoke.ts --packaged",
     "smoke": "vp run @hephaistos/desktop#smoke",
     "start": "vp run @hephaistos/desktop#start",
     "test": "vp run -r test",

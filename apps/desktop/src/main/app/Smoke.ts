@@ -203,6 +203,9 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   await waitFor(()=>find(modal+" dl"));
   buttonWithText("Providers").click();
   await waitFor(()=>modelSwitch()?.getAttribute("aria-checked")==="false" && find(modal).innerText.includes("Hidden from picker"));
+  const runtimeVersion = name => [...document.querySelectorAll(modal + " button[aria-pressed] h3")]
+    .find(h => h.textContent === name)?.nextElementSibling?.textContent ?? "";
+  await waitFor(()=>["Claude Code", "Codex"].every(name => /^v\\d+\\.\\d+\\.\\d+$/.test(runtimeVersion(name))), 30000);
   await checkSwitch(true);
   await checkSwitch(false);
   find('[aria-label="Remove smoke-custom"]').click();
