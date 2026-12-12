@@ -56,6 +56,7 @@ export class MainWindow extends Context.Service<
             backgroundColor: dark ? "#000000" : "#ffffff",
             ...(process.platform === "win32"
               ? {
+                  icon: paths.iconPath,
                   titleBarStyle: "hidden",
                   titleBarOverlay: captionOverlay(dark ? "#fafafa" : "#131313"),
                 }

@@ -24,6 +24,7 @@ if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
 requireBundles();
 
 const projectDir = join(windowsOutput, "manifest");
+const iconFile = "apps/desktop/resources/icon.ico";
 mkdirSync(projectDir, { recursive: true });
 writeFileSync(
   join(projectDir, "package.json"),
@@ -53,6 +54,7 @@ function copyRuntime(app: string) {
     "apps/desktop/dist",
     "apps/desktop/dist-electron/main.cjs",
     "apps/desktop/dist-electron/preload.cjs",
+    iconFile,
     "apps/server/dist/server.cjs",
     "apps/studio-plugin/Companion.lua",
     ...tracked.split("\0").filter(Boolean),
@@ -91,7 +93,7 @@ await build({
     files: ["package.json"],
     asar: false,
     npmRebuild: false,
-    win: { signExecutable: false },
+    win: { icon: join(repositoryRoot, iconFile), signExecutable: false },
     nsis: {
       artifactName: "Hephaistos-Setup-${version}-${arch}.exe",
       perMachine: false,
