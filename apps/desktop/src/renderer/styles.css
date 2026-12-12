@@ -161,6 +161,28 @@
   .switch {
     @apply flex h-4.5 w-7.5 shrink-0 items-center rounded-full bg-muted p-0.5 data-checked:bg-ember;
   }
+  .switch-thumb {
+    @apply block size-3.5 rounded-full bg-canvas motion-safe:transition-[translate,background-color] data-checked:translate-x-3;
+  }
+  .model-group + .model-group {
+    @apply mt-3.5;
+  }
+  .model-row {
+    @apply -mx-2 grid h-7 items-center gap-2 rounded-md px-2 text-ink/90 hover:bg-raised/60 motion-safe:transition-[background-color,opacity] motion-safe:duration-150;
+    grid-template-columns: 24px minmax(0, 1fr) 54px 88px 26px;
+  }
+  .model-row[data-hidden="true"] {
+    @apply opacity-45 has-[:focus-visible]:opacity-80;
+  }
+  .model-row .icon {
+    @apply text-muted/80 enabled:hover:bg-line enabled:hover:text-ink disabled:opacity-40;
+  }
+  .model-row .switch {
+    @apply h-4 w-[26px] bg-line data-checked:bg-ember;
+  }
+  .model-row .switch-thumb {
+    @apply size-3 bg-muted data-checked:translate-x-2.5 data-checked:bg-canvas;
+  }
 
   .usage-body {
     @apply mx-auto max-w-[1060px] px-10 py-7 tabular-nums max-lg:px-6;

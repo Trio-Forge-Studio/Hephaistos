@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   allModels,
+  modelGroups,
   moveModel,
   removeCustom,
   toggleFavorite,
@@ -30,21 +31,12 @@ export function ProviderModels({
   const [filter, setFilter] = useState("");
   const [custom, setCustom] = useState<string>();
   const [error, setError] = useState("");
+  // Individual switches update the picker immediately without moving the row under the pointer.
+  const [hiddenGroup, setHiddenGroup] = useState(pref.hidden);
   const models = allModels(pref);
   const visible = models.filter((m) => !pref.hidden.includes(m.id));
-  const hidden = models.filter((m) => pref.hidden.includes(m.id));
   const query = filter.trim().toLowerCase();
-  const favorite = (key: string) => pref.favorites?.includes(key) ?? false;
-  const favorites = visible.filter((m) => favorite(m.id));
-  const groups = [
-    { label: "Favorites", rows: favorites, hidden: false },
-    {
-      label: favorites.length ? "All models" : "",
-      rows: visible.filter((m) => !favorite(m.id)),
-      hidden: false,
-    },
-    { label: "Hidden from picker", rows: hidden, hidden: true },
-  ];
+  const groups = modelGroups(models, hiddenGroup, pref.favorites);
   const matches = (m: { name: string; id: string }) =>
     (m.name + " " + m.id).toLowerCase().includes(query);
   const patch = (update: Partial<Preference>) => change(id, update);
@@ -67,21 +59,22 @@ export function ProviderModels({
         {models.length > 0 && (
           <button
             className="ml-auto px-1 text-muted hover:text-ink"
-            onClick={() =>
-              patch(
-                visibility(
-                  pref,
-                  models.map((m) => m.id),
-                  !visible.length,
-                ),
-              )
-            }
+            onClick={() => {
+              const next = visibility(
+                pref,
+                models.map((m) => m.id),
+                !visible.length,
+              );
+              setHiddenGroup(next.hidden);
+              patch(next);
+            }}
           >
             {visible.length ? "Disable all" : "Enable all"}
           </button>
         )}
         <span className="text-muted">
-          {models.length} {models.length === 1 ? "model" : "models"} · {hidden.length} hidden
+          {models.length} {models.length === 1 ? "model" : "models"} ·{" "}
+          {models.length - visible.length} hidden
         </span>
       </div>
       {custom === undefined ? (
@@ -109,6 +102,7 @@ export function ProviderModels({
               setError("This model is already listed.");
               return;
             }
+            setHiddenGroup((ids) => ids.filter((modelId) => modelId !== key));
             patch({ ...visibility(pref, [key], true), custom: [...pref.custom, key] });
             setFilter("");
             setCustom(undefined);
@@ -148,79 +142,77 @@ export function ProviderModels({
           const rows = group.rows.filter(matches);
           if (!rows.length) return null;
           return (
-            <div key={group.label}>
-              {group.label && <h4 className="mt-3 mb-1 text-xs text-muted">{group.label}</h4>}
+            <div key={group.label} className="model-group">
+              {group.label && (
+                <h4 className="flex h-7 items-center text-xs text-muted">{group.label}</h4>
+              )}
               {rows.map((model, index) => {
                 const key = model.id;
-                const starred = favorite(key);
+                const starred = pref.favorites?.includes(key) ?? false;
+                const hidden = pref.hidden.includes(key);
                 return (
-                  <div
-                    key={key}
-                    className="group -mx-1 flex min-h-7 items-center gap-1 rounded px-1 hover:bg-raised/60"
-                  >
+                  <div key={key} className="model-row" data-hidden={hidden}>
                     <button
                       aria-pressed={starred}
                       aria-label={"Favorite " + key}
                       title={starred ? "Remove favorite" : "Add to favorites"}
-                      className="icon size-6 aria-pressed:text-ember"
-                      onClick={() => patch(toggleFavorite(pref, key))}
+                      className="icon size-5 aria-pressed:text-ember"
+                      onClick={() => {
+                        setHiddenGroup((ids) => ids.filter((modelId) => modelId !== key));
+                        patch(toggleFavorite(pref, key));
+                      }}
                     >
                       <Star size={13} fill={starred ? "currentColor" : "none"} />
                     </button>
                     <div
-                      className={
-                        "flex min-w-0 flex-1 items-baseline gap-2 " +
-                        (group.hidden ? "text-muted/70" : "text-ink")
-                      }
+                      className="flex min-w-0 items-baseline gap-2"
                       title={model.name + " · " + key}
                     >
-                      <span className="truncate text-[13px] font-medium">{model.name}</span>
+                      <span className="truncate text-[13px] font-semibold">{model.name}</span>
                       {model.name !== key && (
                         <span className="min-w-0 truncate font-mono text-[11px] text-muted/70">
                           {key}
                         </span>
                       )}
                     </div>
-                    {model.fast && (
-                      <span className="mr-2 shrink-0 text-[11px] text-muted max-lg:hidden">
-                        Fast mode
-                      </span>
-                    )}
-                    {pref.custom.includes(key) && (
-                      <button
-                        aria-label={"Remove " + key}
-                        title="Remove custom model"
-                        className="icon size-6 hover:text-danger"
-                        onClick={() => patch(removeCustom(pref, key))}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                    {!group.hidden && rows.length > 1 && !query && (
-                      <div className="mr-1 flex">
+                    <span className="text-[11px] text-muted/80">{model.fast && "Fast mode"}</span>
+                    <div className="flex items-center justify-end gap-0.5">
+                      {pref.custom.includes(key) && (
                         <button
-                          className="icon size-5"
-                          title="Move up"
-                          aria-label={"Move " + key + " up"}
-                          disabled={!index}
-                          onClick={() => patch(moveModel(pref, key, -1))}
+                          aria-label={"Remove " + key}
+                          title="Remove custom model"
+                          className="icon size-5 hover:text-danger"
+                          onClick={() => patch(removeCustom(pref, key))}
                         >
-                          <ArrowUp size={13} />
+                          <Trash2 size={13} />
                         </button>
-                        <button
-                          className="icon size-5"
-                          title="Move down"
-                          aria-label={"Move " + key + " down"}
-                          disabled={index === rows.length - 1}
-                          onClick={() => patch(moveModel(pref, key, 1))}
-                        >
-                          <ArrowDown size={13} />
-                        </button>
-                      </div>
-                    )}
+                      )}
+                      {!hidden && (
+                        <>
+                          <button
+                            className="icon size-5"
+                            title="Move up"
+                            aria-label={"Move " + key + " up"}
+                            disabled={!!query || !index}
+                            onClick={() => patch(moveModel(models, rows, index, -1))}
+                          >
+                            <ArrowUp size={13} />
+                          </button>
+                          <button
+                            className="icon size-5"
+                            title="Move down"
+                            aria-label={"Move " + key + " down"}
+                            disabled={!!query || index === rows.length - 1}
+                            onClick={() => patch(moveModel(models, rows, index, 1))}
+                          >
+                            <ArrowDown size={13} />
+                          </button>
+                        </>
+                      )}
+                    </div>
                     <Toggle
                       label={"Enable " + key}
-                      checked={!group.hidden}
+                      checked={!hidden}
                       set={(on) => patch(visibility(pref, [key], on))}
                     />
                   </div>

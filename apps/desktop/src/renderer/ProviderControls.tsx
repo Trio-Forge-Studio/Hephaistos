@@ -34,7 +34,7 @@ export function Toggle({
 }) {
   return (
     <Switch.Root className="switch" aria-label={label} checked={checked} onCheckedChange={set}>
-      <Switch.Thumb className="block size-3.5 rounded-full bg-canvas transition-transform data-checked:translate-x-3" />
+      <Switch.Thumb className="switch-thumb" />
     </Switch.Root>
   );
 }

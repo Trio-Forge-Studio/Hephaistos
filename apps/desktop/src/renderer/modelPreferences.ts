@@ -51,14 +51,38 @@ export function toggleFavorite(pref: Preference, id: string) {
   return { ...visibility(pref, [id], true), favorites: [...favorites] };
 }
 
-export function moveModel(pref: Preference, id: string, direction: -1 | 1) {
-  const favorite = (key: string) => pref.favorites?.includes(key) ?? false;
-  const order = allModels(pref).map((m) => m.id);
-  const group = order.filter((key) => !pref.hidden.includes(key) && favorite(key) === favorite(id));
-  const index = group.indexOf(id);
-  const neighbor = group[index + direction];
-  if (index < 0 || !neighbor) return {};
-  return { order: order.map((key) => (key === id ? neighbor : key === neighbor ? id : key)) };
+export function modelGroups(
+  models: readonly Model[],
+  hidden: readonly string[],
+  favorites: readonly string[] = [],
+) {
+  const pinned: Model[] = [];
+  const regular: Model[] = [];
+  const excluded: Model[] = [];
+  for (const model of models) {
+    if (hidden.includes(model.id)) excluded.push(model);
+    else if (favorites.includes(model.id)) pinned.push(model);
+    else regular.push(model);
+  }
+  return [
+    { label: "Favorites", rows: pinned },
+    { label: pinned.length ? "All models" : "", rows: regular },
+    { label: "Hidden from picker", rows: excluded },
+  ] as const;
+}
+
+export function moveModel(
+  models: readonly Model[],
+  group: readonly Model[],
+  index: number,
+  direction: -1 | 1,
+) {
+  const id = group[index]?.id;
+  const neighbor = group[index + direction]?.id;
+  if (!id || !neighbor) return {};
+  return {
+    order: models.map(({ id: key }) => (key === id ? neighbor : key === neighbor ? id : key)),
+  };
 }
 
 export function removeCustom(pref: Preference, id: string) {
