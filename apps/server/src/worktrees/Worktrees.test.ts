@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -136,7 +137,7 @@ it(
     ]);
     expect(git(a.folder, "branch", "--show-current")).toBe(a.branch);
     expect(git(b.folder, "branch", "--show-current")).toBe(b.branch);
-    expect(a.folder).toBe(join(first.dataDirectory, "worktrees", first.threadId));
+    expect(a.folder).toBe(join(await realpath(first.dataDirectory), "worktrees", first.threadId));
     writeFileSync(join(a.folder, "game.txt"), "thread");
     writeFileSync(join(a.folder, "new.txt"), "untracked");
     writeFileSync(join(a.folder, "ignored.txt"), "private");
