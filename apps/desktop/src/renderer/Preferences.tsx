@@ -2,7 +2,8 @@ import { Backdrop } from "./ui/backdrop.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type Provider } from "@hephaistos/contracts";
+import { ProjectPreferences } from "./ProjectPreferences.tsx";
+import { type Project, type ProjectId, type Provider } from "@hephaistos/contracts";
 import type { Preference } from "./modelPreferences.ts";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -10,6 +11,7 @@ import {
   Activity,
   ArrowDown,
   Boxes,
+  FolderClosed,
   ChevronRight,
   Info,
   ArrowUpRight,
@@ -37,13 +39,17 @@ import { Usage } from "./Usage.tsx";
 
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
 export function Preferences({
+  projects,
+  active,
   initial,
   dismiss,
 }: {
+  projects: readonly Project[];
+  active: ProjectId | undefined;
   initial: "settings" | "usage";
   dismiss: () => void;
 }) {
-  const [page, setPage] = useState<"Providers" | "About" | "Usage">(
+  const [page, setPage] = useState<"Providers" | "Projects" | "About" | "Usage">(
     initial === "usage" ? "Usage" : "Providers",
   );
   const [selected, select] = useState<Provider>("codex");
@@ -68,7 +74,13 @@ export function Preferences({
                   Settings
                 </div>
                 <nav className="flex flex-col gap-1 p-3" aria-label="Settings">
-                  {(["Providers", "About"] as const).map((item) => (
+                  {(
+                    [
+                      ["Providers", Boxes],
+                      ["Projects", FolderClosed],
+                      ["About", Info],
+                    ] as const
+                  ).map(([item, Icon]) => (
                     <button
                       type="button"
                       className="row"
@@ -76,7 +88,7 @@ export function Preferences({
                       key={item}
                       onClick={() => setPage(item)}
                     >
-                      {item === "Providers" ? <Boxes size={16} /> : <Info size={16} />}
+                      <Icon size={16} />
                       {item}
                     </button>
                   ))}
@@ -99,6 +111,8 @@ export function Preferences({
                 <div className="min-h-0 flex-1 overflow-y-auto">
                   {page === "Providers" ? (
                     <Providers selected={selected} select={select} />
+                  ) : page === "Projects" ? (
+                    <ProjectPreferences projects={projects} active={active} />
                   ) : (
                     <About />
                   )}

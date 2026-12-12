@@ -1,4 +1,4 @@
-import type { NewProject, ProjectId, ThreadId } from "@hephaistos/contracts";
+import type { NewProject, ProjectSettings, ProjectId, ThreadId } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -52,6 +52,14 @@ export const appInfoAtom = runtime
   .pipe(Atom.keepAlive);
 
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
+
+export const projectUpdates = Atom.family((projectId: ProjectId) => {
+  const field = <K extends keyof ProjectSettings>(key: K) =>
+    runtime.fn((value: Required<ProjectSettings>[K]) =>
+      Session.use(({ client }) => client.updateProject({ projectId, settings: { [key]: value } })),
+    );
+  return { name: field("name"), icon: field("icon"), defaultModel: field("defaultModel") };
+});
 
 export const createProjectAtom = runtime.fn((input: NewProject) =>
   Session.use(({ client }) => client.createProject(input)),

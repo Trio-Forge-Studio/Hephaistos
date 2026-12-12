@@ -15,7 +15,7 @@ import {
   threadsAtom,
 } from "./atoms.ts";
 import { Select } from "./ui/select.tsx";
-import { allModels } from "./modelPreferences.ts";
+import { visibleModels, threadModel } from "./modelPreferences.ts";
 import { usePreferences } from "./providers.ts";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
@@ -180,13 +180,12 @@ function Chat({ thread }: { readonly thread: Thread }) {
   const threadId = thread.id;
   const { claude } = usePreferences();
   const [chosen, selectModel] = useState<string>();
+  const models = visibleModels(claude);
   const options = [
     { value: "", label: "Claude Code · Default" },
-    ...allModels(claude)
-      .filter((m) => !claude.hidden.includes(m.id))
-      .map((m) => ({ value: m.id, label: m.name })),
+    ...models.map((m) => ({ value: m.id, label: m.name })),
   ];
-  const model = options.find((m) => m.value === (chosen ?? claude.preferred))?.value ?? "";
+  const model = threadModel(models, claude.preferred, thread.defaultModel, chosen);
   const source = conversationAtom(threadId);
   const state = useAtomValue(source, (result) =>
     AsyncResult.isSuccess(result) ? undefined : result,
