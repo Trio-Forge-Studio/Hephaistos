@@ -177,7 +177,7 @@ local function execute(request)
 	return reply
 end
 
-local function post(route, token, body)
+local function post(endpoint, route, token, body)
 	local encoded = Http:JSONEncode(body)
 	if #encoded > 1024 * 1024 and not (body.ok and body.result.rgba) then
 		encoded = Http:JSONEncode({ id = body.id, ok = false, result = "Studio reply exceeds 1 MiB" })
@@ -192,7 +192,7 @@ local function post(route, token, body)
 	return nil
 end
 
-local version = "1.2.0"
+local session = {}
 
 local function anvilIcon()
 	local size = Vector2.new(32, 32)
@@ -211,7 +211,7 @@ local function anvilIcon()
 	return Content.fromObject(image)
 end
 
-local function createWidget(session)
+local function createWidget()
 	local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, true, 332, 180, 240, 160)
 	local widget = plugin:CreateDockWidgetPluginGuiAsync("HephaistosStatus", info)
 	widget.Name = "HephaistosStatus"
@@ -248,7 +248,7 @@ local function createWidget(session)
 	local release = label("v" .. version, Enum.Font.BuilderSans, 14, 0, 0, 32)
 	release.TextXAlignment = Enum.TextXAlignment.Right
 
-	local address = label(endpoint:gsub("^http://", ""), Enum.Font.RobotoMono, 15, 0, 46, 36)
+	local address = label("", Enum.Font.RobotoMono, 15, 0, 46, 36)
 	address.BackgroundTransparency = 0
 	Instance.new("UICorner", address).CornerRadius = UDim.new(0, 6)
 	Instance.new("UIPadding", address).PaddingLeft = UDim.new(0, 12)
@@ -274,8 +274,9 @@ local function createWidget(session)
 		border.Color = theme:GetColor(colors.InputFieldBorder)
 		address.TextColor3 = theme:GetColor(colors.MainText)
 		status.TextColor3 = theme:GetColor(colors.MainText)
-		status.Text = if session.connected then "Connected" else "Disconnected"
-		dot.BackgroundColor3 = if session.connected then Color3.fromRGB(37, 183, 118) else release.TextColor3
+		address.Text = if session.endpoint then session.endpoint:gsub("^http://", "") else "No active session"
+		status.Text = if session.endpoint then "Connected" else "Disconnected"
+		dot.BackgroundColor3 = if session.endpoint then Color3.fromRGB(37, 183, 118) else release.TextColor3
 	end
 	refresh()
 	session.refresh = refresh
@@ -301,11 +302,11 @@ local function createWidget(session)
 	end
 end
 
-local function poll(token)
+local function poll(endpoint, token, serverProof)
 	local reply = {}
 	while true do
-		local request = post("/poll", token, reply)
-		if not request then return end
+		local request = post(endpoint, "/poll", token, reply)
+		if not request or request.proof ~= serverProof then return end
 		reply = {}
 		if request.kind then
 			reply = execute(request)
@@ -315,29 +316,54 @@ local function poll(token)
 	end
 end
 
-local function serve(sessionId)
-	local paired = post("/pair", secret, { version = version, sessionId = sessionId })
-	if not paired then return end
-	local session = { connected = true }
-	task.defer(createWidget, session)
-	local ok, err = pcall(poll, paired.token)
-	session.connected = false
-	if session.refresh then task.defer(session.refresh) end
-	if not ok then error(err, 0) end
+local encoding = game:GetService("EncodingService")
+local function digest(value)
+	return encoding:ComputeBufferHash(buffer.fromstring(value), Enum.HashAlgorithm.Sha256)
+end
+
+local function serve(id, key)
+	local ports = digest("Hephaistos:ports:" .. key)
+	local deadline = os.clock() + 30
+	repeat
+		for offset = 0, 4, 2 do
+			local port = 16384 + buffer.readu16(ports, offset) % 32768
+			local endpoint = "http://127.0.0.1:" .. port
+			local function proof(role)
+				local hash = digest("Hephaistos:" .. role .. ":" .. id .. ":" .. port .. ":" .. key)
+				return buffer.tostring(encoding:Base64Encode(hash))
+			end
+			local ok, reply = pcall(post, endpoint, "/pair", proof("pair"), { version = version, sessionId = id })
+			if ok and type(reply) == "table" and reply.proof == proof("server") then
+				session.endpoint = endpoint
+				if session.refresh then task.defer(session.refresh) end
+				poll(endpoint, proof("poll"), reply.proof)
+				return
+			end
+		end
+		task.wait(0.5)
+	until os.clock() >= deadline
 end
 
 local markerName = "ROJO_OPEN_" .. game:GetService("StudioService"):GetUserId()
 local function observe(marker)
 	if marker.Name ~= markerName or not marker:IsA("Configuration") or marker.Archivable then return end
+	if session.busy or marker:GetAttribute("Host") ~= "127.0.0.1" then return end
 	local id = marker:GetAttribute("SessionId")
-	if type(id) == "string" then
-		task.spawn(function()
-			local ok = pcall(serve, id)
-			if not ok then warn("Hephaistos companion disconnected. Check localhost access.") end
-		end)
-	end
+	local url = marker:GetAttribute("ReadyUrl")
+	if type(id) ~= "string" or not id:match("^[%w_%-]+$") or type(url) ~= "string" then return end
+	local key = url:match("^http://127%.0%.0%.1:%d+/ready/([a-f0-9]+)%?")
+	if not key or #key ~= 64 then return end
+	session.busy = true
+	task.spawn(function()
+		local ok = pcall(serve, id, key)
+		session.busy = false
+		session.endpoint = nil
+		if session.refresh then task.defer(session.refresh) end
+		if not ok then warn("Hephaistos companion disconnected. Check localhost access.") end
+	end)
 end
 
 game.ChildAdded:Connect(observe)
 local marker = game:FindFirstChild(markerName)
 if marker then observe(marker) end
+task.defer(createWidget)

@@ -1,37 +1,73 @@
+import { createHash, randomBytes } from "node:crypto";
 import { expect, test } from "vitest";
-import { listenCompanion } from "./Companion.ts";
+import { companionVersion, listenCompanion, readLaunch } from "./Companion.ts";
 
 async function setup(timeout?: number) {
-  const bridge = await listenCompanion((id) => id === "owned", timeout);
+  const key = randomBytes(32).toString("hex");
+  const bridge = await listenCompanion({ sessionId: "owned", key }, timeout);
+  const proof = (role: string) =>
+    createHash("sha256")
+      .update(`Hephaistos:${role}:owned:${new URL(bridge.endpoint).port}:${key}`)
+      .digest("base64");
+  const secret = proof("pair");
   const post = (route: string, token: string, body: unknown) =>
     fetch(bridge.endpoint + route, {
       method: "POST",
       headers: { "X-Hephaistos": token },
       body: JSON.stringify(body),
     });
-  const hello = { sessionId: "owned", version: "1.2.0" };
+  const hello = { sessionId: "owned", version: companionVersion };
   const pair = async () => {
-    const response = await post("/pair", bridge.secret, hello);
+    const response = await post("/pair", secret, hello);
     expect(response.status).toBe(200);
-    const { token }: { token: string } = await response.json();
-    return token;
+    expect(await response.json()).toEqual({ proof: proof("server") });
+    return proof("poll");
   };
-  return { bridge, post, hello, pair };
+  return { bridge, post, hello, pair, secret, serverProof: proof("server") };
 }
 
-test("only the correct launch and version can exchange the one-use secret for a poll token", async ({
+test("the launch must match Forge's localhost marker and Rojo port", () => {
+  const key = randomBytes(32).toString("hex");
+  const marker = `m:SetAttribute("Host","127.0.0.1");m:SetAttribute("Port","34872");m:SetAttribute("SessionId","owned");m:SetAttribute("ReadyUrl","http://127.0.0.1:12345/ready/${key}?projectName=test");`;
+  expect(readLaunch(marker, 34872)).toEqual({ sessionId: "owned", key });
+  expect(() => readLaunch(marker, 34873)).toThrow("mismatch");
+  expect(() => readLaunch(marker.replace(key, "short"), 34872)).toThrow("Invalid");
+  expect(() => readLaunch(marker.replaceAll("127.0.0.1", "example.com"), 34872)).toThrow("Invalid");
+});
+
+test("a busy launch port falls back to another port with independent credentials", async ({
   onTestFinished,
 }) => {
-  const { bridge, post, hello, pair } = await setup();
+  const launch = { sessionId: "owned", key: randomBytes(32).toString("hex") };
+  const first = await listenCompanion(launch);
+  onTestFinished(() => first.close());
+  const second = await listenCompanion(launch);
+  onTestFinished(() => second.close());
+  expect(second.endpoint).not.toBe(first.endpoint);
+  const wrongPort = createHash("sha256")
+    .update(`Hephaistos:pair:owned:${new URL(first.endpoint).port}:${launch.key}`)
+    .digest("base64");
+  const response = await fetch(second.endpoint + "/pair", {
+    method: "POST",
+    headers: { "X-Hephaistos": wrongPort },
+    body: JSON.stringify({ sessionId: "owned", version: companionVersion }),
+  });
+  expect(response.status).toBe(403);
+});
+
+test("only the correct launch and version can pair once and poll with a separate credential", async ({
+  onTestFinished,
+}) => {
+  const { bridge, post, hello, pair, secret } = await setup();
   onTestFinished(() => bridge.close());
   await expect(bridge.query({ path: [] })).rejects.toThrow("offline");
   expect((await post("/pair", "wrong", hello)).status).toBe(403);
-  expect((await post("/pair", bridge.secret, { ...hello, version: "2" })).status).toBe(403);
-  expect((await post("/pair", bridge.secret, { ...hello, sessionId: "other" })).status).toBe(403);
+  expect((await post("/pair", secret, { ...hello, version: "2" })).status).toBe(403);
+  expect((await post("/pair", secret, { ...hello, sessionId: "other" })).status).toBe(403);
   const token = await pair();
   expect(await bridge.wait()).toBe("owned");
-  expect((await post("/pair", bridge.secret, hello)).status).toBe(403);
-  expect((await post("/poll", bridge.secret, {})).status).toBe(403);
+  expect((await post("/pair", secret, hello)).status).toBe(403);
+  expect((await post("/poll", secret, {})).status).toBe(403);
   expect((await post("/poll", token, {})).status).toBe(200);
 });
 
@@ -52,10 +88,10 @@ test("queries are delivered once, correlated and isolated across connections", a
   const second = a.bridge.query({ path: ["missing"] });
   const poll = async (body: unknown) => (await a.post("/poll", token, body)).json();
   const one = await poll({});
-  expect(one).toMatchObject({ ...request, kind: "query" });
+  expect(one).toMatchObject({ ...request, kind: "query", proof: a.serverProof });
   const two = await poll({});
   expect(two.id).not.toBe(one.id);
-  expect(await poll({})).toEqual({});
+  expect(await poll({})).toEqual({ proof: a.serverProof });
   const failure = expect(second).rejects.toThrow("Missing child");
   await poll({ id: two.id, ok: false, result: "Missing child" });
   await failure;
@@ -116,10 +152,10 @@ test("late pairing and stalled replies expire", async ({ onTestFinished }) => {
     b.bridge.close();
   });
   await expect(a.bridge.wait()).rejects.toThrow("unavailable");
-  expect((await a.post("/pair", a.bridge.secret, a.hello)).status).toBe(403);
+  expect((await a.post("/pair", a.secret, a.hello)).status).toBe(403);
   const token = await b.pair();
   await expect(b.bridge.query({ path: [] })).rejects.toThrow("timed out");
-  expect(await (await b.post("/poll", token, {})).json()).toEqual({});
+  expect(await (await b.post("/poll", token, {})).json()).toEqual({ proof: b.serverProof });
 });
 
 test("each operation validates its own reply and rejects calls after close", async ({

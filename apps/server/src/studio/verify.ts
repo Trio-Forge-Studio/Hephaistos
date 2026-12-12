@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, realpath, stat, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { inflateSync } from "node:zlib";
 import * as Effect from "effect/Effect";
 import { provision, versions } from "../toolchain/Toolchain.ts";
+import { installPlugin, pluginFolder } from "./Plugin.ts";
 import { readOwner } from "./Ownership.ts";
 import { createStudio, recoverStudio } from "./Studio.ts";
 
@@ -35,8 +36,18 @@ await mkdir(worktree, { recursive: true });
 let safe = true;
 try {
   const { env } = await Effect.runPromise(provision(dataDirectory));
-  const user = env.USERPROFILE;
-  assert(user);
+  await installPlugin(pluginSource, env);
+  const plugin = join(pluginFolder(env), "Hephaistos.lua");
+  const source = await readFile(plugin, "utf8");
+  const installed = await stat(plugin);
+  assert.match(source, /local iconUri = "rbxasset:\/\/Hephaistos-[a-f0-9]+\.png"/);
+  const checkInstall = async (id: string) => {
+    assert.equal((await stat(plugin)).mtimeMs, installed.mtimeMs);
+    assert.equal(await readFile(plugin, "utf8"), source);
+    await assert.rejects(access(join(pluginFolder(env), `Hephaistos-${id}.lua`)), {
+      code: "ENOENT",
+    });
+  };
   const run = (file: string, ...args: string[]) =>
     promisify(execFile)(file, args, { cwd: worktree, env });
   const probe = join(worktree, "Probe.luau");
@@ -75,35 +86,14 @@ try {
     assert(Number.isSafeInteger(pid) && pid > 0);
     const owner = await readOwner(dataDirectory);
     assert(owner);
-    assert(owner.icon, "Missing toolbar icon record");
-    const icon = join(
-      user,
-      "AppData",
-      "Local",
-      "Roblox",
-      "Versions",
-      owner.icon.version,
-      "content",
-      `Hephaistos-${owner.pluginId}.png`,
-    );
-    await access(icon);
-    const plugin = join(
-      user,
-      "AppData",
-      "Local",
-      "Roblox",
-      "Plugins",
-      `Hephaistos-${owner.sessionId}.lua`,
-    );
-    await access(plugin);
+    await checkInstall(owner.sessionId);
     process.kill(pid, 0);
     await recoverStudio(dataDirectory, env);
     assert.equal(await readOwner(dataDirectory), undefined);
-    await assert.rejects(access(plugin), { code: "ENOENT" });
-    await assert.rejects(access(icon), { code: "ENOENT" });
+    await checkInstall(owner.sessionId);
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
     console.log(
-      "Recovered after owner exit. Studio PID, plugin, toolbar icon and ownership record gone.",
+      "Recovered after owner exit. Studio exited, ownership cleared and installed plugin unchanged.",
     );
   }
   const studio = await createStudio(options);
@@ -197,15 +187,10 @@ try {
     console.log("Opened and closed the paired Hephaistos panel");
   } finally {
     await Promise.all([studio.close(), studio.close()]);
-    await assert.rejects(
-      access(
-        join(user, "AppData", "Local", "Roblox", "Plugins", `Hephaistos-${studio.sessionId}.lua`),
-      ),
-      { code: "ENOENT" },
-    );
+    await checkInstall(studio.sessionId);
     await assert.rejects(studio.query(read), /offline/);
     assert.throws(() => process.kill(studio.studio.pid, 0), { code: "ESRCH" });
-    console.log("Forge stopped. Studio PID exited.");
+    console.log("Forge stopped. Studio exited and installed plugin unchanged.");
     safe = true;
   }
 } finally {

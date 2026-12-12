@@ -6,7 +6,7 @@ The desktop creates and reopens projects and agent threads. Each thread has a Gi
 
 Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
-Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub removes the owned Studio session and companion before opening another Studio. It verifies source sync, edit-mode Luau, logs and a viewport capture.
+Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub stops the owned Studio session and reuses the unchanged companion installation for the next launch. It verifies source sync, edit-mode Luau, logs, a viewport capture and the status panel.
 
 Use [Bramble Bay](../benchmarks/bramble-bay/README.md) to compare Wave 1 builds and exercise isolated worktrees on a playable game. `pnpm run benchmark` opens a separate desktop profile. `pnpm run benchmark:verify` tests a clean copy without sending any model prompts.
 
@@ -174,7 +174,9 @@ The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo
 
 The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the viewport with `CaptureService`, and later drives playtests. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
 
-The server supplies session-specific pairing data outside the synced tree. A companion in a place without pairing data stays idle. The server accepts a companion only for a live session it created and rejects expired or mismatched pairing data. Build publish artifacts from an approved commit without session data.
+On Windows the hub installs one `Hephaistos.lua` in the user's local Roblox Plugins folder. It checks the bundled version and contents on startup and before a managed launch. An unchanged installation stays in place. The hub replaces an intact older copy atomically and leaves unfamiliar or locally edited files alone. Reopen Studio to load an update. Development builds install the blue anvil and production builds install the orange one. The toolbar image lives in the registered Studio version's content folder when writable.
+
+The installed file contains no session credentials. The companion shows Disconnected until it sees Forge's temporary launch marker. The hub validates the marker against the managed Rojo port. Both sides use the random callback key to select a loopback port and derive separate proofs for pairing, server identity and polling. The companion accepts commands only after checking the server proof. Closing a session or recovering after a crash leaves the installation in place. Recovery still removes temporary files identified by older signed ownership records.
 
 For the prototype, confirm Forge readiness through that callback and companion readiness through its separate handshake. Change a file in the worktree and read the synced result through the companion in the paired place. Check Studio's localhost permission prompt, coexistence of both plugins, and clean teardown. Consider a Rojo or Forge change only after the prototype identifies a gap.
 

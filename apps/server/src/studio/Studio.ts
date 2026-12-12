@@ -1,12 +1,17 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { companionVersion, listenCompanion, StudioError, type StudioQuery } from "./Companion.ts";
+import {
+  companionVersion,
+  listenCompanion,
+  readLaunch,
+  StudioError,
+  type StudioQuery,
+} from "./Companion.ts";
 import {
   records,
   readOwner,
@@ -15,6 +20,7 @@ import {
   readOptional,
   type Owner,
 } from "./Ownership.ts";
+import { installPlugin, pluginFolder } from "./Plugin.ts";
 
 export interface StudioOptions {
   readonly dataDirectory: string;
@@ -101,47 +107,24 @@ function commands(worktree: string, env: NodeJS.ProcessEnv) {
   return { run, forge };
 }
 
-function pluginFolder(env: NodeJS.ProcessEnv) {
-  if (!env.USERPROFILE) throw new StudioError({ message: "Missing Windows user profile" });
-  return join(env.USERPROFILE, "AppData", "Local", "Roblox", "Plugins");
-}
-
-const pluginPath = (plugins: string, sessionId: string) =>
-  join(plugins, `Hephaistos-${sessionId}.lua`);
-const header = (owner: Owner) => "-- Hephaistos " + owner.pluginId + "\n";
-
-function iconPath(plugins: string, version: string, pluginId: string) {
-  return join(plugins, "..", "Versions", version, "content", `Hephaistos-${pluginId}.png`);
-}
-
-async function toolbarIcon(plugins: string, options: StudioOptions) {
-  const { env, pluginSource } = options;
-  if (!env.SystemRoot) return undefined;
-  const { stdout } = await execute(
-    join(env.SystemRoot, "System32", "reg.exe"),
-    ["query", String.raw`HKCU\Software\Classes\roblox-studio\shell\open\command`, "/ve"],
-    { windowsHide: true },
-  );
-  const executable = stdout.match(/"([^"]+\\RobloxStudioBeta\.exe)"/i)?.[1];
-  if (!executable) return undefined;
-  const version = basename(dirname(executable));
-  if (
-    !/^version-[a-f0-9]+$/i.test(version) ||
-    dirname(dirname(executable)).toLowerCase() !== join(plugins, "..", "Versions").toLowerCase()
-  )
-    return undefined;
-  const name = env["HEPHAISTOS_DEV_SERVER_URL"] ? "icon-dev.ico" : "icon.ico";
-  const ico = await readFile(join(dirname(pluginSource), "../desktop/resources", name));
-  const count = ico.readUInt16LE(4);
-  for (let i = 0; i < count; i++) {
-    const entry = 6 + i * 16;
-    if (ico[entry] !== 32 || ico[entry + 1] !== 32) continue;
-    const start = ico.readUInt32LE(entry + 12);
-    const png = ico.subarray(start, start + ico.readUInt32LE(entry + 8));
-    if (png.readUInt32BE(0) !== 0x89504e47) return undefined;
-    return { png, owner: { version, hash: createHash("sha256").update(png).digest("hex") } };
+async function removeLegacyPlugin(plugins: string, owner: Owner) {
+  if (!owner.pluginId) return;
+  const plugin = join(plugins, `Hephaistos-${owner.sessionId}.lua`);
+  if ((await readOptional(plugin))?.toString().startsWith("-- Hephaistos " + owner.pluginId + "\n"))
+    await rm(plugin, { force: true });
+  if (owner.icon) {
+    const path = join(
+      plugins,
+      "..",
+      "Versions",
+      owner.icon.version,
+      "content",
+      `Hephaistos-${owner.pluginId}.png`,
+    );
+    const bytes = await readOptional(path);
+    if (bytes && createHash("sha256").update(bytes).digest("hex") === owner.icon.hash)
+      await rm(path, { force: true });
   }
-  return undefined;
 }
 
 async function stop(forge: ReturnType<typeof commands>["forge"], sessionId: string) {
@@ -164,18 +147,10 @@ async function release(
   forge: ReturnType<typeof commands>["forge"],
   legacy = false,
 ) {
-  const plugin = pluginPath(plugins, owner.sessionId);
   try {
     await stop(forge, owner.sessionId);
   } finally {
-    if ((await readOptional(plugin))?.toString().startsWith(header(owner)))
-      await rm(plugin, { force: true });
-    if (owner.icon) {
-      const path = iconPath(plugins, owner.icon.version, owner.pluginId);
-      const bytes = await readOptional(path);
-      if (bytes && createHash("sha256").update(bytes).digest("hex") === owner.icon.hash)
-        await rm(path, { force: true });
-    }
+    await removeLegacyPlugin(plugins, owner);
   }
   await forgetOwner(home, owner, legacy);
 }
@@ -210,7 +185,7 @@ export async function createStudio(options: StudioOptions) {
     throw new StudioError({ message: "Expected Forge 2.4.1 and Rojo 7.7.1" });
   const plugins = pluginFolder(env);
   await checkPlugins(plugins);
-  const source = await readFile(options.pluginSource, "utf8");
+  await installPlugin(options.pluginSource, env);
   if (await forge("status"))
     throw new StudioError({ message: "Worktree already has a Forge session" });
   const owner = await forge("up", "--no-compiler");
@@ -227,43 +202,15 @@ export async function createStudio(options: StudioOptions) {
       : stop(forge, sessionId));
   };
   try {
-    const icon = await toolbarIcon(plugins, options).catch(() => undefined);
-    ownerRecord = await record(sessionId, icon?.owner);
-    let iconUri = "";
-    if (icon) {
-      const path = iconPath(plugins, icon.owner.version, ownerRecord.pluginId);
-      iconUri = await writeFile(path, icon.png, { flag: "wx" }).then(
-        () => "rbxasset://" + basename(path),
-        () => "",
-      );
-    }
-    const marker = join(worktree, ".forge", "sessions", sessionId, "studio-marker.lua");
-    const bridge = await listenCompanion((id) => {
-      try {
-        return (
-          /^[\w-]+$/u.test(id) &&
-          readFileSync(marker, "utf8").includes(`m:SetAttribute("SessionId","${id}");`)
-        );
-      } catch {
-        return false;
-      }
-    });
-    companion = bridge;
-    await mkdir(plugins, { recursive: true });
-    const isDev = Boolean(env["HEPHAISTOS_DEV_SERVER_URL"]);
-    await writeFile(
-      pluginPath(plugins, sessionId),
-      header(ownerRecord) +
-        `local endpoint = "${bridge.endpoint}"\nlocal secret = "${bridge.secret}"\nlocal isDev = ${isDev}\nlocal iconUri = "${iconUri}"\n${source}`,
-      { flag: "wx" },
-    );
+    ownerRecord = await record(sessionId);
     const up = await forge("up", "--studio", "--desktop", options.desktop ?? "user");
     if (!opened(up) || up.sessionId !== sessionId)
       throw new StudioError({ message: "Missing managed Studio or Rojo" });
     const { studio, rojo } = up.services;
+    const marker = join(worktree, ".forge", "sessions", sessionId, "studio-marker.lua");
+    const bridge = await listenCompanion(readLaunch(await readFile(marker, "utf8"), rojo.port));
+    companion = bridge;
     const rojoSessionId = await bridge.wait();
-    if (!readFileSync(marker, "utf8").includes(`m:SetAttribute("Port","${rojo.port}");`))
-      throw new StudioError({ message: "Rojo port mismatch" });
     await checkPlugins(plugins, true);
     return {
       threadId,

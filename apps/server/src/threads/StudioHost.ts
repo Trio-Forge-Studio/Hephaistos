@@ -1,7 +1,6 @@
 import { freemem } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import * as Path from "node:path";
 import { type StudioState, type StudioSession, ThreadId } from "@hephaistos/contracts";
 import { log } from "@hephaistos/contracts/diagnostics";
 import * as Effect from "effect/Effect";
@@ -14,6 +13,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { build } from "../mcp/Build.ts";
 import type { Tool, Workspace } from "../mcp/Gateway.ts";
 import { hasOwner } from "../studio/Ownership.ts";
+import { bundledPlugin } from "../studio/Plugin.ts";
 import { createStudio, recoverStudio } from "../studio/Studio.ts";
 import { provision } from "../toolchain/Toolchain.ts";
 import { problem } from "./Conversation.ts";
@@ -125,8 +125,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
             threadId,
             env,
             worktree: workspace.folder,
-            pluginSource:
-              options.pluginSource ?? Path.resolve(__dirname, "../../studio-plugin/Companion.lua"),
+            pluginSource: options.pluginSource ?? bundledPlugin(),
             desktop:
               options.desktop ??
               (process.env["HEPHAISTOS_STUDIO_HIDDEN"] === "1" ? "hidden" : "user"),

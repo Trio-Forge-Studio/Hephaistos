@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +20,14 @@ async function orphan(icon?: { version: string; hash: string }) {
   await mkdir(worktree, { recursive: true });
   await mkdir(plugins, { recursive: true });
   const sessionId = randomUUID();
-  const owner = await (await prepareOwner(home, threadId, worktree))(sessionId, icon);
+  const session = await (await prepareOwner(home, threadId, worktree))(sessionId);
+  const owner = { ...session, pluginId: randomUUID(), ...(icon && { icon }) };
+  const key = await readFile(join(home, "studio-owner.key"));
+  const signature = createHmac("sha256", key).update(JSON.stringify(owner)).digest("hex");
+  await writeFile(
+    join(home, "studio-owner-" + threadId + ".json"),
+    JSON.stringify({ owner, signature }),
+  );
   const plugin = join(plugins, `Hephaistos-${sessionId}.lua`);
   await writeFile(plugin, "-- Hephaistos " + owner.pluginId + "\n");
   const recover = () => recoverStudio(home, { USERPROFILE: home });
@@ -152,6 +159,9 @@ test("the launch is recoverable before Forge opens Studio", async () => {
     }),
   ).rejects.toThrow("launch failed");
   expect(recorded).toBe(sessionId);
+  expect(
+    await readFile(join(home, "AppData", "Local", "Roblox", "Plugins", "Hephaistos.lua"), "utf8"),
+  ).toContain("return");
   expect(await readOwner(home)).toBeUndefined();
 });
 
