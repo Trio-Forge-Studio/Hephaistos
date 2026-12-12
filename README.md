@@ -10,6 +10,8 @@ Download `Hephaistos-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.
 
 Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Hephaistos keeps your projects and the profile in `%APPDATA%\Hephaistos`.
 
+To update, close Hephaistos and run the new installer under the same Windows account. You can leave the previous version installed. Reopen Hephaistos and check the version in **Settings > About**.
+
 ## Run from source
 
 Install Git and [Vite+](https://viteplus.dev) on Windows x64. Run these commands from the repository root.
