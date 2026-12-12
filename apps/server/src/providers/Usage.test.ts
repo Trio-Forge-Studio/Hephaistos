@@ -6,10 +6,10 @@ import { collect, history } from "./Usage.ts";
 import { readLimits } from "./Providers.ts";
 
 const timestamp = "2026-03-01T12:15:00Z";
-async function* lines(...events: unknown[]) {
-  yield "broken";
-  for (const event of events)
-    yield JSON.stringify({ timestamp, ...(typeof event === "object" ? event : {}) });
+const line = (event: object) => JSON.stringify({ timestamp, ...event });
+async function* chunks(text: string, width: number) {
+  const bytes = Buffer.from(text);
+  for (let i = 0; i < bytes.length; i += width) yield bytes.subarray(i, i + width);
 }
 const message = (id: string) => ({
   type: "assistant",
@@ -26,7 +26,8 @@ const message = (id: string) => ({
   },
 });
 it("counts a Claude message once across content blocks and omits its contents", async () => {
-  const rows = await collect(lines(message("a"), message("a"), message("b")), "claude");
+  const text = [message("a"), message("a"), message("b")].map(line).join("\n");
+  const rows = await collect(chunks(text, 128), "claude");
   expect(rows).toEqual([
     {
       hour: Date.parse("2026-03-01T12:00:00Z"),
@@ -38,6 +39,20 @@ it("counts a Claude message once across content blocks and omits its contents", 
     },
   ]);
 });
+it.each(["\r\n", "\r", "\u2028", "\u2029"])(
+  "preserves split UTF-8 IDs and skips malformed records separated by %j",
+  async (separator) => {
+    const text = [
+      line(message("🌒")),
+      '{"type":"assistant","usage":',
+      line(message("🌒")),
+      line(message("🌔")),
+    ].join(separator);
+    expect(await collect(chunks(text, 1), "claude")).toMatchObject([
+      { model: "claude-opus-5-5", input: 20, output: 10 },
+    ]);
+  },
+);
 it("excludes cached Codex tokens from fresh input and ignores replayed totals", async () => {
   const usage = {
     type: "event_msg",
@@ -49,10 +64,9 @@ it("excludes cached Codex tokens from fresh input and ignores replayed totals", 
       },
     },
   };
-  const rows = await collect(
-    lines({ type: "turn_context", payload: { model: "gpt-6.3-astra" } }, usage, usage),
-    "codex",
-  );
+  const context = { type: "turn_context", payload: { model: "gpt-6.3-astra" } };
+  const text = [context, usage, usage].map(line).join("\r\n");
+  const rows = await collect(chunks(text, 5), "codex");
   expect(rows).toEqual([
     {
       hour: Date.parse("2026-03-01T12:00:00Z"),
