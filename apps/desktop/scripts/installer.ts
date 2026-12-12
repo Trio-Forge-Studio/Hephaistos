@@ -1,0 +1,104 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { basename, dirname, join } from "node:path";
+import { Arch, build, Platform } from "electron-builder";
+import electron from "electron/package.json" with { type: "json" };
+import desktop from "../package.json" with { type: "json" };
+import {
+  ensureElectron,
+  repositoryRoot,
+  requireBundles,
+  serverBundle,
+  windowsOutput,
+} from "./electron.ts";
+
+if (process.platform !== "win32" || process.arch !== "x64") {
+  throw new Error("Build the installer on Windows x64.");
+}
+const { version, productName } = desktop;
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+  throw new Error("Expected X.Y.Z in apps/desktop/package.json.");
+}
+
+requireBundles();
+
+const projectDir = join(windowsOutput, "manifest");
+mkdirSync(projectDir, { recursive: true });
+writeFileSync(
+  join(projectDir, "package.json"),
+  JSON.stringify({
+    name: "hephaistos",
+    productName,
+    version,
+    main: `apps/desktop/${desktop.main}`,
+    description: "Desktop hub for building Roblox games with coding agents",
+    author: "Trio Forge Studio",
+  }),
+);
+
+function copyRuntime(app: string) {
+  const tracked = execFileSync(
+    "git",
+    [
+      "ls-files",
+      "-z",
+      "--",
+      "packages/game-template/template",
+      "apps/server/drizzle/*/migration.sql",
+    ],
+    { cwd: repositoryRoot, encoding: "utf8" },
+  );
+  for (const file of [
+    "apps/desktop/dist",
+    "apps/desktop/dist-electron/main.cjs",
+    "apps/desktop/dist-electron/preload.cjs",
+    "apps/server/dist/server.cjs",
+    "apps/studio-plugin/Companion.lua",
+    ...tracked.split("\0").filter(Boolean),
+  ]) {
+    cpSync(join(repositoryRoot, file), join(app, file), { recursive: true });
+  }
+
+  const server = createRequire(serverBundle);
+  const sdk = server.resolve("@anthropic-ai/claude-agent-sdk");
+  const codex = server.resolve("@openai/codex/package.json");
+  const packages = {
+    "@anthropic-ai/claude-agent-sdk": sdk,
+    "@anthropic-ai/claude-agent-sdk-win32-x64": createRequire(sdk).resolve(
+      "@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe",
+    ),
+    "@openai/codex": codex,
+    "@openai/codex-win32-x64": createRequire(codex).resolve("@openai/codex-win32-x64/package.json"),
+  };
+  for (const [name, entry] of Object.entries(packages)) {
+    cpSync(dirname(entry), join(app, "apps/server/node_modules", name), {
+      recursive: true,
+      filter: (file) => basename(file) !== "node_modules",
+    });
+  }
+}
+
+await build({
+  projectDir,
+  targets: Platform.WINDOWS.createTarget("nsis", Arch.x64),
+  publish: "never",
+  config: {
+    appId: "studio.trioforge.hephaistos",
+    electronDist: dirname(ensureElectron()),
+    electronVersion: electron.version,
+    directories: { output: windowsOutput },
+    files: ["package.json"],
+    asar: false,
+    npmRebuild: false,
+    win: { signExecutable: false },
+    nsis: {
+      artifactName: "Hephaistos-Setup-${version}-${arch}.exe",
+      perMachine: false,
+      differentialPackage: false,
+    },
+    afterPack: ({ appOutDir }) => {
+      copyRuntime(join(appOutDir, "resources/app"));
+    },
+  },
+});
