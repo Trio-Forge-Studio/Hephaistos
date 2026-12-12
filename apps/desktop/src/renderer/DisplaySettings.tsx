@@ -1,14 +1,6 @@
 import { ArrowUp, FileCode, RotateCcw } from "lucide-react";
 import { updateAppearance, useAppearance } from "./appearance.ts";
-import {
-  chatWidths,
-  fonts,
-  layoutDefaults,
-  monoFonts,
-  rowSizes,
-  typeDefaults,
-  widths,
-} from "./themes.ts";
+import { chatWidths, fonts, layoutDefaults, monoFonts, rowSizes, typeDefaults } from "./themes.ts";
 import { Toggle } from "./ProviderControls.tsx";
 import { Select } from "./ui/select.tsx";
 
@@ -122,11 +114,8 @@ export function InterfaceSettings() {
       </div>
       <div className="interface-sample mt-3" aria-label="Chat preview">
         <div
-          className="mx-auto"
-          style={{
-            width: prefs.width === "Full" ? "100%" : parseInt(widths[prefs.width]) / 2 + "px",
-            maxWidth: "100%",
-          }}
+          className="mx-auto max-w-full"
+          style={{ width: prefs.width === "Full" ? "100%" : "calc(var(--chat-width) / 2)" }}
         >
           <div className="mb-4 text-ink">The change is ready to review.</div>
           <div className="flex items-center justify-between rounded-xl border border-edge bg-glass p-3 pl-4 text-glass-ink shadow-lg backdrop-blur-md">
@@ -175,7 +164,7 @@ export function TypographySettings() {
           <div className="pref-line flex-wrap">
             <div>
               <strong>Interface font</strong>
-              <p>Messages, navigation and controls.</p>
+              <p>Base size for messages, navigation and controls.</p>
             </div>
             <div className="flex gap-2">
               <Select

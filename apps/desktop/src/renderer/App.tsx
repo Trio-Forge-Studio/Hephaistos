@@ -194,7 +194,7 @@ function ProjectShell({
         <div className="brand" data-sidebar={!!current && sidebarOpen}>
           <svg
             viewBox="0 0 32 32"
-            width="24"
+            width="20"
             fill="currentColor"
             className="text-brand"
             aria-hidden

@@ -56,6 +56,15 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     });
   };
   const find = (selector) => document.querySelector(selector);
+  const optionNamed = name => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent===name);
+  const choose = async (label,value)=>{
+    const trigger=find('[aria-label="'+label+'"]');
+    if(trigger.innerText.includes(value))return;
+    trigger.click();
+    await waitFor(()=>optionNamed(value));
+    optionNamed(value).click();
+    await waitFor(()=>!find('[role="option"]')&&trigger.textContent.includes(value));
+  };
   const fill = (input, value) => {
     const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, "value").set.call(input, value);
@@ -129,6 +138,14 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   } else {
     if (buttonWithText("System").getAttribute("aria-pressed") !== "true")
       throw new Error("A new profile should follow the system");
+    const size = find(modal+' [aria-label="Interface font size"]');
+    if (size.innerText !== "16 px" || getComputedStyle(root).fontSize !== "16px")
+      throw new Error("The interface should start at a 16 px base");
+    await choose("Interface font size", "14 px");
+    if (getComputedStyle(root).fontSize !== "14px")
+      throw new Error("The selected interface size should apply without an extra scale factor");
+    find(modal+' [aria-label="Reset typography"]').click();
+    await waitFor(()=>size.innerText==="16 px" && getComputedStyle(root).fontSize==="16px");
     for (const [label, expected] of [["Light","rgb(255, 255, 255)"],["Dark","rgb(0, 0, 0)"]]) {
       buttonWithText(label).click();
       await afterPaint();
@@ -206,7 +223,6 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const filter = find(modal+' [aria-label="Filter by provider"]');
   filter.click();
   await waitFor(()=>find('[role="option"]'));
-  const optionNamed = name => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent===name);
   optionNamed("Claude Code").click();
   await waitFor(()=>filter.textContent.includes("Claude Code") && !find('[role="option"]'));
   await closeDialog();
@@ -394,14 +410,6 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   if (game) {
     const sidebar = label => [...document.querySelectorAll('nav[aria-label="Threads"] button')].find(node=>node.textContent===label);
     const enter = (name,value) => fill(find('[name="'+name+'"]'),value);
-    const choose = async (label,value)=>{
-      const trigger=find('[aria-label="'+label+'"]');
-      if(trigger.innerText.includes(value))return;
-      trigger.click();
-      await waitFor(()=>optionNamed(value));
-      optionNamed(value).click();
-      await waitFor(()=>!find('[role="option"]')&&trigger.textContent.includes(value));
-    };
     await waitFor(()=>sidebar("Project memory"));
     sidebar("Project memory").click();
     await waitFor(()=>buttonWithText("New fact"));
@@ -415,6 +423,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(()=>find(modal)?.innerText.includes("Increase once per click."));
     await closeDialog();
     await waitFor(() => prompt()?.checkVisibility());
+    if (getComputedStyle(prompt()).fontSize !== "14px" || prompt().form.offsetWidth !== 736)
+      throw new Error("Expected 14 px prompt text in the default 736 px chat column");
     const checkReviewSettings = () => waitFor(() =>
       find('[aria-label="Permission mode"]')?.innerText.includes("Review only") &&
       find('[aria-label="Reasoning effort"]')?.innerText.includes("High"));

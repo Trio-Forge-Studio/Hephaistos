@@ -69,7 +69,7 @@ export function ThreadTools({
     return result.value;
   };
   return (
-    <div className="thread-tools">
+    <div className="thread-tools flex shrink-0 items-center gap-1.5">
       {published && (
         <span
           className="text-xs text-success"

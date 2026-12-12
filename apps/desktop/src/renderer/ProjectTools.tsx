@@ -216,9 +216,9 @@ export function ProjectTools({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="border-t border-sidebar-line pt-2">
+    <div className="border-t border-sidebar-line pt-1.5">
       <button
-        className="row text-sidebar-muted hover:bg-selection hover:text-selection-ink"
+        className="row py-1.5 text-sidebar-muted hover:bg-selection hover:text-selection-ink"
         onClick={() => setOpen(true)}
       >
         <BookOpen size={15} />

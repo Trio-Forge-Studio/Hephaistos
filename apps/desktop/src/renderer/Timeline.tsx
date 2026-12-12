@@ -30,8 +30,8 @@ type AuthorProps = { readonly provider: Provider; readonly name: string };
 
 function Author({ provider, name }: AuthorProps) {
   return (
-    <div className="thread-author">
-      <ProviderMark id={provider} />
+    <div className="thread-author mb-1 flex items-center gap-1.5 font-semibold">
+      <ProviderMark id={provider} size={16} />
       {name}
     </div>
   );
@@ -147,7 +147,10 @@ const MessageRow = memo(function MessageRow({
   switch (kind) {
     case "user":
       return (
-        <p data-message className="thread-user relative">
+        <p
+          data-message
+          className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"
+        >
           <span className="sr-only">You </span>
           {text}
         </p>

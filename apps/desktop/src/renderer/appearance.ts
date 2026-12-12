@@ -68,7 +68,7 @@ function apply() {
     "branch-display": settings.branch ? "flex" : "none",
   };
   for (const [key, value] of Object.entries(vars)) root.style.setProperty("--" + key, value);
-  root.style.fontSize = (settings.fontSize / 14) * 16 + "px";
+  root.style.fontSize = settings.fontSize + "px";
   caption();
   for (const fn of listeners) fn();
 }

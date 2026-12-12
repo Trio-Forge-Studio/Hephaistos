@@ -116,7 +116,7 @@ export function Workspace({
             }}
             draftStatus={starting ? "starting" : drafted ? "unsent" : undefined}
           />
-          <div className="shrink-0 px-3 py-2">
+          <div className="shrink-0 px-2 py-1.5">
             <ProjectTools projectId={project.id} threads={threads.value} />
           </div>
           <ProjectArtwork projectId={project.id} onEdit={onProjects} />
@@ -167,7 +167,7 @@ function NewThread({
   return (
     <section className="thread-chat overflow-y-auto" aria-label="New thread">
       <div className="thread-dock my-auto">
-        <h1 className="mb-3 flex flex-wrap items-baseline justify-center gap-x-2 text-center text-3xl tracking-tight">
+        <h1 className="mb-2 flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
           <span>What should we build in</span>
           <span className="flex min-w-0 max-w-full">
             <span className="truncate font-semibold" title={project.name}>
@@ -552,7 +552,7 @@ function Composer({
           The saved model is unavailable. Choose a different model or enable it in Settings.
         </p>
       )}
-      <div className="thread-composer">
+      <div className="thread-composer grid min-w-0 gap-3 rounded-2xl border border-edge bg-glass px-3 pt-3 pb-2 text-glass-ink backdrop-blur-md focus-within:border-ember">
         <Prompt draftKey={draftKey} name={name} pending={pending} promptRef={promptRef} />
         <div className="flex items-center justify-between gap-2">
           {pref.enabled ? (
@@ -678,9 +678,9 @@ function Chat({ thread }: { readonly thread: Thread }) {
   };
   return (
     <section className="thread-chat" aria-label="Conversation">
-      <div className="thread-head">
+      <div className="thread-head flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-1.5">
         <div className="min-w-0">
-          <h2 className="truncate" title={thread.title}>
+          <h2 className="truncate text-sm font-semibold tracking-tight" title={thread.title}>
             {thread.title}
           </h2>
           <div className="flex items-center gap-3 text-xs text-muted">
@@ -691,7 +691,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
             <ThreadUsage threadId={threadId} />
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             className="icon"
             title="Thread changes"

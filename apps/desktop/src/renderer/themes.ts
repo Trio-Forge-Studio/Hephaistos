@@ -137,8 +137,8 @@ export const builtins = [
 
 const SavedTheme = Schema.Struct({ id: Schema.String.check(Schema.isUUID()), ...Theme.fields });
 export type SavedTheme = typeof SavedTheme.Type;
-export const widths = { Focused: "576px", Comfortable: "748px", Wide: "1000px", Full: "100%" };
-export const rowHeights = { Compact: 28, Standard: 36, Spacious: 42 };
+export const widths = { Focused: "36rem", Comfortable: "46rem", Wide: "72rem", Full: "100%" };
+export const rowHeights = { Compact: 28, Standard: 32, Spacious: 40 };
 export const chatWidths = ["Focused", "Comfortable", "Wide", "Full"] as const;
 export const rowSizes = ["Compact", "Standard", "Spacious"] as const;
 export const fonts = ["Inter", "System", "Segoe UI", "Arial", "Georgia"] as const;
@@ -169,9 +169,9 @@ export const layoutDefaults = {
 } as const;
 export const typeDefaults = {
   font: fonts[0],
-  fontSize: 14,
+  fontSize: 16,
   mono: monoFonts[0],
-  monoSize: 12,
+  monoSize: 13,
   wrap: true,
 } as const;
 export const defaults: Appearance = {
