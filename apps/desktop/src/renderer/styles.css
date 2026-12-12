@@ -214,6 +214,24 @@
   .pref-content {
     @apply mx-auto max-w-[920px] px-8 py-8 max-lg:px-5;
   }
+  .art-castle {
+    --shadow: #191932;
+    --rock: #584066;
+    --violet: #65558e;
+    --rose: #e38172;
+  }
+  [data-theme="paper"] .art-castle {
+    --shadow: #341b31;
+    --rock: #863e58;
+    --violet: #914658;
+    --rose: #e7896a;
+  }
+  [data-theme="indigo"] .art-castle {
+    --shadow: #221f47;
+    --rock: #5d4895;
+    --violet: #6965c8;
+    --rose: #e58794;
+  }
   .provider-tab {
     @apply flex items-center gap-2 border-b border-line pr-4 hover:bg-panel;
   }

@@ -32,7 +32,7 @@ export function ProjectPreferences({
       </p>
     );
   return (
-    <div className="pref-content project-preferences">
+    <div className="pref-content @container max-w-[calc(740px+4rem)]">
       <div className="mb-6 flex items-center gap-2 px-4 text-muted">
         Settings for
         <Select

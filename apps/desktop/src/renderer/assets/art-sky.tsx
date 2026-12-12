@@ -1,10 +1,10 @@
 import { useId } from "react";
 
-export function SkyCastle() {
+export function SkyCastle({ className }: { className: string }) {
   const prefix = useId();
   return (
     <svg
-      className="art-castle"
+      className={"art-castle " + className}
       aria-hidden="true"
       viewBox="0 0 240 184"
       preserveAspectRatio="xMidYMax slice"

@@ -133,6 +133,23 @@
   }
 }
 
+.sidebar-art {
+  container: sidebar-art / size;
+}
+
+@container sidebar-art (height < 44px) {
+  .sidebar-art button {
+    display: none;
+  }
+}
+
+@container sidebar-art (aspect-ratio > 240 / 184) {
+  .art-castle,
+  .art-peaks {
+    mask-image: linear-gradient(transparent, black 30%);
+  }
+}
+
 .thread-chat {
   --gutter: clamp(16px, 2.4vw, 26px);
   display: flex;
