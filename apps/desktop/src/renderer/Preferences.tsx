@@ -20,6 +20,7 @@ import {
   LoaderCircle,
   RefreshCw,
   Settings2,
+  Palette,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { appInfoAtom } from "./atoms.ts";
@@ -38,6 +39,17 @@ import {
 import { Usage } from "./Usage.tsx";
 
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
+import { AppearanceSettings } from "./AppearanceSettings.tsx";
+import { useAppearanceSaveError } from "./appearance.ts";
+
+const sections = [
+  ["Appearance", Palette],
+  ["Providers", Boxes],
+  ["Projects", FolderClosed],
+  ["About", Info],
+] as const;
+type Page = (typeof sections)[number][0] | "Usage";
+
 export function Preferences({
   projects,
   active,
@@ -46,12 +58,13 @@ export function Preferences({
 }: {
   projects: readonly Project[];
   active: ProjectId | undefined;
-  initial: "settings" | "usage";
+  initial: "settings" | "usage" | "projectSettings";
   dismiss: () => void;
 }) {
-  const [page, setPage] = useState<"Providers" | "Projects" | "About" | "Usage">(
-    initial === "usage" ? "Usage" : "Providers",
+  const [page, setPage] = useState<Page>(
+    initial === "usage" ? "Usage" : initial === "projectSettings" ? "Projects" : "Appearance",
   );
+  const saveError = useAppearanceSaveError();
   const [selected, select] = useState<Provider>("codex");
   return (
     <Dialog.Root
@@ -68,19 +81,16 @@ export function Preferences({
             <Usage />
           ) : (
             <>
-              <aside className="flex w-[19%] min-w-40 flex-col border-r border-line bg-panel">
-                <div className="flex h-12 items-center gap-2 border-b border-line px-5 font-semibold">
+              <aside className="flex w-[19%] min-w-44 flex-col border-r border-sidebar-line bg-sidebar text-sidebar-ink">
+                <div className="flex h-12 shrink-0 items-center gap-2 border-b border-sidebar-line px-5 font-semibold">
                   <Settings2 size={16} />
                   Settings
                 </div>
-                <nav className="flex flex-col gap-1 p-3" aria-label="Settings">
-                  {(
-                    [
-                      ["Providers", Boxes],
-                      ["Projects", FolderClosed],
-                      ["About", Info],
-                    ] as const
-                  ).map(([item, Icon]) => (
+                <nav
+                  className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3"
+                  aria-label="Settings"
+                >
+                  {sections.map(([item, Icon]) => (
                     <button
                       type="button"
                       className="row"
@@ -92,14 +102,14 @@ export function Preferences({
                       {item}
                     </button>
                   ))}
+                  <div className="mt-auto border-t border-sidebar-line pt-3">
+                    <button className="row" onClick={() => setPage("Usage")}>
+                      <Activity size={16} />
+                      Usage
+                      <ArrowUpRight size={14} className="ml-auto" />
+                    </button>
+                  </div>
                 </nav>
-                <div className="mt-auto border-t border-line p-3">
-                  <button className="row" onClick={() => setPage("Usage")}>
-                    <Activity size={16} />
-                    Usage
-                    <ArrowUpRight size={14} className="ml-auto" />
-                  </button>
-                </div>
               </aside>
               <section className="flex min-w-0 flex-1 flex-col">
                 <div className="pref-head">
@@ -108,8 +118,16 @@ export function Preferences({
                   <strong className="mr-auto">{page}</strong>
                   <Close />
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto">
-                  {page === "Providers" ? (
+                {saveError && (
+                  <p role="alert" className="px-5 py-2 text-danger">
+                    Appearance changes apply only to this session. Free up local storage to save
+                    them.
+                  </p>
+                )}
+                <div className="min-h-0 flex-1 overflow-y-auto" key={page}>
+                  {page === "Appearance" ? (
+                    <AppearanceSettings />
+                  ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
                     <ProjectPreferences projects={projects} active={active} />

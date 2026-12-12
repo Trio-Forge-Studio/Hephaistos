@@ -11,7 +11,7 @@ import { Session, runtime } from "./atoms.ts";
 
 export const ids = ["codex", "claude"] as const;
 export const names = { codex: "Codex", claude: "Claude Code" };
-export const colors = { codex: "#e8e7ec", claude: "#ef8657" };
+export const colors = { codex: "var(--color-ink)", claude: "var(--color-mark)" };
 export function displayName(id: Provider, pref: Preference) {
   return pref.displayName?.trim() || names[id];
 }

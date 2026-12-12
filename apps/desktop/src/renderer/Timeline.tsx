@@ -1,73 +1,191 @@
-import type { PermissionMode } from "@hephaistos/contracts";
-import { usageLabel } from "./threadUsage.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { ProviderMark } from "./ProviderControls.tsx";
-import { Terminal, FileCode2, ChevronRight } from "lucide-react";
-import type { Provider, Message, ThreadHistory, ThreadId } from "@hephaistos/contracts";
+import type {
+  Message,
+  PermissionMode,
+  Provider,
+  ThreadHistory,
+  ThreadId,
+} from "@hephaistos/contracts";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  Copy,
+  FilePenLine,
+  Files,
+  Info,
+  Wrench,
+} from "lucide-react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { conversationAtom, readHistoryAtom } from "./atoms.ts";
+import { ProviderMark } from "./ProviderControls.tsx";
+import { activityTitle, messageRows, type StandaloneMessage } from "./threadRows.ts";
+import { usageLabel } from "./threadUsage.ts";
 
-const MessageRow = memo(function Entry({
-  message,
-  provider,
-  name,
-}: {
-  message: Message;
-  provider: Provider;
-  name: string;
-}) {
-  const { kind, text } = message;
-  if (kind === "user")
-    return (
-      <div className="ml-auto w-fit max-w-[88%] rounded-2xl rounded-br-sm bg-raised px-4 py-3 leading-relaxed wrap-anywhere whitespace-pre-wrap">
-        {text}
-      </div>
-    );
-  if (kind === "assistant")
-    return (
-      <div className="space-y-2">
-        <div className="flex items-center gap-2 text-xs font-medium text-muted">
-          <ProviderMark id={provider} size={16} />
-          {name}
-        </div>
-        <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">{text}</p>
-      </div>
-    );
-  if (kind === "tool" && !message.detail)
-    return (
-      <div className="flex items-center gap-2 text-xs text-muted">
-        <Terminal size={14} />
-        <span className="truncate font-mono">{text.replace("mcp__hephaistos__", "")}</span>
-      </div>
-    );
-  if (kind === "tool")
-    return (
-      <details className="group rounded-lg border border-line text-xs text-muted">
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 hover:text-ink">
-          <Terminal size={14} />
-          <span className="truncate font-mono">{text.replace("mcp__hephaistos__", "")}</span>
-          <ChevronRight className="ml-auto shrink-0 group-open:rotate-90" size={14} />
-        </summary>
-        <pre className="max-h-44 overflow-auto border-t border-line p-3 whitespace-pre-wrap">
-          {message.detail}
-        </pre>
-      </details>
-    );
+type AuthorProps = { readonly provider: Provider; readonly name: string };
+
+function Author({ provider, name }: AuthorProps) {
   return (
-    <div
-      className={
-        "flex items-center gap-2 text-xs wrap-anywhere " +
-        (kind === "error" ? "text-danger" : "text-muted")
-      }
-    >
-      {kind === "file" && <FileCode2 size={14} />}
-      {kind === "cost" ? "Turn cost · " : ""}
-      {kind === "usage" && message.usage ? "Turn · " + usageLabel(message.usage) : text}
+    <div className="thread-author">
+      <ProviderMark id={provider} />
+      {name}
     </div>
   );
+}
+
+function CopyReply({ text }: { readonly text: string }) {
+  const [status, setStatus] = useState<"copied" | "failed">();
+  useEffect(() => {
+    if (!status) return undefined;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const label =
+    status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy response";
+  return (
+    <button
+      className="icon"
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() =>
+        void navigator.clipboard.writeText(text).then(
+          () => setStatus("copied"),
+          () => setStatus("failed"),
+        )
+      }
+    >
+      {status === "copied" ? (
+        <Check size={14} />
+      ) : status === "failed" ? (
+        <CircleAlert size={14} />
+      ) : (
+        <Copy size={14} />
+      )}
+    </button>
+  );
+}
+
+function Activity({ events, ...author }: AuthorProps & { readonly events: readonly Message[] }) {
+  return (
+    <div className="thread-activity">
+      <Author {...author} />
+      <details open>
+        <summary>
+          {events.some((event) => event.kind === "file") ? (
+            <Files size={16} />
+          ) : (
+            <Wrench size={16} />
+          )}
+          {activityTitle(events)}
+          <ChevronDown size={14} />
+        </summary>
+        <ul>
+          {events.map((event) => (
+            <li data-message key={event.id}>
+              {event.kind === "file" ? (
+                <FilePenLine size={14} aria-label="File changed" />
+              ) : (
+                <Wrench size={14} aria-label="Tool" />
+              )}
+              {event.kind === "tool" && event.detail ? (
+                <details className="min-w-0 flex-1">
+                  <summary>
+                    <code>{event.text.replace("mcp__hephaistos__", "")}</code>
+                    <ChevronDown size={14} />
+                  </summary>
+                  <pre className="max-h-44 overflow-auto border-t border-line p-3 whitespace-pre-wrap">
+                    {event.detail}
+                  </pre>
+                </details>
+              ) : (
+                <code>
+                  {event.kind === "tool" ? event.text.replace("mcp__hephaistos__", "") : event.text}
+                </code>
+              )}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+function Reply({ text, ...author }: AuthorProps & { readonly text: string }) {
+  const parts = [];
+  let start = 0;
+  for (const match of text.matchAll(/```[\w.+#-]*\r?\n([\s\S]*?)```|`([^`\n]+)`/g)) {
+    parts.push(text.slice(start, match.index));
+    parts.push(
+      <code className={match[1] !== undefined ? "thread-code" : undefined} key={match.index}>
+        {match[1] ?? match[2]}
+      </code>,
+    );
+    start = match.index + match[0].length;
+  }
+  return (
+    <div data-message className="thread-reply">
+      <Author {...author} />
+      <p>
+        {parts}
+        {text.slice(start)}
+      </p>
+      <CopyReply text={text} />
+    </div>
+  );
+}
+
+const MessageRow = memo(function MessageRow({
+  message,
+  ...author
+}: AuthorProps & { readonly message: StandaloneMessage }) {
+  const { kind, text } = message;
+  switch (kind) {
+    case "user":
+      return (
+        <p data-message className="thread-user relative">
+          <span className="sr-only">You </span>
+          {text}
+        </p>
+      );
+    case "assistant":
+      return <Reply {...author} text={text} />;
+    case "usage":
+      return (
+        <p data-message className="thread-note">
+          {message.usage ? "Turn · " + usageLabel(message.usage) : text}
+        </p>
+      );
+    case "cost":
+      return (
+        <p data-message className="thread-note">
+          Turn cost · {text}
+        </p>
+      );
+    case "error":
+      return (
+        <p data-message className="thread-note text-danger">
+          <CircleAlert size={15} aria-label="Error" />
+          {text}
+        </p>
+      );
+    default:
+      return text === "Build passed." ? (
+        <p data-message className="thread-note text-success">
+          <CircleCheck size={15} />
+          {text}
+        </p>
+      ) : (
+        <p data-message className="thread-note">
+          <Info size={15} aria-label="Hub" />
+          {text}
+        </p>
+      );
+  }
 });
 const historyPage = 80;
 
@@ -76,26 +194,33 @@ const History = memo(
     messages,
     provider,
     name,
+    older,
     start,
+    end,
   }: {
     readonly messages: readonly Message[];
-    provider: Provider;
-    name: string;
+    readonly provider: Provider;
+    readonly name: string;
+    readonly older: readonly Message[] | undefined;
     readonly start: number;
+    readonly end: number;
   }) {
-    return messages.slice(start, -1).map((message) => (
-      <div data-message key={message.id}>
-        <MessageRow provider={provider} name={name} message={message} />
-      </div>
-    ));
+    const recent = messages.slice(start, end);
+    return messageRows(older ? older.concat(recent) : recent).map((message) =>
+      message.kind === "activity" ? (
+        <Activity provider={provider} name={name} key={message.id} events={message.events} />
+      ) : (
+        <MessageRow provider={provider} name={name} key={message.id} message={message} />
+      ),
+    );
   },
-  // Each update replaces a suffix. The last shared row identifies the entire unchanged prefix.
   (previous, next) =>
     previous.name === next.name &&
     previous.provider === next.provider &&
+    previous.older === next.older &&
     previous.start === next.start &&
-    previous.messages.length === next.messages.length &&
-    previous.messages.at(-2) === next.messages.at(-2),
+    previous.end === next.end &&
+    previous.messages[previous.end - 1] === next.messages[next.end - 1],
 );
 
 export function Timeline({
@@ -106,9 +231,9 @@ export function Timeline({
   working,
   pinnedRef,
 }: {
-  provider: Provider;
-  name: string;
-  mode: PermissionMode;
+  readonly provider: Provider;
+  readonly name: string;
+  readonly mode: PermissionMode;
   readonly threadId: ThreadId;
   readonly working: boolean;
   readonly pinnedRef: RefObject<boolean>;
@@ -167,7 +292,7 @@ export function Timeline({
     <div
       role="log"
       ref={viewport}
-      className="min-h-0 flex-1 overflow-y-auto"
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       onScroll={(event) => {
         const view = event.currentTarget;
         pinnedRef.current = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
@@ -181,7 +306,7 @@ export function Timeline({
         }
       }}
     >
-      <div ref={content} className="mx-auto max-w-3xl space-y-5 px-6 py-6">
+      <div ref={content} className="thread-transcript">
         {messages && latest ? (
           <>
             {(start > 0 || before) && (
@@ -200,29 +325,31 @@ export function Timeline({
                     : "Show all earlier messages"}
               </button>
             )}
-            {older?.messages.map((message) => (
-              <div data-message key={message.id}>
-                <MessageRow provider={provider} name={name} message={message} />
-              </div>
-            ))}
-            <History provider={provider} name={name} messages={messages} start={start} />
-            <div data-message key={latest.id}>
-              <MessageRow provider={provider} name={name} message={latest} />
-            </div>
+            <History
+              provider={provider}
+              name={name}
+              messages={messages}
+              older={older?.messages}
+              start={start}
+              end={latest.kind === "assistant" ? messages.length - 1 : messages.length}
+            />
+            {latest.kind === "assistant" && (
+              <Reply provider={provider} name={name} key={latest.id} text={latest.text} />
+            )}
           </>
         ) : (
-          <div className="flex flex-col items-center gap-3 pt-[12vh] text-center">
-            <ProviderMark id={provider} size={32} />
-            <h3 className="text-lg font-medium">What should {name} work on?</h3>
-            <span className="text-xs text-muted">
+          <div className="thread-reply">
+            <Author provider={provider} name={name} />
+            <p>What should {name} work on?</p>
+            <p className="text-xs text-muted">
               {mode === "review"
                 ? "Review only · Edits and elevated commands are blocked."
                 : "Changes stay in this thread’s worktree."}
-            </span>
+            </p>
           </div>
         )}
         {working && (
-          <p className="animate-pulse text-xs text-ember" role="status">
+          <p className="animate-pulse text-xs text-mark" role="status">
             {name} is working…
           </p>
         )}

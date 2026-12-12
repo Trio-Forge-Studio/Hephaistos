@@ -22,6 +22,15 @@ export const presets = sqliteTable(
   (table) => [primaryKey({ columns: [table.projectId, table.name] })],
 );
 
+export const projectArtwork = sqliteTable("project_artwork", {
+  projectId: text()
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  kind: text().notNull(),
+  image: text(),
+  hidden: integer({ mode: "boolean" }).notNull().default(false),
+});
+
 export const threads = sqliteTable(
   "threads",
   {

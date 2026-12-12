@@ -13,7 +13,14 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { memo, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   presetsAtom,
@@ -40,19 +47,29 @@ import { Select } from "./ui/select.tsx";
 import { visibleModels, threadModel } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
-  Plus,
+  ArrowUp,
+  ChartNoAxesColumn,
+  CirclePause,
   GitBranch,
   LoaderCircle,
   FileDiff,
-  Zap,
-  ArrowUp,
-  Square,
   RefreshCw,
+  Zap,
+  Search,
+  Settings,
+  ShieldQuestionMark,
+  Square,
+  SquarePen,
+  X,
 } from "lucide-react";
 import { Modal } from "./Dialogs.tsx";
 import { usePreferences, useProviderNames, ids, useProviderAtom } from "./providers.ts";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
+
+import { ProjectArtwork } from "./ProjectArtwork.tsx";
+import { threadAge, threadDays } from "./threadRows.ts";
+import "./workspace.css";
 
 const noProfile = Atom.make(AsyncResult.initial<ProviderInfo>());
 function describe(cause: Cause.Cause<unknown>) {
@@ -60,8 +77,19 @@ function describe(cause: Cause.Cause<unknown>) {
   return reason instanceof Error ? reason.message : "The server did not answer.";
 }
 
-export function Workspace({ project }: { readonly project: Project }) {
-  const host = useAtomValue(studioAtom);
+export function Workspace({
+  project,
+  sidebarOpen,
+  onSettings,
+  onUsage,
+  onProjects,
+}: {
+  readonly project: Project;
+  readonly sidebarOpen: boolean;
+  readonly onSettings: () => void;
+  readonly onUsage: () => void;
+  readonly onProjects: () => void;
+}) {
   const list = threadsAtom(project.id);
   const threads = useAtomValue(list);
   const refresh = useAtomRefresh(list);
@@ -72,7 +100,7 @@ export function Workspace({ project }: { readonly project: Project }) {
   if (AsyncResult.isFailure(threads))
     return (
       <div className="flex items-center gap-3 p-5">
-        <p className="text-red-300" role="alert">
+        <p className="text-danger" role="alert">
           {describe(threads.cause)}
         </p>
         <button className="secondary" onClick={refresh}>
@@ -84,44 +112,44 @@ export function Workspace({ project }: { readonly project: Project }) {
   const current = currentThread(threads.value, selected);
   return (
     <div className="flex min-h-0 flex-1">
-      <nav
-        className="flex w-52 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-3"
-        aria-label="Threads"
-      >
-        <div className="mb-2 flex items-center justify-between pl-2">
-          <h2 className="text-xs font-medium text-muted">Threads</h2>
-          <button
-            className="icon"
-            aria-label="New thread"
-            title="New thread"
-            onClick={() => {
+      {sidebarOpen && (
+        <nav className="thread-sidebar" aria-label="Threads">
+          <ThreadList
+            threads={threads.value}
+            current={current}
+            onSelect={select}
+            onCreate={() => {
               select("draft");
               prompt.current?.focus();
             }}
-          >
-            <Plus size={16} />
-          </button>
-        </div>
-        {threads.value.map((thread) => (
-          <ThreadRow
-            key={thread.id}
-            thread={thread}
-            studio={
-              AsyncResult.isSuccess(host) &&
-              host.value.sessions.some((s) => s.threadId === thread.id)
-            }
-            active={thread === current}
-            onSelect={select}
+            draftStatus={starting ? "starting" : drafted ? "unsent" : undefined}
           />
-        ))}
-        {current && (drafted || starting) && (
-          <button className="row" onClick={() => select("draft")}>
-            {starting && <LoaderCircle size={15} className="motion-safe:animate-spin" />}
-            {starting ? "Preparing worktree…" : "Unsent draft"}
-          </button>
-        )}
-        <ProjectTools projectId={project.id} threads={threads.value} />
-      </nav>
+          <div className="shrink-0 px-3 py-2">
+            <ProjectTools projectId={project.id} threads={threads.value} />
+          </div>
+          <ProjectArtwork projectId={project.id} onEdit={onProjects} />
+          <div className="thread-utilities">
+            <button
+              onClick={onUsage}
+              aria-label="Usage"
+              aria-keyshortcuts="Control+Shift+U"
+              aria-haspopup="dialog"
+              title="Usage (Ctrl+Shift+U)"
+            >
+              <ChartNoAxesColumn size={15} /> Usage
+            </button>
+            <button
+              onClick={onSettings}
+              aria-label="Settings"
+              aria-keyshortcuts="Control+,"
+              aria-haspopup="dialog"
+              title="Settings (Ctrl+,)"
+            >
+              <Settings size={15} /> Settings
+            </button>
+          </div>
+        </nav>
+      )}
       {current ? (
         <Chat key={current.id} thread={current} />
       ) : (
@@ -141,8 +169,7 @@ function NewThread({
   const [setup, setSetup] = useAtom(draftSetup(project.id));
   const [request, start] = useAtom(startThreadAtom(project.id));
   const prefs = usePreferences();
-  const names = useProviderNames();
-  const enabled = ids.filter((id) => prefs[id].enabled);
+  const fallback = ids.find((id) => prefs[id].enabled);
   const setups = useAtomValue(presetsAtom(project.id));
   const presets = AsyncResult.isSuccess(setups)
     ? setups.value.presets.filter((p) => prefs[p.provider].enabled)
@@ -151,13 +178,13 @@ function NewThread({
   const preset = presets.find((p) => p.name === presetName);
   const provider =
     preset?.provider ??
-    (prefs[setup.provider].enabled ? setup.provider : (enabled[0] ?? setup.provider));
+    (prefs[setup.provider].enabled ? setup.provider : (fallback ?? setup.provider));
   const busy = request.waiting;
   const missingPreset = !!presetName && !preset;
   return (
-    <section className="flex min-w-0 flex-1 flex-col overflow-y-auto p-6" aria-label="New thread">
-      <div className="m-auto w-full max-w-3xl space-y-6">
-        <h1 className="flex flex-wrap items-baseline justify-center gap-x-2 text-center text-3xl tracking-tight">
+    <section className="thread-chat overflow-y-auto" aria-label="New thread">
+      <div className="thread-dock my-auto">
+        <h1 className="mb-3 flex flex-wrap items-baseline justify-center gap-x-2 text-center text-3xl tracking-tight">
           <span>What should we build in</span>
           <span className="flex min-w-0 max-w-full">
             <span className="truncate font-semibold" title={project.name}>
@@ -177,26 +204,14 @@ function NewThread({
               provider === setup.provider ? (setup.settings ?? preset ?? {}) : (preset ?? {})
             }
             configure={(settings) => setSetup({ ...setup, provider, settings })}
+            onProviderChange={
+              preset ? undefined : (id, settings) => setSetup({ provider: id, settings })
+            }
             pending={busy || missingPreset}
             onSend={(message) =>
               start({ ...message, provider, ...(preset ? { presetName: preset.name } : {}) })
             }
-          />
-          <div className="flex flex-wrap items-center gap-x-3 px-1 text-xs text-muted">
-            <div className="flex items-center gap-1">
-              <GitBranch size={14} />
-              New Git worktree
-            </div>
-            {enabled.length > 0 && (
-              <Select<Provider>
-                label="Thread provider"
-                variant="ghost"
-                disabled={busy || !!preset}
-                value={provider}
-                items={enabled.map((id) => ({ value: id, label: names[id] }))}
-                onValueChange={(id) => setSetup({ provider: id })}
-              />
-            )}
+          >
             {(presets.length > 0 || missingPreset) && (
               <Select
                 label="Thread preset"
@@ -210,12 +225,18 @@ function NewThread({
                   );
                 }}
                 items={[
-                  { value: "", label: "No preset" },
+                  { value: "", label: presetName ? "No preset" : "Preset" },
                   ...(missingPreset ? [{ value: presetName, label: presetName }] : []),
                   ...presets.map((p) => ({ value: p.name, label: p.name })),
                 ]}
               />
             )}
+          </Composer>
+          <div className="flex flex-wrap items-center gap-x-3 px-1 text-xs text-muted">
+            <div className="flex items-center gap-1">
+              <GitBranch size={14} />
+              New Git worktree
+            </div>
             {preset && preset.skills.length > 0 && (
               <span title={preset.skills.join(", ")}>
                 {preset.skills.length} {preset.skills.length === 1 ? "skill" : "skills"}
@@ -287,32 +308,129 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
   );
 }
 
-const ThreadRow = memo(function ThreadRow({
-  thread,
-  active,
-  studio,
+function ActiveThreadIcon({ thread }: { readonly thread: Thread }) {
+  const status = useAtomValue(conversationAtom(thread.id), (state) => {
+    if (!AsyncResult.isSuccess(state)) return "idle";
+    if (state.value.permission) return "waiting";
+    return state.value.running ? "working" : "idle";
+  });
+  if (status === "waiting") return <CirclePause size={14} aria-label="Waiting for permission" />;
+  if (status === "working")
+    return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label="Working" />;
+  return <ProviderMark id={thread.provider} size={14} />;
+}
+
+function focusSearch(node: HTMLInputElement | null) {
+  node?.focus();
+}
+
+function ThreadList({
+  threads,
+  current,
   onSelect,
+  onCreate,
+  draftStatus,
 }: {
-  readonly thread: Thread;
-  studio: boolean;
-  readonly active: boolean;
+  readonly threads: readonly Thread[];
+  readonly current: Thread | undefined;
+  readonly draftStatus: "starting" | "unsent" | undefined;
   readonly onSelect: (thread: Thread) => void;
+  readonly onCreate: () => void;
 }) {
+  const host = useAtomValue(studioAtom);
+  const [query, setQuery] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const days = threadDays(threads, query ?? "", now);
+  const search = useRef<HTMLButtonElement>(null);
+  const closeSearch = () => {
+    setQuery(null);
+    window.requestAnimationFrame(() => search.current?.focus());
+  };
   return (
-    <button
-      className="row gap-2"
-      title={thread.title}
-      aria-current={active}
-      onClick={() => onSelect(thread)}
-    >
-      <ProviderMark id={thread.provider} size={15} />
-      <span className="truncate">{thread.title}</span>
-      {studio && (
-        <span className="ml-auto size-1.5 shrink-0 rounded-full bg-success" title="Studio active" />
+    <>
+      {query === null ? (
+        <div className="thread-actions">
+          <button className="new-thread" aria-label="New thread" onClick={onCreate}>
+            <SquarePen size={16} /> New thread
+          </button>
+          <button
+            ref={search}
+            aria-label="Search threads"
+            title="Search threads"
+            onClick={() => setQuery("")}
+          >
+            <Search size={16} />
+          </button>
+        </div>
+      ) : (
+        <div className="thread-search">
+          <Search size={15} />
+          <input
+            ref={focusSearch}
+            aria-label="Search threads"
+            placeholder="Find a thread"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closeSearch();
+            }}
+          />
+          <button aria-label="Close search" onClick={closeSearch}>
+            <X size={15} />
+          </button>
+        </div>
       )}
-    </button>
+      <div className="thread-list">
+        {current && draftStatus && !query && (
+          <button onClick={onCreate}>
+            {draftStatus === "unsent" ? (
+              <SquarePen size={14} />
+            ) : (
+              <LoaderCircle size={14} className="motion-safe:animate-spin" />
+            )}
+            {draftStatus === "starting" ? "Preparing worktree…" : "Unsent draft"}
+          </button>
+        )}
+        {Array.from(days, ([day, group]) => (
+          <div key={day}>
+            <h3>{day}</h3>
+            {group.map((thread) => (
+              <button
+                key={thread.id}
+                title={thread.title}
+                aria-current={thread === current}
+                onClick={() => onSelect(thread)}
+              >
+                {thread === current ? (
+                  <ActiveThreadIcon thread={thread} />
+                ) : (
+                  <ProviderMark id={thread.provider} size={14} />
+                )}
+                <span className="truncate">{thread.title}</span>
+                {AsyncResult.isSuccess(host) &&
+                  host.value.sessions.some((s) => s.threadId === thread.id) && (
+                    <span className="studio-ready shrink-0" title="Studio active" />
+                  )}
+                <time
+                  dateTime={thread.createdAt}
+                  title={new Date(thread.createdAt).toLocaleString()}
+                >
+                  {threadAge(thread.createdAt, now)}
+                </time>
+              </button>
+            ))}
+          </div>
+        ))}
+        {!days.size && <p>{threads.length ? "No matching threads" : "No threads yet."}</p>}
+      </div>
+    </>
   );
-});
+}
 
 function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
   const changes = useAtomValue(changesAtom(thread.id));
@@ -385,7 +503,7 @@ function Prompt({
   return (
     <textarea
       ref={promptRef ?? chatRef}
-      className="block field-sizing-content max-h-[30vh] min-h-14 w-full resize-none border-0 bg-transparent px-1.5 py-1 text-[15px] leading-6 caret-ember focus:outline-none"
+      rows={1}
       name="prompt"
       aria-label={"Message " + name}
       value={draft ?? initial}
@@ -402,6 +520,14 @@ function Prompt({
   );
 }
 
+function useModels(id: Provider, active: boolean) {
+  const pref = usePreferences()[id];
+  const source = useProviderAtom(id, false);
+  const profile = useAtomValue(active && pref.enabled ? source : noProfile);
+  const models = AsyncResult.isSuccess(profile) ? profile.value.models : [];
+  return visibleModels(models.length ? { ...pref, models } : pref);
+}
+
 function Composer({
   draftKey,
   provider,
@@ -410,10 +536,14 @@ function Composer({
   settings,
   configure,
   pending,
+  children,
+  onProviderChange,
   onSend,
   onStop,
   promptRef,
 }: {
+  children?: ReactNode;
+  onProviderChange?: ((provider: Provider, settings: TurnOptions) => void) | undefined;
   draftKey: DraftKey;
   provider: Provider;
   initial: string;
@@ -425,23 +555,44 @@ function Composer({
   onStop?: (() => void) | undefined;
   promptRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
-  const pref = usePreferences()[provider];
-  const name = useProviderNames()[provider];
+  const prefs = usePreferences();
+  const names = useProviderNames();
+  const pref = prefs[provider];
+  const name = names[provider];
   const running = !!onStop;
   const mode = settings.mode ?? "ask";
   const hasDraft = useAtomValue(
     draftMessage(draftKey),
     (value) => (value ?? initial).trim().length > 0,
   );
-  const providerProfile = useProviderAtom(provider, false);
-  const profile = useAtomValue(pref.enabled ? providerProfile : noProfile);
-  const info = AsyncResult.isSuccess(profile) ? profile.value : null;
-  const options = visibleModels(info?.models.length ? { ...pref, models: info.models } : pref);
+  const models = {
+    claude: useModels("claude", provider === "claude" || !!onProviderChange),
+    codex: useModels("codex", provider === "codex" || !!onProviderChange),
+  };
+  const options = models[provider];
   const model = settings.model ?? threadModel(options, pref.preferred, defaultModel);
   const selected = options.find((m) => m.id === model);
   const unavailable = !!settings.model && !selected;
   const fast = !!selected?.fast && !!settings.fast;
 
+  const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
+  const choices = providers.flatMap((id) =>
+    [
+      { id: "", name: names[id] + " · Default" },
+      ...(id === provider && unavailable ? [{ id: model, name: model + " · Unavailable" }] : []),
+      ...models[id],
+    ].map((item) => ({
+      value: id + ":" + item.id,
+      provider: id,
+      model: item.id,
+      label: (
+        <span className="flex min-w-0 items-center gap-2">
+          <ProviderMark id={id} size={16} />
+          <span className="truncate">{item.name}</span>
+        </span>
+      ),
+    })),
+  );
   const canSend = pref.enabled && !unavailable && !pending && !running && hasDraft;
   return (
     <form
@@ -466,7 +617,7 @@ function Composer({
           The saved model is unavailable. Choose a different model or enable it in Settings.
         </p>
       )}
-      <div className="rounded-2xl border border-edge bg-panel p-2.5 focus-within:border-ember/60">
+      <div className="thread-composer">
         <Prompt
           draftKey={draftKey}
           name={name}
@@ -474,28 +625,27 @@ function Composer({
           pending={pending}
           promptRef={promptRef}
         />
-        <div className="mt-2 flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           {pref.enabled ? (
             <div className="flex min-w-0 flex-wrap items-center gap-1">
-              <ProviderMark id={provider} size={16} />
               <Select
                 variant="ghost"
-                label={name + " model"}
+                label={onProviderChange ? "Provider and model" : name + " model"}
                 disabled={running || pending}
-                value={model}
-                onValueChange={(id) =>
-                  configure({
+                value={provider + ":" + model}
+                items={choices}
+                onValueChange={(value) => {
+                  const choice = choices.find((item) => item.value === value);
+                  if (!choice) return;
+                  const next = {
                     mode,
                     ...(settings.effort ? { effort: settings.effort } : {}),
-                    model: id,
+                    model: choice.model,
                     fast: false,
-                  })
-                }
-                items={[
-                  { value: "", label: name + " · Default" },
-                  ...(unavailable ? [{ value: model, label: model + " · Unavailable" }] : []),
-                  ...options.map((m) => ({ value: m.id, label: m.name })),
-                ]}
+                  };
+                  if (choice.provider === provider) configure(next);
+                  else onProviderChange?.(choice.provider, next);
+                }}
               />
               <Select<"auto" | NonNullable<TurnOptions["effort"]>>
                 variant="ghost"
@@ -515,6 +665,7 @@ function Composer({
                 items={modes}
                 onValueChange={(value) => configure({ ...settings, mode: value })}
               />
+              {children}
               {selected?.fast && (
                 <button
                   type="button"
@@ -534,19 +685,26 @@ function Composer({
           )}
 
           {onStop ? (
-            <button type="button" className="secondary" disabled={pending} onClick={onStop}>
-              <Square size={13} /> Stop
+            <button
+              type="button"
+              className="thread-send stop"
+              title="Stop"
+              aria-label="Stop"
+              disabled={pending}
+              onClick={onStop}
+            >
+              <Square size={14} fill="currentColor" />
             </button>
           ) : (
             <button
               type="submit"
-              className="primary size-8 rounded-full p-0"
+              className="thread-send"
               aria-label="Send"
               aria-keyshortcuts="Enter"
               title="Send (Enter)"
               disabled={!canSend}
             >
-              <ArrowUp size={18} strokeWidth={2.5} />
+              <ArrowUp size={19} strokeWidth={2.25} />
             </button>
           )}
         </div>
@@ -593,16 +751,17 @@ function Chat({ thread }: { readonly thread: Thread }) {
     return Exit.isSuccess(result);
   };
   return (
-    <section className="flex min-w-0 flex-1 flex-col" aria-label="Conversation">
-      <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
+    <section className="thread-chat" aria-label="Conversation">
+      <div className="thread-head">
         <div className="min-w-0">
-          <h2 className="truncate font-medium" title={thread.title}>
+          <h2 className="truncate" title={thread.title}>
             {thread.title}
           </h2>
           <div className="flex items-center gap-3 text-xs text-muted">
-            <span className="truncate font-mono" title={thread.folder}>
-              {thread.branch.slice(0, 19)}
-            </span>
+            <div className="thread-branch min-w-0" title={thread.branch + "\n" + thread.folder}>
+              <GitBranch size={13} />
+              <span className="truncate">{thread.branch}</span>
+            </div>
             {thread.preset && (
               <span className="truncate" title={thread.preset.skills.join(", ")}>
                 {thread.preset.name}
@@ -611,7 +770,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
             <ThreadUsage threadId={threadId} />
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             className="icon"
             title="Thread changes"
@@ -625,7 +784,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
         {showChanges && <Changes thread={thread} dismiss={() => setShowChanges(false)} />}
       </div>
       {state && AsyncResult.isFailure(state) ? (
-        <p role="alert" className="flex-1 p-5 text-red-300">
+        <p role="alert" className="flex-1 p-5 text-danger">
           {describe(state.cause)}
         </p>
       ) : state ? (
@@ -642,15 +801,14 @@ function Chat({ thread }: { readonly thread: Thread }) {
           mode={mode}
         />
       )}
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-5">
+      <div className="thread-dock">
         {permission && (
-          <div className="rounded-lg border border-ember/50 bg-panel p-4">
-            <h3 className="font-medium">
+          <div className="thread-permission">
+            <h3 className="flex items-center gap-2 font-medium">
+              <ShieldQuestionMark size={17} className="text-ember" />
               Allow {name} to use {permission.tool}?
             </h3>
-            <pre className="my-3 max-h-40 overflow-auto font-mono text-xs break-all whitespace-pre-wrap">
-              {permission.description}
-            </pre>
+            <pre>{permission.description}</pre>
             <div className="flex justify-end gap-2">
               {[false, true].map((allow) => (
                 <button
@@ -669,7 +827,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
           </div>
         )}
         {error && (
-          <p className="text-red-300" role="alert">
+          <p className="text-danger" role="alert">
             {error}
           </p>
         )}

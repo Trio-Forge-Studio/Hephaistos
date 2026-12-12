@@ -449,12 +449,18 @@ export function ProjectTools({
 }) {
   const [panel, setPanel] = useState<"memory" | "presets">();
   return (
-    <div className="mt-auto border-t border-line pt-2">
-      <button className="row gap-2" onClick={() => setPanel("memory")}>
+    <div className="border-t border-sidebar-line pt-2">
+      <button
+        className="row text-sidebar-muted hover:bg-selection hover:text-selection-ink"
+        onClick={() => setPanel("memory")}
+      >
         <BookOpen size={15} />
         Project memory
       </button>
-      <button className="row gap-2" onClick={() => setPanel("presets")}>
+      <button
+        className="row text-sidebar-muted hover:bg-selection hover:text-selection-ink"
+        onClick={() => setPanel("presets")}
+      >
         <SlidersHorizontal size={15} />
         Agent presets
       </button>

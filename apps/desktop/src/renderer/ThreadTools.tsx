@@ -1,10 +1,9 @@
-import { Modal } from "./Dialogs.tsx";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { type MapReview, type Review, type Thread } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Box, CloudUpload, LoaderCircle, MapPinned, Square } from "lucide-react";
+import { Box, GitPullRequest, LoaderCircle, MapPinned, Square } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import {
@@ -16,6 +15,7 @@ import {
   reviewAtom,
   studioAtom,
 } from "./atoms.ts";
+import { Modal } from "./Dialogs.tsx";
 
 const MapDialog = lazy(() => import("./MapDialog.tsx"));
 const ReviewDialog = lazy(() => import("./ReviewDialog.tsx"));
@@ -54,6 +54,8 @@ export function ThreadTools({
     : "";
   const report = AsyncResult.isSuccess(review) ? review.value.pending : null;
   const published = AsyncResult.isSuccess(review) ? review.value.last : null;
+  const reviewAction = report ? "Review staging" : "Request review";
+  const studioAction = ready ? "Close Studio" : starting ? "Opening Studio…" : "Open Studio";
   const action = async <A,>(task: Promise<Exit.Exit<A, unknown>>) => {
     setBusy(true);
     onError("");
@@ -67,7 +69,7 @@ export function ThreadTools({
     return result.value;
   };
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="thread-tools">
       {published && (
         <span
           className="text-xs text-success"
@@ -82,27 +84,22 @@ export function ThreadTools({
           Staging v{published.version}
         </span>
       )}
-      {ready && (
-        <span
-          className="text-xs text-success"
-          title={
-            "Rojo port " +
-            state.port +
-            " · Companion " +
-            state.version +
-            " · PID " +
-            state.pid +
-            " · " +
-            memory
-          }
-        >
-          Studio ready{state.memoryBytes ? " · " + gib(state.memoryBytes) : ""}
-        </span>
-      )}
       <button
-        className="secondary"
+        className="toolbar"
+        aria-label={studioAction}
         disabled={busy || starting}
-        title={(!state && host?.launchWarning) || memory}
+        title={
+          ready
+            ? "Rojo + companion ready · Rojo port " +
+              state.port +
+              " · Companion " +
+              state.version +
+              " · PID " +
+              state.pid +
+              " · " +
+              memory
+            : [studioAction, !state && host?.launchWarning, memory].filter(Boolean).join(" · ")
+        }
         onClick={() => {
           if (!ready && host?.launchWarning) {
             setWarning(true);
@@ -120,7 +117,11 @@ export function ThreadTools({
         ) : (
           <Box size={15} className={host?.launchWarning ? "text-warning" : ""} />
         )}
-        {ready ? "Close Studio" : starting ? "Opening Studio…" : "Open Studio"}
+        <span>
+          {studioAction}
+          {ready && state.memoryBytes ? " · " + gib(state.memoryBytes) : ""}
+        </span>
+        {ready && <span className="studio-ready" aria-label="Rojo + companion ready" />}
       </button>
       <button
         className={map ? "primary" : "secondary"}
@@ -152,6 +153,8 @@ export function ThreadTools({
       )}
       <button
         className={report ? "primary" : "secondary"}
+        aria-label={reviewAction}
+        title={reviewAction}
         disabled={busy}
         onClick={async () => {
           if (report) {
@@ -164,8 +167,8 @@ export function ThreadTools({
           }
         }}
       >
-        <CloudUpload size={15} />
-        {report ? "Review staging" : "Request review"}
+        <GitPullRequest size={15} />
+        <span>{reviewAction}</span>
       </button>
       {warning && (
         <Modal open title="Low memory" icon={<Box size={16} />} dismiss={() => setWarning(false)}>

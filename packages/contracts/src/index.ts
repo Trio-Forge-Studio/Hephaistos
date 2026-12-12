@@ -47,6 +47,20 @@ export const ProjectIcon = Schema.Union([
 ]);
 export type ProjectIcon = typeof ProjectIcon.Type;
 
+const artworkImage = Schema.String.check(
+  Schema.isMaxLength(1024 * 1024),
+  Schema.isPattern(/^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAFw[A-Za-z0-9+/]+={0,2}$/),
+);
+export const ProjectArtwork = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literals(["none", "sky", "peaks"]),
+    image: Schema.NullOr(artworkImage),
+    hidden: Schema.Boolean,
+  }),
+  Schema.Struct({ kind: Schema.Literal("image"), image: artworkImage, hidden: Schema.Boolean }),
+]);
+export type ProjectArtwork = typeof ProjectArtwork.Type;
+
 export const Project = Schema.Struct({
   id: ProjectId,
   name: Schema.NonEmptyString,
@@ -348,6 +362,11 @@ export const Hub = RpcGroup.make(
   Rpc.make("createProject", { payload: NewProject, success: Project, error: ProjectError }),
   Rpc.make("updateProject", {
     payload: { ...project, settings: ProjectSettings },
+    error: ProjectError,
+  }),
+  Rpc.make("getProjectArtwork", { payload: project, success: ProjectArtwork, error: ProjectError }),
+  Rpc.make("updateProjectArtwork", {
+    payload: { ...project, artwork: ProjectArtwork },
     error: ProjectError,
   }),
   Rpc.make("listProjects", { success: Schema.Array(Project) }),
