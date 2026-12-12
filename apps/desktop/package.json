@@ -17,7 +17,12 @@
     "@effect/atom-react": "catalog:",
     "@effect/platform-node": "catalog:",
     "@hephaistos/contracts": "workspace:*",
+    "@pierre/highlights": "catalog:",
+    "@pierre/words": "catalog:",
     "effect": "catalog:",
+    "hast-util-from-html": "catalog:",
+    "hast-util-sanitize": "catalog:",
+    "hast-util-to-jsx-runtime": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

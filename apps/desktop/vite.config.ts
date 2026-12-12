@@ -7,7 +7,7 @@ import pack from "./pack.config.ts";
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "connect-src ws://127.0.0.1:*",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "object-src 'none'",

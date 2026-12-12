@@ -98,6 +98,17 @@ Each agent sits behind one adapter with these operations: start a thread, send a
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
 
+### Thread rendering
+
+Follow [T3 Code’s chat renderer](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/components/ChatMarkdown.tsx) for Claude Code and Codex. Render replies as they stream and use the same renderer when reopening a saved thread. Keep the original Markdown available for copying. Show the source of an incomplete or invalid block while the rest of the reply stays readable.
+
+- **Markdown and code.** Parse Markdown with `@pierre/words` in WebAssembly. Convert the HTML into a sanitized syntax tree (HAST) and render it as React components with `hast-util-to-jsx-runtime`. Load `@pierre/highlights` on the first tagged code fence. Highlight the code as it streams and let the user copy the source. Keep untagged and unsupported languages in plain text.
+- **Math.** Use [Words](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/markdown/wordsHast.ts) to render inline and display TeX as SVG. Support `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and fenced `math` blocks.
+- **Graphs and schemas.** Render fenced `mermaid` blocks with [Pele](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/components/chat/MermaidDiagram.tsx). Use KaTeX for math labels inside diagrams and sanitize the resulting SVG and MathML with DOMPurify.
+- **Interactive HTML and Canvas.** Agents can preview a page, inspect the result and attach the finished page to their reply. Show it inline with an option to expand it. Run its JavaScript in a [sandboxed iframe](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/components/files/BrowserDocumentFrame.tsx) with an opaque origin and no access to the desktop bridge, credentials or other threads. HTML in Markdown never runs scripts.
+
+Check both providers with a streamed reply containing a table, highlighted Luau, a formula and a Mermaid diagram. Attach a Canvas chart with an interactive control. Reopen the thread after a restart and verify that the chart still responds, the page cannot call the desktop bridge and a malformed diagram leaves the rest of the reply readable.
+
 ### Thread usage
 
 Each turn stores the provider’s reported token counts alongside its messages. The thread header totals fresh input, cache reads, cache writes and output across turns, including after a restart. Cost totals use only provider-reported USD, including the cost records from older Claude conversations. The Usage screen separately estimates local session costs at API rates.
@@ -124,6 +135,8 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 | `studio_screenshot` | Captures the viewport.                                                               | Yes          |
 | `playtest`          | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
 | `memory_*`          | Reads, searches and writes the project memory.                                       | No           |
+| `html_preview`      | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
+| `html_render`       | Attaches an interactive HTML page to the current thread for inline display.          | No           |
 | `publish_request`   | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
 
 - **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The server's TypeScript service carries over the four facts behind a PASS, the named INCONCLUSIVE reasons, and their precedence. Run the same acceptance cases.
@@ -211,10 +224,11 @@ The hub is built on [Effect](https://effect.website) 4, in one pnpm monorepo. [t
 | UI              | React, Tailwind CSS, and Effect atoms for state                                           |
 | Storage         | SQLite through `node:sqlite`, with Drizzle ORM on the Effect SQL client                   |
 | Agents          | The Claude Agent SDK and the Codex CLI app-server                                         |
-| Diagrams        | [Pele](https://github.com/obsidianmd/pele)                                                |
+| Chat            | [Thread rendering](#thread-rendering) with Pierre Words, HAST to React and sandboxed HTML |
+| Diagrams        | [Pele](https://github.com/obsidianmd/pele), KaTeX and DOMPurify                           |
 | Code views      | [Pierre](https://github.com/pierrecomputer/pierre): highlights, diffs and trees           |
 
-Every exact version is in one place, the catalog of `pnpm-workspace.yaml`. The Claude Agent SDK, Pele and Pierre join the catalog with the first code that uses them.
+Pin each dependency in the `pnpm-workspace.yaml` catalog when its first use lands. T3 Code ships a [custom Words build](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/package.json) (`0.2.2-t3.4-7c04b7f1`). Check the chosen build against the thread rendering examples above.
 
 Three versions are held back on purpose:
 

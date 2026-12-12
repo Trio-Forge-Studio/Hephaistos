@@ -9,15 +9,18 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { conversationAtom, readHistoryAtom } from "./atoms.ts";
+import { MarkdownReply } from "./MarkdownReply.tsx";
 
 const MessageRow = memo(function Entry({
   message,
   provider,
   name,
+  streaming = false,
 }: {
   message: Message;
   provider: Provider;
   name: string;
+  streaming?: boolean;
 }) {
   const { kind, text } = message;
   if (kind === "user")
@@ -28,12 +31,12 @@ const MessageRow = memo(function Entry({
     );
   if (kind === "assistant")
     return (
-      <div className="space-y-2">
+      <div className="group/reply relative space-y-2">
         <div className="flex items-center gap-2 text-xs font-medium text-muted">
           <ProviderMark id={provider} size={16} />
           {name}
         </div>
-        <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">{text}</p>
+        <MarkdownReply text={text} streaming={streaming} />
       </div>
     );
   if (kind === "tool" && !message.detail)
@@ -207,7 +210,7 @@ export function Timeline({
             ))}
             <History provider={provider} name={name} messages={messages} start={start} />
             <div data-message key={latest.id}>
-              <MessageRow provider={provider} name={name} message={latest} />
+              <MessageRow provider={provider} name={name} message={latest} streaming={working} />
             </div>
           </>
         ) : (

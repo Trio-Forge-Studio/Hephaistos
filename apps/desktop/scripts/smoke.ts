@@ -36,7 +36,14 @@ function addHistory() {
       index === 0 ? "First prompt" : "Prompt " + index,
       new Date(index).toISOString(),
       JSON.stringify([
-        { id: String(index), kind: "assistant", text: "Saved reply " + index },
+        {
+          id: String(index),
+          kind: "assistant",
+          text:
+            index === 119
+              ? "**Saved reply 119**\n\n~~~luau\nlocal counter = 1\n~~~"
+              : "Saved reply " + index,
+        },
         ...(index === 0 || index === 119
           ? [
               {
