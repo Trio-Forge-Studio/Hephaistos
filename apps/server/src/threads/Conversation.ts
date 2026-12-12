@@ -8,6 +8,7 @@ import {
   type TurnOptions,
   ThreadError,
 } from "@hephaistos/contracts";
+import { logFailure } from "@hephaistos/contracts/diagnostics";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -151,6 +152,8 @@ export function conversation(
         },
         ask,
       }).pipe(
+        Effect.tapCause(logFailure("agent.failed")),
+        Effect.withSpan(`Agent.turn.${thread.provider}`, { attributes: { threadId: thread.id } }),
         Effect.tap((id) =>
           Effect.sync(() => {
             if (id) sessionId = id;

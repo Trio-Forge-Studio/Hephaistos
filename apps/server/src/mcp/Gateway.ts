@@ -2,6 +2,7 @@ import type { ProjectId } from "@hephaistos/contracts";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import { log, logFailure } from "@hephaistos/contracts/diagnostics";
 import * as ByteSize from "effect/ByteSize";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -164,6 +165,11 @@ export const make = Effect.fn("Gateway.make")(function* (
         const run = Effect.suspend(() => tool.run(grant.workspace, decoded.success));
         const result = params.name === "build" ? grant.buildLock.withPermits(1)(run) : run;
         return yield* result.pipe(
+          Effect.tap((value) => (value.isError ? log("tool.failed") : Effect.void)),
+          Effect.tapCause(logFailure("tool.failed")),
+          Effect.withSpan(`Gateway.tool.${params.name}`, {
+            attributes: { threadId: grant.workspace.threadId },
+          }),
           Effect.tap((value) => Effect.sync(() => grant.observe?.(params.name, value))),
           Effect.map((value) => reply(toolResponse(value))),
           Effect.catchCause(() =>

@@ -2,6 +2,7 @@ import * as Path from "node:path";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { ProjectError } from "@hephaistos/contracts";
+import { Diagnostics, log, logFailure } from "@hephaistos/contracts/diagnostics";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -23,7 +24,11 @@ const services = Layer.unwrap(
 );
 
 const program = Effect.gen(function* () {
-  const connection = yield* Server.listen;
+  const connection = yield* Layer.build(services).pipe(
+    Effect.flatMap((context) => Server.listen.pipe(Effect.provide(context))),
+    Effect.tap(() => log("server.listening")),
+    Effect.withSpan("Server.start"),
+  );
   yield* Effect.callback<void>((resume) => {
     if (!process.send) return resume(Effect.die("Missing launcher IPC"));
     const stop = () => resume(Effect.void);
@@ -36,6 +41,12 @@ const program = Effect.gen(function* () {
     });
     return Effect.sync(() => process.removeListener("disconnect", stop));
   });
+  yield* log("server.disconnected");
 });
 
-program.pipe(Effect.scoped, Effect.provide(services), NodeRuntime.runMain);
+program.pipe(
+  Effect.scoped,
+  Effect.tapCause(logFailure("server.failed")),
+  Effect.provide(Diagnostics.layer),
+  NodeRuntime.runMain({ disableErrorReporting: true }),
+);

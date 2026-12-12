@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as Path from "node:path";
 import { type StudioState, type StudioSession, ThreadId } from "@hephaistos/contracts";
+import { log } from "@hephaistos/contracts/diagnostics";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Latch from "effect/Latch";
@@ -79,7 +80,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
     const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
     yield* io(() => recoverStudio(dataDirectory, env, new Set(live.keys())));
   });
-  const report = Effect.catch((error: ReturnType<typeof problem>) => Effect.logError(error.reason));
+  const report = Effect.catch(() => log("studio.maintenanceFailed"));
   yield* recover.pipe(
     Effect.uninterruptible,
     guard.withPermits(1),
