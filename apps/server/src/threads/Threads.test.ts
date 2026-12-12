@@ -37,6 +37,202 @@ const services: Services = {
 const snapshot = <A, E>(stream: Stream.Stream<A, E>) =>
   stream.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
 
+type LiveTurn = Parameters<Services["run"]>[0];
+
+const interruptedThread = (
+  beforeShutdown?: (
+    input: LiveTurn,
+    hub: Effect.Success<ReturnType<typeof make>>,
+  ) => Effect.Effect<unknown, Error>,
+  accepted = true,
+) =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<LiveTurn>();
+    const hub = yield* make({
+      ...services,
+      generateTitle: () => Effect.succeed("Restart"),
+      run: (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+    });
+    const thread = yield* hub.startThread({
+      projectId,
+      provider: "codex",
+      prompt: "Original request",
+      mode: "review",
+      model: "selected",
+      effort: "high",
+      fast: true,
+    });
+    const input = yield* Deferred.await(started);
+    if (accepted) input.onSession?.("native");
+    input.emit({ kind: "assistant", text: "partial" });
+    if (beforeShutdown) yield* beforeShutdown(input, hub);
+    return thread.id;
+  }).pipe(Effect.scoped);
+
+it.effect(
+  "continues an accepted first turn once with its partial output, session and options",
+  () =>
+    Effect.gen(function* () {
+      const db = yield* game;
+      const threadId = yield* interruptedThread();
+      const calls: LiveTurn[] = [];
+      const started = yield* Deferred.make<void>();
+      let verified = 0;
+      const reopen = () =>
+        make({
+          ...services,
+          verify: () =>
+            Effect.sync(() => {
+              verified++;
+            }),
+          run: (input) =>
+            Effect.sync(() => {
+              calls.push(input);
+              Deferred.doneUnsafe(started, Effect.void);
+              input.onSession?.("native");
+            }).pipe(Effect.andThen(Effect.never)),
+        });
+      yield* Effect.gen(function* () {
+        const hub = yield* reopen();
+        assert.lengthOf(calls, 0);
+        yield* hub.syncRestarts(true);
+        yield* hub.syncRestarts(true);
+        yield* Deferred.await(started);
+        assert.lengthOf(calls, 1);
+        const input = calls[0]!;
+        assert.strictEqual(input.sessionId, "native");
+        assert.strictEqual(input.mode, "review");
+        assert.strictEqual(input.model, "selected");
+        assert.strictEqual(input.effort, "high");
+        assert.isTrue(input.fast);
+        assert.include(input.prompt, "already took effect");
+        assert.notInclude(input.prompt, "Original request");
+        assert.strictEqual(verified, 1);
+        const chat = yield* snapshot(hub.watchThread({ threadId }));
+        assert.deepStrictEqual(
+          chat.messages.map((m) => m.text),
+          [
+            "Original request",
+            "partial",
+            "Turn stopped.",
+            "Continuing after the server restarted.",
+          ],
+        );
+      }).pipe(Effect.scoped);
+      const again = yield* reopen();
+      yield* again.syncRestarts(true);
+      assert.lengthOf(calls, 1);
+      const rows = yield* db.select().from(turns);
+      assert.lengthOf(rows, 2);
+      assert.strictEqual(rows[1]?.restartOf, rows[0]?.id);
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect("never resumes stopped, blocked, failed, settled, disabled or unaccepted work", () =>
+  Effect.gen(function* () {
+    const db = yield* game;
+    yield* interruptedThread((_, hub) => hub.syncRestarts(false));
+    yield* interruptedThread(undefined, false);
+    yield* interruptedThread((input, hub) => hub.interrupt({ threadId: input.thread.id }));
+    yield* interruptedThread((input) =>
+      Effect.sync(() => {
+        void input.ask({ tool: "Edit", description: "pending" });
+      }),
+    );
+    yield* interruptedThread((input) =>
+      Effect.sync(() => input.emit({ kind: "error", text: "failed" })),
+    );
+    yield* interruptedThread((input) => Effect.sync(() => input.onSettled?.()));
+    const threadId = yield* interruptedThread();
+    yield* db
+      .insert(turns)
+      .values({ id: randomUUID(), threadId, prompt: "crash", sessionId: "old", createdAt: "0" });
+    let attempts = 0;
+    const hub = yield* make(services, () => {
+      attempts++;
+      return false;
+    });
+    yield* hub.syncRestarts(true);
+    assert.strictEqual(attempts, 1);
+    const again = yield* make(services);
+    yield* again.syncRestarts(true);
+    assert.lengthOf(yield* db.select().from(turns), 8);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "continues the active child, drops queued messages and wakes its parent exactly once",
+  () =>
+    Effect.gen(function* () {
+      yield* game;
+      const { parent: owner, child: delegate } = yield* Effect.gen(function* () {
+        const started = yield* Deferred.make<LiveTurn>();
+        const hub = yield* make({
+          ...services,
+          generateTitle: () => Effect.succeed("Child"),
+          run: (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+        });
+        const parent = yield* hub.createThread({ projectId, title: "Parent" });
+        const child = yield* hub.agents.launch(
+          { projectId, prompt: "Task", provider: "claude" },
+          { senderThreadId: parent.id, parentThreadId: parent.id },
+        );
+        (yield* Deferred.await(started)).onSession?.("child");
+        assert.strictEqual(
+          yield* hub.agents.sendFromThread(projectId, parent.id, child.id, "Do not replay"),
+          "queued",
+        );
+        return { parent, child };
+      }).pipe(Effect.scoped);
+      const calls: LiveTurn[] = [];
+      const notified = yield* Deferred.make<void>();
+      const hub = yield* make({
+        ...services,
+        run: (input) =>
+          Effect.sync(() => {
+            calls.push(input);
+            input.emit({ kind: "assistant", text: "Child result" });
+            if (input.thread.id === owner.id) Deferred.doneUnsafe(notified, Effect.void);
+            return "session";
+          }),
+      });
+      yield* hub.syncRestarts(true);
+      yield* Deferred.await(notified);
+      assert.deepStrictEqual(
+        calls.map((c) => c.thread.id),
+        [delegate.id, owner.id],
+      );
+      assert.strictEqual(calls[0]?.sessionId, "child");
+      assert.include(calls[1]!.prompt, "Child result");
+      assert.deepStrictEqual(yield* hub.agents.taskStatus(projectId, owner.id, delegate.id), {
+        status: "completed",
+        result: "Child result",
+      });
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect("an opt-out, failed verification or disabled model consumes the pending restart", () =>
+  Effect.gen(function* () {
+    const db = yield* game;
+    yield* interruptedThread();
+    const disabled = yield* make(services);
+    yield* disabled.syncRestarts(false);
+    yield* disabled.syncRestarts(true);
+    yield* interruptedThread();
+    const unverified = yield* make({
+      ...services,
+      verify: () => Effect.fail(new ThreadError({ reason: "Worktree changed" })),
+    });
+    yield* unverified.syncRestarts(true);
+    yield* interruptedThread();
+    const hidden = yield* make(services, () => false);
+    yield* hidden.syncRestarts(true);
+    const next = yield* make(services);
+    yield* next.syncRestarts(true);
+    assert.lengthOf(yield* db.select().from(turns), 3);
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect("the first prompt starts immediately and the title updates once during the turn", () =>
   Effect.gen(function* () {
     yield* game;

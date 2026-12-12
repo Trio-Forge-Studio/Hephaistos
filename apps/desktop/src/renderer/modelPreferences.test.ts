@@ -25,6 +25,15 @@ const visible = (p: Preference) =>
     .map((m) => m.id)
     .filter((id) => !p.hidden.includes(id));
 
+it("reads older provider preferences and preserves an explicit restart opt-out", () => {
+  const decode = Schema.decodeUnknownSync(Schema.fromJsonString(ProviderSettings));
+  const legacy = decode(JSON.stringify({ codex: pref, claude: defaults }));
+  expect(legacy.continueAfterRestart).toBeUndefined();
+  expect(
+    decode(JSON.stringify({ ...legacy, continueAfterRestart: false })).continueAfterRestart,
+  ).toBe(false);
+});
+
 it("keeps the text model separate from provider defaults and ignores unavailable choices", () => {
   const settings = Schema.decodeSync(ProviderSettings)({ codex: pref, claude: defaults });
   expect(availableTextModel(settings)).toBeUndefined();

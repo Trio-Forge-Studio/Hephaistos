@@ -143,7 +143,6 @@ export async function exchange(
           response.data.some((item) => record(item).runtimeStatus !== "disabled")
         )
           throw failure("Could not isolate Codex from other MCP servers.");
-        emit({ type: "session", sessionId: threadId });
         send({
           id: 3,
           method: "turn/start",
@@ -155,10 +154,11 @@ export async function exchange(
             serviceTier: input.fast ? "priority" : null,
           },
         });
-      } else if (id === 3) {
+      } else if (id === 3 && threadId) {
         const turn = record(response.turn).id;
         if (typeof turn !== "string" || !turn) throw failure("Codex did not start a turn.");
         turnId = turn;
+        emit({ type: "session", sessionId: threadId });
       }
       continue;
     }
@@ -289,6 +289,7 @@ export async function exchange(
         }
       }
     } else if (method === "turn/completed") {
+      input.onSettled?.();
       flush();
       if (lastTotal > 0) emit({ type: "usage", usage });
       if (record(p.turn).status !== "completed") throw failure("Codex did not complete this turn.");

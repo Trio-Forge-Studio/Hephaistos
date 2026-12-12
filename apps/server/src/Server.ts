@@ -63,15 +63,19 @@ export const layer = (
           [...studio.tools, approvals.tool, ...orchestrator.tools],
           memory,
         ).pipe(Effect.orDie));
-      const { verified, getProject, agents, ...threads } = yield* Threads.make(
+      const { verified, getProject, agents, syncRestarts, ...threads } = yield* Threads.make(
         services,
         catalog.allows,
+        approvals.pendingThreads,
       );
       yield* orchestrator.bind(agents);
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
-        setAgentModels: catalog.setAgentModels,
+        setAgentModels: (input) =>
+          catalog
+            .setAgentModels(input)
+            .pipe(Effect.andThen(syncRestarts(input.continueAfterRestart ?? true))),
         watchMemory: ({ projectId }) =>
           Stream.unwrap(
             getProject(projectId).pipe(

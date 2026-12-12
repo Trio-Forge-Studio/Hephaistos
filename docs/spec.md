@@ -53,7 +53,7 @@ Electron takes the single-instance lock for the data directory. It starts the se
 
 The sandboxed preload exposes bootstrap, a native folder picker and the staging confirmation dialog. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
 
-If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. Sessions that outlive the app would need a separate ownership and recovery policy.
+If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. The server stops its agent processes and saves eligible turns for the next launch.
 
 ### Internal diagnostics
 
@@ -135,7 +135,11 @@ Use `thread_launch` for independent work and `delegate_task` for a subagent. Bot
 
 Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `message`. An idle recipient starts a new turn. A busy recipient handles messages in order after its current turn. Each turn uses the recipient's own session and permissions. Open a thread with a pause icon to answer its permission request.
 
-The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. If the server exits, the conversation marks unfinished turns as interrupted. The server does not replay them on restart.
+The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. The hub never replays queued messages on restart.
+
+By default, when you close Hephaistos during a turn, the server saves the partial reply and the provider session ID. On the next launch, the hub checks the worktree and provider settings. It asks the same agent to continue and check what already ran before repeating an action. The new turn keeps the model and permission mode and can use model credits. To disable this behavior, turn off **Settings > Providers > Continue threads after restart**.
+
+The hub skips turns you stopped, turns waiting for approval, and turns without a confirmed provider session. A crash that prevents a clean shutdown leaves unfinished turns interrupted. Approvals expire when the original turn ends.
 
 When a delegated task finishes, the hub resumes its parent with the child's ID, status and final reply or error. A busy parent receives the result after its current turn and any earlier messages. The parent can end its turn while it waits. It does not need to poll or ask the child to send a second message. Each completion starts a turn that can use model credits.
 

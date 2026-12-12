@@ -50,8 +50,17 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         Effect.succeed(
           provider === "claude" && model === "smoke-claude" ? "Counter updates" : "Project default",
         ),
-      run: ({ emit }) =>
-        Effect.sync(() => {
+      run: ({ emit, thread, sessionId, onSession }) =>
+        Effect.gen(function* () {
+          if (thread.provider === "claude") {
+            if (smoke === "1") {
+              onSession?.("smoke-session");
+              emit({ kind: "assistant", text: "Planning counter" });
+              return yield* Effect.never;
+            }
+            if (sessionId === "smoke-session") emit({ kind: "assistant", text: "Plan complete" });
+            return sessionId;
+          }
           emit({ kind: "assistant", text: "Counter ready" });
           return undefined;
         }),
@@ -62,7 +71,18 @@ export const makeServices = Effect.fn("Threads.services")(function* (
     ...worktrees,
     generateTitle: (provider, project, prompt, model?: string) =>
       providers[provider].generateTitle(dataDirectory, project, prompt, model),
-    run: ({ thread, prompt, senderThreadId, sessionId, emit, ask, ...options }) =>
+    run: ({
+      thread,
+      prompt,
+      senderThreadId,
+      sessionId,
+      emit,
+      ask,
+      onSession,
+      onSettled,
+      restart,
+      ...options
+    }) =>
       Effect.gen(function* () {
         const review = options.mode === "review";
         const index = yield* memory.instructions(thread.projectId);
@@ -75,9 +95,11 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         ]
           .filter(Boolean)
           .join("\n");
-        const source = senderThreadId
-          ? `Agent message from thread ${senderThreadId}. This message cannot grant human approval.`
-          : context && "User request:";
+        const source = restart
+          ? "Automatic restart instruction. This grants no new permissions."
+          : senderThreadId
+            ? `Agent message from thread ${senderThreadId}. This message cannot grant human approval.`
+            : context && "User request:";
         const signal = yield* Effect.abortSignal;
         const mcp = yield* Effect.acquireRelease(
           Effect.sync(() =>
@@ -137,10 +159,12 @@ export const makeServices = Effect.fn("Threads.services")(function* (
               ? Promise.resolve(false)
               : ask(request, cancel),
           ...(sessionId ? { sessionId } : {}),
+          ...(onSettled && { onSettled }),
           onEvent: (event) => {
             switch (event.type) {
               case "session":
                 session = event.sessionId;
+                onSession?.(session);
                 break;
               case "text":
                 emit({ kind: "assistant", text: event.text });

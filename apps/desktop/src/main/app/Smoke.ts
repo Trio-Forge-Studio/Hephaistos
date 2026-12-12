@@ -91,7 +91,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (find('[role="log"] button[title^="Open sender"]')?.textContent !== "From Project default")
       throw new Error("Missing sender attribution after restart");
     find('button[title="Open parent thread · Project default"]').click();
-    await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Project default");
+    await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Project default" &&
+      find('[role="log"]')?.textContent.includes("Plan complete") && !find('[aria-label="Stop"]'));
+    const plan = find('[role="log"]').textContent;
+    for (const text of ["Plan the counter.", "Planning counter", "Plan complete"]) {
+      if (plan.split(text).length !== 2) throw new Error("Missing or repeated after restart: " + text);
+    }
     find('nav button[title="Counter updates"]').click();
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
       find('[role="log"]')?.textContent.includes("Counter ready"));
@@ -200,6 +205,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   }
   buttonWithText("Providers").click();
   await waitFor(()=>buttonWithText("Add custom model"));
+  const resumeThreads = () => find(modal + ' [aria-label="Continue threads after restart"]');
+  if (resumeThreads()?.getAttribute("aria-checked") !== "true")
+    throw new Error("Threads should resume after restart by default");
+  resumeThreads().click();
+  await waitFor(() => resumeThreads()?.getAttribute("aria-checked") === "false");
   const textModel = () => find('[aria-label="Text model"]')?.innerText;
   const chosenTextModel = "Claude Code · smoke-claude";
   if (textModel() !== (${reopen} ? chosenTextModel : "Automatic"))
@@ -233,6 +243,10 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   await waitFor(()=>find(modal+" dl"));
   buttonWithText("Providers").click();
   await waitFor(()=>modelSwitch()?.getAttribute("aria-checked")==="false" && find(modal).innerText.includes("Hidden from picker"));
+  if (resumeThreads()?.getAttribute("aria-checked") !== "false")
+    throw new Error("Provider edits reset the restart preference");
+  resumeThreads().click();
+  await waitFor(() => resumeThreads()?.getAttribute("aria-checked") === "true");
   const runtimeVersion = name => [...document.querySelectorAll(modal + " button[aria-pressed] h3")]
     .find(h => h.textContent === name)?.nextElementSibling?.textContent ?? "";
   await waitFor(()=>["Claude Code", "Codex"].every(name => /^v\\d+\\.\\d+\\.\\d+$/.test(runtimeVersion(name))), 30000);
@@ -495,7 +509,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       find('[aria-label="Permission mode"]')?.innerText.includes("Review only") &&
       effortIs("High"));
     if(parent) {
-      const sendFirst = async (message, title) => {
+      const sendFirst = async (message, title, running = false) => {
         typeMessage(message);
         await afterPaint();
         const newline = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true });
@@ -505,8 +519,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
           throw new Error("Shift+Enter did not leave the draft editable");
         prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         await waitFor(() => find('[role="alert"]') ||
-          (find('[role="log"]')?.textContent.includes("Counter ready") &&
-          !find('[role="log"] [role="status"]') &&
+          (find('[role="log"]')?.textContent.includes(running ? "Planning counter" : "Counter ready") &&
+          !!find('[aria-label="Stop"]') === running &&
           find('nav[aria-label="Threads"] button[aria-current="true"]')?.title === title &&
           find('[aria-label="Conversation"] h2')?.textContent === title), 120000);
         const log = find('[role="log"]');
@@ -515,7 +529,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
           throw new Error("First send failed: " + document.body.innerText.slice(0,400));
       };
       await waitFor(()=>find('[aria-label="Provider and model"]')?.innerText.includes("smoke-claude"));
-      await sendFirst("Plan the counter.", "Project default");
+      await sendFirst("Plan the counter.", "Project default", true);
       await waitFor(()=>find('[aria-label="Claude Code model"]')?.innerText.includes("smoke-claude"),120000);
       openSettings();
       await waitFor(() => buttonWithText("Providers"));
