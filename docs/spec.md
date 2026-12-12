@@ -51,9 +51,13 @@ The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately fro
 
 Electron takes the single-instance lock for the data directory. It starts the server with its own executable under `ELECTRON_RUN_AS_NODE` and passes the data directory in `HEPHAISTOS_HOME`. The server binds an ephemeral port on `127.0.0.1` and applies pending SQLite migrations before accepting RPC calls. It sends the port and a fresh random credential over the private parent-child IPC channel.
 
-The sandboxed preload exposes bootstrap, a native folder picker and the staging confirmation dialog. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
+The sandboxed preload exposes bootstrap, a native folder picker, the staging confirmation dialog and desktop update controls. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
 
 If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. The server stops its agent processes and saves eligible turns for the next launch.
+
+The packaged Windows app uses electron-updater with the public GitHub release feed and the per-user NSIS installer. The main process checks at startup and every four hours. It owns the download across window reloads and server recovery. Development and smoke runs skip updates. Only the trusted main frame can request a check or restart. A normal quit installs a ready update silently.
+
+**Restart to update** works during agent turns. A staging upload blocks the restart until the user retries after the upload finishes. The desktop waits for the server to save eligible turns and exit before it starts setup. The new version opens automatically and follows the usual [thread recovery rules](#agent-orchestration).
 
 ### Internal diagnostics
 
@@ -363,7 +367,7 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 - **Agent sign-in.** The Agent SDK docs say: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK. Use the API key authentication methods described in the Quickstart instead." A product for others therefore uses API keys, or gets Anthropic's approval. The Codex terms for third-party products still have to be checked. The adapter keeps the sign-in method separate so it can change.
 - **Branding.** The same docs forbid naming a product "Claude Code" or imitating its look. Allowed labels include "Claude Agent".
-- **Distribution.** Code signing, auto-update, crash reports with no personal data, and a privacy policy.
+- **Distribution.** Code signing, signed updates, crash reports with no personal data, and a privacy policy.
 - **Roblox.** The terms of Open Cloud and of the Roblox platform for automated publishing.
 
 ## Open decisions

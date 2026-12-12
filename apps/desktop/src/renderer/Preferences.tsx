@@ -25,7 +25,8 @@ import {
   Plug,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
-import { appInfoAtom } from "./atoms.ts";
+import type { UpdateState } from "../shared/updates.ts";
+import { appInfoAtom, updateAtom } from "./atoms.ts";
 import {
   displayName,
   accountChanged,
@@ -440,7 +441,27 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
   );
 }
 
+function updateMessage(state: UpdateState) {
+  switch (state.status) {
+    case "unavailable":
+      return "Updates are available in the installed Windows app.";
+    case "checking":
+      return "Checking for updates…";
+    case "current":
+      return "Hephaistos is up to date.";
+    case "downloading":
+      return `Downloading Hephaistos ${state.version}… ${state.percent}%`;
+    case "ready":
+      return `Version ${state.version} will install when you quit.`;
+    default:
+      return state.operation === "check"
+        ? "Could not check for updates. Try again later."
+        : "Download failed. Try again later.";
+  }
+}
+
 function About() {
+  const update = useAtomValue(updateAtom);
   const result = useAtomValue(appInfoAtom);
   const [copied, copy] = useState(false);
   if (!AsyncResult.isSuccess(result))
@@ -475,6 +496,20 @@ function About() {
         </button>
       </div>
       <Details rows={runtime} />
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p role="status" className="text-muted">
+          {updateMessage(update)}
+        </p>
+        {update.status !== "unavailable" && update.status !== "ready" && (
+          <button
+            className="secondary shrink-0"
+            disabled={update.status === "checking" || update.status === "downloading"}
+            onClick={() => window.hephaistos.checkUpdate()}
+          >
+            <RefreshCw size={14} /> {update.status === "failed" ? "Try again" : "Check for updates"}
+          </button>
+        )}
+      </div>
       <h2 className="mt-8 mb-4">Local storage</h2>
       <Details
         rows={[

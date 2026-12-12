@@ -1,6 +1,6 @@
 {
   "name": "@hephaistos/desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -22,6 +22,7 @@
     "@pierre/words": "catalog:",
     "dompurify": "catalog:",
     "effect": "catalog:",
+    "electron-updater": "catalog:",
     "hast-util-from-html": "catalog:",
     "hast-util-sanitize": "catalog:",
     "hast-util-to-jsx-runtime": "catalog:",

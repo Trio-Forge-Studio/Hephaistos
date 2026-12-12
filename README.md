@@ -10,7 +10,13 @@ Download `Hephaistos-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.
 
 Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Hephaistos keeps your projects and the profile in `%APPDATA%\Hephaistos`.
 
-To update, close Hephaistos and run the new installer under the same Windows account. You can leave the previous version installed. Reopen Hephaistos and check the version in **Settings > About**.
+If your version has no update controls in **Settings > About**, run the latest installer once under the same Windows account. Leave your existing installation in place.
+
+Hephaistos checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
+
+Select **Restart to update** in the title bar even while agents are working. Finish any staging uploads first. By default, eligible threads continue when Hephaistos reopens. Turns waiting for approval or without a confirmed provider session won't resume. You can turn off **Continue threads after restart** in **Settings > Providers**.
+
+These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
 
 ## Run from source
 
@@ -56,7 +62,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Hephaistos. It publishes the tested installer to GitHub Releases after the installed app passes its smoke test.
+The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Hephaistos. After the installed app passes its smoke test, the workflow uploads the tested installer, its `.blockmap` and `latest.yml` to the same GitHub release. Keep all three files together so installed copies can find the release and download changed blocks.
 
 ## Contributing
 

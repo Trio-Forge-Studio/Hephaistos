@@ -1,29 +1,32 @@
 import { StagingInput, type StagingResult } from "@hephaistos/contracts/ipc";
-import * as Schema from "effect/Schema";
-import { AppPaths } from "./AppPaths.ts";
-import { readKey, writeKey } from "../publishing/Keys.ts";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Electron from "electron";
 
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
 import {
+  UPDATE_STATE,
+  CHECK_UPDATE,
+  RESTART_UPDATE,
   BOOTSTRAP,
   CHOOSE_FOLDER,
   ACCEPT_STAGING,
   SET_CAPTION_COLOR,
 } from "../../shared/channels.ts";
+import { DesktopUpdates } from "../electron/DesktopUpdates.ts";
 import { ElectronApp } from "../electron/ElectronApp.ts";
 import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
+import { readKey, writeKey } from "../publishing/Keys.ts";
+import { AppPaths } from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
 import * as Smoke from "./Smoke.ts";
 
 const run = Backend.supervise((ready) =>
   Effect.gen(function* () {
     const app = yield* ElectronApp;
-    yield* app.whenReady;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
     const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
@@ -32,6 +35,8 @@ const run = Backend.supervise((ready) =>
       (gate) => gate.open,
     );
     const runWithContext = Effect.runPromiseWith(yield* Effect.context());
+    const updates = yield* DesktopUpdates;
+    let uploads = 0;
     const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
       appVersion: app.version,
@@ -41,6 +46,26 @@ const run = Backend.supervise((ready) =>
 
     yield* Effect.acquireRelease(
       Effect.sync(() => {
+        Electron.ipcMain.handle(UPDATE_STATE, (event) => {
+          if (mainWindow.isTrustedSender(event)) mainWindow.sendUpdate(updates.snapshot());
+        });
+        Electron.ipcMain.handle(CHECK_UPDATE, (event) => {
+          if (mainWindow.isTrustedSender(event)) updates.check();
+        });
+        Electron.ipcMain.handle(RESTART_UPDATE, async (event) => {
+          if (!mainWindow.isTrustedSender(event)) return;
+          const owner = Electron.BrowserWindow.fromWebContents(event.sender);
+          if (!owner) return;
+          const action = updates.requestRestart(uploads);
+          if (action === "restart") owner.close();
+          if (action === "uploading") {
+            await Electron.dialog.showMessageBox(owner, {
+              type: "info",
+              message: "Hephaistos can't restart yet.",
+              detail: "Wait for the staging upload to finish, then try again.",
+            });
+          }
+        });
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
           return runWithContext(
@@ -72,6 +97,7 @@ const run = Backend.supervise((ready) =>
             if (choice.response !== 1) return { ok: false, message: "Publication cancelled." };
             const project = { dataDirectory: paths.dataDirectory, projectId: input.projectId };
             const waitForUpload = (e: Electron.Event) => e.preventDefault();
+            uploads++;
             owner.on("close", waitForUpload);
             Electron.app.on("before-quit", waitForUpload);
             try {
@@ -99,6 +125,7 @@ const run = Backend.supervise((ready) =>
                 ),
               );
             } finally {
+              uploads--;
               owner.off("close", waitForUpload);
               Electron.app.off("before-quit", waitForUpload);
             }
@@ -129,6 +156,9 @@ const run = Backend.supervise((ready) =>
       }),
       () =>
         Effect.sync(() => {
+          Electron.ipcMain.removeHandler(UPDATE_STATE);
+          Electron.ipcMain.removeHandler(CHECK_UPDATE);
+          Electron.ipcMain.removeHandler(RESTART_UPDATE);
           Electron.ipcMain.removeHandler(BOOTSTRAP);
           Electron.ipcMain.removeHandler(ACCEPT_STAGING);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
@@ -153,5 +183,7 @@ export const program = Effect.gen(function* () {
   const app = yield* ElectronApp;
   const mainWindow = yield* MainWindow;
   yield* app.onSecondInstance(mainWindow.focus);
+  const updates = yield* DesktopUpdates;
   yield* run.pipe(Effect.raceFirst(app.allWindowsClosed));
+  updates.afterShutdown();
 }).pipe(Effect.scoped);
