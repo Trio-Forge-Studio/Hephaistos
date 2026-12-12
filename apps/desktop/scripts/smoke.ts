@@ -15,6 +15,7 @@ import {
 } from "./electron.ts";
 
 const create = process.argv.includes("--create");
+const headed = process.argv.includes("--headed");
 const TIMEOUT_MS = create ? 330_000 : 60_000;
 
 requireBundles();
@@ -43,7 +44,8 @@ function addHistory() {
 
 function launch(first: boolean) {
   const startedAt = Date.now();
-  const child = NodeChildProcess.spawn(electron, [desktopDirectory], {
+  const args = headed ? [desktopDirectory, "--headed"] : [desktopDirectory];
+  const child = NodeChildProcess.spawn(electron, args, {
     cwd: desktopDirectory,
     stdio: "inherit",
     env: electronEnvironment({
@@ -66,6 +68,15 @@ function launch(first: boolean) {
       const report = JSON.parse(NodeFS.readFileSync(reportPath, "utf8"));
       const info = report.appInfo;
       if (
+        report.visible !== headed ||
+        report.offscreen !== !headed ||
+        (!headed && report.focused)
+      ) {
+        failures.push(
+          `expected a ${headed ? "visible" : "hidden offscreen"} window, got visible=${report.visible}, offscreen=${report.offscreen}, focused=${report.focused}`,
+        );
+      }
+      if (
         !Number.isInteger(report.serverPid) ||
         report.serverPid <= 0 ||
         report.serverPid === child.pid
@@ -80,7 +91,7 @@ function launch(first: boolean) {
         }
       }
       process.stdout.write(
-        `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
+        `smoke: ${report.offscreen ? "offscreen" : "headed"} window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
           `SQLite ${info.sqliteVersion}, ${report.projectCount} projects, ` +
           `${first ? "home" : "thread"} ready in ${report.readyAt - startedAt} ms, ` +
           `Settings ${report.settingsMs} ms, Projects ${report.projectsMs} ms\n`,

@@ -128,7 +128,9 @@ const run = Backend.supervise((ready) =>
         }),
     );
 
-    const window = yield* Effect.uninterruptible(mainWindow.open);
+    const mode =
+      Option.isSome(smoke) && !process.argv.includes("--headed") ? "offscreen" : "visible";
+    const window = yield* Effect.uninterruptible(mainWindow.open(mode));
     if (Option.isSome(smoke)) {
       yield* Smoke.checkSplash(window, smoke.value);
       yield* splash.open;

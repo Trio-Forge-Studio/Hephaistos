@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -35,7 +34,6 @@ export const checkSplash = Effect.fn("Smoke.checkSplash")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  if (!window.isVisible()) yield* Effect.promise(() => once(window, "show"));
   const visible = yield* Effect.promise(() => window.webContents.executeJavaScript(splashVisible));
   if (!visible) return yield* new SmokeError({ reason: "Missing startup splash" });
   const image = yield* Effect.promise(() => window.webContents.capturePage());
@@ -227,10 +225,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     find(modal+' button[aria-label="Close"]').click();
     await waitFor(()=>!find(modal));
   }
-  await new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-    setTimeout(resolve, 1000);
-  });
+  await afterPaint();
   return { readyAt, settingsMs, projectsMs, title: document.title, appInfo, projectCount, text: document.body.innerText };
 })()`;
 
@@ -263,6 +258,16 @@ export const run = Effect.fn("Smoke.run")(function* (
   yield* fs.writeFile(path.join(directory, "window.png"), image.toPNG());
   yield* fs.writeFileString(
     path.join(directory, "report.json"),
-    JSON.stringify({ ...report, serverPid }, null, 2),
+    JSON.stringify(
+      {
+        ...report,
+        serverPid,
+        visible: window.isVisible(),
+        focused: window.isFocused(),
+        offscreen: window.webContents.isOffscreen(),
+      },
+      null,
+      2,
+    ),
   );
 });
