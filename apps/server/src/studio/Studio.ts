@@ -20,7 +20,7 @@ import {
   readOptional,
   type Owner,
 } from "./Ownership.ts";
-import { installPlugin, pluginFolder } from "./Plugin.ts";
+import { installPlugin, pluginFolder, opensPanel } from "./Plugin.ts";
 
 export interface StudioOptions {
   readonly dataDirectory: string;
@@ -208,7 +208,10 @@ export async function createStudio(options: StudioOptions) {
       throw new StudioError({ message: "Missing managed Studio or Rojo" });
     const { studio, rojo } = up.services;
     const marker = join(worktree, ".forge", "sessions", sessionId, "studio-marker.lua");
-    const bridge = await listenCompanion(readLaunch(await readFile(marker, "utf8"), rojo.port));
+    const bridge = await listenCompanion(readLaunch(await readFile(marker, "utf8"), rojo.port), {
+      isDev: Boolean(env["HEPHAISTOS_DEV_SERVER_URL"]),
+      openPanel: await opensPanel(dataDirectory),
+    });
     companion = bridge;
     const rojoSessionId = await bridge.wait();
     await checkPlugins(plugins, true);

@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { inflateSync } from "node:zlib";
 import * as Effect from "effect/Effect";
 import { provision, versions } from "../toolchain/Toolchain.ts";
-import { installPlugin, pluginFolder } from "./Plugin.ts";
+import { installPlugin, pluginFolder, setOpenPanel } from "./Plugin.ts";
 import { readOwner } from "./Ownership.ts";
 import { createStudio, recoverStudio } from "./Studio.ts";
 
@@ -36,11 +36,14 @@ await mkdir(worktree, { recursive: true });
 let safe = true;
 try {
   const { env } = await Effect.runPromise(provision(dataDirectory));
+  const openPanel = process.argv.includes("--panel");
+  await setOpenPanel(dataDirectory, openPanel);
   await installPlugin(pluginSource, env);
   const plugin = join(pluginFolder(env), "Hephaistos.lua");
   const source = await readFile(plugin, "utf8");
   const installed = await stat(plugin);
   assert.match(source, /local iconUri = "rbxasset:\/\/Hephaistos-[a-f0-9]+\.png"/);
+  assert.match(source, /local devIconUri = "rbxasset:\/\/Hephaistos-[a-f0-9]+\.png"/);
   const checkInstall = async (id: string) => {
     assert.equal((await stat(plugin)).mtimeMs, installed.mtimeMs);
     assert.equal(await readFile(plugin, "utf8"), source);
@@ -163,7 +166,7 @@ try {
           panel = widget
         end
       end
-      assert(panel and not panel.Enabled, "Expected a closed Hephaistos panel")
+      assert(panel and panel.Enabled == ${openPanel}, "Incorrect initial Hephaistos panel state")
       panel.Enabled = true
       repeat task.wait() until panel.AbsoluteSize.X > 0
       local mark = assert(panel:FindFirstChildWhichIsA("ImageLabel", true), "Missing anvil")

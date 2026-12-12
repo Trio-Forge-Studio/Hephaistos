@@ -192,9 +192,9 @@ local function post(endpoint, route, token, body)
 	return nil
 end
 
-local session = {}
+local session = { isDev = false }
 
-local function anvilIcon()
+local function anvilIcon(isDev)
 	local size = Vector2.new(32, 32)
 	local image = game:GetService("AssetService"):CreateEditableImage({ Size = size })
 	if not image then return nil end
@@ -283,7 +283,7 @@ local function createWidget()
 	studio.ThemeChanged:Connect(refresh)
 
 	local toolbar = plugin:CreateToolbar("Hephaistos")
-	local button = toolbar:CreateButton("HephaistosStatus", "Show Hephaistos connection status", iconUri, "Hephaistos")
+	local button = toolbar:CreateButton("HephaistosStatus", "Show Hephaistos connection status", if session.isDev then devIconUri else iconUri, "Hephaistos")
 	button.ClickableWhenViewportHidden = true
 	button.Click:Connect(function()
 		widget.Enabled = not widget.Enabled
@@ -292,14 +292,22 @@ local function createWidget()
 		button:SetActive(widget.Enabled)
 	end)
 
-	local icon = anvilIcon()
-	if icon then
-		local mark = Instance.new("ImageLabel")
-		mark.BackgroundTransparency = 1
-		mark.Size = UDim2.fromOffset(32, 32)
-		mark.ImageContent = icon
-		mark.Parent = content
+	local mark = Instance.new("ImageLabel")
+	mark.BackgroundTransparency = 1
+	mark.Size = UDim2.fromOffset(32, 32)
+	mark.Parent = content
+
+	local displayed
+	local function showSession()
+		if session.openPanel then widget.Enabled = true end
+		if displayed == session.isDev then return end
+		displayed = session.isDev
+		button.Icon = if displayed then devIconUri else iconUri
+		local icon = anvilIcon(displayed)
+		if icon then mark.ImageContent = icon end
 	end
+	session.show = showSession
+	showSession()
 end
 
 local function poll(endpoint, token, serverProof)
@@ -335,6 +343,9 @@ local function serve(id, key)
 			local ok, reply = pcall(post, endpoint, "/pair", proof("pair"), { version = version, sessionId = id })
 			if ok and type(reply) == "table" and reply.proof == proof("server") then
 				session.endpoint = endpoint
+				session.isDev = reply.isDev == true
+				session.openPanel = reply.openPanel == true
+				if session.show then task.defer(session.show) end
 				if session.refresh then task.defer(session.refresh) end
 				poll(endpoint, proof("poll"), reply.proof)
 				return

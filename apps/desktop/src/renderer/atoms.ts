@@ -126,6 +126,14 @@ export const respondAtom = runtime.fn(
     Session.use(({ client }) => client.respond(input)),
 );
 
+export const studioPluginAtom = runtime.atom(Session.use(({ client }) => client.studioPlugin()));
+export const installStudioPluginAtom = runtime.fn(() =>
+  Session.use(({ client }) => client.installStudioPlugin()),
+);
+export const setStudioPanelAtom = runtime.fn((open: boolean) =>
+  Session.use(({ client }) => client.setStudioPanel({ open })),
+);
+
 export const studioAtom = runtime.atom(
   Stream.unwrap(Session.useSync(({ client }) => client.watchStudio())),
 );

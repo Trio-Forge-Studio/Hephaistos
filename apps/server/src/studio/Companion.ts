@@ -33,7 +33,7 @@ type Command =
   | { kind: "confirmPart"; nonce: string; finish: boolean }
   | { kind: "screenshot" };
 
-export const companionVersion = "1.3.0";
+export const companionVersion = "1.4.0";
 
 interface Launch {
   sessionId: string;
@@ -86,7 +86,18 @@ const reply = Schema.is(
   Schema.Struct({ id: Schema.String, ok: Schema.Boolean, result: Schema.Unknown }),
 );
 
-export async function listenCompanion(launch: Launch, timeout = 10000) {
+export async function listenCompanion(
+  launch: Launch,
+  {
+    isDev = false,
+    openPanel = false,
+    timeout = 10000,
+  }: {
+    isDev?: boolean;
+    openPanel?: boolean;
+    timeout?: number;
+  } = {},
+) {
   const ready = Promise.withResolvers<string>();
   let paired = false;
   let expired = false;
@@ -159,7 +170,7 @@ export async function listenCompanion(launch: Launch, timeout = 10000) {
           return reject(403);
         paired = true;
         ready.resolve(body.sessionId);
-        return res.end(acknowledge);
+        return res.end(JSON.stringify({ proof: serverProof, isDev, openPanel }));
       }
       if (reply(body)) {
         const job = pending.get(body.id);

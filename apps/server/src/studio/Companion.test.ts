@@ -2,9 +2,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, test } from "vitest";
 import { companionVersion, listenCompanion, readLaunch } from "./Companion.ts";
 
-async function setup(timeout?: number) {
+async function setup({ timeout = 10000, isDev = false, openPanel = false } = {}) {
   const key = randomBytes(32).toString("hex");
-  const bridge = await listenCompanion({ sessionId: "owned", key }, timeout);
+  const bridge = await listenCompanion({ sessionId: "owned", key }, { timeout, isDev, openPanel });
   const proof = (role: string) =>
     createHash("sha256")
       .update(`Hephaistos:${role}:owned:${new URL(bridge.endpoint).port}:${key}`)
@@ -20,7 +20,7 @@ async function setup(timeout?: number) {
   const pair = async () => {
     const response = await post("/pair", secret, hello);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ proof: proof("server") });
+    expect(await response.json()).toEqual({ proof: proof("server"), isDev, openPanel });
     return proof("poll");
   };
   return { bridge, post, hello, pair, secret, serverProof: proof("server") };
@@ -74,7 +74,7 @@ test("only the correct launch and version can pair once and poll with a separate
 test("queries are delivered once, correlated and isolated across connections", async ({
   onTestFinished,
 }) => {
-  const a = await setup();
+  const a = await setup({ isDev: true, openPanel: true });
   const b = await setup();
   onTestFinished(() => {
     a.bridge.close();
@@ -145,8 +145,8 @@ test("closing rejects pending work and revokes the listener", async () => {
 });
 
 test("late pairing and stalled replies expire", async ({ onTestFinished }) => {
-  const a = await setup(30);
-  const b = await setup(30);
+  const a = await setup({ timeout: 30 });
+  const b = await setup({ timeout: 30 });
   onTestFinished(() => {
     a.bridge.close();
     b.bridge.close();
@@ -201,7 +201,7 @@ test("each operation validates its own reply and rejects calls after close", asy
 });
 
 test("a late run reply cannot answer the next command", async ({ onTestFinished }) => {
-  const { bridge, pair, post } = await setup(150);
+  const { bridge, pair, post } = await setup({ timeout: 150 });
   onTestFinished(() => bridge.close());
   const token = await pair();
   const timeout = expect(bridge.run("task.wait(1)")).rejects.toThrow("timed out");

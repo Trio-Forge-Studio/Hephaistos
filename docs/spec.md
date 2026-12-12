@@ -73,6 +73,8 @@ The server owns product operations. UI requests and agent tools use the same ser
 
 ### Settings and usage
 
+**Settings > Studio Plugin** shows the installed version, file path and number of Studio sessions connected to this hub. **Check again** reads the installation without changing it. The page offers installation, updates or toolbar icon repair when needed. Turn on **Open panel on connect** to show the status panel in new Studio sessions. This switch defaults to off and applies to the current hub profile.
+
 **Settings > Appearance** follows the system light or dark mode by default. The Default theme pairs a white transcript and orange controls in light mode with a black workspace and blue controls in dark mode. Indigo and Paper include a light and a dark palette too. Select a theme card for both modes or a single swatch for one mode. Create or duplicate a theme to change its colors. Import and export use JSON containing the name and both palettes. The desktop stores appearance preferences and custom themes on this device.
 
 Scroll down in **Appearance** to **Interface** for contrast, glass opacity, chat width, sidebar row spacing and branch visibility. **Typography** controls the interface and monospace fonts, sizes and code wrapping. The default 16 px interface base gives messages and prompts 14 px text and the Comfortable chat column a maximum width of 736 px. Code defaults to 13 px. Each section has its own live preview and reset button.
@@ -174,7 +176,9 @@ The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo
 
 The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the viewport with `CaptureService`, and later drives playtests. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
 
-On Windows the hub installs one `Hephaistos.lua` in the user's local Roblox Plugins folder. It checks the bundled version and contents on startup and before a managed launch. An unchanged installation stays in place. The hub replaces an intact older copy atomically and leaves unfamiliar or locally edited files alone. Reopen Studio to load an update. Development builds install the blue anvil and production builds install the orange one. The toolbar image lives in the registered Studio version's content folder when writable.
+On Windows the hub installs one `Hephaistos.lua` in the user's local Roblox Plugins folder. It checks the bundled version and contents on startup and before a managed launch. An unchanged installation stays in place. The hub replaces an intact older copy atomically and leaves unfamiliar or locally edited files alone. If the installed plugin is newer, update the older hub before opening a managed Studio. Reopen Studio to load a plugin update.
+
+Development and production share the installed file. The hub that pairs with each Studio selects its toolbar and panel color. Development sessions use the blue anvil and production sessions use orange. Studio starts with orange while waiting for a connection. Both toolbar images live in the registered Studio version's content folder when writable.
 
 The installed file contains no session credentials. The companion shows Disconnected until it sees Forge's temporary launch marker. The hub validates the marker against the managed Rojo port. Both sides use the random callback key to select a loopback port and derive separate proofs for pairing, server identity and polling. The companion accepts commands only after checking the server proof. Closing a session or recovering after a crash leaves the installation in place. Recovery still removes temporary files identified by older signed ownership records.
 

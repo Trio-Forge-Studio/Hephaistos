@@ -9,12 +9,13 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { type Connection, Hub, RPC_PATH } from "@hephaistos/contracts";
+import { type Connection, Hub, PluginError, RPC_PATH } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import { bundledPlugin, installPlugin, studioPlugin, setOpenPanel } from "./studio/Plugin.ts";
 import * as Providers from "./providers/Providers.ts";
 import { makeUsage } from "./providers/Usage.ts";
 import * as Approvals from "./publishing/Approvals.ts";
@@ -24,6 +25,15 @@ import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
 import { create, type Starter } from "./projects/CreateProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
+
+const pluginAction = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) =>
+      new PluginError({
+        message: cause instanceof Error ? cause.message : "Could not access the Studio plugin.",
+      }),
+  });
 
 export const layer = (
   dataDirectory: string,
@@ -76,6 +86,20 @@ export const layer = (
         mapReview: ({ threadId, action }) =>
           verified(threadId).pipe(Effect.flatMap((thread) => maps(thread, action))),
         threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),
+        studioPlugin: () =>
+          pluginAction(() => studioPlugin(dataDirectory, bundledPlugin(), process.env)),
+        installStudioPlugin: () =>
+          pluginAction(async () => {
+            const source = bundledPlugin();
+            await installPlugin(source, process.env);
+            const info = await studioPlugin(dataDirectory, source, process.env);
+            if (info.status !== "current")
+              throw new PluginError({
+                message:
+                  "Could not finish installing the Studio plugin. Check folder permissions and try again.",
+              });
+          }),
+        setStudioPanel: ({ open }) => pluginAction(() => setOpenPanel(dataDirectory, open)),
         watchStudio: () => studio.watch,
         openStudio: ({ threadId, confirmLowMemory }) =>
           verified(threadId).pipe(
