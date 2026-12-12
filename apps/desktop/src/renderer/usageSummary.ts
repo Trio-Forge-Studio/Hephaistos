@@ -2,6 +2,7 @@ import type { Provider, UsageRow } from "@hephaistos/contracts";
 import type { Days } from "./providers.ts";
 export type Data = { provider: Provider; rows: readonly UsageRow[]; skipped: number };
 export type Total = { cost: number; tokens: number; missing: number };
+type Bucket = { label: string; codex: Total; claude: Total; all: Total };
 function empty() {
   return { cost: 0, tokens: 0, missing: 0 };
 }
@@ -14,8 +15,10 @@ function add(t: Total, tokens: number, cost: number | null) {
 export function summarize(data: readonly Data[], days: Days, now = new Date()) {
   const modelProviders = new Map<string, Provider | null>();
   const byModel = new Map<string, Total>();
-  const byDate = new Map<number, { label: string; codex: Total; claude: Total; all: Total }>();
+  const byDate = new Map<number, Bucket>();
   const overDay = days !== 1;
+  const byHour = new Map<number, Bucket | null>();
+  const localDate = new Date(now);
   const labels = new Intl.DateTimeFormat(
     undefined,
     overDay ? { month: "short", day: "numeric" } : { hour: "2-digit", minute: "2-digit" },
@@ -36,21 +39,33 @@ export function summarize(data: readonly Data[], days: Days, now = new Date()) {
   const providers = data.map(({ provider, rows }) => {
     const counts = empty();
     const seen = new Set<number>();
+    const providerModels = new Map<string, Total>();
     for (const row of rows) {
-      const date = new Date(row.hour);
-      const bucket = byDate.get(overDay ? date.setHours(0, 0, 0, 0) : row.hour);
+      let bucket = overDay ? byHour.get(row.hour) : byDate.get(row.hour);
+      if (overDay && bucket === undefined) {
+        localDate.setTime(row.hour);
+        bucket = byDate.get(localDate.setHours(0, 0, 0, 0)) ?? null;
+        byHour.set(row.hour, bucket);
+      }
       if (!bucket) continue;
       seen.add(row.session);
-      const model = byModel.get(row.model) ?? empty();
-      byModel.set(row.model, model);
-      const owner = modelProviders.get(row.model);
-      modelProviders.set(row.model, owner === undefined || owner === provider ? provider : null);
+      let model = providerModels.get(row.model);
+      if (!model) {
+        model = byModel.get(row.model) ?? empty();
+        byModel.set(row.model, model);
+        providerModels.set(row.model, model);
+        const owner = modelProviders.get(row.model);
+        modelProviders.set(row.model, owner === undefined || owner === provider ? provider : null);
+      }
       const tokens = row.input + row.cached + row.written + row.output;
       const cost = row.cost
         ? row.cost.input + row.cost.cached + row.cost.written + row.cost.output
         : null;
-      for (const total of [counts, all, model, bucket[provider], bucket.all])
-        add(total, tokens, cost);
+      add(counts, tokens, cost);
+      add(all, tokens, cost);
+      add(model, tokens, cost);
+      add(bucket[provider], tokens, cost);
+      add(bucket.all, tokens, cost);
       if (row.cost) {
         costs.Input += row.cost.input;
         costs["Cache read"] += row.cost.cached;
