@@ -46,7 +46,9 @@ it("keeps the original source and multiline colors across edits, closure and a n
       expect(streamed).toBe(renderToStaticMarkup(createCodeRenderer()(partial, lang, false)));
     }
     const closed = renderToStaticMarkup(render(text, lang, false));
-    expect(new Set(closed.match(/color:#[a-f0-9]+/g)).size).toBeGreaterThan(2);
+    const colors = [...closed.matchAll(/color:light-dark\((#[a-f0-9]+), (#[a-f0-9]+)\)/g)];
+    expect(new Set(colors.map((match) => match[1])).size).toBeGreaterThan(2);
+    expect(new Set(colors.map((match) => match[2])).size).toBeGreaterThan(2);
   }
 });
 

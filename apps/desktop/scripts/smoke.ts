@@ -26,6 +26,20 @@ const reportPath = NodePath.join(workDirectory, "report.json");
 
 function addHistory() {
   const db = new DatabaseSync(NodePath.join(home, "hephaistos.sqlite"));
+  const saved = db
+    .prepare(
+      "SELECT provider, title, (SELECT count(*) FROM turns WHERE threadId = threads.id) AS turns FROM threads ORDER BY provider",
+    )
+    .all();
+  if (
+    saved.length !== 2 ||
+    saved[0]?.provider !== "claude" ||
+    saved[0].title !== "Project default" ||
+    saved[1]?.provider !== "codex" ||
+    saved[1].title !== "Counter updates" ||
+    saved.some((thread) => thread.turns !== 1)
+  )
+    throw new Error("Expected one titled thread per provider with exactly one turn each");
   const insert = db.prepare(
     "INSERT INTO turns (id, threadId, prompt, createdAt, result) SELECT ?, id, ?, ?, ? FROM threads WHERE title = 'Counter updates'",
   );
@@ -149,6 +163,10 @@ function launch(first: boolean) {
     }
     if (create && first) {
       NodeFS.renameSync(reportPath, NodePath.join(workDirectory, "created.json"));
+      NodeFS.renameSync(
+        NodePath.join(workDirectory, "window.png"),
+        NodePath.join(workDirectory, "draft.png"),
+      );
       addHistory();
       launch(false);
       return;

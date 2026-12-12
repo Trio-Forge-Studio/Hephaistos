@@ -1,4 +1,4 @@
-import type { AgentPreset } from "@hephaistos/contracts";
+import type { TurnOptions } from "@hephaistos/contracts";
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const projects = sqliteTable("projects", {
@@ -10,17 +10,26 @@ export const projects = sqliteTable("projects", {
   createdAt: text().notNull(),
 });
 
-export const presets = sqliteTable(
+export const archivedPresets = sqliteTable(
   "presets",
   {
     projectId: text()
       .notNull()
       .references(() => projects.id),
     name: text().notNull(),
-    settings: text({ mode: "json" }).$type<AgentPreset>().notNull(),
+    settings: text({ mode: "json" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.projectId, table.name] })],
 );
+
+export const projectArtwork = sqliteTable("project_artwork", {
+  projectId: text()
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  kind: text().notNull(),
+  image: text(),
+  hidden: integer({ mode: "boolean" }).notNull().default(false),
+});
 
 export const threads = sqliteTable(
   "threads",
@@ -29,7 +38,7 @@ export const threads = sqliteTable(
     projectId: text()
       .notNull()
       .references(() => projects.id),
-    preset: text({ mode: "json" }).$type<AgentPreset>(),
+    initialOptions: text("preset", { mode: "json" }).$type<TurnOptions>(),
     title: text().notNull(),
     provider: text({ enum: ["claude", "codex"] })
       .notNull()

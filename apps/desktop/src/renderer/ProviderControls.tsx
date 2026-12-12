@@ -27,13 +27,21 @@ export function Toggle({
   label,
   checked,
   set,
+  disabled,
 }: {
   label: string;
   checked: boolean;
   set: (on: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
-    <Switch.Root className="switch" aria-label={label} checked={checked} onCheckedChange={set}>
+    <Switch.Root
+      className="switch"
+      aria-label={label}
+      checked={checked}
+      onCheckedChange={set}
+      disabled={disabled}
+    >
       <Switch.Thumb className="switch-thumb" />
     </Switch.Root>
   );

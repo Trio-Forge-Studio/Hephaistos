@@ -1,0 +1,82 @@
+import { PassThrough } from "node:stream";
+import * as Effect from "effect/Effect";
+import { afterEach, expect, it, vi } from "vitest";
+import { CodexError } from "./Codex.ts";
+import { generateTitle } from "./TitleCodex.ts";
+
+const execFile = vi.hoisted(() =>
+  vi.fn<
+    (
+      executable: string,
+      args: string[],
+      options: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal },
+      finish: (error: Error | null, stdout: string) => void,
+    ) => { stdin: PassThrough }
+  >(),
+);
+vi.mock("node:child_process", () => ({ execFile }));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  execFile.mockReset();
+});
+
+it("sends only redacted context on stdin to a separate, ephemeral Codex process", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "secret-key");
+  vi.stubEnv("ANTHROPIC_API_KEY", "other-key");
+  const stdin = new PassThrough();
+  execFile.mockImplementation((_file, _args, _options, finish) => {
+    stdin.on("finish", () => finish(null, "Fix counter speed secret-key\n"));
+    return { stdin };
+  });
+  const title = await Effect.runPromise(generateTitle("home", "Counter", "Speed up secret-key"));
+  expect(title).toBe("Fix counter speed [redacted]");
+  expect(stdin.read().toString()).toBe(
+    JSON.stringify({ project: "Counter", message: "Speed up [redacted]" }),
+  );
+  const [file, args, options] = execFile.mock.calls[0]!;
+  expect(file).toMatch(/codex\.exe$/);
+  expect(options.cwd).toBe("home");
+  expect(options.env.ANTHROPIC_API_KEY).toBeUndefined();
+  const command = args.join(" ");
+  expect(command).not.toMatch(/Counter|Speed up|secret-key/);
+  expect(command).toContain("--sandbox read-only");
+  expect(command).toContain("--thread-source thread_title");
+  expect(args).toEqual(
+    expect.arrayContaining([
+      "--ephemeral",
+      "--ignore-user-config",
+      "--ignore-rules",
+      "agents.max_depth=0",
+      'approval_policy="never"',
+    ]),
+  );
+  for (const feature of ["shell_tool", "hooks", "apps", "plugins"])
+    expect(command).toContain("--disable " + feature);
+});
+
+it("discards failed output and CLI diagnostics", async () => {
+  execFile.mockImplementation((_file, _args, _options, finish) => {
+    finish(new Error("private diagnostic"), "private output");
+    return { stdin: new PassThrough() };
+  });
+  const failure = await Effect.runPromise(Effect.flip(generateTitle("home", "Counter", "Faster")));
+  expect(failure).toBeInstanceOf(CodexError);
+  expect(JSON.stringify(failure)).not.toContain("private");
+});
+
+it("cancels the title process when the request is interrupted", async () => {
+  const started = Promise.withResolvers<AbortSignal>();
+  execFile.mockImplementation((_file, _args, { signal }) => {
+    started.resolve(signal);
+    return { stdin: new PassThrough() };
+  });
+  const controller = new AbortController();
+  const running = Effect.runPromise(generateTitle("home", "Counter", "Faster"), {
+    signal: controller.signal,
+  });
+  const child = await started.promise;
+  controller.abort();
+  await expect(running).rejects.toBeDefined();
+  expect(child.aborted).toBe(true);
+});

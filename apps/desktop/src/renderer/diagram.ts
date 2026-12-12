@@ -36,7 +36,7 @@ export async function renderDiagram(source: string) {
     links: false,
     images: false,
     responsive: false,
-    fontFamily: "Segoe UI, sans-serif",
+    fontFamily: getComputedStyle(document.body).fontFamily,
   });
   return DOMPurify.sanitize(svg, {
     USE_PROFILES: { svg: true, mathMl: !!math },
