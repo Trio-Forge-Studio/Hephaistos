@@ -63,6 +63,15 @@
 
   .reply-markdown {
     @apply leading-relaxed wrap-anywhere;
+    & .reply-math {
+      @apply max-w-full overflow-x-auto;
+      & > svg {
+        @apply mx-auto block overflow-visible;
+      }
+      &.block {
+        @apply py-2 text-lg;
+      }
+    }
     & > :not(:first-child, button),
     & :is(blockquote, li) > :not(:first-child) {
       margin-top: 0.75em;

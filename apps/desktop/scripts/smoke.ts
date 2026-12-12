@@ -41,7 +41,8 @@ function addHistory() {
           kind: "assistant",
           text:
             index === 119
-              ? "**Saved reply 119**\n\n~~~luau\nlocal counter = 1\n~~~"
+              ? "**Saved reply 119**\n\n~~~luau\nlocal counter = 1\n~~~\n\n" +
+                "For \\(n\\) samples, the mean is\n\n$$\\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i$$"
               : "Saved reply " + index,
         },
         ...(index === 0 || index === 119

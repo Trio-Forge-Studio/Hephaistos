@@ -112,7 +112,7 @@ Follow [T3 Code’s chat renderer](https://github.com/pingdotgg/t3code/blob/7fb4
 
 - **Streaming.** The server groups assistant text for 50 ms from the first pending chunk. It sends pending text immediately before a tool event, permission request, error, interruption or turn completion. New Markdown blocks fade in once over 600 ms. Skip the fade for saved messages and when the user prefers reduced motion.
 - **Markdown and code.** Parse Markdown with `@pierre/words` in WebAssembly. Convert the HTML into a sanitized syntax tree (HAST) and render it as React components with `hast-util-to-jsx-runtime`. Load `@pierre/highlights` on the first tagged code fence. Highlight the code as it streams and let the user copy the source. Keep untagged and unsupported languages in plain text.
-- **Math.** Use [Words](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/markdown/wordsHast.ts) to render inline and display TeX as SVG. Support `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and fenced `math` blocks.
+- **Math.** Words renders inline TeX (`$…$` and `\(…\)`) and display TeX (`$$…$$`, `\[…\]` and fenced `math` blocks) as sanitized SVG. Each formula keeps its TeX label. Wide equations scroll within the reply. Code examples keep their literal delimiters.
 - **Graphs and schemas.** Render fenced `mermaid` blocks with [Pele](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/components/chat/MermaidDiagram.tsx). Use KaTeX for math labels inside diagrams and sanitize the resulting SVG and MathML with DOMPurify.
 - **Interactive HTML and Canvas.** Agents can preview a page, inspect the result and attach the finished page to their reply. Show it inline with an option to expand it. Run its JavaScript in a [sandboxed iframe](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/components/files/BrowserDocumentFrame.tsx) with an opaque origin and no access to the desktop bridge, credentials or other threads. HTML in Markdown never runs scripts.
 
@@ -237,7 +237,7 @@ The hub is built on [Effect](https://effect.website) 4, in one pnpm monorepo. [t
 | Diagrams        | [Pele](https://github.com/obsidianmd/pele), KaTeX and DOMPurify                           |
 | Code views      | [Pierre](https://github.com/pierrecomputer/pierre): highlights, diffs and trees           |
 
-Pin each dependency in the `pnpm-workspace.yaml` catalog when its first use lands. T3 Code ships a [custom Words build](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/package.json) (`0.2.2-t3.4-7c04b7f1`). Check the chosen build against the thread rendering examples above.
+Pin each dependency in the `pnpm-workspace.yaml` catalog when its first use lands. Hephaistos uses [T3 Code’s Words build](https://github.com/pingdotgg/t3code/blob/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/package.json) (`0.2.2-t3.4-7c04b7f1`) for its `texDelimiters` option. The catalog pins the source commit and the lockfile records the archive checksum.
 
 Three versions are held back on purpose:
 
