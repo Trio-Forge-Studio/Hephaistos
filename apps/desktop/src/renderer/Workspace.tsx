@@ -4,7 +4,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   conversationAtom,
@@ -146,12 +146,53 @@ const labels: Record<Message["kind"], string> = {
   notice: "Hub",
 };
 
+const MessageRow = memo(function MessageRow({ message }: { readonly message: Message }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs font-medium text-muted">{labels[message.kind]}</span>
+      <p
+        className={
+          "break-words whitespace-pre-wrap " +
+          (message.kind === "error"
+            ? "text-red-300"
+            : message.kind === "assistant" || message.kind === "user"
+              ? "leading-relaxed"
+              : "font-mono text-xs")
+        }
+      >
+        {message.text}
+      </p>
+    </div>
+  );
+});
+
+const MessageList = memo(function MessageList({
+  messages,
+}: {
+  readonly messages: readonly Message[];
+}) {
+  if (!messages.length)
+    return <p className="text-muted">What should Claude change in this game?</p>;
+  return messages.map((message) => <MessageRow key={message.id} message={message} />);
+});
+
+const MemoizedThreadTools = memo(ThreadTools);
+const ModelSelect = memo(Select<string>);
+
 function Chat({ thread }: { readonly thread: Thread }) {
   const threadId = thread.id;
   const { claude } = usePreferences();
   const [chosen, selectModel] = useState<string>();
-  const options = allModels(claude).filter((m) => !claude.hidden.includes(m.id));
-  const model = options.find((m) => m.id === (chosen ?? claude.preferred))?.id ?? "";
+  const options = useMemo(
+    () => [
+      { value: "", label: "Claude Code · Default" },
+      ...allModels(claude)
+        .filter((m) => !claude.hidden.includes(m.id))
+        .map((m) => ({ value: m.id, label: m.name })),
+    ],
+    [claude],
+  );
+  const model = options.find((m) => m.value === (chosen ?? claude.preferred))?.value ?? "";
   const conversation = useAtomValue(conversationAtom(threadId));
   const send = useAtomSet(sendMessageAtom, { mode: "promiseExit" });
   const respond = useAtomSet(respondAtom, { mode: "promiseExit" });
@@ -191,7 +232,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
             {thread.branch.slice(0, 19)}
           </div>
         </div>
-        <ThreadTools thread={thread} onError={setError} />
+        <MemoizedThreadTools thread={thread} onError={setError} />
       </div>
       <div
         role="log"
@@ -202,26 +243,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
         }}
       >
         <div className="mx-auto max-w-3xl space-y-5 px-6 py-6">
-          {!messages.length && (
-            <p className="text-muted">What should Claude change in this game?</p>
-          )}
-          {messages.map((message) => (
-            <div key={message.id} className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted">{labels[message.kind]}</span>
-              <p
-                className={
-                  "break-words whitespace-pre-wrap " +
-                  (message.kind === "error"
-                    ? "text-red-300"
-                    : message.kind === "assistant" || message.kind === "user"
-                      ? "leading-relaxed"
-                      : "font-mono text-xs")
-                }
-              >
-                {message.text}
-              </p>
-            </div>
-          ))}
+          <MessageList messages={messages} />
           {running && !permission && (
             <p className="animate-pulse text-xs text-ember" role="status">
               Claude is working…
@@ -284,15 +306,12 @@ function Chat({ thread }: { readonly thread: Thread }) {
         />
         <div className="flex items-center justify-between">
           {claude.enabled ? (
-            <Select
+            <ModelSelect
               label="Claude Code model"
               disabled={running || pending}
               value={model}
               onValueChange={selectModel}
-              items={[
-                { value: "", label: "Claude Code · Default" },
-                ...options.map((m) => ({ value: m.id, label: m.name })),
-              ]}
+              items={options}
             />
           ) : (
             <span className="text-xs text-muted">
