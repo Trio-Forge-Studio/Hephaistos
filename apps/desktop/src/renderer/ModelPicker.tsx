@@ -180,7 +180,6 @@ export function ModelPicker({
               anchor={anchor}
               side="top"
               align="start"
-              alignOffset={9}
               sideOffset={11}
               collisionPadding={{ top: 50, right: 10, bottom: 10, left: 10 }}
             >

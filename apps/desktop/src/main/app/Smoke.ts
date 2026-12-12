@@ -488,6 +488,10 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       const press = (element, key) => element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
       model().click();
       await waitFor(search);
+      await afterPaint();
+      const pickerLeft = find('[aria-label="Model picker"]').getBoundingClientRect().left;
+      if (Math.abs(pickerLeft - prompt().form.getBoundingClientRect().left) > 1)
+        throw new Error("The model picker and composer should share a left edge");
       find('[aria-label="Codex"]').click();
       await waitFor(() => find('[aria-label="Codex"][aria-pressed="true"]'));
       if (buttonWithText("Codex · Default")) throw new Error("Unexpected default model row");
