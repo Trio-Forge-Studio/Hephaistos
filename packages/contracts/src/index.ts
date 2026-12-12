@@ -97,16 +97,6 @@ export class ProjectError extends Schema.TaggedError<ProjectError>()("ProjectErr
 
 export const PermissionMode = Schema.Literals(["ask", "review"]);
 export type PermissionMode = typeof PermissionMode.Type;
-export const AgentPreset = Schema.Struct({
-  name: Schema.NonEmptyString.check(Schema.isMaxLength(64)),
-  provider: Provider,
-  model: Schema.optionalKey(ModelId),
-  effort: Schema.optionalKey(Schema.Literals(["low", "medium", "high"])),
-  mode: PermissionMode,
-  skills: Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,80}$/))),
-  prompt: Schema.String.check(Schema.isMaxLength(12000)),
-});
-export type AgentPreset = typeof AgentPreset.Type;
 export const FactKind = Schema.Literals(["decision", "convention", "lesson", "reference"]);
 export const FactId = Schema.String.check(Schema.isUUID());
 export const FactInput = Schema.Struct({
@@ -127,19 +117,6 @@ export const Fact = Schema.Struct({
   author: Schema.String,
 });
 export type Fact = typeof Fact.Type;
-export const Thread = Schema.Struct({
-  id: ThreadId,
-  projectId: ProjectId,
-  title: Schema.NonEmptyString,
-  provider: Provider,
-  preset: Schema.optionalKey(Schema.NullOr(AgentPreset)),
-  defaultModel: Schema.NullOr(ModelId),
-  folder: Schema.NonEmptyString,
-  branch: Schema.NonEmptyString,
-  baseCommit: Schema.NonEmptyString,
-  createdAt: Schema.String,
-});
-export type Thread = typeof Thread.Type;
 export const TurnOptions = Schema.Struct({
   mode: Schema.optionalKey(PermissionMode),
   model: Schema.optionalKey(ModelId),
@@ -147,6 +124,24 @@ export const TurnOptions = Schema.Struct({
   fast: Schema.optionalKey(Schema.Boolean),
 });
 export type TurnOptions = typeof TurnOptions.Type;
+export const Thread = Schema.Struct({
+  id: ThreadId,
+  projectId: ProjectId,
+  title: Schema.NonEmptyString,
+  provider: Provider,
+  initialOptions: Schema.optionalKey(Schema.NullOr(TurnOptions)),
+  defaultModel: Schema.NullOr(ModelId),
+  folder: Schema.NonEmptyString,
+  branch: Schema.NonEmptyString,
+  baseCommit: Schema.NonEmptyString,
+  createdAt: Schema.String,
+});
+export type Thread = typeof Thread.Type;
+export const TurnInput = Schema.Struct({
+  prompt: Schema.NonEmptyString,
+  ...TurnOptions.fields,
+});
+export type TurnInput = typeof TurnInput.Type;
 const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const TurnUsage = Schema.Struct({
   input: tokens,
@@ -275,19 +270,6 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("closeStudio", { payload: thread, error: ThreadError }),
-  Rpc.make("agentPresets", {
-    payload: project,
-    success: Schema.Struct({
-      presets: Schema.Array(AgentPreset),
-      skills: Schema.Array(Schema.String),
-    }),
-    error: ThreadError,
-  }),
-  Rpc.make("savePreset", { payload: { ...project, preset: AgentPreset }, error: ThreadError }),
-  Rpc.make("deletePreset", {
-    payload: { ...project, name: Schema.NonEmptyString },
-    error: ThreadError,
-  }),
   Rpc.make("watchMemory", {
     payload: project,
     success: Schema.Array(Fact),
@@ -306,7 +288,21 @@ export const Hub = RpcGroup.make(
       ...project,
       title: Schema.NonEmptyString,
       provider: Schema.optionalKey(Provider),
-      presetName: Schema.optionalKey(Schema.NonEmptyString),
+    },
+    success: Thread,
+    error: ThreadError,
+  }),
+  Rpc.make("watchThreads", {
+    payload: project,
+    success: Schema.Array(Thread),
+    stream: true,
+    error: ThreadError,
+  }),
+  Rpc.make("startThread", {
+    payload: {
+      ...project,
+      provider: Provider,
+      ...TurnInput.fields,
     },
     success: Thread,
     error: ThreadError,
@@ -323,7 +319,7 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("sendMessage", {
-    payload: { ...thread, prompt: Schema.NonEmptyString, ...TurnOptions.fields },
+    payload: { ...thread, ...TurnInput.fields },
     error: ThreadError,
   }),
   Rpc.make("mapReview", {

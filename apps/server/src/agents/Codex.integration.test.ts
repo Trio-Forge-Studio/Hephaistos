@@ -21,13 +21,6 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
       id: ThreadId.make(randomUUID()),
       projectId: ProjectId.make(randomUUID()),
       title: "Test",
-      preset: {
-        name: "Inspect",
-        mode: "review",
-        skills: ["game-verification"],
-        provider: "codex",
-        prompt: "",
-      },
       provider: "codex",
       folder,
       branch: "test",
@@ -171,7 +164,7 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
     );
     expect(requests).toBe(4);
     expect(bodies[0]).toContain("Use a shared score");
-    expect(bodies[0]).toContain("game-verification/SKILL.md");
+    expect(bodies[0]).toContain("Review only.");
     expect(bodies[0]).not.toContain("Hidden until requested.");
     expect(bodies.at(-1)).toContain("Check the HUD");
     expect(probe).toHaveBeenCalledOnce();
