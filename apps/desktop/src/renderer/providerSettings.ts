@@ -19,7 +19,7 @@ import {
 const key = "provider-settings-v1";
 const decode = Schema.decodeOption(Schema.fromJsonString(ProviderSettings));
 const access = Schema.encodeSync(AgentModels);
-const initial = decode(localStorage.getItem(key) ?? "");
+const initial = decode(globalThis.localStorage?.getItem(key) ?? "");
 let prefs: ProviderSettings = Option.getOrElse(initial, () => ({
   codex: defaults,
   claude: defaults,
