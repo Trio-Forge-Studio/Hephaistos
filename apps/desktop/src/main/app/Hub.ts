@@ -4,6 +4,7 @@ import { AppPaths } from "./AppPaths.ts";
 import { readKey, writeKey } from "../publishing/Keys.ts";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
 import * as Option from "effect/Option";
 import * as Electron from "electron";
 
@@ -20,6 +21,11 @@ const run = Backend.supervise((ready) =>
     yield* app.whenReady;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
+    const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
+    const splash = yield* Effect.acquireRelease(
+      Latch.make(Option.isNone(smoke)),
+      (gate) => gate.open,
+    );
     const runWithContext = Effect.runPromiseWith(yield* Effect.context());
     const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
@@ -32,7 +38,7 @@ const run = Backend.supervise((ready) =>
       Effect.sync(() => {
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
-          return runWithContext(bootstrap);
+          return runWithContext(Effect.andThen(splash.await, bootstrap));
         });
         Electron.ipcMain.handle(
           ACCEPT_STAGING,
@@ -123,8 +129,9 @@ const run = Backend.supervise((ready) =>
     );
 
     const window = yield* Effect.uninterruptible(mainWindow.open);
-    const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
     if (Option.isSome(smoke)) {
+      yield* Smoke.checkSplash(window, smoke.value);
+      yield* splash.open;
       const { pid } = yield* ready;
       return yield* Smoke.run(window, smoke.value, pid);
     }

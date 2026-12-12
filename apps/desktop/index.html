@@ -4,9 +4,49 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hephaistos</title>
+    <link rel="stylesheet" href="/src/renderer/styles.css" />
   </head>
   <body>
     <div id="root"></div>
+    <div class="splash" role="status">
+      <svg class="mb-3" width="192" height="160" viewBox="-40 -6 192 160" aria-hidden="true">
+        <defs>
+          <radialGradient id="splash-heat">
+            <stop stop-color="#ff762e" stop-opacity=".6" />
+            <stop offset="1" stop-color="#ff762e" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="splash-cap" x2="0" y2="1">
+            <stop stop-color="#ffe2a8" />
+            <stop offset="1" stop-color="#ff9a4f" />
+          </linearGradient>
+          <g id="splash-stud">
+            <path d="M-9-5v5a9 4.5 0 0 0 18 0v-5" fill="#e96a27" />
+            <ellipse cy="-5" rx="9" ry="4.5" fill="url(#splash-cap)" stroke="#ffe2a8" />
+          </g>
+        </defs>
+        <path d="M-32 98v9l88 44 88-44v-9" fill="#222329" stroke="#505159" />
+        <path d="M-32 98 56 54 144 98 56 142Z" fill="#292a30" stroke="#66656a" />
+        <path
+          d="M-10 87 78 131M12 76 100 120M34 65 122 109M-10 109 78 65M12 120 100 76M34 131 122 87"
+          stroke="#4b4c53"
+        />
+        <path d="M12 98 56 76 100 98 56 120Z" fill="none" stroke="#f98546" />
+        <ellipse cx="56" cy="96" rx="72" ry="36" fill="url(#splash-heat)" />
+        <path d="M12 59v39M100 59v39M56 80v40" stroke="#ffa66b" stroke-dasharray="3 4" />
+        <g class="splash-brick" stroke-linejoin="round">
+          <path d="M12 36 56 14 100 36 56 58Z" fill="url(#splash-cap)" stroke="#ffcb86" />
+          <path d="M12 36v30l44 22V58Z" fill="#ff762e" stroke="#ff9243" />
+          <path d="M56 58v30l44-22V36Z" fill="#c94b1c" stroke="#f77529" />
+          <path d="M12 36 56 58 100 36M56 58v30" fill="none" stroke="#ffd28a" />
+          <use href="#splash-stud" x="56" y="25" />
+          <use href="#splash-stud" x="34" y="36" />
+          <use href="#splash-stud" x="78" y="36" />
+          <use href="#splash-stud" x="56" y="47" />
+        </g>
+      </svg>
+      <span class="text-[28px] font-semibold tracking-tight">Hephaistos</span>
+      <span class="text-sm text-muted">Opening workspace…</span>
+    </div>
     <script type="module" src="/src/renderer/main.tsx"></script>
   </body>
 </html>

@@ -38,18 +38,13 @@ export function App() {
   if (AsyncResult.isSuccess(projects)) {
     return <ProjectShell projects={projects.value} refresh={refresh} />;
   }
+  if (AsyncResult.isInitial(projects)) return null;
   return (
     <main className="grid h-full place-content-center gap-3 text-center text-sm text-muted">
-      {AsyncResult.isFailure(projects) ? (
-        <>
-          <p role="alert">Could not read projects.</p>
-          <button className="secondary" onClick={refresh}>
-            Try again
-          </button>
-        </>
-      ) : (
-        <p role="status">Loading projects…</p>
-      )}
+      <p role="alert">Could not read projects.</p>
+      <button className="secondary" onClick={refresh}>
+        Try again
+      </button>
     </main>
   );
 }

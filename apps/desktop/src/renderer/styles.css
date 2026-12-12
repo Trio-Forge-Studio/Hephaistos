@@ -52,6 +52,29 @@
 }
 
 @layer components {
+  .splash {
+    @apply fixed inset-0 grid place-content-center justify-items-center gap-1 select-none;
+    background: radial-gradient(
+      ellipse 220px 170px at 50% calc(50% - 40px),
+      #ff702316,
+      transparent
+    );
+    -webkit-app-region: drag;
+  }
+  #root:not(:empty) + .splash {
+    display: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .splash-brick {
+      animation: hover-brick 1.6s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes hover-brick {
+    to {
+      transform: translateY(-6px);
+    }
+  }
+
   .primary,
   .secondary,
   .toolbar {
