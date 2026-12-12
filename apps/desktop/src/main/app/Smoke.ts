@@ -437,6 +437,13 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       find('button[aria-label="New thread"]').click();
       await waitFor(() => prompt() && !find('[role="log"]'));
       if (prompt().value !== "New idea") throw new Error("Lost the new thread draft");
+      find('button[aria-label="Close Renamed Game"]').click();
+      await waitFor(() => !find(active));
+      [...document.querySelectorAll("main button")].find(button => button.textContent.includes(game)).click();
+      await waitFor(() => prompt()?.checkVisibility());
+      await afterPaint();
+      if (document.activeElement !== prompt() || prompt().value !== "New idea")
+        throw new Error("Reopening a project did not focus its saved draft");
       find('nav button[title="Counter updates"]').click();
       await waitFor(() => find('[role="log"]') && prompt());
     } else {

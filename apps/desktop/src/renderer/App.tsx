@@ -83,6 +83,7 @@ function ProjectShell({
   const picker = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const initialTabs = useRef(tabs);
   const byId = new Map(projects.map((game) => [game.id, game]));
   const current = tabs.active ? byId.get(tabs.active) : undefined;
@@ -133,7 +134,8 @@ function ProjectShell({
     if (strip.current) resize.observe(strip.current);
     // Let Base UI register a newly added tab before moving keyboard focus to it.
     const frame = requestAnimationFrame(() => {
-      if (initialTabs.current !== tabs) target.focus({ preventScroll: true });
+      if (initialTabs.current !== tabs && !panel.current?.contains(document.activeElement))
+        target.focus({ preventScroll: true });
       reveal();
     });
     return () => {
@@ -338,7 +340,7 @@ function ProjectShell({
           )}
         </div>
       )}
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <main ref={panel} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
           <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <WorkspaceSlot key={current.id} project={current} />
