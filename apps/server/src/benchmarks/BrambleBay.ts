@@ -274,6 +274,8 @@ function seed(home: string, template: string, artifacts: string) {
         }),
       );
       timings.studioMs = Math.round(performance.now() - launched);
+      if (process.argv.includes("--require-parallel"))
+        assert.equal(studioMode, "parallel", "M1 requires two simultaneous Bramble Bay Studios.");
     }
     return {
       timings,

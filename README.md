@@ -1,6 +1,8 @@
 # Hephaistos
 
-Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Give Claude Code or Codex a task in a separate Git worktree, check the build in a Forge-managed Studio and review the commit before publishing.
+Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Claude Code and Codex can work on the same game in parallel. Each thread has its own Git worktree and opens its own Studio on demand.
+
+You can review tool requests and Studio map additions, track usage per thread and share project memory between agents. Review each commit before publishing to staging or live.
 
 ## Install on Windows x64
 
