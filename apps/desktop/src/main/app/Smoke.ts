@@ -221,6 +221,10 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(()=>!buttonWithText("Add").disabled);
     buttonWithText("Add").click();
     await waitFor(()=>find('[aria-label="Remove ' + id + '"]'));
+    const favorite = find('[aria-label="Favorite ' + id + '"]').getBoundingClientRect();
+    const toggle = find('[aria-label="Enable ' + id + '"]').getBoundingClientRect();
+    if (toggle.top >= favorite.bottom || toggle.bottom <= favorite.top)
+      throw new Error("The model switch is on a different line than its favorite button");
   };
   await addModel("smoke-custom");
   await choose("Text model", "Codex · smoke-custom");
