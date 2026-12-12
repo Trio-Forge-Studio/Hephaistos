@@ -9,7 +9,12 @@ import * as Option from "effect/Option";
 import * as Electron from "electron";
 
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
-import { BOOTSTRAP, CHOOSE_FOLDER, ACCEPT_STAGING, DIM_CAPTION } from "../../shared/channels.ts";
+import {
+  BOOTSTRAP,
+  CHOOSE_FOLDER,
+  ACCEPT_STAGING,
+  SET_CAPTION_COLOR,
+} from "../../shared/channels.ts";
 import { ElectronApp } from "../electron/ElectronApp.ts";
 import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
 import * as Backend from "./Backend.ts";
@@ -97,15 +102,16 @@ const run = Backend.supervise((ready) =>
             }
           },
         );
-        Electron.ipcMain.handle(DIM_CAPTION, (event, dimmed: unknown) => {
+        Electron.ipcMain.handle(SET_CAPTION_COLOR, (event, color: unknown) => {
           if (
             process.platform !== "win32" ||
             !mainWindow.isTrustedSender(event) ||
-            typeof dimmed !== "boolean"
+            typeof color !== "string" ||
+            !/^#[0-9a-f]{6}$/i.test(color)
           )
             return;
           Electron.BrowserWindow.fromWebContents(event.sender)?.setTitleBarOverlay(
-            captionOverlay(dimmed),
+            captionOverlay(color),
           );
         });
         Electron.ipcMain.handle(CHOOSE_FOLDER, async (event) => {
@@ -123,7 +129,7 @@ const run = Backend.supervise((ready) =>
         Effect.sync(() => {
           Electron.ipcMain.removeHandler(BOOTSTRAP);
           Electron.ipcMain.removeHandler(ACCEPT_STAGING);
-          Electron.ipcMain.removeHandler(DIM_CAPTION);
+          Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),
     );

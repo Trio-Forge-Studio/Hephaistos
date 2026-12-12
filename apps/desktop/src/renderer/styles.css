@@ -1,23 +1,51 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+}
 
-  --color-canvas: #141518;
-  --color-panel: #1b1c20;
-  --color-raised: #282a30;
-  --color-line: #303136;
-  --color-edge: #42444b;
-  --color-ink: #f3f1ed;
-  --color-muted: #a4a5ad;
+@theme {
+  --font-sans: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --color-canvas: light-dark(#fff, #000);
+  --color-panel: light-dark(#fafafa, #141414);
+  --color-raised: light-dark(#ebebeb, #252525);
+  --color-line: light-dark(#e1e1e1, #292929);
+  --color-edge: light-dark(#ccc, #414141);
+  --color-ink: light-dark(#181818, #f6f6f6);
+  --color-muted: light-dark(#555, #aaa);
   --color-ember: #ff8a4c;
+  --color-on-ember: #131313;
+  --color-mark: #ff8a4c;
+  --color-sidebar: light-dark(#f5f5f5, #111);
+  --color-sidebar-ink: var(--color-ink);
+  --color-sidebar-muted: var(--color-muted);
+  --color-sidebar-line: var(--color-line);
+  --color-selection: var(--color-raised);
+  --color-selection-ink: var(--color-ink);
+  --color-chrome: var(--color-panel);
+  --color-chrome-ink: var(--color-ink);
+  --color-panel-ink: var(--color-ink);
+  --color-panel-muted: var(--color-muted);
+  --color-raised-ink: var(--color-ink);
+  --color-glass: var(--color-panel);
+  --color-glass-ink: var(--color-ink);
+  --color-code: var(--color-ink);
+  --color-bubble: var(--color-panel);
+  --color-bubble-ink: var(--color-ink);
   --color-success: #79d6ac;
   --color-warning: #efc471;
   --color-danger: #ff918a;
 }
 
 @layer base {
+  :root {
+    color-scheme: light dark;
+    --sidebar-width: clamp(216px, 21vw, 268px);
+  }
   html,
   body,
   #root {
@@ -25,7 +53,7 @@
   }
   body {
     @apply bg-canvas text-ink antialiased;
-    color-scheme: dark;
+    letter-spacing: -0.012em;
     scrollbar-color: var(--color-edge) transparent;
     scrollbar-width: thin;
   }
@@ -35,13 +63,22 @@
   svg {
     flex-shrink: 0;
   }
+  * {
+    scrollbar-width: thin;
+  }
+  .font-mono,
+  code,
+  pre {
+    font-size: var(--code-size);
+    letter-spacing: 0;
+  }
   button {
     @apply cursor-pointer transition-colors disabled:cursor-default disabled:opacity-50;
   }
   :focus-visible,
   input:focus,
   textarea:focus {
-    @apply outline-2 outline-offset-2 outline-ember;
+    @apply outline-2 outline-offset-2 outline-mark;
   }
   [role="tabpanel"]:focus-visible {
     outline-offset: -2px;
@@ -81,10 +118,10 @@
     @apply inline-flex shrink-0 items-center justify-center gap-2 rounded-md px-3 py-2 font-medium whitespace-nowrap;
   }
   .primary {
-    @apply bg-ember px-4 font-semibold text-[#29150b] shadow-xs inset-ring inset-ring-white/15 enabled:hover:bg-[#ff9d67] enabled:active:bg-[#ef7738];
+    @apply bg-ember px-4 font-semibold text-on-ember shadow-xs inset-ring inset-ring-white/15 enabled:hover:brightness-110 enabled:active:brightness-95;
   }
   .secondary {
-    @apply bg-raised inset-ring inset-ring-edge enabled:hover:bg-line;
+    @apply bg-panel text-panel-ink inset-ring inset-ring-edge enabled:hover:bg-raised enabled:hover:text-raised-ink;
   }
   .toolbar {
     @apply px-2.5 py-1.5 text-[13px] text-muted enabled:hover:bg-raised enabled:hover:text-ink;
@@ -96,8 +133,21 @@
     @apply grid size-7 shrink-0 place-items-center rounded text-muted enabled:hover:bg-line enabled:hover:text-ink;
   }
   .titlebar {
+    @apply flex shrink-0 items-center gap-1.5 bg-chrome text-chrome-ink select-none;
+    height: 46px;
+    box-shadow: inset 0 -1px var(--color-line);
     -webkit-app-region: drag;
     padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 32px);
+  }
+  .brand {
+    @apply flex h-full shrink-0 items-center gap-2 px-4 text-[15px] font-semibold tracking-tight;
+    &[data-sidebar="true"] {
+      @apply border-r border-sidebar-line bg-sidebar text-sidebar-ink;
+      width: var(--sidebar-width);
+      .icon {
+        @apply text-sidebar-muted hover:bg-selection hover:text-selection-ink;
+      }
+    }
   }
   body:has([role="dialog"], dialog[open]) .titlebar,
   .titlebar button,
@@ -109,15 +159,14 @@
     overscroll-behavior-x: contain;
   }
   .project-tab {
-    @apply flex h-full w-full items-center gap-2 border-y border-t-transparent border-b-line pr-9 pl-3 text-[13px] font-medium text-muted outline-offset-[-3px] group-hover:bg-raised group-hover:text-ink;
+    @apply flex h-8 w-full min-w-0 items-center gap-2 rounded-lg pr-9 pl-3 text-[13px] font-medium text-chrome-ink/75 outline-offset-[-3px] group-hover:bg-raised group-hover:text-raised-ink;
     &[data-active] {
-      @apply border-b-canvas bg-canvas text-ink;
-      box-shadow: inset 0 2px var(--color-ember);
+      @apply bg-raised text-raised-ink inset-ring inset-ring-edge/50;
     }
   }
   .modal,
   dialog {
-    @apply max-h-[90vh] max-w-[94vw] overflow-y-auto rounded-xl border border-edge bg-panel text-sm text-ink shadow-2xl;
+    @apply max-h-[90vh] max-w-[94vw] overflow-y-auto rounded-xl border border-edge bg-glass text-sm text-glass-ink shadow-2xl backdrop-blur-xl;
   }
   .modal {
     @apply fixed top-1/2 left-1/2 -translate-1/2 outline-none;
@@ -127,7 +176,7 @@
   }
   input,
   textarea {
-    @apply min-w-0 flex-1 rounded-md border border-edge bg-canvas px-3 py-2 placeholder:text-muted;
+    @apply min-w-0 flex-1 rounded-md border border-edge bg-canvas px-3 py-2 text-ink placeholder:text-muted;
   }
   label input {
     @apply mt-2 block w-full;
@@ -141,10 +190,10 @@
     height: min(800px, calc(100vh - 88px));
   }
   .preferences nav .row {
-    @apply gap-2.5 px-3 font-medium;
+    @apply gap-2.5 px-3 font-medium text-sidebar-ink hover:bg-selection hover:text-selection-ink;
   }
-  .preferences nav .row[aria-current="page"] svg {
-    @apply text-ember;
+  .preferences nav .row[aria-current="page"] {
+    @apply bg-selection text-selection-ink;
   }
 
   .preferences strong,

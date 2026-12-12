@@ -1,0 +1,150 @@
+.art-castle {
+  --shadow: #191932;
+  --rock: #584066;
+  --violet: #65558e;
+  --rose: #e38172;
+}
+
+[data-theme="paper"] .art-castle {
+  --shadow: #341b31;
+  --rock: #863e58;
+  --violet: #914658;
+  --rose: #e7896a;
+}
+
+[data-theme="indigo"] .art-castle {
+  --shadow: #221f47;
+  --rock: #5d4895;
+  --violet: #6965c8;
+  --rose: #e58794;
+}
+
+.project-artwork {
+  container: sidebar-art / size;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.project-artwork button {
+  position: relative;
+  width: 100%;
+  max-height: 100%;
+  display: flex;
+  justify-content: center;
+  outline-offset: -2px;
+}
+
+.project-artwork :is(img, .art-castle) {
+  display: block;
+  width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  aspect-ratio: 240 / 184;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+.project-artwork .imported-artwork {
+  mask-image: linear-gradient(transparent, black 38%);
+}
+
+@container sidebar-art (aspect-ratio > 240 / 184) {
+  .project-artwork :is(img, .art-castle):not(.imported-artwork) {
+    mask-image: linear-gradient(transparent, black 30%);
+  }
+}
+
+@container sidebar-art (height < 44px) {
+  .project-artwork > :is(button, img, .art-castle) {
+    display: none;
+  }
+}
+
+.project-artwork button span {
+  position: absolute;
+  bottom: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #0a0a12de;
+  color: white;
+  font-size: 11px;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-artwork button span {
+    transition: opacity 150ms;
+  }
+}
+
+.project-artwork button:is(:hover, :focus-visible) span {
+  opacity: 1;
+}
+
+.project-preferences {
+  max-width: calc(740px + 4rem);
+  container-type: inline-size;
+}
+
+.artwork-choices {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.artwork-choices button {
+  display: grid;
+  gap: 7px;
+  padding: 7px;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 530;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  background: color-mix(in srgb, var(--color-panel) 72%, var(--color-canvas));
+}
+
+.artwork-choices button:hover {
+  background: var(--color-raised);
+}
+
+.artwork-choices button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.65px var(--color-ember);
+  color: var(--color-ink);
+}
+
+.artwork-choices button > span {
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 1.32;
+  border-radius: 5px;
+  background: var(--color-sidebar);
+  color: var(--color-sidebar-muted);
+  box-shadow: inset 0 0 0 1px #8883;
+}
+
+.artwork-choices :is(img, .art-castle) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+@container (width < 490px) {
+  .artwork-choices:has(:nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

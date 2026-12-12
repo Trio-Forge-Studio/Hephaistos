@@ -11,6 +11,7 @@ import {
   Settings,
   ChevronDown,
   FolderClosed,
+  PanelLeft,
   Plus,
   X,
   LoaderCircle,
@@ -43,7 +44,7 @@ const Preferences = lazy(() =>
   import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
 );
 const storageKey = "project-tabs";
-type DialogName = "projects" | "new" | "settings" | "usage";
+type DialogName = "projects" | "new" | "settings" | "usage" | "projectSettings";
 type Creation =
   | { status: "preparing"; name: string }
   | { status: "failed"; input: NewProject; message: string }
@@ -79,6 +80,7 @@ function ProjectShell({
   const create = useAtomSet(createProjectAtom, { mode: "promiseExit" });
   const newProject = creation?.status === "preparing" ? undefined : () => setDialog("new");
   const autoOpen = useRef(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const deferredDialog = useDeferredValue(dialog);
   const picker = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLElement>(null);
@@ -186,11 +188,11 @@ function ProjectShell({
 
   return (
     <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
-      <header className="titlebar flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel pl-3 select-none">
-        <div className="flex items-center gap-2 px-1 pr-3 text-[15px] font-semibold tracking-tight">
+      <header className="titlebar">
+        <div className="brand" data-sidebar={!!current && sidebarOpen}>
           <svg
             viewBox="0 0 32 32"
-            width="27"
+            width="24"
             fill="currentColor"
             className="text-ember"
             aria-hidden
@@ -198,7 +200,18 @@ function ProjectShell({
             <path d="M1 10h11V7h19v7l-6 2c-5 2-5 6-1 8l4 2v3H8v-3l4-2c3-2 3-5 1-7C8 17 4 15 1 10Z" />
             <path d="m6 2 4 4-1 1-5-3zm9-2-2 5h-1V0z" />
           </svg>
-          <span className="max-[800px]:sr-only">Hephaistos</span>
+          <span>Hephaistos</span>
+          {current && (
+            <button
+              className="icon ml-auto"
+              title="Toggle sidebar"
+              aria-label="Toggle sidebar"
+              aria-expanded={sidebarOpen}
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+            >
+              <PanelLeft size={16} />
+            </button>
+          )}
         </div>
         <button
           ref={picker}
@@ -208,14 +221,16 @@ function ProjectShell({
           title="Switch project (Ctrl+P)"
           onClick={() => setDialog("projects")}
         >
-          <FolderClosed size={16} /> Projects <ChevronDown size={13} />
+          <FolderClosed size={16} />{" "}
+          <span className={current ? "sr-only" : undefined}>Projects</span>{" "}
+          <ChevronDown size={13} />
         </button>
         {tabs.open.length > 0 && (
           <Tabs.List
             ref={strip}
             activateOnFocus
             aria-label="Open projects"
-            className="tabs flex h-12 min-w-0 overflow-x-auto"
+            className="tabs flex min-w-0 gap-1 overflow-x-auto"
             onWheel={(event) => {
               if (!event.deltaX && !event.shiftKey && !event.ctrlKey) {
                 event.currentTarget.scrollLeft += event.deltaY;
@@ -230,7 +245,7 @@ function ProjectShell({
                 <div
                   key={id}
                   role="presentation"
-                  className="group relative flex w-48 min-w-36 items-center border-r border-line first:border-l"
+                  className="group relative flex max-w-48 min-w-32 shrink-0 items-center"
                   onAuxClick={(event) => {
                     if (event.button === 1) close(id);
                   }}
@@ -271,30 +286,32 @@ function ProjectShell({
           disabled={!newProject}
           onClick={newProject}
         >
-          <Plus size={17} /> <span className="max-lg:hidden">New project</span>
+          <Plus size={17} /> {!current && <span>New project</span>}
         </button>
-        <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
-          <button
-            className="icon"
-            aria-label="Usage"
-            title="Usage (Ctrl+Shift+U)"
-            aria-keyshortcuts="Control+Shift+U"
-            aria-haspopup="dialog"
-            onClick={() => setDialog("usage")}
-          >
-            <ChartNoAxesColumn size={17} />
-          </button>
-          <button
-            className="icon"
-            aria-label="Settings"
-            title="Settings (Ctrl+,)"
-            aria-keyshortcuts="Control+,"
-            aria-haspopup="dialog"
-            onClick={() => setDialog("settings")}
-          >
-            <Settings size={16} />
-          </button>
-        </div>
+        {(!current || !sidebarOpen) && (
+          <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+            <button
+              className="icon"
+              aria-label="Usage"
+              title="Usage (Ctrl+Shift+U)"
+              aria-keyshortcuts="Control+Shift+U"
+              aria-haspopup="dialog"
+              onClick={() => setDialog("usage")}
+            >
+              <ChartNoAxesColumn size={17} />
+            </button>
+            <button
+              className="icon"
+              aria-label="Settings"
+              title="Settings (Ctrl+,)"
+              aria-keyshortcuts="Control+,"
+              aria-haspopup="dialog"
+              onClick={() => setDialog("settings")}
+            >
+              <Settings size={16} />
+            </button>
+          </div>
+        )}
       </header>
       {creation && (
         <div
@@ -341,7 +358,14 @@ function ProjectShell({
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
           <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <WorkspaceSlot key={current.id} project={current} />
+            <WorkspaceSlot
+              key={current.id}
+              project={current}
+              sidebarOpen={sidebarOpen}
+              onUsage={() => setDialog("usage")}
+              onSettings={() => setDialog("settings")}
+              onProjects={() => setDialog("projectSettings")}
+            />
           </Tabs.Panel>
         ) : !tabs.active ? (
           <Home
@@ -359,7 +383,7 @@ function ProjectShell({
       <Suspense fallback={null}>
         {dialog &&
           dialog === deferredDialog &&
-          (dialog === "usage" || dialog === "settings" ? (
+          (dialog === "usage" || dialog === "settings" || dialog === "projectSettings" ? (
             <Preferences
               projects={projects}
               active={current?.id}
@@ -383,9 +407,9 @@ function ProjectShell({
   );
 }
 
-function WorkspaceSlot({ project }: { readonly project: Project }) {
+function WorkspaceSlot(props: React.ComponentProps<typeof import("./Workspace.tsx").Workspace>) {
   const result = useAtomValue(workspaceModuleAtom);
-  if (AsyncResult.isSuccess(result)) return <result.value.Workspace project={project} />;
+  if (AsyncResult.isSuccess(result)) return <result.value.Workspace {...props} />;
   return AsyncResult.isFailure(result) ? (
     <p className="p-5 text-muted" role="alert">
       Could not load the workspace. Restart Hephaistos to try again.

@@ -4,6 +4,7 @@ import type {
   FactVersion,
   MapAction,
   NewProject,
+  ProjectArtwork,
   ProjectId,
   ProjectSettings,
   ThreadId,
@@ -23,7 +24,7 @@ import { DesktopBootstrap } from "../shared/bootstrap.ts";
 declare global {
   interface Window {
     readonly hephaistos: {
-      readonly dimCaption: (dimmed: boolean) => Promise<void>;
+      readonly setCaptionColor: (color: string) => Promise<void>;
       readonly acceptStaging: (
         input: import("@hephaistos/contracts").StagingInput,
       ) => Promise<unknown>;
@@ -63,6 +64,16 @@ export const appInfoAtom = runtime
   .pipe(Atom.keepAlive);
 
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
+
+export const artworkAtom = Atom.family((projectId: ProjectId) =>
+  runtime.atom(Session.use(({ client }) => client.getProjectArtwork({ projectId }))),
+);
+
+export const updateArtworkAtom = Atom.family((projectId: ProjectId) =>
+  runtime.fn((artwork: ProjectArtwork) =>
+    Session.use(({ client }) => client.updateProjectArtwork({ projectId, artwork })),
+  ),
+);
 
 export const projectUpdates = Atom.family((projectId: ProjectId) => {
   const field = <K extends keyof ProjectSettings>(key: K) =>

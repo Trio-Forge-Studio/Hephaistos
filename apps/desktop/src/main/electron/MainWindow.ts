@@ -11,9 +11,9 @@ import { AppPaths } from "../app/AppPaths.ts";
 
 type WindowMode = "offscreen" | "visible";
 
-export const captionOverlay = (dimmed: boolean) => ({
+export const captionOverlay = (symbolColor: string) => ({
   color: "#01000000",
-  symbolColor: dimmed ? "#898a90" : "#f3f1ed",
+  symbolColor,
   height: 40,
 });
 
@@ -46,15 +46,19 @@ export class MainWindow extends Context.Service<
             yield* Effect.promise(() => window.loadURL(rendererUrl));
             return window;
           }
+          const dark = Electron.nativeTheme.shouldUseDarkColors;
           const window = new Electron.BrowserWindow({
             width: 1280,
             height: 800,
             minWidth: 960,
             minHeight: 600,
             show: false,
-            backgroundColor: "#141518",
+            backgroundColor: dark ? "#000000" : "#ffffff",
             ...(process.platform === "win32"
-              ? { titleBarStyle: "hidden", titleBarOverlay: captionOverlay(false) }
+              ? {
+                  titleBarStyle: "hidden",
+                  titleBarOverlay: captionOverlay(dark ? "#fafafa" : "#131313"),
+                }
               : {}),
             title: "Hephaistos",
             autoHideMenuBar: true,
