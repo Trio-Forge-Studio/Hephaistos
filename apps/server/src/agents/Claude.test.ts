@@ -61,12 +61,15 @@ it("resumes in the worktree and reports successful edits once in result order", 
     };
     yield { ...result, result: token };
   });
-  await Effect.runPromise(run({ ...input, sessionId: "session", prompt: "edit " + token }));
+  await Effect.runPromise(
+    run({ ...input, model: "claude-opus-5-5", sessionId: "session", prompt: "edit " + token }),
+  );
   expect(start.mock.calls[0]?.[0]).toMatchObject({
     prompt: "edit [redacted]",
     options: {
       cwd: input.folder,
       resume: "session",
+      model: "claude-opus-5-5",
       permissionMode: "default",
       strictMcpConfig: true,
       settingSources: [],

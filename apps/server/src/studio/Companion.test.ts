@@ -9,7 +9,7 @@ async function setup(timeout?: number) {
       headers: { "X-Hephaistos": token },
       body: JSON.stringify(body),
     });
-  const hello = { sessionId: "owned", version: "1.0.0" };
+  const hello = { sessionId: "owned", version: "1.1.0" };
   const pair = async () => {
     const response = await post("/pair", bridge.secret, hello);
     expect(response.status).toBe(200);
@@ -91,4 +91,62 @@ test("late pairing and stalled replies expire", async ({ onTestFinished }) => {
   const token = await b.pair();
   await expect(b.bridge.query({ path: [] })).rejects.toThrow("timed out");
   expect(await (await b.post("/poll", token, {})).json()).toEqual({});
+});
+
+test("each operation validates its own reply and rejects calls after close", async ({
+  onTestFinished,
+}) => {
+  const { bridge, pair, post } = await setup();
+  onTestFinished(() => bridge.close());
+  const token = await pair();
+  const poll = async (body: unknown) => (await post("/poll", token, body)).json();
+  await expect(bridge.logs(201)).rejects.toThrow("limit");
+  await expect(bridge.run(" ")).rejects.toThrow("Luau");
+  const run = bridge.run("return 42");
+  const logs = bridge.logs(1);
+  const capture = bridge.screenshot();
+  const command = await poll({});
+  expect(command).toMatchObject({ kind: "run", code: "return 42" });
+  const history = await poll({ id: command.id, ok: true, result: { output: "42" } });
+  expect(await run).toEqual({ output: "42" });
+  expect(history).toMatchObject({ kind: "logs", limit: 1 });
+  const entries = [{ message: "ready", messageType: "MessageOutput", timestamp: 123 }];
+  const image = await poll({ id: history.id, ok: true, result: entries });
+  expect(await logs).toEqual(entries);
+  expect(image.kind).toBe("screenshot");
+  await poll({ id: image.id, ok: true, result: { width: 1, height: 1, rgba: "/wAA/w==" } });
+  expect(await capture).toMatchObject({
+    mimeType: "image/png",
+    width: 1,
+    height: 1,
+    data: expect.stringMatching(/^iVBOR/),
+  });
+  const invalid = expect(bridge.logs()).rejects.toMatchObject({ _tag: "StudioError" });
+  const next = await poll({});
+  await poll({ id: next.id, ok: true, result: { output: "wrong type" } });
+  await invalid;
+  const badImage = expect(bridge.screenshot()).rejects.toThrow("pixels");
+  const last = await poll({});
+  await poll({ id: last.id, ok: true, result: { width: 2, height: 1, rgba: "/wAA/w==" } });
+  await badImage;
+  bridge.close();
+  await expect(bridge.run("return 1")).rejects.toThrow("offline");
+  await expect(bridge.logs()).rejects.toThrow("offline");
+  await expect(bridge.screenshot()).rejects.toThrow("offline");
+});
+
+test("a late run reply cannot answer the next command", async ({ onTestFinished }) => {
+  const { bridge, pair, post } = await setup(150);
+  onTestFinished(() => bridge.close());
+  const token = await pair();
+  const timeout = expect(bridge.run("task.wait(1)")).rejects.toThrow("timed out");
+  const stale = await (await post("/poll", token, {})).json();
+  await timeout;
+  const fresh = bridge.run("return 2");
+  const current = await (
+    await post("/poll", token, { id: stale.id, ok: true, result: { output: "1" } })
+  ).json();
+  expect(current.id).not.toBe(stale.id);
+  await post("/poll", token, { id: current.id, ok: true, result: { output: "2" } });
+  expect(await fresh).toEqual({ output: "2" });
 });

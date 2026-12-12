@@ -4,55 +4,181 @@
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
 
-  --color-canvas: #0b0d10;
-  --color-panel: #111418;
-  --color-line: #1e232a;
-  --color-ink: #e6e8eb;
-  --color-muted: #8a929d;
-  --color-ember: #f2793d;
+  --color-canvas: #141518;
+  --color-panel: #1b1c20;
+  --color-raised: #282a30;
+  --color-line: #303136;
+  --color-edge: #42444b;
+  --color-ink: #f3f1ed;
+  --color-muted: #a4a5ad;
+  --color-ember: #ff8a4c;
+  --color-success: #79d6ac;
+  --color-warning: #efc471;
+  --color-danger: #ff918a;
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
-
-body {
-  background: var(--color-canvas);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-@layer components {
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-canvas text-ink antialiased;
+    color-scheme: dark;
+    scrollbar-color: var(--color-edge) transparent;
+    scrollbar-width: thin;
+  }
+  #root {
+    isolation: isolate;
+  }
+  svg {
+    flex-shrink: 0;
+  }
   button {
     @apply cursor-pointer transition-colors disabled:cursor-default disabled:opacity-50;
   }
-  button:focus-visible,
-  input:focus {
+  :focus-visible,
+  input:focus,
+  textarea:focus {
     @apply outline-2 outline-offset-2 outline-ember;
   }
+  [role="tabpanel"]:focus-visible {
+    outline-offset: -2px;
+  }
+  kbd {
+    @apply ml-1 rounded border border-current/20 px-1.5 font-sans text-[11px] leading-4 font-medium opacity-80;
+  }
+}
+
+@layer components {
+  .primary,
+  .secondary,
+  .toolbar {
+    @apply inline-flex shrink-0 items-center justify-center gap-2 rounded-md px-3 py-2 font-medium whitespace-nowrap;
+  }
   .primary {
-    @apply rounded-lg bg-ember px-4 py-2 font-semibold text-[#251309] enabled:hover:bg-orange-300;
+    @apply bg-ember px-4 font-semibold text-[#29150b] shadow-xs inset-ring inset-ring-white/15 enabled:hover:bg-[#ff9d67] enabled:active:bg-[#ef7738];
   }
   .secondary {
-    @apply rounded-lg border border-[#353b44] bg-panel px-3 py-2 font-medium hover:bg-line;
+    @apply bg-raised inset-ring inset-ring-edge enabled:hover:bg-line;
+  }
+  .toolbar {
+    @apply px-2.5 py-1.5 text-[13px] text-muted enabled:hover:bg-raised enabled:hover:text-ink;
   }
   .row {
-    @apply flex w-full items-center gap-2 rounded-md p-2 text-muted hover:bg-line hover:text-ink aria-current:bg-line aria-current:text-ink;
+    @apply flex w-full items-center gap-2 rounded-md p-2 text-muted hover:bg-raised hover:text-ink aria-current:bg-raised aria-current:text-ink;
   }
   .icon {
-    @apply grid size-7 place-items-center rounded-md text-xl leading-none text-muted hover:bg-line hover:text-ink;
+    @apply grid size-7 shrink-0 place-items-center rounded text-muted enabled:hover:bg-line enabled:hover:text-ink;
+  }
+  .titlebar {
+    -webkit-app-region: drag;
+    padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 32px);
+  }
+  body:has([role="dialog"], dialog[open]) .titlebar,
+  .titlebar button,
+  .titlebar .tabs {
+    -webkit-app-region: no-drag;
+  }
+  .tabs {
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .project-tab {
+    @apply flex h-full w-full items-center gap-2 border-y border-t-transparent border-b-line pr-9 pl-3 text-[13px] font-medium text-muted outline-offset-[-3px] group-hover:bg-raised group-hover:text-ink;
+    &[data-active] {
+      @apply border-b-canvas bg-canvas text-ink;
+      box-shadow: inset 0 2px var(--color-ember);
+    }
+  }
+  .modal,
+  dialog {
+    @apply max-h-[90vh] max-w-[94vw] overflow-y-auto rounded-xl border border-edge bg-panel text-sm text-ink shadow-2xl;
+  }
+  .modal {
+    @apply fixed top-1/2 left-1/2 -translate-1/2 outline-none;
   }
   dialog {
-    @apply m-auto rounded-xl border border-[#353b44] bg-panel text-ink shadow-2xl backdrop:bg-black/60;
+    @apply m-auto backdrop:bg-black/55;
   }
   input,
   textarea {
-    @apply min-w-0 flex-1 rounded-lg border border-[#353b44] bg-canvas px-3 py-2;
+    @apply min-w-0 flex-1 rounded-md border border-edge bg-canvas px-3 py-2 placeholder:text-muted;
   }
   label input {
     @apply mt-2 block w-full;
+  }
+}
+
+@layer components {
+  .preferences {
+    @apply fixed top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-edge bg-canvas text-sm text-ink shadow-2xl outline-none;
+    width: min(1180px, calc(100vw - 64px));
+    height: min(800px, calc(100vh - 88px));
+  }
+  .preferences nav .row {
+    @apply gap-2.5 px-3 font-medium;
+  }
+  .preferences nav .row[aria-current="page"] svg {
+    @apply text-ember;
+  }
+
+  .preferences strong,
+  .preferences h3 {
+    @apply font-semibold;
+  }
+  .preferences h2 {
+    @apply text-lg font-semibold tracking-tight;
+  }
+  .preferences .secondary {
+    @apply gap-1.5 px-2.5 py-1.5 text-[13px];
+  }
+  .pref-head {
+    @apply flex h-12 shrink-0 items-center gap-2 border-b border-line px-4 text-[13px];
+  }
+  .pref-content {
+    @apply mx-auto max-w-[920px] px-8 py-8 max-lg:px-5;
+  }
+  .provider-tab {
+    @apply flex items-center gap-2 border-b border-line pr-4 hover:bg-panel;
+  }
+  .provider-tab.chosen {
+    @apply bg-raised;
+  }
+  .pref-line {
+    @apply flex items-center justify-between gap-4 px-5 py-4;
+  }
+  .pref-line p {
+    @apply mt-1 text-[13px] leading-5 text-muted;
+  }
+  .provider-detail .pref-line {
+    @apply gap-2 border-b border-line px-4 py-3;
+  }
+  .provider-detail .pref-line p {
+    @apply mt-0.5 text-xs leading-[18px];
+  }
+  .switch {
+    @apply flex h-4.5 w-7.5 shrink-0 items-center rounded-full bg-muted p-0.5 data-checked:bg-ember;
+  }
+
+  .usage-body {
+    @apply mx-auto max-w-[1060px] px-10 py-7 tabular-nums max-lg:px-6;
+  }
+  .segment {
+    @apply inline-flex shrink-0 items-center rounded-lg border border-line bg-panel p-0.5 text-xs;
+  }
+  .segment button {
+    @apply rounded-md px-3 py-1 font-medium text-muted hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink;
+  }
+  .usage-table {
+    @apply w-full table-fixed text-right text-[13px];
+  }
+  .usage-table th {
+    @apply font-normal text-muted;
+  }
+  .usage-table th,
+  .usage-table td {
+    @apply truncate border-b border-line px-2 py-2.5 first:w-[48%] first:text-left;
   }
 }

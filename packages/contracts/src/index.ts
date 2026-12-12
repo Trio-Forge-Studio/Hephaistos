@@ -1,3 +1,5 @@
+import { providerCalls, ModelId } from "./providers.ts";
+export * from "./providers.ts";
 import * as Schema from "effect/Schema";
 import { Rpc, RpcGroup } from "effect/rpc";
 
@@ -74,10 +76,84 @@ export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError"
   }
 }
 
+export const StudioState = Schema.NullOr(
+  Schema.Struct({
+    threadId: ThreadId,
+    phase: Schema.Literals(["starting", "ready"]),
+    pid: Schema.optionalKey(Schema.Int),
+    port: Schema.optionalKey(Schema.Int),
+    version: Schema.optionalKey(Schema.String),
+  }),
+);
+export type StudioState = typeof StudioState.Type;
+
+const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/));
+const targetId = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,18}$/));
+const request = {
+  projectId: ProjectId,
+  threadId: ThreadId,
+  requestId: Schema.String.check(Schema.isUUID()),
+  commit: hash,
+};
+export const Review = Schema.Struct({
+  ...request,
+  diff: Schema.String,
+  universeId: Schema.String,
+  placeId: Schema.String,
+});
+export type Review = typeof Review.Type;
+export const StagingInput = Schema.Struct({
+  ...request,
+  universeId: targetId,
+  placeId: targetId,
+  apiKey: Schema.String,
+});
+export type StagingInput = typeof StagingInput.Type;
+export const StagingResult = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), version: Schema.Int }),
+  Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
+]);
+export type StagingResult = typeof StagingResult.Type;
+export const Publication = Schema.Struct({
+  version: Schema.Int,
+  commit: hash,
+  placeId: targetId,
+  acceptedAt: Schema.String,
+});
+export const ReviewStatus = Schema.Struct({
+  pending: Schema.NullOr(Review),
+  last: Schema.NullOr(Publication),
+});
+export const PublishCommand = Schema.Struct({
+  type: Schema.Literal("publish"),
+  nonce: Schema.String,
+  input: StagingInput,
+});
+export const PublishReply = Schema.Struct({
+  type: Schema.Literal("result"),
+  nonce: Schema.String,
+  result: StagingResult,
+});
+
 const thread = { threadId: ThreadId };
 const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
+  ...providerCalls,
+  Rpc.make("watchReview", {
+    payload: thread,
+    stream: true,
+    success: ReviewStatus,
+    error: ThreadError,
+  }),
+  Rpc.make("declineReview", {
+    payload: { ...thread, requestId: Schema.String },
+    error: ThreadError,
+  }),
+  Rpc.make("requestReview", { payload: thread, success: Review, error: ThreadError }),
+  Rpc.make("watchStudio", { stream: true, success: StudioState }),
+  Rpc.make("openStudio", { payload: thread, error: ThreadError }),
+  Rpc.make("closeStudio", { payload: thread, error: ThreadError }),
   Rpc.make("listThreads", { payload: project, success: Schema.Array(Thread), error: ThreadError }),
   Rpc.make("createThread", {
     payload: { ...project, title: Schema.NonEmptyString },
@@ -91,7 +167,7 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("sendMessage", {
-    payload: { ...thread, prompt: Schema.NonEmptyString },
+    payload: { ...thread, prompt: Schema.NonEmptyString, model: Schema.optionalKey(ModelId) },
     error: ThreadError,
   }),
   Rpc.make("interrupt", { payload: thread, error: ThreadError }),

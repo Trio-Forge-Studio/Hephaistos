@@ -1,5 +1,6 @@
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Message, Project, Thread, ThreadId } from "@hephaistos/contracts";
+import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -13,6 +14,15 @@ import {
   sendMessageAtom,
   threadsAtom,
 } from "./atoms.ts";
+import { Select } from "./ui/select.tsx";
+import { allModels } from "./modelPreferences.ts";
+import { usePreferences } from "./providers.ts";
+import { ThreadTools } from "./ThreadTools.tsx";
+
+const selectedThread = Atom.family(() =>
+  Atom.make<ThreadId | undefined>(undefined).pipe(Atom.keepAlive),
+);
+const draftMessage = Atom.family(() => Atom.make("").pipe(Atom.keepAlive));
 
 function describe(cause: Cause.Cause<unknown>) {
   const reason = Cause.squash(cause);
@@ -24,7 +34,7 @@ export function Workspace({ project }: { readonly project: Project }) {
   const threads = useAtomValue(list);
   const refresh = useAtomRefresh(list);
   const create = useAtomSet(createThreadAtom, { mode: "promiseExit" });
-  const [selected, select] = useState<ThreadId>();
+  const [selected, select] = useAtom(selectedThread(project.id));
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
@@ -138,11 +148,15 @@ const labels: Record<Message["kind"], string> = {
 
 function Chat({ thread }: { readonly thread: Thread }) {
   const threadId = thread.id;
+  const { claude } = usePreferences();
+  const [chosen, selectModel] = useState<string>();
+  const options = allModels(claude).filter((m) => !claude.hidden.includes(m.id));
+  const model = options.find((m) => m.id === (chosen ?? claude.preferred))?.id ?? "";
   const conversation = useAtomValue(conversationAtom(threadId));
   const send = useAtomSet(sendMessageAtom, { mode: "promiseExit" });
   const respond = useAtomSet(respondAtom, { mode: "promiseExit" });
   const stop = useAtomSet(interruptAtom, { mode: "promiseExit" });
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useAtom(draftMessage(threadId));
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -171,10 +185,13 @@ function Chat({ thread }: { readonly thread: Thread }) {
   return (
     <section className="flex min-w-0 flex-1 flex-col" aria-label="Conversation">
       <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
-        <h2 className="truncate font-medium">{thread.title}</h2>
-        <span className="shrink-0 font-mono text-xs text-muted" title={thread.folder}>
-          {thread.branch.slice(0, 19)}
-        </span>
+        <div className="min-w-0">
+          <h2 className="truncate font-medium">{thread.title}</h2>
+          <div className="truncate font-mono text-xs text-muted" title={thread.folder}>
+            {thread.branch.slice(0, 19)}
+          </div>
+        </div>
+        <ThreadTools thread={thread} onError={setError} />
       </div>
       <div
         role="log"
@@ -217,9 +234,10 @@ function Chat({ thread }: { readonly thread: Thread }) {
         className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-5"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!draft.trim() || pending || running) return;
+          if (!claude.enabled || !draft.trim() || pending || running) return;
           pinned.current = true;
-          if (await handle(send({ threadId, prompt: draft }))) setDraft("");
+          if (await handle(send({ threadId, prompt: draft, ...(model ? { model } : {}) })))
+            setDraft("");
         }}
       >
         {permission && (
@@ -265,7 +283,22 @@ function Chat({ thread }: { readonly thread: Thread }) {
           placeholder="Message Claude…"
         />
         <div className="flex items-center justify-between">
-          <span className="text-xs text-muted">Claude Code</span>
+          {claude.enabled ? (
+            <Select
+              label="Claude Code model"
+              disabled={running || pending}
+              value={model}
+              onValueChange={selectModel}
+              items={[
+                { value: "", label: "Claude Code · Default" },
+                ...options.map((m) => ({ value: m.id, label: m.name })),
+              ]}
+            />
+          ) : (
+            <span className="text-xs text-muted">
+              Enable Claude Code in Settings to send a message.
+            </span>
+          )}
           {running ? (
             <button
               type="button"
@@ -276,7 +309,11 @@ function Chat({ thread }: { readonly thread: Thread }) {
               Stop
             </button>
           ) : (
-            <button type="submit" className="primary" disabled={!draft.trim() || pending}>
+            <button
+              type="submit"
+              className="primary"
+              disabled={!claude.enabled || !draft.trim() || pending}
+            >
               Send
             </button>
           )}

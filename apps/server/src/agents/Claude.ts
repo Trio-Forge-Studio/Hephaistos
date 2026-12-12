@@ -18,6 +18,7 @@ export interface AgentInput {
   folder: string;
   prompt: string;
   sessionId?: string;
+  model?: string;
   mcp: { url: string; token: string };
   signal: AbortSignal;
   onEvent: (event: AgentEvent) => void;
@@ -29,7 +30,7 @@ export class ClaudeError extends Schema.TaggedError<ClaudeError>()("ClaudeError"
   message: Schema.String,
 }) {}
 
-function claudeEnvironment() {
+export function claudeEnvironment() {
   const keys = new Set([
     "APPDATA",
     "LOCALAPPDATA",
@@ -191,6 +192,7 @@ export const makeRun = (start: Start) => (input: AgentInput) =>
           options: {
             cwd: input.folder,
             env: claudeEnvironment(),
+            ...(input.model ? { model: input.model } : {}),
             ...(input.sessionId === undefined ? {} : { resume: input.sessionId }),
             abortController,
             permissionMode: "default",
@@ -205,7 +207,7 @@ export const makeRun = (start: Start) => (input: AgentInput) =>
               type: "preset",
               preset: "claude_code",
               append:
-                "Read the worktree's CLAUDE.md and AGENTS.md if present. Use the hephaistos MCP tools for builds and Studio operations.",
+                "Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the hephaistos MCP tools for builds and Studio operations. Only request staging publication when the user asks.",
             },
             tools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
             strictMcpConfig: true,

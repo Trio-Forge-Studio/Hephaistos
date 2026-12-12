@@ -1,0 +1,336 @@
+import { execFile, spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { promisify } from "node:util";
+import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  ModelId,
+  ProviderError,
+  type Provider,
+  type ProviderInfo,
+  type PlanLimit,
+} from "@hephaistos/contracts";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { claudeEnvironment } from "../agents/Claude.ts";
+
+const execute = promisify(execFile);
+const cwd = homedir();
+function binary(provider: Provider) {
+  const local = createRequire(typeof __filename === "string" ? __filename : import.meta.url);
+  if (provider === "claude") {
+    const sdk = createRequire(local.resolve("@anthropic-ai/claude-agent-sdk"));
+    return sdk.resolve("@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe");
+  }
+  const resolveCodex = createRequire(local.resolve("@openai/codex/package.json"));
+  return join(
+    dirname(resolveCodex.resolve("@openai/codex-win32-x64/package.json")),
+    "vendor",
+    "x86_64-pc-windows-msvc",
+    "bin",
+    "codex.exe",
+  );
+}
+function environment(provider: Provider) {
+  const env = claudeEnvironment();
+  if (provider === "claude") return env;
+  return {
+    ...Object.fromEntries(
+      Object.entries(env).filter(
+        ([key]) => !key.startsWith("ANTHROPIC_") && !key.startsWith("CLAUDE_"),
+      ),
+    ),
+    CODEX_HOME: process.env.CODEX_HOME,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+  };
+}
+
+export const login = (provider: Provider) =>
+  Effect.tryPromise({
+    try: async (signal) => {
+      await execute(binary(provider), provider === "codex" ? ["login"] : ["auth", "login"], {
+        env: environment(provider),
+        cwd,
+        windowsHide: true,
+        signal,
+        timeout: 300000,
+      });
+    },
+    catch: () =>
+      new ProviderError({
+        message: "Sign-in did not finish. Retry or sign in with the provider CLI, then refresh.",
+      }),
+  });
+
+export const logout = (provider: Provider) =>
+  Effect.tryPromise({
+    try: async (signal) => {
+      await execute(binary(provider), provider === "codex" ? ["logout"] : ["auth", "logout"], {
+        env: environment(provider),
+        cwd,
+        windowsHide: true,
+        signal,
+        timeout: 30000,
+      });
+    },
+    catch: () =>
+      new ProviderError({ message: "Could not sign out. Check the provider CLI and try again." }),
+  });
+
+type Account = Omit<ProviderInfo, "runtimePath">;
+const base = { models: [], limits: [], version: "", plan: "" };
+const modelValid = Schema.is(ModelId);
+async function claude(
+  exe: string,
+  version: string,
+  limits: boolean,
+  signal: AbortSignal,
+): Promise<Account> {
+  const auth = await execute(exe, ["auth", "status", "--json"], {
+    cwd,
+    env: environment("claude"),
+    signal,
+    windowsHide: true,
+  }).catch((error: unknown) => {
+    if (
+      error instanceof Error &&
+      "stdout" in error &&
+      typeof error.stdout === "string" &&
+      error.stdout
+    )
+      return { stdout: error.stdout };
+    throw error;
+  });
+  const status = Schema.decodeSync(
+    Schema.fromJsonString(Schema.Struct({ loggedIn: Schema.Boolean })),
+  )(auth.stdout);
+  if (!status.loggedIn) return { ...base, version, status: "signedOut" };
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  signal.addEventListener("abort", stop, { once: true });
+  const pending = Promise.withResolvers<void>();
+  const empty: AsyncIterable<SDKUserMessage> = {
+    [Symbol.asyncIterator]: () => ({
+      next: async () => {
+        await pending.promise;
+        return { done: true, value: undefined };
+      },
+    }),
+  };
+  const session = query({
+    prompt: empty,
+    options: {
+      cwd,
+      env: environment("claude"),
+      abortController: controller,
+      persistSession: false,
+      settingSources: [],
+      tools: [],
+      strictMcpConfig: true,
+      settings: { disableAllHooks: true, disableClaudeAiConnectors: true },
+    },
+  });
+  try {
+    const [account, models, usage] = await Promise.all([
+      session.accountInfo(),
+      session.supportedModels(),
+      limits
+        ? session
+            .usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
+            .catch(() => null)
+        : null,
+    ]);
+    const windows: PlanLimit[] = [];
+    const rates = usage?.rate_limits;
+    const add = (
+      label: string,
+      row: { utilization: number | null; resets_at: string | null } | undefined | null,
+    ) => {
+      if (row?.utilization == null) return;
+      const reset = Date.parse(row.resets_at ?? "");
+      windows.push({ label, used: row.utilization, reset: Number.isFinite(reset) ? reset : null });
+    };
+    add("5-hour", rates?.five_hour);
+    add("Weekly", rates?.seven_day);
+    add("Weekly · Opus", rates?.seven_day_opus);
+    add("Weekly · Sonnet", rates?.seven_day_sonnet);
+    for (const row of rates?.model_scoped ?? []) add("Weekly · " + row.display_name, row);
+    return {
+      status: "connected",
+      version,
+      account: account.email,
+      plan: account.subscriptionType ?? "Claude Code",
+      limits: windows,
+      models: models
+        .filter((m) => m.value !== "default" && modelValid(m.resolvedModel ?? m.value))
+        .map((m) => ({
+          id: m.resolvedModel ?? m.value,
+          name: m.displayName,
+          fast: m.supportsFastMode === true,
+        })),
+    };
+  } finally {
+    signal.removeEventListener("abort", stop);
+    pending.resolve();
+    session.close();
+  }
+}
+
+const codexAccount = Schema.Struct({
+  account: Schema.NullOr(
+    Schema.Struct({
+      type: Schema.String,
+      email: Schema.optional(Schema.NullOr(Schema.String)),
+      planType: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+});
+const codexModels = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      displayName: Schema.String,
+      additionalSpeedTiers: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
+});
+const windowSchema = Schema.optional(
+  Schema.NullOr(
+    Schema.Struct({
+      usedPercent: Schema.Finite,
+      windowDurationMins: Schema.NullOr(Schema.Finite),
+      resetsAt: Schema.NullOr(Schema.Finite),
+    }),
+  ),
+);
+const codexLimits = Schema.Struct({
+  rateLimits: Schema.Struct({ primary: windowSchema, secondary: windowSchema }),
+});
+export function readLimits(data: unknown) {
+  const result: PlanLimit[] = [];
+  const parsed = Schema.decodeUnknownOption(codexLimits)(data);
+  if (Option.isNone(parsed)) return result;
+  for (const item of Object.values(parsed.value.rateLimits)) {
+    if (!item) continue;
+    const mins = item.windowDurationMins;
+    const label =
+      mins === 10080
+        ? "Weekly"
+        : !mins
+          ? "Current window"
+          : mins % 60 === 0
+            ? mins / 60 + "-hour"
+            : mins + " minutes";
+    result.push({
+      label,
+      used: item.usedPercent,
+      reset: item.resetsAt === null ? null : item.resetsAt * 1000,
+    });
+  }
+  return result;
+}
+
+async function codex(
+  exe: string,
+  version: string,
+  limits: boolean,
+  signal: AbortSignal,
+): Promise<Account> {
+  const child = spawn(exe, ["app-server", "--stdio"], {
+    cwd,
+    env: environment("codex"),
+    windowsHide: true,
+    signal,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  const lines = createInterface({ input: child.stdout });
+  const responses = new Map<number, unknown>();
+  const send = (method: string, id?: number, params?: unknown) =>
+    child.stdin.write(JSON.stringify({ method, id, params }) + "\n");
+  child.on("error", () => lines.close());
+  child.stdin.on("error", () => lines.close());
+  try {
+    send("initialize", 1, {
+      clientInfo: { name: "hephaistos", title: "Hephaistos", version: "0.0.0" },
+    });
+    for await (const line of lines) {
+      const message = Schema.decodeSync(
+        Schema.fromJsonString(
+          Schema.Struct({
+            id: Schema.optional(Schema.Unknown),
+            result: Schema.optional(Schema.Unknown),
+          }),
+        ),
+      )(line);
+      if (typeof message.id !== "number") continue;
+      if (message.id === 1) {
+        send("initialized");
+        send("account/read", 2, { refreshToken: false });
+        send("model/list", 3, {});
+        if (limits) send("account/rateLimits/read", 4, {});
+        continue;
+      }
+      responses.set(message.id, message.result);
+      if (responses.size === (limits ? 3 : 2)) break;
+    }
+    const { account } = Schema.decodeUnknownSync(codexAccount)(responses.get(2));
+    const list = Schema.decodeUnknownOption(codexModels)(responses.get(3));
+    const plan = account?.planType;
+    return {
+      status: account ? "connected" : "signedOut",
+      version,
+      account: account?.email ?? undefined,
+      plan:
+        account?.type === "chatgpt"
+          ? "ChatGPT" +
+            (plan
+              ? " " +
+                (plan === "prolite" ? "Pro Lite" : plan.charAt(0).toUpperCase() + plan.slice(1))
+              : "")
+          : account
+            ? "API key"
+            : "",
+      limits: readLimits(responses.get(4)),
+      models: Option.isSome(list)
+        ? list.value.data
+            .filter((m) => modelValid(m.id))
+            .map((m) => ({
+              id: m.id,
+              name: m.displayName,
+              fast: m.additionalSpeedTiers?.includes("fast") ?? false,
+            }))
+        : [],
+    };
+  } finally {
+    lines.close();
+    child.stdin.end();
+    child.kill();
+  }
+}
+
+export const info = (provider: Provider, limits: boolean) =>
+  Effect.promise(async (fiber): Promise<ProviderInfo> => {
+    const signal = AbortSignal.any([fiber, AbortSignal.timeout(25000)]);
+    let version = "";
+    let runtimePath = "";
+    try {
+      const exe = binary(provider);
+      runtimePath = exe;
+      const { stdout } = await execute(exe, ["--version"], {
+        signal,
+        env: environment(provider),
+        cwd,
+        windowsHide: true,
+      });
+      version = stdout.match(/\d+\.\d+\.\d+/)?.[0] ?? "";
+      return {
+        ...(await (provider === "codex" ? codex : claude)(exe, version, limits, signal)),
+        runtimePath,
+      };
+    } catch {
+      return { ...base, version, status: "unavailable", runtimePath };
+    }
+  });

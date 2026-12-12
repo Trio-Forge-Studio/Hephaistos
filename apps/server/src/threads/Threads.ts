@@ -124,17 +124,23 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     return current;
   }, loading.withPermits(1));
 
-  const sendMessage = Effect.fn("Threads.send")(function* ({
-    threadId,
-    prompt,
-  }: {
-    threadId: ThreadId;
-    prompt: string;
-  }) {
-    if (!prompt.trim()) return yield* problem("Enter a message.");
+  const verified = Effect.fn("Threads.verified")(function* (threadId: ThreadId) {
     const thread = yield* getThread(threadId);
     const project = yield* getProject(thread.projectId);
     yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
+    return thread;
+  });
+  const sendMessage = Effect.fn("Threads.send")(function* ({
+    threadId,
+    prompt,
+    model,
+  }: {
+    threadId: ThreadId;
+    prompt: string;
+    model?: string;
+  }) {
+    if (!prompt.trim()) return yield* problem("Enter a message.");
+    const thread = yield* verified(threadId);
     const current = yield* chat(threadId);
     const id = randomUUID();
     const save = (messages: ReadonlyArray<Message>, sessionId: string | undefined) =>
@@ -148,7 +154,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         lifetime,
         thread,
         prompt,
-        services.run,
+        (input) => services.run({ ...input, ...(model ? { model } : {}) }),
         save,
         database
           .insert(turns)
@@ -176,5 +182,5 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     requestId: string;
     allow: boolean;
   }) => chat(threadId).pipe(Effect.flatMap((current) => current.respond(requestId, allow)));
-  return { createThread, listThreads, watchThread, sendMessage, interrupt, respond };
+  return { verified, createThread, listThreads, watchThread, sendMessage, interrupt, respond };
 });
