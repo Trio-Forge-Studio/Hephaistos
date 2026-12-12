@@ -76,7 +76,10 @@ function addHistory() {
           text:
             index === 119
               ? "**Saved reply 119**\n\n~~~luau\nlocal counter = 1\n~~~\n\n" +
-                "For \\(n\\) samples, the mean is\n\n$$\\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i$$"
+                "For \\(n\\) samples, the mean is\n\n$$\\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i$$\n\n" +
+                '~~~mermaid\nflowchart LR\nA[Samples] --> B["$$\\frac{x}{n}$$"]\nclick A "https://example.org"\n~~~\n\n' +
+                "~~~mermaid\nerDiagram\nPLAYER ||--o{ ITEM : owns\n~~~\n\n" +
+                "~~~mermaid\nflowchart LR\nA[Missing bracket\n~~~\n\n**Still readable**"
               : "Saved reply " + index,
         },
         ...(index === 0 || index === 119

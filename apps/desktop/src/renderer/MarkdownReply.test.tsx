@@ -71,6 +71,38 @@ it("removes provisional formatting on stop and matches a reopened reply", () => 
   expect(renderToStaticMarkup(createReplyRenderer()(text, false))).toBe(final);
 });
 
+it.each(["```mermaid", "~~~Mermaid"])(
+  "waits for the closing %s fence before previewing",
+  (opening) => {
+    const render = createReplyRenderer();
+    const source = "flowchart LR\nA --> B";
+    const start = opening + "\n" + source;
+    for (const partial of [start, start + "\n" + opening.slice(0, 2)]) {
+      const html = renderToStaticMarkup(render(partial, true));
+      expect(html).not.toContain("reply-diagram");
+      expect(codeText(html)).toContain("A --&gt; B");
+    }
+    const closed = start + "\n" + opening.slice(0, 3);
+    expect(renderToStaticMarkup(render(closed, true))).toContain("reply-diagram");
+    const text = closed + "\n\n**After**";
+    const html = renderToStaticMarkup(render(text, true));
+    expect(html.match(/reply-diagram/g)).toHaveLength(1);
+    expect(html).toContain("<strong>After</strong>");
+    expect(html).toBe(renderToStaticMarkup(createReplyRenderer()(text, false)));
+  },
+);
+
+it("keeps an interrupted diagram as plain source after stopping and reopening", () => {
+  const render = createReplyRenderer();
+  const text = "~~~mermaid\nflowchart LR\nA --> B";
+  render(text, true);
+  const saved = renderToStaticMarkup(render(text, false));
+  expect(saved).toBe(renderToStaticMarkup(createReplyRenderer()(text, false)));
+  expect(saved).not.toContain("reply-diagram");
+  expect(saved).toContain("Copy code");
+  expect(codeText(saved)).toBe("flowchart LR\nA --&gt; B\n");
+});
+
 it("revisits completed blocks when a link definition arrives later", () => {
   const render = createReplyRenderer();
   const first = "[Read][guide]\n\nMore text";

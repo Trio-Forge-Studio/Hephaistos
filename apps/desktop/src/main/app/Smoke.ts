@@ -385,6 +385,22 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (!inline?.getBBox().width || !display?.querySelector("rect")?.getBBox().width ||
         display.getBBox().height <= inline.getBBox().height)
       throw new Error("The saved reply lost inline or display math");
+    await waitFor(() => log.querySelectorAll(".reply-diagram svg").length === 2 &&
+      log.textContent.includes("Couldn’t render diagram"));
+    const flow = log.querySelector(".pele-flowchart");
+    const schema = log.querySelector(".pele-er");
+    if (!flow?.querySelector("mfrac")?.getBoundingClientRect().width ||
+        !schema?.getBBox().width || !schema.textContent.includes("PLAYER") ||
+        log.querySelector(".reply-diagram :is(a, image, script, [href], [src])"))
+      throw new Error("The saved diagrams lost their math, schema or link restrictions");
+    if (!log.textContent.includes("A[Missing bracket") || !log.textContent.includes("Still readable"))
+      throw new Error("A malformed diagram hid the source or the following text");
+    const fence = flow.closest(".reply-diagram").parentElement;
+    const toggle = fence.querySelector("button");
+    toggle.click();
+    await waitFor(() => fence.querySelector("code")?.textContent.includes("A[Samples]"));
+    toggle.click();
+    await waitFor(() => flow.checkVisibility());
     await waitFor(()=>find('[aria-label="Thread usage"]')?.textContent==="110 tokens");
     const anchor = rows()[1];
     log.scrollTop = 100;
