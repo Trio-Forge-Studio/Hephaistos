@@ -7,7 +7,14 @@ import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { companionVersion, listenCompanion, StudioError, type StudioQuery } from "./Companion.ts";
-import { readOwner, prepareOwner, forgetOwner, readOptional, type Owner } from "./Ownership.ts";
+import {
+  records,
+  readOwner,
+  prepareOwner,
+  forgetOwner,
+  readOptional,
+  type Owner,
+} from "./Ownership.ts";
 
 export interface StudioOptions {
   readonly dataDirectory: string;
@@ -121,6 +128,7 @@ async function release(
   plugins: string,
   owner: Owner,
   forge: ReturnType<typeof commands>["forge"],
+  legacy = false,
 ) {
   const plugin = pluginPath(plugins, owner.sessionId);
   try {
@@ -129,16 +137,26 @@ async function release(
     if ((await readOptional(plugin))?.toString().startsWith(header(owner)))
       await rm(plugin, { force: true });
   }
-  await forgetOwner(home);
+  await forgetOwner(home, owner, legacy);
 }
 
-export async function recoverStudio(home: string, env: NodeJS.ProcessEnv) {
-  const owner = await readOwner(home);
-  if (!owner) return;
-  const { run, forge } = commands(owner.worktree, env);
-  if ((await run("bun", ["x", "forge", "--version"])).stdout.trim() !== "2.4.1")
-    throw new StudioError({ message: "Expected Forge 2.4.1" });
-  await release(home, pluginFolder(env), owner, forge);
+export async function recoverStudio(
+  home: string,
+  env: NodeJS.ProcessEnv,
+  active: ReadonlySet<string> = new Set(),
+) {
+  const results = await Promise.allSettled(
+    (await records(home)).map(async (file) => {
+      const owner = await readOwner(home, file);
+      if (!owner || active.has(owner.threadId)) return;
+      const { run, forge } = commands(owner.worktree, env);
+      if ((await run("bun", ["x", "forge", "--version"])).stdout.trim() !== "2.4.1")
+        throw new StudioError({ message: "Expected Forge 2.4.1" });
+      await release(home, pluginFolder(env), owner, forge, file === "studio-owner.json");
+    }),
+  );
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
 }
 
 export async function createStudio(options: StudioOptions) {
@@ -212,6 +230,8 @@ export async function createStudio(options: StudioOptions) {
           return error instanceof Error && "code" in error && error.code === "ESRCH";
         }
       },
+      capturePart: bridge.capturePart,
+      confirmPart: bridge.confirmPart,
       run: bridge.run,
       logs: bridge.logs,
       screenshot: bridge.screenshot,
@@ -229,13 +249,23 @@ export const scopedStudio = (options: StudioOptions) =>
     Effect.tryPromise({ try: () => createStudio(options), catch: wrap }),
     (studio) => Effect.promise(studio.close),
   ).pipe(
-    Effect.map(({ query, run, logs, screenshot, close: _close, ...metadata }) =>
-      Object.assign({}, metadata, {
-        run: (code: string) => Effect.tryPromise({ try: () => run(code), catch: wrap }),
-        logs: (limit?: number) => Effect.tryPromise({ try: () => logs(limit), catch: wrap }),
-        screenshot: () => Effect.tryPromise({ try: screenshot, catch: wrap }),
-        query: (request: StudioQuery) =>
-          Effect.tryPromise({ try: () => query(request), catch: wrap }),
-      }),
+    Effect.map(
+      ({
+        query,
+        run,
+        logs,
+        screenshot,
+        capturePart: _capturePart,
+        confirmPart: _confirmPart,
+        close: _close,
+        ...metadata
+      }) =>
+        Object.assign({}, metadata, {
+          run: (code: string) => Effect.tryPromise({ try: () => run(code), catch: wrap }),
+          logs: (limit?: number) => Effect.tryPromise({ try: () => logs(limit), catch: wrap }),
+          screenshot: () => Effect.tryPromise({ try: screenshot, catch: wrap }),
+          query: (request: StudioQuery) =>
+            Effect.tryPromise({ try: () => query(request), catch: wrap }),
+        }),
     ),
   );

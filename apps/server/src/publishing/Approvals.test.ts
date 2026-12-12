@@ -57,6 +57,7 @@ it.live(
         folder,
         branch: "main",
         title: "Test",
+        provider: "claude",
         baseCommit,
         createdAt,
       };

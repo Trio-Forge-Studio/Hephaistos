@@ -38,7 +38,7 @@ async function orphan() {
       const data = command === "status" ? status : { sessionId, status: "stopped" };
       return { stdout: JSON.stringify({ ok: true, data }) };
     });
-  return { home, worktree, plugin, plugins, recover, commands, status };
+  return { home, worktree, plugin, plugins, recover, commands, status, threadId };
 }
 
 test("restart stops only the recorded Forge session and removes only its plugin once", async () => {
@@ -68,8 +68,8 @@ test("a different Forge session is never stopped", async () => {
 });
 
 test("a modified record cannot authorize Forge or plugin removal", async () => {
-  const { home, recover, commands, plugin, status } = await orphan();
-  const path = join(home, "studio-owner.json");
+  const { home, recover, commands, plugin, status, threadId } = await orphan();
+  const path = join(home, "studio-owner-" + threadId + ".json");
   await writeFile(path, (await readFile(path, "utf8")).replace(status.sessionId, randomUUID()));
   await expect(recover()).rejects.toThrow("Cannot verify");
   expect(commands).toEqual([]);
@@ -133,5 +133,24 @@ test("the launch is recoverable before Forge opens Studio", async () => {
     }),
   ).rejects.toThrow("launch failed");
   expect(recorded).toBe(sessionId);
+  expect(await readOwner(home)).toBeUndefined();
+});
+
+test("recovery leaves another thread's active session and record intact", async () => {
+  const { home, commands } = await orphan();
+  const active = randomUUID();
+  const folder = join(home, "worktrees", active);
+  await mkdir(folder);
+  await (
+    await prepareOwner(home, active, folder)
+  )(randomUUID());
+  await recoverStudio(home, { USERPROFILE: home }, new Set([active]));
+  expect(commands).toEqual(["--version", "status", "down"]);
+  expect((await readOwner(home))?.threadId).toBe(active);
+});
+test("an M0 ownership file still recovers after migration", async () => {
+  const { home, threadId, recover } = await orphan();
+  await rename(join(home, "studio-owner-" + threadId + ".json"), join(home, "studio-owner.json"));
+  await recover();
   expect(await readOwner(home)).toBeUndefined();
 });

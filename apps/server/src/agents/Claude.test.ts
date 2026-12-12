@@ -1,12 +1,31 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ProjectId, ThreadId } from "@hephaistos/contracts";
+import { makeServices } from "../threads/Runtime.ts";
+import * as Memory from "../projects/Memory.ts";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, onTestFinished } from "vitest";
 
-import { ClaudeError, run, type AgentEvent, type AgentInput } from "./Claude.ts";
+import { ClaudeError, run } from "./Claude.ts";
+import type { AgentEvent, AgentInput } from "./Agent.ts";
 
 const query = vi.hoisted(() => vi.fn<(params: { prompt: string; options: Options }) => unknown>());
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({ query }));
-const result = { type: "result", subtype: "success", is_error: false, total_cost_usd: 0.125 };
+const result = {
+  type: "result",
+  subtype: "success",
+  is_error: false,
+  total_cost_usd: 0.125,
+  usage: {
+    input_tokens: 9,
+    cache_read_input_tokens: 41,
+    cache_creation_input_tokens: 3,
+    output_tokens: 7,
+  },
+};
 const token = "test-thread-credential";
 
 function fixture(frames: (options: Options) => AsyncIterable<unknown>) {
@@ -86,10 +105,10 @@ it("resumes in the worktree and reports successful edits once in result order", 
   expect(events).toEqual([
     { type: "session", sessionId: "session" },
     { type: "text", text: "editing [redacted]" },
-    { type: "tool", tool: "Write", id: "a" },
-    { type: "tool", tool: "Edit", id: "b" },
+    { type: "tool", tool: "Write", id: "a", detail: "a.ts" },
+    { type: "tool", tool: "Edit", id: "b", detail: "b.ts" },
     { type: "file", path: "b.ts", id: "b" },
-    { type: "cost", usd: 0.125 },
+    { type: "usage", usage: { input: 9, cached: 41, written: 3, output: 7, usd: 0.125 } },
   ]);
   expect(close).toHaveBeenCalledOnce();
 });
@@ -180,4 +199,103 @@ it.each([
   expect(failure.reason).toBe(reason);
   expect(JSON.stringify(failure)).not.toContain(token);
   expect(close).toHaveBeenCalledOnce();
+});
+
+it("streams a text block once and redacts a credential across chunks", async () => {
+  const { input, start, events } = fixture(async function* () {
+    for (const text of ["First " + token.slice(0, 5), token.slice(5) + " done"]) {
+      yield {
+        type: "stream_event",
+        event: { type: "content_block_delta", index: 1, delta: { type: "text_delta", text } },
+      };
+    }
+    yield { type: "stream_event", event: { type: "content_block_stop", index: 1 } };
+    yield {
+      type: "assistant",
+      message: { content: [{ type: "text", text: "First " + token + " done" }] },
+    };
+    yield result;
+  });
+  await Effect.runPromise(run({ ...input, effort: "high", fast: true }));
+  expect(start.mock.calls[0]?.[0].options).toMatchObject({
+    includePartialMessages: true,
+    effort: "high",
+    settings: { fastMode: true },
+  });
+  expect(events).toEqual([
+    { type: "text", text: "First " },
+    { type: "text", text: "[redacted] done" },
+    { type: "usage", usage: { input: 9, cached: 41, written: 3, output: 7, usd: 0.125 } },
+  ]);
+});
+
+it("gives a Claude reviewer the selected skills and index but refuses writes, commands and staging requests", async () => {
+  const home = await mkdtemp(join(tmpdir(), "hephaistos-claude-"));
+  onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
+  const projectId = ProjectId.make(randomUUID());
+  const memory = Memory.make(home);
+  const approved = vi.fn(async () => true);
+  const decisions: string[] = [];
+  const { start, input } = fixture(async function* ({ canUseTool }) {
+    if (!canUseTool) throw Error();
+    const tools = [
+      "Edit",
+      "Bash",
+      "mcp__hephaistos__memory_write",
+      "mcp__hephaistos__publish_request",
+      "mcp__hephaistos__memory_read",
+    ];
+    const replies = await Promise.all(
+      tools.map((tool) =>
+        canUseTool(tool, {}, { signal: input.signal, requestId: tool, toolUseID: tool }),
+      ),
+    );
+    decisions.push(...replies.map((reply) => reply?.behavior ?? "missing"));
+    yield result;
+  });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const services = yield* makeServices(home, [], memory);
+      yield* memory
+        .forProject(projectId)
+        .save(
+          { title: "Show the streak", body: "Private detail.", kind: "lesson" },
+          undefined,
+          "You",
+        );
+      yield* services.run({
+        thread: {
+          defaultModel: null,
+          id: ThreadId.make(randomUUID()),
+          projectId,
+          title: "Review",
+          provider: "claude",
+          folder: home,
+          branch: "test",
+          baseCommit: "test",
+          createdAt: "",
+          preset: {
+            provider: "claude",
+            name: "Review",
+            mode: "review",
+            prompt: "",
+            skills: ["game-verification"],
+          },
+        },
+        sessionId: undefined,
+        prompt: "Inspect the score.",
+        mode: "review",
+        ask: approved,
+        emit: () => {},
+      });
+    }).pipe(Effect.scoped),
+  );
+  expect(approved).toHaveBeenCalledOnce();
+  expect(decisions).toEqual(["deny", "deny", "deny", "deny", "allow"]);
+  const params = start.mock.calls[0]![0];
+  expect(params.options.tools).toEqual(["Read", "Glob", "Grep", "ToolSearch"]);
+  expect(params.prompt).toContain("Show the streak");
+  expect(params.prompt).not.toContain("Private detail.");
+  expect(params.prompt).toContain("game-verification/SKILL.md");
+  expect(params.prompt).toContain("Inspect the score.");
 });

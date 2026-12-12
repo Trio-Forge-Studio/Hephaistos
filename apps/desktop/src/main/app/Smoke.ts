@@ -274,11 +274,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   }
   if (game && !parent) {
     const log = find('[role="log"]');
-    const rows = () => log.querySelectorAll("p");
+    const rows = () => log.querySelectorAll("[data-message]");
     const count = rows().length;
     if (!log.textContent.includes("Saved reply 119") || log.textContent.includes("First prompt") ||
         log.scrollHeight - log.clientHeight - log.scrollTop > 1)
       throw new Error("The saved conversation did not open on its latest page");
+    await waitFor(()=>find('[aria-label="Thread usage"]')?.textContent==="110 tokens");
     const anchor = rows()[1];
     log.scrollTop = 100;
     const top = anchor.getBoundingClientRect().top;
@@ -288,7 +289,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Loading older messages moved the reading position");
     log.querySelector("button")?.click();
     await waitFor(() => log.textContent.includes("First prompt"));
-    if (rows().length !== 240) throw new Error("Missing or repeated messages");
+    if (rows().length !== 242) throw new Error("Missing or repeated messages");
+    if (!log.textContent.includes("Turn · 45 tokens") || !log.textContent.includes("Turn · 65 tokens")) throw new Error("Missing turn usage");
     const draft = find('[name="prompt"]');
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(draft,"Unsent draft");
     draft.dispatchEvent(new Event("input",{bubbles:true}));
@@ -314,16 +316,84 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => !find(modal));
   }
   if (game) {
+    const sidebar = label => [...document.querySelectorAll('nav[aria-label="Threads"] button')].find(node=>node.textContent===label);
+    const enter = (name,value) => {
+      const field = find('[name="'+name+'"]');
+      const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype,"value").set.call(field,value);
+      field.dispatchEvent(new Event("input",{bubbles:true}));
+    };
+    const choose = async (label,value)=>{
+      const trigger=find('[aria-label="'+label+'"]');
+      if(trigger.innerText.includes(value))return;
+      trigger.click();
+      await waitFor(()=>optionNamed(value));
+      optionNamed(value).click();
+      await waitFor(()=>!find('[role="option"]')&&trigger.textContent.includes(value));
+    };
+    await waitFor(()=>sidebar("Project memory"));
+    sidebar("Project memory").click();
+    await waitFor(()=>buttonWithText("New fact"));
+    if(parent){
+      buttonWithText("New fact").click();
+      await waitFor(()=>find('[name="factTitle"]'));
+      enter("factTitle","Counter rules");
+      enter("factBody","Increase once per click.");
+      buttonWithText("Save fact").click();
+    }
+    await waitFor(()=>find(modal)?.innerText.includes("Increase once per click."));
+    await closeDialog();
     if(parent) {
       await waitFor(()=>find('[name="threadName"]'));
+      const claudeTitle=find('[name="threadName"]');
+      fill(claudeTitle,"Project default");
+      claudeTitle.form.requestSubmit();
+      await waitFor(()=>find('[aria-label="Claude Code model"]')?.innerText.includes("smoke-claude"),120000);
+      find('button[aria-label="New thread"]').click();
+      await waitFor(()=>find('[name="threadName"]'));
+      const provider=find('[aria-label="Thread provider"]');
+      provider.click();
+      await waitFor(()=>optionNamed("Codex"));
+      optionNamed("Codex").click();
+      await waitFor(()=>provider.textContent.includes("Codex") && !find('[role="option"]'));
+      sidebar("Agent presets").click();
+      await waitFor(()=>buttonWithText("New preset"));
+      buttonWithText("New preset").click();
+      await waitFor(()=>find('[name="presetName"]'));
+      enter("presetName","Gameplay review");
+      await choose("Preset provider","Codex");
+      await choose("Preset effort","High");
+      await choose("Preset permissions","Review only");
+      enter("starter","Inspect the counter.");
+      find(modal+' input[type="checkbox"]').click();
+      buttonWithText("Save preset").click();
+      await waitFor(()=>buttonWithText("New preset"));
+      await closeDialog();
+      await waitFor(()=>find('[aria-label="Thread preset"]'));
+      await choose("Thread preset","Gameplay review");
       const title=find('[name="threadName"]');
       fill(title, "Counter updates");
       title.form.requestSubmit();
     }
     await waitFor(()=>find('[name="prompt"]')||find('[role="alert"]'),120000);
     if(!find('[name="prompt"]')||!document.body.innerText.includes("Counter updates")) throw new Error("Thread did not open: "+document.body.innerText.slice(0,400));
-    if (!find('[aria-label="Claude Code model"]').innerText.includes("smoke-claude")) throw new Error("Thread did not retain the project model");
+    if (find('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
     if (!parent && find('[name="prompt"]').value !== "Unsent draft") throw new Error("Lost the thread draft");
+    if(!find('[aria-label="Codex model"]')||!find('[aria-label="Reasoning effort"]'))throw new Error("Missing Codex thread controls");
+    await waitFor(()=>find('[aria-label="Permission mode"]')?.innerText.includes("Review only")&&find('[aria-label="Reasoning effort"]')?.innerText.includes("High"));
+    if(find('[name="prompt"]').value!==(parent?"Inspect the counter.":"Unsent draft"))throw new Error("Incorrect initial prompt");
+    if (!parent) {
+      await waitFor(()=>find('[aria-label="Thread usage"]')?.textContent === "110 tokens");
+    }
+    find('[aria-label="Thread changes"]').click();
+    await waitFor(()=>find(modal)?.innerText.includes("No changes yet."));
+    await closeDialog();
+    find('[aria-label="Map edits"]').click();
+    await waitFor(()=>find(modal+' [name="partName"]'));
+    enter("partName","Pier");
+    await waitFor(()=>find(modal+' [name="partName"]').value==="Pier" && find(modal).innerText.includes("Open Studio for this thread first."));
+    if(!buttonWithText("Start capture")?.disabled)throw new Error("Map capture needs a connected Studio");
+    await closeDialog();
     const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
     if(!button)throw new Error("Missing staging review action");
     button.click();

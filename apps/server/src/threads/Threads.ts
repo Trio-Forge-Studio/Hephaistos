@@ -1,8 +1,14 @@
+import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import {
+  AgentPreset,
+  UsageSummary,
   Message,
   Project,
+  type TurnOptions,
   type ProjectId,
   Thread,
   type ThreadError,
@@ -17,7 +23,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { Database } from "../persistence/Database.ts";
-import { projects, threads, turns } from "../persistence/schema.ts";
+import { projects, presets, threads, turns } from "../persistence/schema.ts";
 import { conversation, problem, type Run } from "./Conversation.ts";
 
 type Workspace = Pick<Thread, "folder" | "branch" | "baseCommit">;
@@ -44,6 +50,25 @@ const workspaceError = (error: Error) => problem(error.message);
 
 export const make = Effect.fn("Threads.make")(function* (services: Services) {
   const database = yield* Database;
+  const sqlite = yield* SqliteClient.SqliteClient;
+  const earlierUsage = Effect.fn("Threads.earlierUsage")(function* (id: ThreadId, before: string) {
+    const [row] = yield* sqlite`
+      WITH usage AS (
+        SELECT m.value ->> '$.usage.input' AS input, m.value ->> '$.usage.cached' AS cached,
+          m.value ->> '$.usage.written' AS written, m.value ->> '$.usage.output' AS output,
+          CASE WHEN m.value ->> '$.kind' = 'cost'
+            THEN CAST(substr(m.value ->> '$.text', 2) AS REAL)
+            ELSE m.value ->> '$.usage.usd' END AS usd
+        FROM turns t, json_each(t.result) m
+        WHERE t.threadId = ${id} AND (t.createdAt,t.rowid) < (
+          SELECT createdAt,rowid FROM turns WHERE id = ${before} AND threadId = ${id}
+        ) AND m.value ->> '$.kind' IN ('usage','cost')
+      )
+      SELECT total(input) AS input,total(cached) AS cached,total(written) AS written,total(output) AS output,
+        total(usd) AS usd,count(input) AS tokenTurns,count(usd) AS costTurns FROM usage
+    `;
+    return yield* Schema.decodeUnknownEffect(UsageSummary)(row);
+  }, Effect.mapError(storageError));
   const lifetime = yield* Effect.scope;
 
   const getProject = Effect.fn("Threads.project")(function* (id: ProjectId) {
@@ -74,15 +99,81 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     return thread;
   });
 
+  const findPresets = (projectId: ProjectId) =>
+    database
+      .select({ settings: presets.settings })
+      .from(presets)
+      .where(eq(presets.projectId, projectId))
+      .orderBy(presets.name)
+      .pipe(
+        Effect.map((rows) => rows.map((row) => row.settings)),
+        Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(AgentPreset))),
+        Effect.mapError(storageError),
+      );
+  const agentPresets = Effect.fn("Threads.presets")(function* ({
+    projectId,
+  }: {
+    projectId: ProjectId;
+  }) {
+    const project = yield* getProject(projectId);
+    const skills = yield* Effect.tryPromise({
+      try: async () => {
+        const entries = await readdir(join(project.folder, ".agents", "skills"), {
+          withFileTypes: true,
+        }).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return [];
+          throw error;
+        });
+        return entries
+          .filter((entry) => entry.isDirectory() && /^[a-z0-9][a-z0-9-]{0,80}$/.test(entry.name))
+          .map((entry) => entry.name)
+          .toSorted();
+      },
+      catch: () => problem("Could not list project skills."),
+    });
+    return { presets: yield* findPresets(projectId), skills };
+  });
+  const savePreset = Effect.fn("Threads.savePreset")(function* ({
+    projectId,
+    preset,
+  }: {
+    projectId: ProjectId;
+    preset: AgentPreset;
+  }) {
+    if (!preset.name.trim() || preset.name.trim() !== preset.name)
+      return yield* problem("Give this preset a name without surrounding spaces.");
+    const { skills } = yield* agentPresets({ projectId });
+    if (preset.skills.some((skill) => !skills.includes(skill)))
+      return yield* problem("This project no longer contains a selected skill.");
+    return yield* database
+      .insert(presets)
+      .values({ projectId, name: preset.name, settings: preset })
+      .onConflictDoUpdate({ target: [presets.projectId, presets.name], set: { settings: preset } })
+      .pipe(Effect.asVoid, Effect.mapError(storageError));
+  });
+  const deletePreset = ({ projectId, name }: { projectId: ProjectId; name: string }) =>
+    database
+      .delete(presets)
+      .where(and(eq(presets.projectId, projectId), eq(presets.name, name)))
+      .pipe(Effect.asVoid, Effect.mapError(storageError));
   const createThread = Effect.fn("Threads.create")(function* ({
     projectId,
     title,
+    provider = "claude",
+    presetName,
   }: {
+    provider?: Thread["provider"];
+    presetName?: string;
     projectId: ProjectId;
     title: string;
   }) {
     if (!title.trim()) return yield* problem("Give this thread a name.");
     const project = yield* getProject(projectId);
+    const preset = presetName
+      ? (yield* findPresets(projectId)).find((item) => item.name === presetName)
+      : null;
+    if (presetName && (!preset || preset.provider !== provider))
+      return yield* problem("Choose a current preset for this provider.");
     const id = ThreadId.make(randomUUID());
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
@@ -93,7 +184,9 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
           id,
           projectId,
           title: title.trim(),
-          defaultModel: project.defaultModel,
+          preset: preset ?? null,
+          provider,
+          defaultModel: provider === "claude" ? project.defaultModel : null,
           createdAt: new Date().toISOString(),
           ...tree,
         };
@@ -166,7 +259,12 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       .orderBy(desc(turns.createdAt), desc(sql`rowid`))
       .limit(1)
       .pipe(Effect.mapError(storageError));
-    return conversation(messages, last?.session ?? undefined, before);
+    return conversation(
+      messages,
+      last?.session ?? undefined,
+      before,
+      before ? yield* earlierUsage(id, before) : undefined,
+    );
   });
   const chats = yield* RcMap.make({ lookup: loadChat });
 
@@ -185,11 +283,10 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   const sendMessage = Effect.fn("Threads.send")(function* ({
     threadId,
     prompt,
-    model,
-  }: {
+    ...options
+  }: TurnOptions & {
     threadId: ThreadId;
     prompt: string;
-    model?: string;
   }) {
     if (!prompt.trim()) return yield* problem("Enter a message.");
     const thread = yield* verified(threadId);
@@ -214,7 +311,12 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         current.runTurn(
           thread,
           prompt,
-          (input) => services.run({ ...input, ...(model ? { model } : {}) }),
+          (input) =>
+            services.run({
+              ...input,
+              ...options,
+              mode: options.mode ?? thread.preset?.mode ?? "ask",
+            }),
           save,
           record,
         ),
@@ -263,6 +365,10 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       Effect.scoped,
     );
   return {
+    getProject,
+    agentPresets,
+    savePreset,
+    deletePreset,
     verified,
     createThread,
     listThreads,

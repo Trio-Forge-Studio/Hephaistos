@@ -84,7 +84,8 @@ const result = await runServer((connection, checkExpired) =>
       console.log("Created game and verified a separate thread worktree.");
       if (studio) {
         yield* client.openStudio({ threadId });
-        const [status] = yield* client.watchStudio().pipe(Stream.take(1), Stream.runCollect);
+        const [state] = yield* client.watchStudio().pipe(Stream.take(1), Stream.runCollect);
+        const status = state?.sessions.find((s) => s.threadId === threadId);
         assert.equal(status?.threadId, threadId);
         assert.equal(status?.phase, "ready");
         console.log(
@@ -127,8 +128,8 @@ const result = await runServer((connection, checkExpired) =>
       );
       const messages = replies.at(-1)!.messages;
       for (const message of messages)
-        if (message.kind === "tool" || message.kind === "cost" || message.kind === "error")
-          console.log(message.kind, message.text);
+        if (message.kind === "tool" || message.kind === "usage" || message.kind === "error")
+          console.log(message.kind, message.usage ?? message.text);
       assert(!messages.some((m) => m.kind === "error"));
       assert.equal(
         readFileSync(config, "utf8"),

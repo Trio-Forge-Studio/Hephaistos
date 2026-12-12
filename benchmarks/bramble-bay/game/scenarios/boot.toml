@@ -1,0 +1,21 @@
+format = 1
+summary = "A visitor joins Bramble Bay, sees Pippin and starts with an empty trust meter."
+
+[[step]]
+id = "pier-ready"
+timeout = 15
+wait_for = [
+  { server = 'workspace:FindFirstChild("BrambleBay") ~= nil and #game.Players:GetPlayers() > 0' },
+]
+
+[[step]]
+id = "hud-ready"
+timeout = 15
+wait_for = [{ text = "0 / 24", at = "PlayerGui.BrambleBay.Hud.Trust" }]
+expect = [
+  { server = 'workspace.BrambleBay.Pippin.Mouth:IsA("BasePart") and game.Players:GetPlayers()[1]:GetAttribute("Throws") == 0' },
+]
+
+[[step]]
+id = "feeding-view"
+screenshot = "boot"

@@ -1,0 +1,1 @@
+ALTER TABLE `threads` ADD `provider` text DEFAULT 'claude' NOT NULL;

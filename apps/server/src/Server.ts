@@ -1,3 +1,7 @@
+import * as MapEdits from "./threads/MapEdits.ts";
+import * as Memory from "./projects/Memory.ts";
+import * as Stream from "effect/Stream";
+import { changes } from "./threads/Changes.ts";
 import * as Crypto from "node:crypto";
 import * as Http from "node:http";
 import * as Path from "node:path";
@@ -25,22 +29,43 @@ export const layer = (
   dataDirectory: string,
   migrationsFolder: string,
   starter: Starter,
-  injected?: Threads.Services,
+  injected: {
+    threads?: Threads.Services;
+    studio?: Effect.Success<ReturnType<typeof StudioHost.make>>;
+  } = {},
 ) => {
   const databasePath = Path.join(dataDirectory, "hephaistos.sqlite");
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const sql = yield* SqliteClient.SqliteClient;
-      const studio = yield* StudioHost.make(dataDirectory);
+      const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory));
+      const maps = MapEdits.make(dataDirectory, studio.connected);
       const approvals = yield* Approvals.make(dataDirectory);
+      const memory = Memory.make(dataDirectory);
       const services =
-        injected ??
-        (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool]).pipe(Effect.orDie));
-      const { verified, ...threads } = yield* Threads.make(services);
+        injected.threads ??
+        (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool], memory).pipe(
+          Effect.orDie,
+        ));
+      const { verified, getProject, ...threads } = yield* Threads.make(services);
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
+        watchMemory: ({ projectId }) =>
+          Stream.unwrap(
+            getProject(projectId).pipe(
+              Effect.map((project) => memory.forProject(project.id).watch),
+            ),
+          ),
+        saveFact: ({ projectId, fact, previous }) =>
+          getProject(projectId).pipe(
+            Effect.flatMap((project) => memory.forProject(project.id).save(fact, previous, "You")),
+          ),
+        deleteFact: ({ projectId, previous }) =>
+          getProject(projectId).pipe(
+            Effect.flatMap((project) => memory.forProject(project.id).remove(previous)),
+          ),
         providerInfo: ({ provider, limits }) => Providers.info(provider, limits),
         providerLogin: ({ provider }) => Providers.login(provider),
         providerLogout: ({ provider }) => Providers.logout(provider),
@@ -48,10 +73,15 @@ export const layer = (
         declineReview: approvals.decline,
         watchReview: ({ threadId }) => approvals.watch(threadId),
         requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),
+        mapReview: ({ threadId, action }) =>
+          verified(threadId).pipe(Effect.flatMap((thread) => maps(thread, action))),
+        threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),
         watchStudio: () => studio.watch,
-        openStudio: ({ threadId }) =>
+        openStudio: ({ threadId, confirmLowMemory }) =>
           verified(threadId).pipe(
-            Effect.flatMap((thread) => studio.acquire({ threadId, folder: thread.folder })),
+            Effect.flatMap((thread) =>
+              studio.acquire({ threadId, folder: thread.folder }, confirmLowMemory),
+            ),
             Effect.asVoid,
           ),
         closeStudio: ({ threadId }) => studio.close(threadId),

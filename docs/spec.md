@@ -1,12 +1,14 @@
 # Hephaistos: product spec
 
-M0 is in progress. The Windows build has completed a real Claude edit, build and source check in a paired Studio. Staging publication still needs a human to approve an upload to a real staging place.
+M1 includes project presets, review permissions, per-thread usage, shared memory and reviewed additions to a thread’s Studio map. Threads support Claude Code and Codex, with a worktree and an on-demand Studio session per thread. On Windows, Claude Code and Codex resumed their Bramble Bay threads after a server restart, edited in parallel, built, and read matching source hashes from separate live Studios. The remaining M0 staging check needs a human to approve an upload to a real staging place.
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
 
 Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
 Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub removes the owned Studio session and companion before opening another Studio. It verifies source sync, edit-mode Luau, logs and a viewport capture.
+
+Use [Bramble Bay](../benchmarks/bramble-bay/README.md) to compare Wave 1 builds and exercise isolated worktrees on a playable game. `pnpm run benchmark` opens a separate desktop profile. `pnpm run benchmark:verify` tests a clean copy without sending any model prompts.
 
 ## What it is
 
@@ -61,7 +63,7 @@ The server owns product operations. UI requests and agent tools use the same ser
 
 ### Settings and usage
 
-Provider settings apply to all projects in the local profile. The desktop uses the pinned Codex app server and Claude Code CLI for local account status, sign-in and model discovery. Each provider owns its credentials. The provider panel saves display names, model visibility, favorites, ordering and custom IDs on this device. Favorites appear first. Fast mode labels reflect capabilities reported by the provider. Account changes and sign-out require confirmation because other apps can share the same CLI session. Claude Code uses the selected model on the next turn. Codex account and usage support precede its M1 thread runner.
+Provider settings apply to all projects in the local profile. The desktop uses the pinned Codex app server and Claude Code CLI for local account status, sign-in and model discovery. Each provider owns its credentials. The provider panel saves display names, model visibility, favorites, ordering and custom IDs on this device. Favorites appear first. Fast mode labels reflect capabilities reported by the provider. Account changes and sign-out require confirmation because other apps can share the same CLI session. Each new thread selects an enabled provider. The provider stays with its worktree and session across restarts. Existing threads use Claude Code. Model, reasoning effort and supported fast mode can change between turns. The changes preview compares tracked files against the thread’s base commit and lists untracked files.
 
 Ctrl+Shift+U opens Usage. Limits come from the connected accounts. Cost and Tokens summarize the selected providers’ local CLI sessions across projects. The server reads session files on demand and returns hourly token counts and model names. Conversation content stays out of these reports. Turning off usage access excludes that provider from new reports. The desktop shares account data between settings and limits, and shares each history period between cost and tokens. It keeps unused results for five minutes and refreshes results older than two minutes in the background on return. Refresh requests new data immediately.
 
@@ -78,7 +80,7 @@ A project is one game. It has:
 
 Open **Settings > Projects** to change a project's display name or icon. Renaming a project leaves its folder and thread worktrees in place. In **Choose icon**, search the Lucide catalog and select a preset color or use the last swatch for a custom color. You can also choose an emoji from the grid or paste one. **Save icon** applies the preview. **Choose file** imports a logo and saves a copy with the project record. **Reset** restores the folder icon.
 
-Each project can set a Claude Code model for new threads. A thread keeps the project default it started with, even after the project changes its default. If the project has no default or the model is unavailable, the composer uses the provider preference. You can choose a different model in the composer.
+Each project can set a model for new Claude Code threads. Codex threads ignore this setting. An explicit preset model takes priority over the project default. A thread keeps the project default it started with, even after the project changes its default. If the project has no default or the model is unavailable, the composer uses the provider preference. You can choose a different model in the composer.
 
 The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on Windows.
 
@@ -86,23 +88,27 @@ The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on 
 
 Each agent sits behind one adapter with these operations: start a thread, send a message, stream events (text, tool calls, file edits, cost), answer a permission request, interrupt, resume, and fork.
 
-| Agent       | Library                                     | Notes                                                                               |
-| ----------- | ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Claude Code | `@anthropic-ai/claude-agent-sdk`            | Runs the Claude Code binary. Loads skills, memory and MCP servers like Claude Code. |
-| Codex       | Codex SDK (`@openai/codex-sdk`, to confirm) | Runs the Codex CLI.                                                                 |
+| Agent       | Library                           | Notes                                                                                                                                                                                    |
+| ----------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `@anthropic-ai/claude-agent-sdk`  | Runs the Claude Code binary. Loads skills, memory and MCP servers like Claude Code.                                                                                                      |
+| Codex       | Pinned `@openai/codex` app-server | Uses stdio. The server exposes dynamic tools through the thread’s MCP gateway. The adapter disables Codex plugins and checks that no other MCP server is active before sending a prompt. |
 
-- **Presets.** A preset holds the model, the effort, the permission mode, the skills and a starting prompt, such as "new feature", "fix a failing scenario" or "review".
-- **Permissions.** A tool call that needs approval shows in the hub, not in a terminal.
+- **Presets.** Open Agent presets in the project sidebar. A preset saves the provider, model, reasoning effort, permission mode, selected game skills and starting prompt. Creating a thread takes a snapshot. Later changes or deletion leave existing threads intact. The starting prompt opens as an editable draft. The server reminds the agent which skills to read on every turn.
+- **Permissions.** Ask first is the default. Approvals belong to a single turn and expire when it stops. Review only denies edits, shell approval requests, builds, Studio tools, memory writes and publish requests. The gateway also rejects these tools for a review credential. Reviewers can inspect code and request memory reads. Change modes between turns. These controls govern agent tools and approvals. The hub still runs on the host.
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
+
+### Thread usage
+
+Each turn stores the provider’s reported token counts alongside its messages. The thread header totals fresh input, cache reads, cache writes and output across turns, including after a restart. Cost totals use only provider-reported USD, including the cost records from older Claude conversations. The Usage screen separately estimates local session costs at API rates.
 
 ### Memory
 
 Each project has a memory that both agents read and write. It uses the same shape as Claude Code's memory: one fact per Markdown file with front matter, plus one index file.
 
 - **Storage.** The files live in the hub's data folder for the project, not in the game repository, so private notes never reach a public repo.
-- **Reading.** The hub adds the index to each thread's instructions. The `memory` tools read a file and search the memory.
-- **Writing.** Agents write through the `memory` tools. The hub shows every change, and the user can edit or delete any fact.
+- **Reading.** Each turn receives the most recent 8,000 characters of index entries, newest first. The index contains titles, kinds and IDs. Agents request individual notes with `memory_read` and search titles and content with `memory_search`. The pinned Codex CLI registers tools at session creation. Codex sessions started before Wave 2 receive the index but need a new thread for the new tools.
+- **Writing.** The server takes the project from the active thread credential. An agent requests approval for `memory_write`, and the thread records a successful update. In Project memory, the user can search, add, edit and delete facts. The sidebar dialog shows the latest author and time. Updates and deletes require the current revision so concurrent writers cannot silently replace each other's changes. Each fact lives in a Markdown file under `projects/<project-id>/memory` in the app data folder. The server regenerates `MEMORY.md` from the facts.
 - **Kinds.** Decisions about the game, conventions, lessons from failed checks, and pointers to external resources.
 
 ### Tool gateway
@@ -128,6 +134,7 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 
 - **Start Studio on demand.** The first Studio tool call starts a session for the calling thread. Each session has a worktree, a place file, a Forge session, a Rojo server and port, and a companion connection. Keep the session open until the thread ends or the user closes it.
 - **Give each thread its own mutable state.** The server records the owning thread and session before launch and routes tool calls by that record. Scope process handles, build output, pairing data, and tool state to the session. Stage map exports separately for each worktree. The server acts only on Studios it started.
+- **Session ownership.** The server serializes Studio launches. Ready Studios serve their own threads concurrently. Recovery checks one signed record per thread against the worktree and Forge session. It skips active threads and recognizes the earlier single-session record. The initial launch threshold is 4.5 GiB free, allowing 3 GiB for Studio and 1.5 GiB for Windows. Below that threshold, automatic launches pause. The user can confirm a manual launch. Existing sessions keep running.
 - **Show each Studio.** The window identifies its project and thread. The UI shows each Studio's memory and the memory left, and warns before another launch when memory runs low. Two Studios ran together on the 15 GB laptop. With the NVIDIA shader cache cleared, one Studio used 2.1 to 2.9 GB of working set. [Memory findings](lessons.md#memory)
 - **Track processes through launch and quit.** Run Forge as `bun x forge` at the pinned version, outside the Windows job object that prevented detachment in the first Hephaistos. Record launches in progress so the supervisor can handle an interrupted launch. Stop owned sessions when the server shuts down.
 - **Report Studio updates.** If the Roblox installer interrupts a launch, show the update state and wait for recovery. [Studio launch findings](lessons.md#the-studio-loop)
@@ -144,7 +151,13 @@ For the prototype, confirm Forge readiness through that callback and companion r
 
 ### Studio map edits
 
-The worktree owns scripts and other code. In M1, the server stages supported Studio map edits outside the live worktree, then shows the diff before applying it. Never run whole-place syncback against a live worktree. A stale snapshot can replace newer worktree files. Record the source revision and file hashes. Report conflicts if affected files changed since the edit began. Keep the pending Studio edits available for review and leave conflicting files intact. Exports never write scripts or overwrite code. The map file format, lighting coverage, and terrain representation remain open. Research terrain separately before promising a round trip.
+The worktree owns scripts and other code. In M1, the server stages supported Studio map edits outside the live worktree, then shows the diff before applying it. Never run whole-place syncback against a live worktree. A stale snapshot can replace newer worktree files. Record the source revision and file hashes. Report conflicts if affected files changed since the edit began. Keep the pending Studio edits available for review and leave conflicting files intact. Exports never write scripts or overwrite code. Research terrain separately before promising a round trip.
+
+Wave 3 supports one new plain anchored block Part per review. Use a block without children, tags, attributes, joints, custom material variants or custom physics. New games and Bramble Bay mount `map/` at `Workspace.Map`. Existing projects need that mapping and `map/init.meta.json` with `ignoreUnknownInstances` set to `true`. In **Map edits**, choose a name before creating the part in the thread’s Studio. Capture reads the transform, size, color, material, collision, touch, query, shadow, transparency and reflectance properties. Review the proposed `map/<name>.model.json` diff and apply it or discard the review. Discard leaves Studio unchanged.
+
+Each thread keeps one pending review in the local app profile. Capture requires the original Studio session. A captured diff can be reopened after a restart. Apply checks the Git revision, project and map metadata hashes, and name availability. It only creates a new file. The original Studio session also checks the captured instance and properties. A changed block requires **Recapture** and a fresh review. On conflict the pending diff remains available.
+
+When Rojo sends the new file back to the original Studio, the companion checks the synced copy against the original. It removes the original from the scene in an undoable Studio operation only if it is unchanged and the two match. If it cannot confirm the handoff, the app reports the possible duplicate and keeps the approved file. Studio undo affects the scene only. Existing map file updates, deletions, lighting and terrain remain open.
 
 ### Toolchain manager
 
@@ -197,7 +210,7 @@ The hub is built on [Effect](https://effect.website) 4, in one pnpm monorepo. [t
 | Core            | Effect: services and layers, schemas, typed errors, config                                |
 | UI              | React, Tailwind CSS, and Effect atoms for state                                           |
 | Storage         | SQLite through `node:sqlite`, with Drizzle ORM on the Effect SQL client                   |
-| Agents          | The Claude Agent SDK, then the Codex SDK                                                  |
+| Agents          | The Claude Agent SDK and the Codex CLI app-server                                         |
 | Diagrams        | [Pele](https://github.com/obsidianmd/pele)                                                |
 | Code views      | [Pierre](https://github.com/pierrecomputer/pierre): highlights, diffs and trees           |
 
@@ -281,8 +294,7 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 ## Open decisions
 
-- Choose the Codex SDK or the CLI app-server protocol.
-- Choose a file format and conflict model for staged map edits and decide which lighting edits it supports.
+- Decide how to identify existing instances across renames and concurrent edits, and which lighting edits to support.
 - Research terrain capture, storage, and conflict handling before choosing a format.
 - Choose whether a reviewed thread branch merges in the hub or reaches the main branch through a pull request.
 - Decide whether to add an agent sandbox after the host workflow is in use.

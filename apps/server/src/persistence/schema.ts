@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import type { AgentPreset } from "@hephaistos/contracts";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const projects = sqliteTable("projects", {
   id: text().primaryKey(),
@@ -9,6 +10,18 @@ export const projects = sqliteTable("projects", {
   createdAt: text().notNull(),
 });
 
+export const presets = sqliteTable(
+  "presets",
+  {
+    projectId: text()
+      .notNull()
+      .references(() => projects.id),
+    name: text().notNull(),
+    settings: text({ mode: "json" }).$type<AgentPreset>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.name] })],
+);
+
 export const threads = sqliteTable(
   "threads",
   {
@@ -16,7 +29,11 @@ export const threads = sqliteTable(
     projectId: text()
       .notNull()
       .references(() => projects.id),
+    preset: text({ mode: "json" }).$type<AgentPreset>(),
     title: text().notNull(),
+    provider: text({ enum: ["claude", "codex"] })
+      .notNull()
+      .default("claude"),
     defaultModel: text(),
     folder: text().notNull().unique(),
     branch: text().notNull(),

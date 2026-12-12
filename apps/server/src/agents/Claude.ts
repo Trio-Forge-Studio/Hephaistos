@@ -2,56 +2,12 @@ import type { CanUseTool, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-export type AgentEvent =
-  | { type: "session"; sessionId: string }
-  | { type: "text"; text: string }
-  | { type: "tool"; tool: string; id: string }
-  | { type: "file"; path: string; id: string }
-  | { type: "cost"; usd: number };
-
-export interface AgentInput {
-  folder: string;
-  prompt: string;
-  sessionId?: string;
-  model?: string;
-  mcp: { url: string; token: string };
-  signal: AbortSignal;
-  onEvent: (event: AgentEvent) => void;
-  ask: (request: { tool: string; description: string }, signal: AbortSignal) => Promise<boolean>;
-}
-
+import { type AgentInput, output, validGateway } from "./Agent.ts";
+import { claudeEnvironment } from "./Binaries.ts";
 export class ClaudeError extends Schema.TaggedError<ClaudeError>()("ClaudeError", {
   reason: Schema.Literals(["cancelled", "gateway", "authentication", "turn", "sdk"]),
   message: Schema.String,
 }) {}
-
-export function claudeEnvironment() {
-  const keys = new Set([
-    "APPDATA",
-    "LOCALAPPDATA",
-    "USERPROFILE",
-    "HOME",
-    "PATH",
-    "PATHEXT",
-    "SYSTEMROOT",
-    "WINDIR",
-    "COMSPEC",
-    "TEMP",
-    "TMP",
-    "PROGRAMFILES",
-    "PROGRAMFILES(X86)",
-    "PROGRAMDATA",
-    "LANG",
-    "CLAUDE_CONFIG_DIR",
-    "CLAUDE_CODE_GIT_BASH_PATH",
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-  ]);
-  return Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => keys.has(key.toUpperCase())),
-  );
-}
 
 function permissions(
   input: AgentInput,
@@ -89,13 +45,24 @@ function permissions(
   };
 }
 
-function events(emit: AgentInput["onEvent"], clean: (value: string) => string) {
+function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<typeof output>) {
+  let streamed = "";
   const edits = new Map<string, string>();
   return (frame: SDKMessage) => {
     switch (frame.type) {
       case "system":
         if (frame.subtype === "init") emit({ type: "session", sessionId: clean(frame.session_id) });
         break;
+      case "stream_event": {
+        const event = frame.event;
+        if (event.type === "message_start") streamed = "";
+        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+          streamed += event.delta.text;
+          text(event.delta.text);
+        }
+        if (event.type === "content_block_stop") flush();
+        break;
+      }
       case "assistant":
         if (frame.error) {
           if (frame.error === "authentication_failed") {
@@ -104,10 +71,26 @@ function events(emit: AgentInput["onEvent"], clean: (value: string) => string) {
           break;
         }
         for (const block of frame.message.content) {
-          if (block.type === "text") emit({ type: "text", text: clean(block.text) });
+          if (block.type === "text") {
+            if (streamed.startsWith(block.text)) streamed = streamed.slice(block.text.length);
+            else emit({ type: "text", text: clean(block.text) });
+          }
           if (block.type !== "tool_use") continue;
-          emit({ type: "tool", tool: clean(block.name), id: clean(block.id) });
           const args = block.input;
+          const detail =
+            typeof args === "object" && args !== null
+              ? "command" in args
+                ? args.command
+                : "file_path" in args
+                  ? args.file_path
+                  : undefined
+              : undefined;
+          emit({
+            type: "tool",
+            tool: clean(block.name),
+            id: clean(block.id),
+            ...(typeof detail === "string" ? { detail: clean(detail).slice(0, 4000) } : {}),
+          });
           if (
             (block.name === "Write" || block.name === "Edit") &&
             typeof args === "object" &&
@@ -130,7 +113,17 @@ function events(emit: AgentInput["onEvent"], clean: (value: string) => string) {
         }
         break;
       case "result":
-        emit({ type: "cost", usd: frame.total_cost_usd });
+        flush();
+        emit({
+          type: "usage",
+          usage: {
+            input: frame.usage.input_tokens,
+            cached: frame.usage.cache_read_input_tokens ?? 0,
+            written: frame.usage.cache_creation_input_tokens ?? 0,
+            output: frame.usage.output_tokens,
+            usd: frame.total_cost_usd,
+          },
+        });
         if (frame.subtype !== "success" || frame.is_error) {
           throw new ClaudeError({
             reason: "turn",
@@ -148,36 +141,21 @@ export const run = (input: AgentInput) =>
       const signal = AbortSignal.any([fiber, input.signal]);
       signal.throwIfAborted();
       const { url, token } = input.mcp;
-      const endpoint = URL.parse(url);
-      if (
-        endpoint?.protocol !== "http:" ||
-        endpoint.hostname !== "127.0.0.1" ||
-        endpoint.username ||
-        endpoint.password ||
-        endpoint.search ||
-        endpoint.hash ||
-        !token
-      ) {
+      if (!validGateway(input.mcp)) {
         throw new ClaudeError({ reason: "gateway", message: "Invalid local tool gateway." });
       }
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
       signal.throwIfAborted();
-      const secrets = [
-        token,
+      const streamOutput = output(input, [
         process.env.ANTHROPIC_API_KEY,
         process.env.ANTHROPIC_AUTH_TOKEN,
         process.env.CLAUDE_CODE_OAUTH_TOKEN,
-      ];
-      const clean = (value: string) => {
-        for (const secret of secrets) {
-          if (secret) value = value.replaceAll(secret, "[redacted]");
-        }
-        return value;
-      };
+      ]);
+      const { clean } = streamOutput;
       const abortController = new AbortController();
       const cancel = () => abortController.abort();
       signal.addEventListener("abort", cancel, { once: true });
-      const consume = events(input.onEvent, clean);
+      const consume = events(input.onEvent, streamOutput);
       try {
         const stream = query({
           prompt: clean(input.prompt),
@@ -187,10 +165,13 @@ export const run = (input: AgentInput) =>
             ...(input.model ? { model: input.model } : {}),
             ...(input.sessionId === undefined ? {} : { resume: input.sessionId }),
             abortController,
+            includePartialMessages: true,
+            ...(input.effort ? { effort: input.effort } : {}),
             permissionMode: "default",
             canUseTool: permissions(input, abortController.signal, clean),
             settingSources: [],
             settings: {
+              ...(input.fast !== undefined ? { fastMode: input.fast } : {}),
               disableClaudeAiConnectors: true,
               disableAllHooks: true,
               permissions: { ask: ["Bash", "Write", "Edit", "mcp__hephaistos__*"] },
@@ -201,7 +182,10 @@ export const run = (input: AgentInput) =>
               append:
                 "Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the hephaistos MCP tools for builds and Studio operations. Only request staging publication when the user asks.",
             },
-            tools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
+            tools:
+              input.mode === "review"
+                ? ["Read", "Glob", "Grep", "ToolSearch"]
+                : ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
             strictMcpConfig: true,
             mcpServersDelivery: "initialize",
             mcpServers: {

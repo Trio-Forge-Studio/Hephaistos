@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import * as Schema from "effect/Schema";
 import { StudioError } from "./Companion.ts";
@@ -16,7 +16,12 @@ export type Owner = typeof Owner.Type;
 const decode = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ owner: Owner, signature: Schema.String })),
 );
-const record = (home: string) => join(home, "studio-owner.json");
+const record = (home: string, id: string) => join(home, "studio-owner-" + id + ".json");
+export async function records(home: string) {
+  return (await readdir(home)).filter(
+    (name) => name === "studio-owner.json" || /^studio-owner-[a-f0-9-]{36}\.json$/i.test(name),
+  );
+}
 const keyPath = (home: string) => join(home, "studio-owner.key");
 const sign = (key: Buffer, owner: Owner) =>
   createHmac("sha256", key).update(JSON.stringify(owner)).digest("hex");
@@ -39,11 +44,15 @@ async function identity(home: string, threadId: string, worktree: string) {
   return `${dir.dev}:${dir.ino}`;
 }
 
-export const hasOwner = async (home: string) => (await readOptional(record(home))) !== undefined;
+export const hasOwner = async (home: string) => (await records(home)).length > 0;
 
 export async function prepareOwner(home: string, threadId: string, worktree: string) {
   const directoryId = await identity(home, threadId, worktree);
-  if (await hasOwner(home)) throw new StudioError({ message: "Studio recovery is pending" });
+  if (
+    (await readOptional(record(home, threadId))) ||
+    (await readOptional(join(home, "studio-owner.json")))
+  )
+    throw new StudioError({ message: "Studio recovery is pending" });
   let key = await readOptional(keyPath(home));
   if (!key) {
     key = randomBytes(32);
@@ -53,7 +62,7 @@ export async function prepareOwner(home: string, threadId: string, worktree: str
   const pluginId = randomUUID();
   return async (sessionId: string) => {
     const owner = { threadId, sessionId, worktree, directoryId, pluginId };
-    const path = record(home);
+    const path = record(home, threadId);
     await writeFile(path + ".tmp", JSON.stringify({ owner, signature: sign(key, owner) }), {
       mode: 0o600,
     });
@@ -62,12 +71,15 @@ export async function prepareOwner(home: string, threadId: string, worktree: str
   };
 }
 
-export async function readOwner(home: string) {
-  const bytes = await readOptional(record(home));
+export async function readOwner(home: string, name?: string) {
+  const file = name ?? (await records(home))[0];
+  if (!file) return undefined;
+  const bytes = await readOptional(join(home, file));
   if (!bytes) return undefined;
   const { owner, signature } = decode(bytes.toString());
   const key = await readFile(keyPath(home));
   if (
+    (file !== "studio-owner.json" && join(home, file) !== record(home, owner.threadId)) ||
     key.length !== 32 ||
     signature !== sign(key, owner) ||
     owner.directoryId !== (await identity(home, owner.threadId, owner.worktree))
@@ -76,4 +88,5 @@ export async function readOwner(home: string) {
   return owner;
 }
 
-export const forgetOwner = (home: string) => rm(record(home), { force: true });
+export const forgetOwner = (home: string, owner: Owner, legacy: boolean) =>
+  rm(legacy ? join(home, "studio-owner.json") : record(home, owner.threadId), { force: true });

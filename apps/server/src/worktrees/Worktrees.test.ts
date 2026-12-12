@@ -8,6 +8,7 @@ import { ProjectId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 
+import { changes } from "../threads/Changes.ts";
 import { cleanup, create, verify, WorktreeError } from "./Worktrees.ts";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -52,6 +53,13 @@ it(
     expect(a.baseCommit).toBe(git(main, "rev-parse", "HEAD"));
     expect(a.branch).not.toBe(b.branch);
     writeFileSync(join(a.folder, "game.txt"), "thread");
+    writeFileSync(join(a.folder, "new.txt"), "untracked");
+    writeFileSync(join(a.folder, "ignored.txt"), "private");
+    const preview = await run(changes(a));
+    expect(preview).toContain("+thread");
+    expect(preview).toContain("new.txt");
+    expect(preview).not.toContain("ignored.txt");
+    expect(await run(changes(b))).toBe("");
     expect(readFileSync(join(b.folder, "game.txt"), "utf8")).toBe("base");
     expect(readFileSync(join(main, "game.txt"), "utf8")).toBe("dirty");
     expect(await run(verify({ ...first, worktree: { ...a } }))).toEqual(a);
