@@ -151,6 +151,7 @@ export function conversation(
         },
         ask,
       }).pipe(
+        Effect.withSpan(`Agent.turn.${thread.provider}`),
         Effect.tap((id) =>
           Effect.sync(() => {
             if (id) sessionId = id;

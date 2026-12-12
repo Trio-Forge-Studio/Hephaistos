@@ -164,6 +164,7 @@ export const make = Effect.fn("Gateway.make")(function* (
         const run = Effect.suspend(() => tool.run(grant.workspace, decoded.success));
         const result = params.name === "build" ? grant.buildLock.withPermits(1)(run) : run;
         return yield* result.pipe(
+          Effect.withSpan(`Gateway.tool.${params.name}`),
           Effect.tap((value) => Effect.sync(() => grant.observe?.(params.name, value))),
           Effect.map((value) => reply(toolResponse(value))),
           Effect.catchCause(() =>
