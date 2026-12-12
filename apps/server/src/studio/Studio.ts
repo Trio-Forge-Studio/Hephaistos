@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -110,6 +110,40 @@ const pluginPath = (plugins: string, sessionId: string) =>
   join(plugins, `Hephaistos-${sessionId}.lua`);
 const header = (owner: Owner) => "-- Hephaistos " + owner.pluginId + "\n";
 
+function iconPath(plugins: string, version: string, pluginId: string) {
+  return join(plugins, "..", "Versions", version, "content", `Hephaistos-${pluginId}.png`);
+}
+
+async function toolbarIcon(plugins: string, options: StudioOptions) {
+  const { env, pluginSource } = options;
+  if (!env.SystemRoot) return undefined;
+  const { stdout } = await execute(
+    join(env.SystemRoot, "System32", "reg.exe"),
+    ["query", String.raw`HKCU\Software\Classes\roblox-studio\shell\open\command`, "/ve"],
+    { windowsHide: true },
+  );
+  const executable = stdout.match(/"([^"]+\\RobloxStudioBeta\.exe)"/i)?.[1];
+  if (!executable) return undefined;
+  const version = basename(dirname(executable));
+  if (
+    !/^version-[a-f0-9]+$/i.test(version) ||
+    dirname(dirname(executable)).toLowerCase() !== join(plugins, "..", "Versions").toLowerCase()
+  )
+    return undefined;
+  const name = env["HEPHAISTOS_DEV_SERVER_URL"] ? "icon-dev.ico" : "icon.ico";
+  const ico = await readFile(join(dirname(pluginSource), "../desktop/resources", name));
+  const count = ico.readUInt16LE(4);
+  for (let i = 0; i < count; i++) {
+    const entry = 6 + i * 16;
+    if (ico[entry] !== 32 || ico[entry + 1] !== 32) continue;
+    const start = ico.readUInt32LE(entry + 12);
+    const png = ico.subarray(start, start + ico.readUInt32LE(entry + 8));
+    if (png.readUInt32BE(0) !== 0x89504e47) return undefined;
+    return { png, owner: { version, hash: createHash("sha256").update(png).digest("hex") } };
+  }
+  return undefined;
+}
+
 async function stop(forge: ReturnType<typeof commands>["forge"], sessionId: string) {
   const current = await forge("status");
   if (current === undefined) return;
@@ -136,6 +170,12 @@ async function release(
   } finally {
     if ((await readOptional(plugin))?.toString().startsWith(header(owner)))
       await rm(plugin, { force: true });
+    if (owner.icon) {
+      const path = iconPath(plugins, owner.icon.version, owner.pluginId);
+      const bytes = await readOptional(path);
+      if (bytes && createHash("sha256").update(bytes).digest("hex") === owner.icon.hash)
+        await rm(path, { force: true });
+    }
   }
   await forgetOwner(home, owner, legacy);
 }
@@ -187,7 +227,16 @@ export async function createStudio(options: StudioOptions) {
       : stop(forge, sessionId));
   };
   try {
-    ownerRecord = await record(sessionId);
+    const icon = await toolbarIcon(plugins, options).catch(() => undefined);
+    ownerRecord = await record(sessionId, icon?.owner);
+    let iconUri = "";
+    if (icon) {
+      const path = iconPath(plugins, icon.owner.version, ownerRecord.pluginId);
+      iconUri = await writeFile(path, icon.png, { flag: "wx" }).then(
+        () => "rbxasset://" + basename(path),
+        () => "",
+      );
+    }
     const marker = join(worktree, ".forge", "sessions", sessionId, "studio-marker.lua");
     const bridge = await listenCompanion((id) => {
       try {
@@ -205,7 +254,7 @@ export async function createStudio(options: StudioOptions) {
     await writeFile(
       pluginPath(plugins, sessionId),
       header(ownerRecord) +
-        `local endpoint = "${bridge.endpoint}"\nlocal secret = "${bridge.secret}"\nlocal isDev = ${isDev}\n${source}`,
+        `local endpoint = "${bridge.endpoint}"\nlocal secret = "${bridge.secret}"\nlocal isDev = ${isDev}\nlocal iconUri = "${iconUri}"\n${source}`,
       { flag: "wx" },
     );
     const up = await forge("up", "--studio", "--desktop", options.desktop ?? "user");

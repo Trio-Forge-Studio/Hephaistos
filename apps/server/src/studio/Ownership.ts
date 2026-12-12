@@ -11,6 +11,12 @@ const Owner = Schema.Struct({
   worktree: Schema.String,
   directoryId: Schema.String,
   pluginId: uuid,
+  icon: Schema.optionalKey(
+    Schema.Struct({
+      version: Schema.String.check(Schema.isPattern(/^version-[a-f0-9]+$/i)),
+      hash: Schema.String,
+    }),
+  ),
 });
 export type Owner = typeof Owner.Type;
 const decode = Schema.decodeUnknownSync(
@@ -60,8 +66,8 @@ export async function prepareOwner(home: string, threadId: string, worktree: str
   }
   if (key.length !== 32) throw new StudioError({ message: "Invalid Studio ownership key" });
   const pluginId = randomUUID();
-  return async (sessionId: string) => {
-    const owner = { threadId, sessionId, worktree, directoryId, pluginId };
+  return async (sessionId: string, icon?: Owner["icon"]) => {
+    const owner = { threadId, sessionId, worktree, directoryId, pluginId, ...(icon && { icon }) };
     const path = record(home, threadId);
     await writeFile(path + ".tmp", JSON.stringify({ owner, signature: sign(key, owner) }), {
       mode: 0o600,

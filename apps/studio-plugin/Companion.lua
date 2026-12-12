@@ -282,7 +282,7 @@ local function createWidget(session)
 	studio.ThemeChanged:Connect(refresh)
 
 	local toolbar = plugin:CreateToolbar("Hephaistos")
-	local button = toolbar:CreateButton("HephaistosStatus", "Show Hephaistos connection status", "", "Hephaistos")
+	local button = toolbar:CreateButton("HephaistosStatus", "Show Hephaistos connection status", iconUri, "Hephaistos")
 	button.ClickableWhenViewportHidden = true
 	button.Click:Connect(function()
 		widget.Enabled = not widget.Enabled
@@ -298,7 +298,6 @@ local function createWidget(session)
 		mark.Size = UDim2.fromOffset(32, 32)
 		mark.ImageContent = icon
 		mark.Parent = content
-		button.IconContent = icon
 	end
 end
 

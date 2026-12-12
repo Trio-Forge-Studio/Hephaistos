@@ -75,6 +75,18 @@ try {
     assert(Number.isSafeInteger(pid) && pid > 0);
     const owner = await readOwner(dataDirectory);
     assert(owner);
+    assert(owner.icon, "Missing toolbar icon record");
+    const icon = join(
+      user,
+      "AppData",
+      "Local",
+      "Roblox",
+      "Versions",
+      owner.icon.version,
+      "content",
+      `Hephaistos-${owner.pluginId}.png`,
+    );
+    await access(icon);
     const plugin = join(
       user,
       "AppData",
@@ -88,8 +100,11 @@ try {
     await recoverStudio(dataDirectory, env);
     assert.equal(await readOwner(dataDirectory), undefined);
     await assert.rejects(access(plugin), { code: "ENOENT" });
+    await assert.rejects(access(icon), { code: "ENOENT" });
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
-    console.log("Recovered after owner exit. Studio PID, plugin and ownership record gone.");
+    console.log(
+      "Recovered after owner exit. Studio PID, plugin, toolbar icon and ownership record gone.",
+    );
   }
   const studio = await createStudio(options);
   try {
