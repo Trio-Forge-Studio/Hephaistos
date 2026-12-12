@@ -52,9 +52,14 @@ async function workingSets(pids: number[]) {
 
 export const make = Effect.fn("StudioHost.make")(function* (
   dataDirectory: string,
-  available: typeof freemem = freemem,
-  sample: typeof workingSets = workingSets,
+  options: {
+    available?: typeof freemem;
+    sample?: typeof workingSets;
+    pluginSource?: string;
+    desktop?: "user" | "hidden";
+  } = {},
 ) {
+  const { available = freemem, sample = workingSets } = options;
   const guard = yield* Semaphore.make(1);
   const active = yield* Latch.make();
   const live = new Map<string, { session: Session; folder: string }>();
@@ -119,8 +124,11 @@ export const make = Effect.fn("StudioHost.make")(function* (
             threadId,
             env,
             worktree: workspace.folder,
-            pluginSource: Path.resolve(__dirname, "../../studio-plugin/Companion.lua"),
-            desktop: process.env["HEPHAISTOS_STUDIO_HIDDEN"] === "1" ? "hidden" : "user",
+            pluginSource:
+              options.pluginSource ?? Path.resolve(__dirname, "../../studio-plugin/Companion.lua"),
+            desktop:
+              options.desktop ??
+              (process.env["HEPHAISTOS_STUDIO_HIDDEN"] === "1" ? "hidden" : "user"),
           }),
         );
         live.set(threadId, { session, folder: workspace.folder });
@@ -244,5 +252,9 @@ export const make = Effect.fn("StudioHost.make")(function* (
         }),
     },
   ];
-  return { tools, acquire, close, watch: SubscriptionRef.changes(state) };
+  const connected = (threadId: string, folder: string) => {
+    const entry = live.get(threadId);
+    return entry && entry.folder === folder && !entry.session.exited() ? entry.session : undefined;
+  };
+  return { tools, acquire, close, connected, watch: SubscriptionRef.changes(state) };
 });

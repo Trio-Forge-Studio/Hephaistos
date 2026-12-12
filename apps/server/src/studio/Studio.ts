@@ -230,6 +230,8 @@ export async function createStudio(options: StudioOptions) {
           return error instanceof Error && "code" in error && error.code === "ESRCH";
         }
       },
+      capturePart: bridge.capturePart,
+      confirmPart: bridge.confirmPart,
       run: bridge.run,
       logs: bridge.logs,
       screenshot: bridge.screenshot,
@@ -247,13 +249,23 @@ export const scopedStudio = (options: StudioOptions) =>
     Effect.tryPromise({ try: () => createStudio(options), catch: wrap }),
     (studio) => Effect.promise(studio.close),
   ).pipe(
-    Effect.map(({ query, run, logs, screenshot, close: _close, ...metadata }) =>
-      Object.assign({}, metadata, {
-        run: (code: string) => Effect.tryPromise({ try: () => run(code), catch: wrap }),
-        logs: (limit?: number) => Effect.tryPromise({ try: () => logs(limit), catch: wrap }),
-        screenshot: () => Effect.tryPromise({ try: screenshot, catch: wrap }),
-        query: (request: StudioQuery) =>
-          Effect.tryPromise({ try: () => query(request), catch: wrap }),
-      }),
+    Effect.map(
+      ({
+        query,
+        run,
+        logs,
+        screenshot,
+        capturePart: _capturePart,
+        confirmPart: _confirmPart,
+        close: _close,
+        ...metadata
+      }) =>
+        Object.assign({}, metadata, {
+          run: (code: string) => Effect.tryPromise({ try: () => run(code), catch: wrap }),
+          logs: (limit?: number) => Effect.tryPromise({ try: () => logs(limit), catch: wrap }),
+          screenshot: () => Effect.tryPromise({ try: screenshot, catch: wrap }),
+          query: (request: StudioQuery) =>
+            Effect.tryPromise({ try: () => query(request), catch: wrap }),
+        }),
     ),
   );

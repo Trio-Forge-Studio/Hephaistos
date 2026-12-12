@@ -1,3 +1,4 @@
+import * as MapEdits from "./threads/MapEdits.ts";
 import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
 import { changes } from "./threads/Changes.ts";
@@ -28,18 +29,22 @@ export const layer = (
   dataDirectory: string,
   migrationsFolder: string,
   starter: Starter,
-  injected?: Threads.Services,
+  injected: {
+    threads?: Threads.Services;
+    studio?: Effect.Success<ReturnType<typeof StudioHost.make>>;
+  } = {},
 ) => {
   const databasePath = Path.join(dataDirectory, "hephaistos.sqlite");
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const sql = yield* SqliteClient.SqliteClient;
-      const studio = yield* StudioHost.make(dataDirectory);
+      const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory));
+      const maps = MapEdits.make(dataDirectory, studio.connected);
       const approvals = yield* Approvals.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
       const services =
-        injected ??
+        injected.threads ??
         (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool], memory).pipe(
           Effect.orDie,
         ));
@@ -68,6 +73,8 @@ export const layer = (
         declineReview: approvals.decline,
         watchReview: ({ threadId }) => approvals.watch(threadId),
         requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),
+        mapReview: ({ threadId, action }) =>
+          verified(threadId).pipe(Effect.flatMap((thread) => maps(thread, action))),
         threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),
         watchStudio: () => studio.watch,
         openStudio: ({ threadId, confirmLowMemory }) =>

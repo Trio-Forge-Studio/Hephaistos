@@ -29,37 +29,39 @@ const startAt = (directory?: string) =>
               prepare: () => Effect.void,
             },
             {
-              create: (project, id) =>
-                Effect.succeed({
-                  folder: Path.join(project.folder, id),
-                  branch: id,
-                  baseCommit: "test",
-                }),
-              verify: () => Effect.void,
-              discard: () => Effect.void,
-              run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
-                Effect.promise(async () => {
-                  emit({ kind: "tool", text: "Edit" });
-                  emit({
-                    kind: "assistant",
-                    text:
-                      thread.provider === "codex"
-                        ? [thread.provider, model, effort, fast].join(" ")
-                        : (sessionId ?? "First"),
-                  });
-                  if (await ask({ tool: "Edit", description: "config.ts" })) {
-                    emit({ kind: "assistant", text: " turn" });
+              threads: {
+                create: (project, id) =>
+                  Effect.succeed({
+                    folder: Path.join(project.folder, id),
+                    branch: id,
+                    baseCommit: "test",
+                  }),
+                verify: () => Effect.void,
+                discard: () => Effect.void,
+                run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
+                  Effect.promise(async () => {
+                    emit({ kind: "tool", text: "Edit" });
                     emit({
-                      kind: "usage",
-                      text: "Turn usage",
-                      usage:
-                        thread.provider === "claude"
-                          ? { input: 11, cached: 5, written: 2, output: 4, usd: 0.01 }
-                          : { input: 21, cached: 7, written: 0, output: 3 },
+                      kind: "assistant",
+                      text:
+                        thread.provider === "codex"
+                          ? [thread.provider, model, effort, fast].join(" ")
+                          : (sessionId ?? "First"),
                     });
-                  }
-                  return "Resumed";
-                }),
+                    if (await ask({ tool: "Edit", description: "config.ts" })) {
+                      emit({ kind: "assistant", text: " turn" });
+                      emit({
+                        kind: "usage",
+                        text: "Turn usage",
+                        usage:
+                          thread.provider === "claude"
+                            ? { input: 11, cached: 5, written: 2, output: 4, usd: 0.01 }
+                            : { input: 21, cached: 7, written: 0, output: 3 },
+                      });
+                    }
+                    return "Resumed";
+                  }),
+              },
             },
           ),
         ),

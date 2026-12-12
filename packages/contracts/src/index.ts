@@ -188,6 +188,20 @@ export const ReviewStatus = Schema.Struct({
   last: Schema.NullOr(Publication),
 });
 
+export const MapAction = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("read") }),
+  Schema.Struct({ type: Schema.Literal("begin"), name: Schema.String }),
+  Schema.Struct({ type: Schema.Literals(["capture", "discard", "apply"]), id: Schema.String }),
+]);
+export type MapAction = typeof MapAction.Type;
+export const MapReview = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  revision: Schema.String,
+  path: Schema.String,
+  diff: Schema.NullOr(Schema.String),
+});
+export type MapReview = typeof MapReview.Type;
 const thread = { threadId: ThreadId };
 const project = { projectId: ProjectId };
 
@@ -259,6 +273,11 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("sendMessage", {
     payload: { ...thread, prompt: Schema.NonEmptyString, ...TurnOptions.fields },
+    error: ThreadError,
+  }),
+  Rpc.make("mapReview", {
+    payload: { ...thread, action: MapAction },
+    success: Schema.NullOr(Schema.Union([MapReview, Schema.Struct({ warning: Schema.String })])),
     error: ThreadError,
   }),
   Rpc.make("threadChanges", { payload: thread, success: Schema.String, error: ThreadError }),

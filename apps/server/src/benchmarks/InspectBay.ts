@@ -1,36 +1,41 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { freemem } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import type { Thread } from "@hephaistos/contracts";
-import { createStudio } from "../studio/Studio.ts";
-import { launchWarning } from "../threads/StudioHost.ts";
+import * as Effect from "effect/Effect";
+import type { connect } from "@hephaistos/contracts/client";
+import { ThreadId, type Thread } from "@hephaistos/contracts";
+import { launchWarning, type make } from "../threads/StudioHost.ts";
+import { inspectMap } from "./InspectMap.ts";
 
-type Session = Awaited<ReturnType<typeof createStudio>>;
+type Host = Effect.Success<ReturnType<typeof make>>;
+type Session = NonNullable<ReturnType<Host["connected"]>>;
 
 export async function inspectBay(
-  home: string,
+  client: Effect.Success<ReturnType<typeof connect>>,
+  host: Host,
   codex: Thread,
   claude: Thread,
-  env: NodeJS.ProcessEnv,
   artifacts: string,
-  confirmLowMemory: boolean,
+  { confirmLowMemory, sequential }: { confirmLowMemory: boolean; sequential: boolean },
 ) {
-  const open = (thread: Thread) =>
-    createStudio({
-      dataDirectory: home,
-      threadId: thread.id,
-      worktree: thread.folder,
-      env,
-      pluginSource: resolve(import.meta.dirname, "../../../studio-plugin/Companion.lua"),
-      desktop: "hidden",
-    });
+  const open = async (thread: Thread) => {
+    await Effect.runPromise(client.openStudio({ threadId: thread.id, confirmLowMemory }));
+    const session = host.connected(thread.id, thread.folder);
+    assert(session && !host.connected(thread.id, thread === codex ? claude.folder : codex.folder));
+    return session;
+  };
+  const close = async (session: Session) => {
+    await Effect.runPromise(client.closeStudio({ threadId: ThreadId.make(session.threadId) }));
+    assert(session.exited(), "The managed Studio did not exit.");
+  };
   const first = await open(codex);
   try {
-    const parallel = launchWarning(freemem()) === null || confirmLowMemory;
+    const parallel = !sequential && (launchWarning(freemem()) === null || confirmLowMemory);
     if (!parallel) {
       await inspect(first, codex, artifacts);
+      await inspectMap(client, first, codex, claude);
       await close(first);
     }
     const second = await open(claude);
@@ -44,6 +49,7 @@ export async function inspectBay(
           inspect(second, claude, artifacts),
         ]);
         assert(pier !== nest, "Different Studio cameras returned identical viewports.");
+        await inspectMap(client, first, codex, claude, second);
       } else {
         await inspect(second, claude, artifacts);
       }
@@ -53,13 +59,8 @@ export async function inspectBay(
     if (parallel) await checkSource(first, codex);
     return parallel ? "parallel" : "sequential";
   } finally {
-    await close(first);
+    if (!first.exited()) await close(first);
   }
-}
-
-async function close(session: Session) {
-  await session.close();
-  assert(session.exited(), "The managed Studio did not exit.");
 }
 
 async function checkSource(session: Session, thread: Thread) {

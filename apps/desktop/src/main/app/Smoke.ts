@@ -297,6 +297,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     find('[aria-label="Thread changes"]').click();
     await waitFor(()=>find(modal)?.innerText.includes("No changes yet."));
     await closeDialog();
+    find('[aria-label="Map edits"]').click();
+    await waitFor(()=>find(modal+' [name="partName"]'));
+    enter("partName","Pier");
+    await waitFor(()=>find(modal+' [name="partName"]').value==="Pier" && find(modal).innerText.includes("Open Studio for this thread first."));
+    if(!buttonWithText("Start capture")?.disabled)throw new Error("Map capture needs a connected Studio");
+    await closeDialog();
     const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
     if(!button)throw new Error("Missing staging review action");
     button.click();
