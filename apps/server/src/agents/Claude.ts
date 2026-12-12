@@ -114,7 +114,16 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
         break;
       case "result":
         flush();
-        emit({ type: "cost", usd: frame.total_cost_usd });
+        emit({
+          type: "usage",
+          usage: {
+            input: frame.usage.input_tokens,
+            cached: frame.usage.cache_read_input_tokens ?? 0,
+            written: frame.usage.cache_creation_input_tokens ?? 0,
+            output: frame.usage.output_tokens,
+            usd: frame.total_cost_usd,
+          },
+        });
         if (frame.subtype !== "success" || frame.is_error) {
           throw new ClaudeError({
             reason: "turn",
@@ -173,7 +182,10 @@ export const run = (input: AgentInput) =>
               append:
                 "Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the hephaistos MCP tools for builds and Studio operations. Only request staging publication when the user asks.",
             },
-            tools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
+            tools:
+              input.mode === "review"
+                ? ["Read", "Glob", "Grep", "ToolSearch"]
+                : ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
             strictMcpConfig: true,
             mcpServersDelivery: "initialize",
             mcpServers: {

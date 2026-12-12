@@ -1,3 +1,4 @@
+import { ProjectTools, modes, efforts } from "./ProjectTools.tsx";
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   Project,
@@ -14,6 +15,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { memo, useRef, useState } from "react";
 
 import {
+  presetsAtom,
   changesAtom,
   studioAtom,
   conversationAtom,
@@ -24,6 +26,8 @@ import {
   threadsAtom,
 } from "./atoms.ts";
 import { draftMessage } from "./drafts.ts";
+import { threadUsage, usageLabel } from "./threadUsage.ts";
+import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { Select } from "./ui/select.tsx";
 import { allModels } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
@@ -37,7 +41,9 @@ const noProfile = Atom.make(AsyncResult.initial<ProviderInfo>());
 const selectedThread = Atom.family(() =>
   Atom.make<ThreadId | undefined>(undefined).pipe(Atom.keepAlive),
 );
-const turnSettings = Atom.family(() => Atom.make<TurnOptions>({}).pipe(Atom.keepAlive));
+const turnSettings = Atom.family(() =>
+  Atom.make<TurnOptions | undefined>(undefined).pipe(Atom.keepAlive),
+);
 
 function describe(cause: Cause.Cause<unknown>) {
   const reason = Cause.squash(cause);
@@ -50,7 +56,13 @@ export function Workspace({ project }: { readonly project: Project }) {
   const host = useAtomValue(studioAtom);
   const [choice, choose] = useState<Provider>("claude");
   const enabled = ids.filter((id) => prefs[id].enabled);
-  const provider = prefs[choice].enabled ? choice : enabled[0];
+  const [presetName, setPreset] = useState("");
+  const setups = useAtomValue(presetsAtom(project.id));
+  const presets = AsyncResult.isSuccess(setups)
+    ? setups.value.presets.filter((p) => prefs[p.provider].enabled)
+    : [];
+  const preset = presets.find((p) => p.name === presetName);
+  const provider = preset?.provider ?? (prefs[choice].enabled ? choice : enabled[0]);
   const list = threadsAtom(project.id);
   const threads = useAtomValue(list);
   const refresh = useAtomRefresh(list);
@@ -103,6 +115,7 @@ export function Workspace({ project }: { readonly project: Project }) {
         ))}
 
         {!current && <p className="px-2 text-muted">No threads yet.</p>}
+        <ProjectTools projectId={project.id} threads={threads.value} />
       </nav>
       {creating || !current ? (
         <div className="flex min-w-0 flex-1 items-center justify-center p-6">
@@ -113,7 +126,12 @@ export function Workspace({ project }: { readonly project: Project }) {
               if (busy || !title.trim() || !provider) return;
               setBusy(true);
               setError("");
-              const result = await create({ projectId: project.id, title, provider });
+              const result = await create({
+                projectId: project.id,
+                title,
+                provider,
+                ...(preset ? { presetName: preset.name } : {}),
+              });
               setBusy(false);
               if (Exit.isFailure(result)) {
                 setError(describe(result.cause));
@@ -123,6 +141,7 @@ export function Workspace({ project }: { readonly project: Project }) {
               refresh();
               setCreating(false);
               setTitle("");
+              setPreset("");
             }}
           >
             <h2 className="text-xl font-semibold">
@@ -142,6 +161,21 @@ export function Workspace({ project }: { readonly project: Project }) {
                 disabled={busy}
               />
             </label>
+            {presets.length > 0 && (
+              <div className="flex items-center justify-between">
+                <span>Preset</span>
+                <Select
+                  label="Thread preset"
+                  disabled={busy}
+                  value={preset?.name ?? ""}
+                  onValueChange={setPreset}
+                  items={[
+                    { value: "", label: "No preset" },
+                    ...presets.map((p) => ({ value: p.name, label: p.name })),
+                  ]}
+                />
+              </div>
+            )}
             {provider ? (
               <div className="flex items-center justify-between">
                 <span>Agent</span>
@@ -152,12 +186,19 @@ export function Workspace({ project }: { readonly project: Project }) {
                     value={provider}
                     items={enabled.map((id) => ({ value: id, label: names[id] }))}
                     onValueChange={choose}
-                    disabled={busy}
+                    disabled={busy || !!preset}
                   />
                 </div>
               </div>
             ) : (
               <p className="text-warning">Enable a provider in Settings to create a thread.</p>
+            )}
+            {preset && (
+              <p className="text-xs text-muted">
+                {preset.model || "Provider default"} · {preset.effort ?? "Auto"} effort ·{" "}
+                {preset.mode === "review" ? "Review only" : "Ask first"} · {preset.skills.length}{" "}
+                skills
+              </p>
             )}
             {error && (
               <p role="alert" className="text-red-300">
@@ -173,6 +214,48 @@ export function Workspace({ project }: { readonly project: Project }) {
         <Chat key={current.id} thread={current} />
       )}
     </div>
+  );
+}
+
+function ThreadUsage({ threadId }: { threadId: ThreadId }) {
+  const result = useAtomValue(conversationAtom(threadId));
+  if (!AsyncResult.isSuccess(result)) return null;
+  const usage = threadUsage(result.value.messages, result.value.earlierUsage);
+  if (!usage) return null;
+  const turns = (n: number) => n + (n === 1 ? " turn" : " turns");
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        delay={150}
+        className="shrink-0 tabular-nums hover:text-ink"
+        aria-label="Thread usage"
+      >
+        {usageLabel(usage, usage.tokenTurns > 0)}
+      </TooltipTrigger>
+      <TooltipContent>
+        <div className="font-medium">Thread usage</div>
+        {usage.tokenTurns > 0 && (
+          <>
+            <div className="text-muted">Tokens reported for {turns(usage.tokenTurns)}</div>
+            <dl className="my-1 grid grid-cols-2 gap-x-5 tabular-nums">
+              <dt>Fresh input</dt>
+              <dd className="text-right">{usage.input.toLocaleString()}</dd>
+              <dt>Cache read</dt>
+              <dd className="text-right">{usage.cached.toLocaleString()}</dd>
+              <dt>Cache write</dt>
+              <dd className="text-right">{usage.written.toLocaleString()}</dd>
+              <dt>Output</dt>
+              <dd className="text-right">{usage.output.toLocaleString()}</dd>
+            </dl>
+          </>
+        )}
+        <div className="text-muted">
+          {usage.usd === undefined
+            ? "Provider did not report a cost."
+            : "Cost reported for " + turns(usage.costTurns) + " · $" + usage.usd.toFixed(4)}
+        </div>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -220,7 +303,7 @@ function Prompt({
       name="prompt"
       aria-label={"Message " + name}
       value={draft}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => setDraft(event.target.value || (initial ? "" : undefined))}
       onKeyDown={(event) => {
         if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
           event.preventDefault();
@@ -282,7 +365,9 @@ function Chat({ thread }: { readonly thread: Thread }) {
   const threadId = thread.id;
   const pref = usePreferences()[thread.provider];
   const name = useProviderNames()[thread.provider];
-  const [settings, configure] = useAtom(turnSettings(thread.id));
+  const [configured, configure] = useAtom(turnSettings(thread.id));
+  const settings: TurnOptions = configured ?? thread.preset ?? {};
+  const mode = settings.mode ?? "ask";
   const [showChanges, setShowChanges] = useState(false);
   const providerProfile = useProviderAtom(thread.provider, false);
   const profile = useAtomValue(pref.enabled ? providerProfile : noProfile);
@@ -291,7 +376,8 @@ function Chat({ thread }: { readonly thread: Thread }) {
     (m) => !pref.hidden.includes(m.id),
   );
   const selected = options.find((m) => m.id === (settings.model ?? pref.preferred));
-  const model = selected?.id ?? "";
+  const unavailable = !!settings.model && !selected;
+  const model = settings.model ?? selected?.id ?? "";
   const fast = !!selected?.fast && !!settings.fast;
   const source = conversationAtom(threadId);
   const state = useAtomValue(source, (result) =>
@@ -308,7 +394,8 @@ function Chat({ thread }: { readonly thread: Thread }) {
   const send = useAtomSet(sendMessageAtom, { mode: "promiseExit" });
   const respond = useAtomSet(respondAtom, { mode: "promiseExit" });
   const stop = useAtomSet(interruptAtom, { mode: "promiseExit" });
-  const initial = "";
+  const empty = useAtomValue(source, (r) => AsyncResult.isSuccess(r) && !r.value.messages.length);
+  const initial = empty ? (thread.preset?.prompt ?? "") : "";
   const draft = draftMessage(threadId);
   const hasDraft = useAtomValue(draft, (value) => (value ?? initial).trim().length > 0);
   const setDraft = useAtomSet(draft);
@@ -335,8 +422,16 @@ function Chat({ thread }: { readonly thread: Thread }) {
       <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
         <div className="min-w-0">
           <h2 className="truncate font-medium">{thread.title}</h2>
-          <div className="truncate font-mono text-xs text-muted" title={thread.folder}>
-            {thread.branch.slice(0, 19)}
+          <div className="flex items-center gap-3 text-xs text-muted">
+            <span className="truncate font-mono" title={thread.folder}>
+              {thread.branch.slice(0, 19)}
+            </span>
+            {thread.preset && (
+              <span className="truncate" title={thread.preset.skills.join(", ")}>
+                {thread.preset.name}
+              </span>
+            )}
+            <ThreadUsage threadId={threadId} />
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -358,12 +453,13 @@ function Chat({ thread }: { readonly thread: Thread }) {
         name={name}
         working={running && !permission}
         pinnedRef={pinned}
+        mode={mode}
       />
       <form
         className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-5"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!pref.enabled || !hasDraft || pending || running) return;
+          if (!pref.enabled || unavailable || !hasDraft || pending || running) return;
           const prompt = new FormData(event.currentTarget).get("prompt");
           if (typeof prompt !== "string" || !prompt.trim()) return;
           pinned.current = true;
@@ -372,13 +468,14 @@ function Chat({ thread }: { readonly thread: Thread }) {
               send({
                 threadId,
                 prompt,
+                mode,
                 fast,
                 ...(settings.effort ? { effort: settings.effort } : {}),
                 ...(model ? { model } : {}),
               }),
             )
           )
-            setDraft((current) => ((current ?? initial) === prompt ? "" : current));
+            setDraft((current) => ((current ?? initial) === prompt ? undefined : current));
         }}
       >
         {permission && (
@@ -411,6 +508,11 @@ function Chat({ thread }: { readonly thread: Thread }) {
             {error}
           </p>
         )}
+        {pref.enabled && unavailable && (
+          <p role="status" className="text-xs text-warning">
+            The saved model is unavailable. Choose a different model or enable it in Settings.
+          </p>
+        )}
         <div className="rounded-2xl border border-edge bg-panel p-2.5 focus-within:border-ember/60">
           <Prompt threadId={threadId} initial={initial} name={name} />{" "}
           <div className="flex items-center justify-between">
@@ -422,9 +524,17 @@ function Chat({ thread }: { readonly thread: Thread }) {
                   label={name + " model"}
                   disabled={running || pending}
                   value={model}
-                  onValueChange={(id) => configure({ ...settings, model: id, fast: false })}
+                  onValueChange={(id) =>
+                    configure({
+                      mode,
+                      ...(settings.effort ? { effort: settings.effort } : {}),
+                      model: id,
+                      fast: false,
+                    })
+                  }
                   items={[
                     { value: "", label: name + " · Default" },
+                    ...(unavailable ? [{ value: model, label: model + " · Unavailable" }] : []),
                     ...options.map((m) => ({ value: m.id, label: m.name })),
                   ]}
                 />
@@ -434,14 +544,17 @@ function Chat({ thread }: { readonly thread: Thread }) {
                   disabled={running || pending}
                   value={settings.effort ?? "auto"}
                   onValueChange={(effort) =>
-                    configure(effort === "auto" ? { model, fast } : { ...settings, effort })
+                    configure({ mode, model, fast, ...(effort === "auto" ? {} : { effort }) })
                   }
-                  items={[
-                    { value: "auto", label: "Auto effort" },
-                    { value: "low", label: "Low" },
-                    { value: "medium", label: "Medium" },
-                    { value: "high", label: "High" },
-                  ]}
+                  items={efforts}
+                />
+                <Select
+                  label="Permission mode"
+                  variant="ghost"
+                  disabled={running || pending}
+                  value={mode}
+                  items={modes}
+                  onValueChange={(value) => configure({ ...settings, mode: value })}
                 />
                 {selected?.fast && (
                   <button
@@ -476,7 +589,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
               <button
                 type="submit"
                 className="primary"
-                disabled={!pref.enabled || !hasDraft || pending}
+                disabled={!pref.enabled || unavailable || !hasDraft || pending}
               >
                 <ArrowUp size={15} />
                 Send

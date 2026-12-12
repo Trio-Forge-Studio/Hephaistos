@@ -23,6 +23,18 @@ const tools = Schema.decodeUnknownSync(
     }),
   ),
 );
+const tokenCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const isUsage = Schema.is(
+  Schema.Struct({
+    total: Schema.Struct({ totalTokens: tokenCount }),
+    last: Schema.Struct({
+      inputTokens: tokenCount,
+      cachedInputTokens: tokenCount,
+      cacheWriteInputTokens: Schema.optionalKey(tokenCount),
+      outputTokens: tokenCount,
+    }),
+  }),
+);
 const content = Schema.decodeUnknownSync(
   Schema.Array(
     Schema.Union([
@@ -60,6 +72,8 @@ export async function exchange(
   const streamed = new Set<string>();
   let threadId: string | undefined;
   let turnId: string | undefined;
+  const usage = { input: 0, cached: 0, written: 0, output: 0 };
+  let lastTotal = 0;
   const changes = new Map<string, string>();
   const emit = input.onEvent;
   send({
@@ -221,6 +235,18 @@ export async function exchange(
       continue;
     }
     if (!ours) continue;
+    if (method === "thread/tokenUsage/updated" && isUsage(p.tokenUsage)) {
+      const { total, last } = p.tokenUsage;
+      const written = last.cacheWriteInputTokens ?? 0;
+      const fresh = last.inputTokens - last.cachedInputTokens - written;
+      if (total.totalTokens <= lastTotal || fresh < 0) continue;
+      lastTotal = total.totalTokens;
+      usage.input += fresh;
+      usage.written += written;
+      usage.cached += last.cachedInputTokens;
+      usage.output += last.outputTokens;
+      continue;
+    }
     const item = record(p.item);
     if (
       method === "item/agentMessage/delta" &&
@@ -264,6 +290,7 @@ export async function exchange(
       }
     } else if (method === "turn/completed") {
       flush();
+      if (lastTotal > 0) emit({ type: "usage", usage });
       if (record(p.turn).status !== "completed") throw failure("Codex did not complete this turn.");
       return;
     }

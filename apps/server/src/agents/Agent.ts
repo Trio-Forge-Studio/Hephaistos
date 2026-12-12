@@ -1,11 +1,11 @@
-import type { TurnOptions } from "@hephaistos/contracts";
+import type { TurnOptions, TurnUsage } from "@hephaistos/contracts";
 import type * as Effect from "effect/Effect";
 export type AgentEvent =
   | { type: "session"; sessionId: string }
   | { type: "text"; text: string }
   | { type: "tool"; tool: string; id: string; detail?: string }
   | { type: "file"; path: string; id: string }
-  | { type: "cost"; usd: number };
+  | { type: "usage"; usage: TurnUsage };
 
 export interface AgentInput extends TurnOptions {
   folder: string;

@@ -1,6 +1,6 @@
 # Hephaistos: product spec
 
-M1 Wave 1 is in progress. Threads support Claude Code and Codex, with a worktree and an on-demand Studio session per thread. On Windows, Claude Code and Codex resumed their Bramble Bay threads after a server restart, edited in parallel, built, and read matching source hashes from separate live Studios. The remaining M0 staging check needs a human to approve an upload to a real staging place.
+M1 Wave 2 adds project presets, review permissions, per-thread usage and shared memory. Staged Studio map edits are next. Threads support Claude Code and Codex, with a worktree and an on-demand Studio session per thread. On Windows, Claude Code and Codex resumed their Bramble Bay threads after a server restart, edited in parallel, built, and read matching source hashes from separate live Studios. The remaining M0 staging check needs a human to approve an upload to a real staging place.
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
 
@@ -89,18 +89,22 @@ Each agent sits behind one adapter with these operations: start a thread, send a
 | Claude Code | `@anthropic-ai/claude-agent-sdk`  | Runs the Claude Code binary. Loads skills, memory and MCP servers like Claude Code.                                                                                                      |
 | Codex       | Pinned `@openai/codex` app-server | Uses stdio. The server exposes dynamic tools through the thread’s MCP gateway. The adapter disables Codex plugins and checks that no other MCP server is active before sending a prompt. |
 
-- **Presets.** A preset holds the model, the effort, the permission mode, the skills and a starting prompt, such as "new feature", "fix a failing scenario" or "review".
-- **Permissions.** A tool call that needs approval shows in the hub, not in a terminal.
+- **Presets.** Open Agent presets in the project sidebar. A preset saves the provider, model, reasoning effort, permission mode, selected game skills and starting prompt. Creating a thread takes a snapshot. Later changes or deletion leave existing threads intact. The starting prompt opens as an editable draft. The server reminds the agent which skills to read on every turn.
+- **Permissions.** Ask first is the default. Approvals belong to a single turn and expire when it stops. Review only denies edits, shell approval requests, builds, Studio tools, memory writes and publish requests. The gateway also rejects these tools for a review credential. Reviewers can inspect code and request memory reads. Change modes between turns. These controls govern agent tools and approvals. The hub still runs on the host.
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
+
+### Thread usage
+
+Each turn stores the provider’s reported token counts alongside its messages. The thread header totals fresh input, cache reads, cache writes and output across turns, including after a restart. Cost totals use only provider-reported USD, including the cost records from older Claude conversations. The Usage screen separately estimates local session costs at API rates.
 
 ### Memory
 
 Each project has a memory that both agents read and write. It uses the same shape as Claude Code's memory: one fact per Markdown file with front matter, plus one index file.
 
 - **Storage.** The files live in the hub's data folder for the project, not in the game repository, so private notes never reach a public repo.
-- **Reading.** The hub adds the index to each thread's instructions. The `memory` tools read a file and search the memory.
-- **Writing.** Agents write through the `memory` tools. The hub shows every change, and the user can edit or delete any fact.
+- **Reading.** Each turn receives the most recent 8,000 characters of index entries, newest first. The index contains titles, kinds and IDs. Agents request individual notes with `memory_read` and search titles and content with `memory_search`. The pinned Codex CLI registers tools at session creation. Codex sessions started before Wave 2 receive the index but need a new thread for the new tools.
+- **Writing.** The server takes the project from the active thread credential. An agent requests approval for `memory_write`, and the thread records a successful update. In Project memory, the user can search, add, edit and delete facts. The sidebar dialog shows the latest author and time. Updates and deletes require the current revision so concurrent writers cannot silently replace each other's changes. Each fact lives in a Markdown file under `projects/<project-id>/memory` in the app data folder. The server regenerates `MEMORY.md` from the facts.
 - **Kinds.** Decisions about the game, conventions, lessons from failed checks, and pointers to external resources.
 
 ### Tool gateway

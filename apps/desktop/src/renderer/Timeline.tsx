@@ -1,3 +1,5 @@
+import type { PermissionMode } from "@hephaistos/contracts";
+import { usageLabel } from "./threadUsage.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { Terminal, FileCode2, ChevronRight } from "lucide-react";
@@ -63,7 +65,7 @@ const MessageRow = memo(function Entry({
     >
       {kind === "file" && <FileCode2 size={14} />}
       {kind === "cost" ? "Turn cost · " : ""}
-      {text}
+      {kind === "usage" && message.usage ? "Turn · " + usageLabel(message.usage) : text}
     </div>
   );
 });
@@ -100,11 +102,13 @@ export function Timeline({
   threadId,
   provider,
   name,
+  mode,
   working,
   pinnedRef,
 }: {
   provider: Provider;
   name: string;
+  mode: PermissionMode;
   readonly threadId: ThreadId;
   readonly working: boolean;
   readonly pinnedRef: RefObject<boolean>;
@@ -210,7 +214,11 @@ export function Timeline({
           <div className="flex flex-col items-center gap-3 pt-[12vh] text-center">
             <ProviderMark id={provider} size={32} />
             <h3 className="text-lg font-medium">What should {name} work on?</h3>
-            <span className="text-xs text-muted">Changes stay in this thread’s worktree.</span>
+            <span className="text-xs text-muted">
+              {mode === "review"
+                ? "Review only · Edits and elevated commands are blocked."
+                : "Changes stay in this thread’s worktree."}
+            </span>
           </div>
         )}
         {working && (

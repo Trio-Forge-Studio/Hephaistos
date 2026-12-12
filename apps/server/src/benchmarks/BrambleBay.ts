@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { ProjectError, type Thread } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import { hasOwner } from "../studio/Ownership.ts";
@@ -176,11 +177,41 @@ function seed(home: string, template: string, artifacts: string) {
     const binary = yield* io(() => readFile(place));
     assert(binary.byteLength > 0);
     const placeSha256 = createHash("sha256").update(binary).digest("hex");
+    const reviewer = {
+      name: "Inspect catches",
+      provider: "codex",
+      mode: "review",
+      effort: "high",
+      skills: ["game-verification"],
+      prompt: "Review the catch radius.",
+    } as const;
+    const builder = {
+      name: "Tune rewards",
+      provider: "claude",
+      mode: "ask",
+      effort: "medium",
+      skills: ["game-engineering"],
+      prompt: "Check the nest reward.",
+    } as const;
+    if (verify) {
+      for (const preset of [builder, reviewer])
+        yield* client.savePreset({ projectId: project.id, preset });
+    }
     const threadStart = performance.now();
     const [claude, codex] = yield* Effect.all(
       [
-        client.createThread({ projectId: project.id, title: "Nest rewards", provider: "claude" }),
-        client.createThread({ projectId: project.id, title: "Feeding and aim", provider: "codex" }),
+        client.createThread({
+          projectId: project.id,
+          title: "Nest rewards",
+          provider: "claude",
+          ...(verify ? { presetName: builder.name } : {}),
+        }),
+        client.createThread({
+          projectId: project.id,
+          title: "Feeding and aim",
+          provider: "codex",
+          ...(verify ? { presetName: reviewer.name } : {}),
+        }),
       ],
       { concurrency: "unbounded" },
     );
@@ -190,6 +221,23 @@ function seed(home: string, template: string, artifacts: string) {
     assert.notEqual(claude.folder, codex.folder);
     assert.notEqual(claude.branch, codex.branch);
     assert.equal(claude.baseCommit, codex.baseCommit);
+    if (verify) {
+      assert.deepEqual(saved.find((t) => t.id === claude.id)?.preset, builder);
+      assert.deepEqual(saved.find((t) => t.id === codex.id)?.preset, reviewer);
+      const note = yield* client.saveFact({
+        projectId: claude.projectId,
+        fact: {
+          title: "Unlock the nest",
+          kind: "decision",
+          body: "Catch three berries before collecting the egg.",
+        },
+      });
+      const [facts] = yield* client
+        .watchMemory({ projectId: codex.projectId })
+        .pipe(Stream.take(1), Stream.runCollect);
+      assert.deepEqual(facts, [note]);
+      console.log("Both presets and shared project memory verified.");
+    }
     const changes = (thread: Thread) => client.threadChanges({ threadId: thread.id });
     for (const thread of [claude, codex]) assert.equal(yield* changes(thread), "");
     const timings: Record<string, number> = { projectMs, baselineMs, threadsMs };
@@ -283,6 +331,7 @@ try {
       digest,
       measuredAt: new Date().toISOString(),
       verifiedWorktreeEdits: verify,
+      verifiedPresetsAndMemory: verify,
       studio,
       ...result,
     };

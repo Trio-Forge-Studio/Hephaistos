@@ -35,7 +35,19 @@ function addHistory() {
       "turn-" + index,
       index === 0 ? "First prompt" : "Prompt " + index,
       new Date(index).toISOString(),
-      JSON.stringify([{ id: String(index), kind: "assistant", text: "Saved reply " + index }]),
+      JSON.stringify([
+        { id: String(index), kind: "assistant", text: "Saved reply " + index },
+        ...(index === 0 || index === 119
+          ? [
+              {
+                id: "usage-" + index,
+                kind: "usage",
+                text: "Turn usage",
+                usage: { input: index === 0 ? 30 : 50, cached: 10, written: 0, output: 5 },
+              },
+            ]
+          : []),
+      ]),
     );
   }
   db.exec("COMMIT");

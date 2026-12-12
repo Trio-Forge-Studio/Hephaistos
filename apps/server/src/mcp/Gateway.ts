@@ -1,3 +1,4 @@
+import type { ProjectId } from "@hephaistos/contracts";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
@@ -11,6 +12,8 @@ import { HttpServerRequest as Request, HttpServerResponse as Response } from "ef
 import { build } from "./Build.ts";
 
 export interface Workspace {
+  readonly review?: boolean;
+  readonly projectId?: ProjectId;
   readonly threadId: string;
   readonly folder: string;
 }
@@ -30,6 +33,9 @@ export interface Tool {
   ) => Effect.Effect<ToolResult, Error>;
 }
 
+export function reviewTool(name: string) {
+  return name === "memory_read" || name === "memory_search";
+}
 const object = Schema.Record(Schema.String, Schema.Unknown);
 const isRequest = Schema.is(
   Schema.Struct({
@@ -142,11 +148,14 @@ export const make = Effect.fn("Gateway.make")(function* (
       case "ping":
         return reply({});
       case "tools/list":
-        return reply({ tools: Array.from(tools.values(), (tool) => tool.description) });
+        return reply({
+          tools: Array.from(tools.values(), (tool) => tool.description),
+        });
       case "tools/call": {
         if (!isCall(params)) return invalid();
         const tool = tools.get(params.name);
-        if (!tool) return rpcError(id, -32602, "Unknown tool");
+        if (!tool || (grant.workspace.review && !reviewTool(params.name)))
+          return rpcError(id, -32602, "Unknown tool");
         const args = params.arguments ?? {};
         if (Object.keys(args).some((key) => !Object.hasOwn(tool.parameters, key))) return invalid();
         const decoded = yield* tool.decode(args).pipe(Effect.result);
@@ -182,7 +191,7 @@ export const make = Effect.fn("Gateway.make")(function* (
       const revoked = Deferred.makeUnsafe<void>();
       grants.set(key, {
         observe,
-        workspace: Object.freeze({ threadId: workspace.threadId, folder: workspace.folder }),
+        workspace: Object.freeze({ ...workspace }),
         revoked,
         buildLock: Semaphore.makeUnsafe(1),
       });

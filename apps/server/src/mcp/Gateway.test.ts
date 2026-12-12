@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { ProjectId } from "@hephaistos/contracts";
+import * as Memory from "../projects/Memory.ts";
 import { readdirSync, cpSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -227,3 +231,81 @@ it.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(
     }),
   240_000,
 );
+
+it("shares durable memory only within a project and prevents stale changes and review writes", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hephaistos memory "));
+  onTestFinished(() => rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
+  const projectId = ProjectId.make(randomUUID());
+  const memory = Memory.make(home);
+  const store = memory.forProject(projectId);
+  await withGateway(memory.tools, async (gateway, folder) => {
+    const writer = gateway.issue({ projectId, threadId: "first", folder });
+    const second = gateway.issue({ projectId, threadId: "second", folder });
+    const reviewer = gateway.issue({ projectId, threadId: "third", folder, review: true });
+    const foreign = gateway.issue({
+      projectId: ProjectId.make(randomUUID()),
+      threadId: "other",
+      folder,
+    });
+    const note = {
+      title: 'Berries: "trust"',
+      kind: "decision",
+      body: "Bring three berries.\n---\nThen carry the egg.",
+    };
+    expect(await send(writer, call("memory_write", note))).toMatchObject({
+      result: { isError: false },
+    });
+    const [fact] = await Effect.runPromise(store.list);
+    expect(fact).toMatchObject({ ...note, author: "first" });
+    const { id, revision } = fact!;
+    const path = join(home, "projects", projectId, "memory");
+    expect(readFileSync(join(path, "MEMORY.md"), "utf8")).toContain(id);
+    expect(readFileSync(join(path, id + ".md"), "utf8")).toContain(note.body);
+    expect(await send(second, call("memory_search", { query: "THREE" }))).toMatchObject({
+      result: { structuredContent: { matches: [{ id }] } },
+    });
+    expect(await send(reviewer, call("memory_read", { id }))).toMatchObject({
+      result: { structuredContent: { fact } },
+    });
+    expect(await send(foreign, call("memory_read", { id }))).toMatchObject({
+      result: { isError: true },
+    });
+    expect(await send(foreign, call("memory_search", { query: "" }))).toMatchObject({
+      result: { structuredContent: { matches: [] } },
+    });
+    expect(await send(foreign, call("memory_write", { ...note, projectId }))).toMatchObject({
+      error: { code: -32602 },
+    });
+    expect(await send(writer, call("memory_read", { id: "../evil" }))).toMatchObject({
+      error: { code: -32602 },
+    });
+    expect(await send(reviewer, call("memory_write", note))).toMatchObject({
+      error: { code: -32602, message: "Unknown tool" },
+    });
+    expect(await send(reviewer, call("build"))).toMatchObject({
+      error: { code: -32602, message: "Unknown tool" },
+    });
+    const results = await Promise.all(
+      [writer, second].map((grant, i) =>
+        send(
+          grant,
+          call("memory_write", { ...note, body: "edit " + i, previous: { id, revision } }),
+        ),
+      ),
+    );
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ result: expect.objectContaining({ isError: false }) }),
+        expect.objectContaining({ result: expect.objectContaining({ isError: true }) }),
+      ]),
+    );
+    await expect(Effect.runPromise(store.remove({ id, revision }))).rejects.toThrow(/changed/);
+    const reopened = Memory.make(home);
+    const [fresh] = await Effect.runPromise(reopened.forProject(projectId).list);
+    expect(fresh?.body).toMatch(/^edit [01]$/);
+    expect(await Effect.runPromise(reopened.instructions(projectId))).toContain(id);
+    await Effect.runPromise(reopened.forProject(projectId).remove(fresh!));
+    expect(await Effect.runPromise(store.list)).toEqual([]);
+    expect(readFileSync(join(path, "MEMORY.md"), "utf8")).not.toContain(id);
+  });
+});

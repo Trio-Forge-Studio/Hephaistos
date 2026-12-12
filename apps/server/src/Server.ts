@@ -1,3 +1,5 @@
+import * as Memory from "./projects/Memory.ts";
+import * as Stream from "effect/Stream";
 import { changes } from "./threads/Changes.ts";
 import * as Crypto from "node:crypto";
 import * as Http from "node:http";
@@ -35,13 +37,30 @@ export const layer = (
       const sql = yield* SqliteClient.SqliteClient;
       const studio = yield* StudioHost.make(dataDirectory);
       const approvals = yield* Approvals.make(dataDirectory);
+      const memory = Memory.make(dataDirectory);
       const services =
         injected ??
-        (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool]).pipe(Effect.orDie));
-      const { verified, ...threads } = yield* Threads.make(services);
+        (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool], memory).pipe(
+          Effect.orDie,
+        ));
+      const { verified, getProject, ...threads } = yield* Threads.make(services);
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
+        watchMemory: ({ projectId }) =>
+          Stream.unwrap(
+            getProject(projectId).pipe(
+              Effect.map((project) => memory.forProject(project.id).watch),
+            ),
+          ),
+        saveFact: ({ projectId, fact, previous }) =>
+          getProject(projectId).pipe(
+            Effect.flatMap((project) => memory.forProject(project.id).save(fact, previous, "You")),
+          ),
+        deleteFact: ({ projectId, previous }) =>
+          getProject(projectId).pipe(
+            Effect.flatMap((project) => memory.forProject(project.id).remove(previous)),
+          ),
         providerInfo: ({ provider, limits }) => Providers.info(provider, limits),
         providerLogin: ({ provider }) => Providers.login(provider),
         providerLogout: ({ provider }) => Providers.logout(provider),
