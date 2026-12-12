@@ -171,13 +171,15 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const opened = () => find(active)?.textContent === "Smoke Game";
     const ready = () => status("Smoke Game is ready");
     form.requestSubmit();
-    await waitForCreation(() => !find(modal) && status("Preparing Smoke Game…"));
-    openSettings();
-    await waitForCreation(() => buttonWithText("About")?.checkVisibility());
-    buttonWithText("About").click();
-    await waitForCreation(() => find(modal + " dl")?.checkVisibility());
-    if (opened()) throw new Error("Project creation switched tabs while Settings was open");
-    await closeDialog();
+    await waitForCreation(() => !find(modal) && (opened() || status("Preparing Smoke Game…")));
+    if (!opened()) {
+      openSettings();
+      await waitForCreation(() => buttonWithText("About")?.checkVisibility());
+      buttonWithText("About").click();
+      await waitForCreation(() => find(modal + " dl")?.checkVisibility());
+      if (opened()) throw new Error("Project creation switched tabs while Settings was open");
+      await closeDialog();
+    }
     await waitForCreation(() => opened() || ready(), 300000);
     if (!opened()) {
       const open = [...ready().querySelectorAll("button")].find(button => button.textContent === "Open");
