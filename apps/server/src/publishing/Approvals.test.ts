@@ -51,6 +51,7 @@ it.live(
       const threadId = ThreadId.make(randomUUID());
       const createdAt = new Date().toISOString();
       const thread: Thread = {
+        defaultModel: null,
         id: threadId,
         projectId,
         folder,

@@ -3,6 +3,8 @@ import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 export const projects = sqliteTable("projects", {
   id: text().primaryKey(),
   name: text().notNull(),
+  icon: text({ mode: "json" }).notNull().default({ kind: "automatic" }),
+  defaultModel: text(),
   folder: text().notNull().unique(),
   createdAt: text().notNull(),
 });
@@ -15,6 +17,7 @@ export const threads = sqliteTable(
       .notNull()
       .references(() => projects.id),
     title: text().notNull(),
+    defaultModel: text(),
     folder: text().notNull().unique(),
     branch: text().notNull(),
     baseCommit: text().notNull(),

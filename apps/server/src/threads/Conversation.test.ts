@@ -29,6 +29,7 @@ it.effect(
           id: ThreadId.make(randomUUID()),
           projectId: ProjectId.make("game"),
           title: "Test",
+          defaultModel: null,
           folder: "game",
           branch: "main",
           baseCommit: "test",

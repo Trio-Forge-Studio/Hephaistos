@@ -6,13 +6,72 @@ import { Rpc, RpcGroup } from "effect/rpc";
 export const ProjectId = Schema.String.pipe(Schema.brand("ProjectId"));
 export type ProjectId = typeof ProjectId.Type;
 
+export const projectSymbols = [
+  "Box",
+  "Gamepad2",
+  "Rocket",
+  "Castle",
+  "Crown",
+  "Trophy",
+  "Gem",
+  "Coins",
+  "Flame",
+  "Zap",
+  "Star",
+  "Heart",
+  "Leaf",
+  "Trees",
+  "Mountain",
+  "Moon",
+  "Sun",
+  "Snowflake",
+  "Cat",
+  "Fish",
+  "Bird",
+  "Ghost",
+  "Bot",
+  "Bug",
+  "Puzzle",
+  "Dice5",
+  "Car",
+  "Flag",
+  "Target",
+  "WandSparkles",
+] as const;
+export const ProjectIcon = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("automatic") }),
+  Schema.Struct({ kind: Schema.Literal("lucide"), name: Schema.Literals(projectSymbols) }),
+  Schema.Struct({
+    kind: Schema.Literal("logo"),
+    src: Schema.String.check(
+      Schema.isMaxLength(32768),
+      Schema.isPattern(
+        /^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABA[A-Za-z0-9+/]+={0,2}$/,
+      ),
+    ),
+  }),
+]);
+export type ProjectIcon = typeof ProjectIcon.Type;
+
 export const Project = Schema.Struct({
   id: ProjectId,
   name: Schema.NonEmptyString,
+  icon: ProjectIcon,
+  defaultModel: Schema.NullOr(ModelId),
   folder: Schema.NonEmptyString,
   createdAt: Schema.String,
 });
 export type Project = typeof Project.Type;
+
+export const projectNameLimit = 255;
+export const ProjectSettings = Schema.Struct({
+  name: Schema.optionalKey(
+    Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(projectNameLimit)),
+  ),
+  icon: Schema.optionalKey(ProjectIcon),
+  defaultModel: Schema.optionalKey(Project.fields.defaultModel),
+});
+export type ProjectSettings = typeof ProjectSettings.Type;
 
 export const NewProject = Schema.Struct({
   name: Schema.String,
@@ -41,6 +100,7 @@ export const Thread = Schema.Struct({
   id: ThreadId,
   projectId: ProjectId,
   title: Schema.NonEmptyString,
+  defaultModel: Schema.NullOr(ModelId),
   folder: Schema.NonEmptyString,
   branch: Schema.NonEmptyString,
   baseCommit: Schema.NonEmptyString,
@@ -193,6 +253,10 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("serverInfo", { success: ServerInfo }),
   Rpc.make("createProject", { payload: NewProject, success: Project, error: ProjectError }),
+  Rpc.make("updateProject", {
+    payload: { ...project, settings: ProjectSettings },
+    error: ProjectError,
+  }),
   Rpc.make("listProjects", { success: Schema.Array(Project) }),
 );
 
