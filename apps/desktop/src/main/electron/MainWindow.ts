@@ -33,6 +33,10 @@ export class MainWindow extends Context.Service<
       MainWindow,
       Effect.gen(function* () {
         const paths = yield* AppPaths;
+        const isDev = Option.isSome(options.devServerUrl);
+        if (process.platform === "win32" && isDev) {
+          Electron.app.setAppUserModelId("studio.trioforge.hephaistos.dev");
+        }
         let current: Electron.BrowserWindow | undefined;
 
         const rendererUrl = Option.getOrElse(
@@ -56,6 +60,7 @@ export class MainWindow extends Context.Service<
             backgroundColor: dark ? "#000000" : "#ffffff",
             ...(process.platform === "win32"
               ? {
+                  icon: isDev ? paths.devIconPath : paths.iconPath,
                   titleBarStyle: "hidden",
                   titleBarOverlay: captionOverlay(dark ? "#fafafa" : "#131313"),
                 }
