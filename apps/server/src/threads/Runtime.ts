@@ -46,8 +46,10 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   if ((smoke === "1" || smoke === "reopen") && process.env.HEPHAISTOS_SMOKE_DIR) {
     return {
       ...worktrees,
-      generateTitle: (provider) =>
-        Effect.succeed(provider === "claude" ? "Project default" : "Counter updates"),
+      generateTitle: (provider, _project, _prompt, model?: string) =>
+        Effect.succeed(
+          provider === "claude" && model === "smoke-claude" ? "Counter updates" : "Project default",
+        ),
       run: ({ emit }) =>
         Effect.sync(() => {
           emit({ kind: "assistant", text: "Counter ready" });
@@ -58,8 +60,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
   return {
     ...worktrees,
-    generateTitle: (provider, project, prompt) =>
-      providers[provider].generateTitle(dataDirectory, project, prompt),
+    generateTitle: (provider, project, prompt, model?: string) =>
+      providers[provider].generateTitle(dataDirectory, project, prompt, model),
     run: ({ thread, prompt, sessionId, emit, ask, ...options }) =>
       Effect.gen(function* () {
         const review = options.mode === "review";

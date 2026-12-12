@@ -23,6 +23,7 @@ export interface AgentAdapter {
     dataDirectory: string,
     project: string,
     prompt: string,
+    model?: string,
   ) => Effect.Effect<string, Error>;
 }
 

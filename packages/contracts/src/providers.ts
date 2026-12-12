@@ -6,6 +6,8 @@ export type Provider = typeof Provider.Type;
 export const ModelId = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._:/+[\]-]{0,127}$/),
 );
+export const TextModel = Schema.Struct({ provider: Provider, model: ModelId });
+export type TextModel = typeof TextModel.Type;
 export const Model = Schema.Struct({
   id: ModelId,
   name: Schema.String,

@@ -7,6 +7,8 @@ import {
   Project,
   type ProjectId,
   type Provider,
+  type StartThreadInput,
+  type TextModel,
   Thread,
   type ThreadError,
   ThreadId,
@@ -28,7 +30,7 @@ import { projects, threads, turns } from "../persistence/schema.ts";
 import { conversation, problem, type Run } from "./Conversation.ts";
 
 type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string };
-type FirstTurn = { projectId: ProjectId; provider: Provider } & TurnInput;
+type FirstTurn = { projectId: ProjectId } & StartThreadInput;
 type Workspace = Pick<Thread, "folder" | "branch" | "baseCommit">;
 export interface Services {
   readonly create: (
@@ -53,6 +55,7 @@ export interface Services {
     provider: Provider,
     projectName: string,
     prompt: string,
+    model?: string,
   ) => Effect.Effect<string, Error>;
 }
 
@@ -286,9 +289,10 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     thread: Thread,
     project: Project,
     prompt: string,
+    textModel?: TextModel,
   ) {
     const result = yield* services
-      .generateTitle(thread.provider, project.name, prompt)
+      .generateTitle(textModel?.provider ?? thread.provider, project.name, prompt, textModel?.model)
       .pipe(Effect.timeout("30 seconds"));
     const title = shortTitle(result);
     if (!title || title === "New thread") return;
@@ -308,8 +312,9 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   const prepareThread = Effect.fn("Threads.prepare")(function* ({
     projectId,
     provider = "claude",
+    textModel,
     ...input
-  }: PreparedThread | FirstTurn) {
+  }: (PreparedThread & { textModel?: never }) | FirstTurn) {
     const first = "prompt" in input;
     const title = first ? shortTitle(input.prompt) : input.title.trim();
     if (!title) return yield* problem(first ? "Enter a message." : "Give this thread a name.");
@@ -348,7 +353,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         );
         yield* PubSub.publish(changes, projectId);
         if (first)
-          yield* generateTitle(thread, project, input.prompt).pipe(
+          yield* generateTitle(thread, project, input.prompt, textModel).pipe(
             Effect.ignore,
             Effect.forkIn(lifetime),
           );

@@ -191,6 +191,10 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   }
   buttonWithText("Providers").click();
   await waitFor(()=>buttonWithText("Add custom model"));
+  const textModel = () => find('[aria-label="Text model"]')?.innerText;
+  const chosenTextModel = "Claude Code · smoke-claude";
+  if (textModel() !== (${reopen} ? chosenTextModel : "Automatic"))
+    throw new Error("Unexpected text model in provider settings: " + textModel());
   const addModel = async (id) => {
     buttonWithText("Add custom model").click();
     await waitFor(()=>find('[aria-label="Model ID"]'));
@@ -200,6 +204,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(()=>find('[aria-label="Remove ' + id + '"]'));
   };
   await addModel("smoke-custom");
+  await choose("Text model", "Codex · smoke-custom");
   find('[aria-label="Favorite smoke-custom"]').click();
   await waitFor(()=>find('[aria-label="Favorite smoke-custom"][aria-pressed="true"]'));
   const modelSwitch = () => find('[aria-label="Enable smoke-custom"]');
@@ -212,6 +217,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Toggling a model moved its switch");
   };
   await checkSwitch(false);
+  if (textModel() !== "Automatic") throw new Error("Hidden text model stayed selected");
   await checkSwitch(true);
   await checkSwitch(false);
   buttonWithText("About").click();
@@ -502,6 +508,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await waitFor(()=>find('[aria-label="Provider and model"]')?.innerText.includes("smoke-claude"));
       await sendFirst("Plan the counter.", "Project default");
       await waitFor(()=>find('[aria-label="Claude Code model"]')?.innerText.includes("smoke-claude"),120000);
+      openSettings();
+      await waitFor(() => buttonWithText("Providers"));
+      buttonWithText("Providers").click();
+      await waitFor(textModel);
+      await choose("Text model", chosenTextModel);
+      await closeDialog();
       find('button[aria-label="New thread"]').click();
       await checkDraft();
       const model = () => find('[aria-label="Provider and model"]');
