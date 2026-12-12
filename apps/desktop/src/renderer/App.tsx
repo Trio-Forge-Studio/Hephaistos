@@ -95,7 +95,7 @@ function ProjectActivity({ id }: { readonly id: ProjectId }) {
   );
   if (!counts) return null;
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
+    <span className="flex shrink-0 items-center gap-1.5 leading-5 tabular-nums">
       {agentBadges.map(({ status, label, Icon, className }) => {
         const count = counts[status];
         if (!count) return null;
@@ -106,9 +106,9 @@ function ProjectActivity({ id }: { readonly id: ProjectId }) {
             role="img"
             aria-label={description}
             title={description}
-            className={`flex h-4 items-center gap-0.5 ${className}`}
+            className={`flex h-4.5 items-center gap-0.5 ${className}`}
           >
-            <Icon aria-hidden size={13} />
+            <Icon aria-hidden size={14} />
             {count}
           </span>
         );
