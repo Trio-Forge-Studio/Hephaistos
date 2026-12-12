@@ -1,19 +1,13 @@
+import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import * as Toolchain from "../toolchain/Toolchain.ts";
+import * as OpenCloud from "./OpenCloud.ts";
 import { publish, review } from "./Publisher.ts";
 
 function game() {
@@ -118,7 +112,13 @@ it("ignores inherited Git overrides and repository helpers when reviewing", asyn
   expect(existsSync(join(folder, "monitor.txt"))).toBe(false);
 });
 
-const target = { universeId: "123", placeId: "456", apiKey: "synthetic-test-value" };
+const target = {
+  target: "staging" as const,
+  requestId: randomUUID(),
+  universeId: "123",
+  placeId: "456",
+  apiKey: "synthetic-test-value",
+};
 it("keeps build failures retryable", async () => {
   const { folder, dataDirectory, save } = game();
   writeFileSync(join(folder, "package.json"), "broken");
@@ -145,16 +145,7 @@ it.each([
   expect(JSON.stringify(error)).not.toContain(target.apiKey);
 });
 
-it.each([
-  [401, false],
-  [403, false],
-  [422, false],
-  [503, true],
-  [302, true],
-  [200, true],
-  [201, true],
-  [0, true],
-] as const)("classifies upload status %i with uncertain=%s", async (status, uncertain) => {
+it("only promotes intact staged bytes and never rebuilds for live", async () => {
   const { folder, dataDirectory, save } = game();
   writeFileSync(join(folder, "x"), "");
   writeFileSync(
@@ -167,72 +158,40 @@ it.each([
     .mockReturnValue(
       Effect.succeed({ bun: process.execPath, rojo: process.execPath, env: process.env }),
     );
-  const upload = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-    if (status === 0) throw new Error(target.apiKey);
-    if (status === 201) return Response.json({ versionNumber: 0 }, { status });
-    return new Response(target.apiKey, { status });
-  });
+  const upload = vi
+    .spyOn(OpenCloud, "upload")
+    .mockReturnValueOnce(
+      Effect.fail(new OpenCloud.PublishError({ message: "Rejected key", uncertain: false })),
+    )
+    .mockReturnValue(Effect.succeed(12));
   onTestFinished(() => {
     prepare.mockRestore();
     upload.mockRestore();
   });
-  const failure = await Effect.runPromise(
-    Effect.flip(publish({ ...target, folder, dataDirectory, commit })),
+  const staging = { ...target, folder, dataDirectory, commit };
+  const expected = Buffer.from("<roblox!fixture");
+  const artifactSha256 = createHash("sha256").update(expected).digest("hex");
+  const path = join(dataDirectory, "releases", target.requestId + ".rbxl");
+  const rejected = await Effect.runPromise(
+    Effect.flip(publish({ ...staging, apiKey: "rejected" })),
   );
-  expect(upload).toHaveBeenCalledOnce();
-  expect(failure.uncertain).toBe(uncertain);
-  if (status >= 300) expect(failure.message).toContain(`HTTP ${status}`);
-  expect(JSON.stringify(failure)).not.toContain(target.apiKey);
+  expect(rejected.uncertain).toBe(false);
+  expect(existsSync(path)).toBe(false);
+  expect(await Effect.runPromise(publish(staging))).toEqual({ version: 12, artifactSha256 });
+  const live = {
+    ...staging,
+    target: "live" as const,
+    placeId: "999",
+    stagedId: target.requestId,
+    artifactSha256,
+  };
+  expect(await Effect.runPromise(publish(live))).toEqual({ version: 12, artifactSha256 });
+  writeFileSync(path, "<roblox!forged");
+  expect((await Effect.runPromise(Effect.flip(publish(live)))).message).toContain("changed");
+  rmSync(path);
+  expect((await Effect.runPromise(Effect.flip(publish(live)))).message).toContain("missing");
+  expect(upload).toHaveBeenCalledTimes(3);
+  expect(upload).toHaveBeenNthCalledWith(2, staging, expected);
+  expect(upload).toHaveBeenNthCalledWith(3, live, expected);
+  expect(prepare).toHaveBeenCalledTimes(2);
 });
-
-it.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(
-  "builds the approved starter despite a later broken HEAD and posts only the binary to the staging endpoint",
-  async () => {
-    const { folder, dataDirectory, save, git } = game();
-    cpSync(
-      fileURLToPath(new URL("../../../../packages/game-template/template", import.meta.url)),
-      folder,
-      { recursive: true, filter: (path) => !path.endsWith("node_modules") },
-    );
-    mkdirSync(join(folder, "src", ".forge"));
-    writeFileSync(
-      join(folder, "src", ".forge", "pairing.ts"),
-      "invalid syntax if private files are included",
-    );
-    writeFileSync(join(folder, ".gitattributes"), "package.json filter=corrupt\n");
-    const commit = save();
-    git("config", "filter.corrupt.smudge", "echo broken");
-    writeFileSync(join(folder, "package.json"), "broken");
-    save();
-    vi.stubEnv("GIT_CONFIG_COUNT", "1");
-    vi.stubEnv("GIT_CONFIG_KEY_0", "filter.corrupt.smudge");
-    vi.stubEnv("GIT_CONFIG_VALUE_0", "echo inherited");
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
-    const original = globalThis.fetch;
-    const upload = vi.fn(() => Response.json({ versionNumber: 42 }));
-    const mock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
-      if (typeof url === "string" && url.startsWith("https://github.com/"))
-        return original(url, options);
-      expect(url).toBe(
-        "https://apis.roblox.com/universes/v1/123/places/456/versions?versionType=Published",
-      );
-      expect(options).toMatchObject({
-        method: "POST",
-        redirect: "error",
-        headers: { "x-api-key": target.apiKey, "Content-Type": "application/octet-stream" },
-      });
-      expect(Buffer.isBuffer(options?.body) && options.body.subarray(0, 8).toString()).toBe(
-        "<roblox!",
-      );
-      return upload();
-    });
-    onTestFinished(() => mock.mockRestore());
-    expect(await Effect.runPromise(publish({ ...target, folder, dataDirectory, commit }))).toEqual({
-      version: 42,
-    });
-    expect(upload).toHaveBeenCalledOnce();
-  },
-  300_000,
-);

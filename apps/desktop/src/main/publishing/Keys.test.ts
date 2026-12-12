@@ -1,10 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ProjectId, type PublishInput, ThreadId } from "@hephaistos/contracts/ipc";
 import { safeStorage } from "electron";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { KeyError, readKey, writeKey } from "./Keys.ts";
+import { confirmation, publishApproved } from "./Approval.ts";
 
 vi.mock("electron", () => ({
   safeStorage: {
@@ -49,4 +52,61 @@ it("fails closed without encryption and hides native errors", async () => {
   const error = await Effect.runPromise(Effect.flip(writeKey(input)));
   expect(JSON.stringify(error)).not.toContain(input.apiKey);
   expect(readdirSync(input.dataDirectory)).toEqual([]);
+});
+
+it("confirms each destination separately and rotates one shared key only after success", async () => {
+  const { dataDirectory, projectId, apiKey } = fixture();
+  const staging: PublishInput = {
+    projectId: ProjectId.make(projectId),
+    threadId: ThreadId.make(randomUUID()),
+    requestId: randomUUID(),
+    target: "staging",
+    universeId: "123",
+    placeId: "456",
+    commit: "a".repeat(40),
+    apiKey,
+  };
+  const live: PublishInput = {
+    ...staging,
+    target: "live",
+    placeId: "789",
+    requestId: randomUUID(),
+    apiKey: "",
+  };
+  for (const input of [staging, live]) {
+    const prompt = confirmation(input);
+    expect(prompt.message).toContain(input.target + " place");
+    expect(prompt.detail).toContain(input.universeId);
+    expect(prompt.detail).toContain(input.placeId);
+    expect(prompt.detail).toContain(input.commit);
+    expect(JSON.stringify(prompt)).not.toContain(apiKey);
+    expect(prompt.buttons).toEqual(["Cancel", "Accept"]);
+    expect(prompt.defaultId).toBe(0);
+    expect(prompt.cancelId).toBe(0);
+  }
+  const upload = vi.fn((input: PublishInput) =>
+    Effect.succeed(
+      input.apiKey === "rejected"
+        ? { ok: false as const, message: "Invalid key" }
+        : { ok: true as const, version: 7 },
+    ),
+  );
+  const warn = vi.fn();
+  const accept = (input: PublishInput) =>
+    Effect.runPromise(publishApproved(dataDirectory, input, upload, Effect.sync(warn)));
+  expect((await accept({ ...staging, apiKey: "" })).ok).toBe(false);
+  expect(upload).not.toHaveBeenCalled();
+  expect((await accept(staging)).ok).toBe(true);
+  expect((await accept({ ...live, apiKey: "rejected" })).ok).toBe(false);
+  expect((await accept(live)).ok).toBe(true);
+  expect(upload).toHaveBeenLastCalledWith({ ...live, apiKey });
+  expect((await accept({ ...live, apiKey: "rotated" })).ok).toBe(true);
+  expect((await accept({ ...staging, apiKey: "" })).ok).toBe(true);
+  expect(upload).toHaveBeenLastCalledWith({ ...staging, apiKey: "rotated" });
+  expect(readdirSync(join(dataDirectory, "publishing"))).toHaveLength(1);
+  expect(warn).not.toHaveBeenCalled();
+  vi.spyOn(safeStorage, "encryptStringAsync").mockRejectedValueOnce(new Error("locked"));
+  expect((await accept(staging)).ok).toBe(true);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(await Effect.runPromise(readKey({ dataDirectory, projectId }))).toBe("rotated");
 });

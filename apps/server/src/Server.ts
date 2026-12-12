@@ -25,6 +25,9 @@ import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
 import { create, type Starter } from "./projects/CreateProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
+import * as BranchReview from "./worktrees/BranchReview.ts";
+import { reviewCapture } from "./playtest/Evidence.ts";
+import { problem } from "./threads/Conversation.ts";
 
 const pluginAction = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -52,6 +55,7 @@ export const layer = (
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory));
       const maps = MapEdits.make(dataDirectory, studio.connected);
       const approvals = yield* Approvals.make(dataDirectory);
+      const branches = yield* BranchReview.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
       const services =
         injected.threads ??
@@ -81,8 +85,30 @@ export const layer = (
         providerLogout: ({ provider }) => Providers.logout(provider),
         providerUsage: makeUsage(),
         declineReview: approvals.decline,
-        watchReview: ({ threadId }) => approvals.watch(threadId),
-        requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),
+        watchReview: ({ threadId }) =>
+          Stream.unwrap(verified(threadId).pipe(Effect.map(approvals.watch))),
+        requestReview: ({ threadId, target }) =>
+          verified(threadId).pipe(Effect.flatMap((thread) => approvals.request(thread, target))),
+        branchReview: ({ threadId }) =>
+          Effect.gen(function* () {
+            const thread = yield* verified(threadId);
+            return yield* branches.review(thread, yield* getProject(thread.projectId));
+          }),
+        mergeBranch: (input) =>
+          Effect.gen(function* () {
+            const thread = yield* verified(input.threadId);
+            yield* branches.merge(thread, yield* getProject(thread.projectId), input);
+          }),
+        reviewCapture: ({ threadId, commit, round, name }) =>
+          verified(threadId).pipe(
+            Effect.flatMap((thread) =>
+              Effect.tryPromise({
+                try: () => reviewCapture(dataDirectory, thread, commit, round, name),
+                catch: () =>
+                  problem("This capture is no longer available for the reviewed commit."),
+              }),
+            ),
+          ),
         mapReview: ({ threadId, action }) =>
           verified(threadId).pipe(Effect.flatMap((thread) => maps(thread, action))),
         threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),

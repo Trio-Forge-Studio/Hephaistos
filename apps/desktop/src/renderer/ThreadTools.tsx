@@ -1,23 +1,23 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type MapReview, type Review, type Thread } from "@hephaistos/contracts";
+import type { BranchReview, MapReview, Thread } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Box, GitPullRequest, LoaderCircle, MapPinned, Square } from "lucide-react";
+import { Box, CloudUpload, GitPullRequest, LoaderCircle, MapPinned, Square } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import {
+  branchReviewAtom,
   closeStudioAtom,
   mapReviewAtom,
   openStudioAtom,
-  requestReviewAtom,
-  declineReviewAtom,
   reviewAtom,
   studioAtom,
 } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 
 const MapDialog = lazy(() => import("./MapDialog.tsx"));
+const BranchDialog = lazy(() => import("./BranchDialog.tsx"));
 const ReviewDialog = lazy(() => import("./ReviewDialog.tsx"));
 
 export function ThreadTools({
@@ -31,14 +31,14 @@ export function ThreadTools({
   const review = useAtomValue(reviewAtom(thread.id));
   const open = useAtomSet(openStudioAtom, { mode: "promiseExit" });
   const close = useAtomSet(closeStudioAtom, { mode: "promiseExit" });
-  const request = useAtomSet(requestReviewAtom, { mode: "promiseExit" });
+  const inspect = useAtomSet(branchReviewAtom, { mode: "promiseExit" });
   const [warning, setWarning] = useState(false);
   const mapReview = useAtomSet(mapReviewAtom, { mode: "promiseExit" });
   const [map, setMap] = useState<MapReview | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
-  const [dialog, setDialog] = useState<Review>();
+  const [branch, setBranch] = useState<BranchReview>();
+  const [publishing, setPublishing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const decline = useAtomSet(declineReviewAtom, { mode: "promiseExit" });
   const host = AsyncResult.isSuccess(studio) ? studio.value : null;
   const state = host?.sessions.find((entry) => entry.threadId === thread.id);
   const ready = state?.phase === "ready";
@@ -52,9 +52,9 @@ export function ThreadTools({
         .filter(Boolean)
         .join(" · ")
     : "";
-  const report = AsyncResult.isSuccess(review) ? review.value.pending : null;
-  const published = AsyncResult.isSuccess(review) ? review.value.last : null;
-  const reviewAction = report ? "Review staging" : "Request review";
+  const status = AsyncResult.isSuccess(review) ? review.value : null;
+  const published = status?.last;
+  const reviewAction = status?.pending ? "Review " + status.pending.target : "Publish";
   const studioAction = ready ? "Close Studio" : starting ? "Opening Studio…" : "Open Studio";
   const action = async <A,>(task: Promise<Exit.Exit<A, unknown>>) => {
     setBusy(true);
@@ -70,20 +70,6 @@ export function ThreadTools({
   };
   return (
     <div className="thread-tools flex shrink-0 items-center gap-1.5">
-      {published && (
-        <span
-          className="text-xs text-success"
-          title={
-            published.commit +
-            " · Place " +
-            published.placeId +
-            " · " +
-            new Date(published.acceptedAt).toLocaleString()
-          }
-        >
-          Staging v{published.version}
-        </span>
-      )}
       <button
         className="toolbar"
         aria-label={studioAction}
@@ -152,23 +138,40 @@ export function ThreadTools({
         </Suspense>
       )}
       <button
-        className={report ? "primary" : "secondary"}
-        aria-label={reviewAction}
-        title={reviewAction}
+        className="secondary"
+        aria-label="Review branch"
+        title="Review branch"
         disabled={busy}
         onClick={async () => {
-          if (report) {
-            setDialog(report);
-            return;
-          }
-          const latest = await action(request(thread.id));
-          if (latest) {
-            setDialog(latest);
-          }
+          const result = await action(inspect(thread.id));
+          if (result) setBranch(result);
         }}
       >
         <GitPullRequest size={15} />
-        <span>{reviewAction}</span>
+      </button>
+      <button
+        className={status?.pending ? "primary" : "secondary"}
+        aria-label={reviewAction}
+        title={
+          published
+            ? reviewAction + " · Last published to " + published.target + " v" + published.version
+            : reviewAction
+        }
+        disabled={busy || AsyncResult.isInitial(review)}
+        onClick={() => {
+          if (!status) onError("Could not read the project’s publication history.");
+          else setPublishing(true);
+        }}
+      >
+        <CloudUpload size={15} />
+        <span>
+          {reviewAction}
+          {!status?.pending && published && (
+            <span className="ml-1.5 text-xs text-success">
+              {published.target === "live" ? "Live" : "Staging"} v{published.version}
+            </span>
+          )}
+        </span>
       </button>
       {warning && (
         <Modal open title="Low memory" icon={<Box size={16} />} dismiss={() => setWarning(false)}>
@@ -193,18 +196,14 @@ export function ThreadTools({
           </div>
         </Modal>
       )}
-      {dialog && (
+      {branch && (
         <Suspense fallback={null}>
-          <ReviewDialog
-            review={dialog}
-            stale={!!report && report.requestId !== dialog.requestId}
-            dismiss={() => setDialog(undefined)}
-            decline={() =>
-              void action(decline({ threadId: thread.id, requestId: dialog.requestId })).then(() =>
-                setDialog(undefined),
-              )
-            }
-          />
+          <BranchDialog review={branch} dismiss={() => setBranch(undefined)} />
+        </Suspense>
+      )}
+      {publishing && status && (
+        <Suspense fallback={null}>
+          <ReviewDialog threadId={thread.id} status={status} dismiss={() => setPublishing(false)} />
         </Suspense>
       )}
     </div>

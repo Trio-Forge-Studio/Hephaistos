@@ -1,4 +1,5 @@
 import type {
+  BranchReview,
   FactInput,
   FactVersion,
   MapAction,
@@ -6,6 +7,7 @@ import type {
   ProjectArtwork,
   ProjectId,
   ProjectSettings,
+  PublishTarget,
   ThreadId,
   Provider,
   TurnInput,
@@ -26,8 +28,8 @@ declare global {
   interface Window {
     readonly hephaistos: {
       readonly setCaptionColor: (color: string) => Promise<void>;
-      readonly acceptStaging: (
-        input: import("@hephaistos/contracts").StagingInput,
+      readonly acceptPublication: (
+        input: import("@hephaistos/contracts").PublishInput,
       ) => Promise<unknown>;
       readonly chooseFolder: () => Promise<string | undefined>;
       readonly bootstrap: () => Promise<unknown>;
@@ -147,8 +149,22 @@ export const closeStudioAtom = runtime.fn((threadId: ThreadId) =>
 export const mapReviewAtom = runtime.fn((input: { threadId: ThreadId; action: MapAction }) =>
   Session.use(({ client }) => client.mapReview(input)),
 );
-export const requestReviewAtom = runtime.fn((threadId: ThreadId) =>
-  Session.use(({ client }) => client.requestReview({ threadId })),
+export const branchReviewAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.branchReview({ threadId })),
+);
+export const mergeBranchAtom = runtime.fn(
+  (input: Pick<BranchReview, "threadId" | "commit" | "baseCommit" | "baseBranch">) =>
+    Session.use(({ client }) => client.mergeBranch(input)),
+);
+export const reviewCaptureAtom = (input: {
+  threadId: ThreadId;
+  commit: string;
+  round: string;
+  name: string;
+}) => runtime.atom(Session.use(({ client }) => client.reviewCapture(input)));
+export const requestReviewAtom = runtime.fn(
+  (input: { threadId: ThreadId; target: PublishTarget }) =>
+    Session.use(({ client }) => client.requestReview(input)),
 );
 export const reviewAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchReview({ threadId })))),

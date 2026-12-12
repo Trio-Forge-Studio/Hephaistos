@@ -5,8 +5,8 @@ import { log } from "@hephaistos/contracts/diagnostics";
 import {
   Connection,
   PublishReply,
-  type StagingInput,
-  type StagingResult,
+  type PublishInput,
+  type PublishResult,
 } from "@hephaistos/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -27,20 +27,20 @@ export class ServerError extends Schema.TaggedError<ServerError>()("ServerError"
 type Server = {
   readonly pid: number;
   readonly connection: Connection;
-  readonly publish: (input: StagingInput) => Effect.Effect<StagingResult>;
+  readonly publish: (input: PublishInput) => Effect.Effect<PublishResult>;
 };
 
 const forward =
   (child: ChildProcess.ChildProcess): Server["publish"] =>
   (input) =>
     Effect.suspend(() => {
-      const unavailable: StagingResult = {
+      const unavailable: PublishResult = {
         ok: false,
-        message: "The server disconnected. Check staging before retrying.",
+        message: "The server disconnected. Check " + input.target + " before retrying.",
       };
       if (!child.connected) return Effect.succeed(unavailable);
       const nonce = randomUUID();
-      const reply = Deferred.makeUnsafe<StagingResult>();
+      const reply = Deferred.makeUnsafe<PublishResult>();
       const disconnect = () => Deferred.doneUnsafe(reply, Effect.succeed(unavailable));
       const receive = (value: unknown) => {
         if (Schema.is(PublishReply)(value) && value.nonce === nonce)

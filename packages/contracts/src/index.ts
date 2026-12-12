@@ -5,7 +5,8 @@ import {
   type Connection,
   ProjectId,
   ServerInfo,
-  stagingRequest,
+  publicationRequest,
+  PublishTarget,
   TargetId,
   ThreadId,
 } from "./ipc.ts";
@@ -17,8 +18,9 @@ export {
   PublishCommand,
   PublishReply,
   ServerInfo,
-  StagingInput,
-  StagingResult,
+  PublishInput,
+  PublishResult,
+  PublishTarget,
   ThreadId,
 } from "./ipc.ts";
 export * from "./providers.ts";
@@ -230,23 +232,63 @@ export class PluginError extends Schema.TaggedError<PluginError>()("PluginError"
   message: Schema.String,
 }) {}
 
+export const ReviewEvidence = Schema.Struct({
+  round: Schema.String,
+  scenario: Schema.String,
+  verdict: Schema.Literals(["PASS", "FAIL", "INCONCLUSIVE"]),
+  reasons: Schema.Array(Schema.Struct({ code: Schema.String, message: Schema.String })),
+  screenshots: Schema.Array(Schema.String),
+  recordedAt: Schema.String,
+});
+export type ReviewEvidence = typeof ReviewEvidence.Type;
+const reviewedBranch = {
+  threadId: ThreadId,
+  commit: publicationRequest.commit,
+  baseCommit: publicationRequest.commit,
+  baseBranch: Schema.NonEmptyString,
+};
+export const BranchReview = Schema.Struct({
+  ...reviewedBranch,
+  projectId: ProjectId,
+  branch: Schema.String,
+  diff: Schema.String,
+  evidence: Schema.Array(ReviewEvidence),
+  canMerge: Schema.Boolean,
+  reason: Schema.String,
+});
+export type BranchReview = typeof BranchReview.Type;
+
 export const Review = Schema.Struct({
-  ...stagingRequest,
+  ...publicationRequest,
+  stagedId: Schema.NullOr(Schema.String),
+  stagingVersion: Schema.NullOr(Schema.Int),
+  evidence: Schema.Array(ReviewEvidence),
   diff: Schema.String,
   universeId: Schema.String,
   placeId: Schema.String,
 });
 export type Review = typeof Review.Type;
 export const Publication = Schema.Struct({
+  id: Schema.String,
+  projectId: Schema.String,
+  threadId: Schema.String,
+  target: PublishTarget,
+  stagedId: Schema.NullOr(Schema.String),
+  artifactSha256: Schema.NullOr(Schema.String),
+  acceptedBy: Schema.String,
+  universeId: TargetId,
   version: Schema.Int,
-  commit: stagingRequest.commit,
+  commit: publicationRequest.commit,
   placeId: TargetId,
   acceptedAt: Schema.String,
 });
+export type Publication = typeof Publication.Type;
 export const ReviewStatus = Schema.Struct({
   pending: Schema.NullOr(Review),
   last: Schema.NullOr(Publication),
+  history: Schema.Array(Publication),
 });
+export type ReviewStatus = typeof ReviewStatus.Type;
 
 export const MapAction = Schema.Union([
   Schema.Struct({ type: Schema.Literal("read") }),
@@ -277,7 +319,23 @@ export const Hub = RpcGroup.make(
     payload: { ...thread, requestId: Schema.String },
     error: ThreadError,
   }),
-  Rpc.make("requestReview", { payload: thread, success: Review, error: ThreadError }),
+  Rpc.make("requestReview", {
+    payload: { ...thread, target: Schema.optionalKey(PublishTarget) },
+    success: Review,
+    error: ThreadError,
+  }),
+  Rpc.make("branchReview", { payload: thread, success: BranchReview, error: ThreadError }),
+  Rpc.make("mergeBranch", { payload: reviewedBranch, error: ThreadError }),
+  Rpc.make("reviewCapture", {
+    payload: {
+      ...thread,
+      commit: publicationRequest.commit,
+      round: Schema.String,
+      name: Schema.String,
+    },
+    success: Schema.String,
+    error: ThreadError,
+  }),
   Rpc.make("watchStudio", { stream: true, success: StudioState }),
   Rpc.make("studioPlugin", { success: StudioPlugin, error: PluginError }),
   Rpc.make("installStudioPlugin", { error: PluginError }),

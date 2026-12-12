@@ -78,6 +78,11 @@ export const publications = sqliteTable(
       .notNull()
       .references(() => threads.id),
     commit: text().notNull(),
+    target: text({ enum: ["staging", "live"] })
+      .notNull()
+      .default("staging"),
+    stagedId: text(),
+    artifactSha256: text(),
     universeId: text().notNull(),
     placeId: text().notNull(),
     acceptedBy: text().notNull(),

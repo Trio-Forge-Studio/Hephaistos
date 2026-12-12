@@ -10,6 +10,7 @@ const slug = Schema.String.check(
   Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   Schema.makeFilter((name) => !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(name)),
 );
+export const isSlug = Schema.is(slug);
 const line = Schema.String.check(
   Schema.isPattern(/\S/),
   Schema.isPattern(/^[^\r\n\u0085\u2028\u2029]+$/),
@@ -136,7 +137,7 @@ function normalize(step: typeof Step.Type) {
 
 const maxBytes = 64 * 1024;
 export async function readScenario(folder: string, name: string) {
-  if (!Schema.is(slug)(name))
+  if (!isSlug(name))
     throw new InvalidScenario({ message: "Expected a scenario slug without an extension." });
   const directory = join(folder, "scenarios");
   const path = join(directory, name + ".toml");

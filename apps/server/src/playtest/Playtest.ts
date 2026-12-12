@@ -1,16 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { build } from "../mcp/Build.ts";
-import type { Tool, ToolResult, Workspace } from "../mcp/Gateway.ts";
+import type { Tool, Workspace } from "../mcp/Gateway.ts";
 import type { PlayReport } from "../studio/Companion.ts";
 import { encodePng } from "../studio/Screenshot.ts";
 import type { createStudio } from "../studio/Studio.ts";
 import { provision } from "../toolchain/Toolchain.ts";
+import { archive, reviewCommit } from "./Evidence.ts";
 import { fingerprint, mismatches, type ScriptHash } from "./Fingerprint.ts";
-import { readScenario, type Scenario } from "./Scenario.ts";
+import { isSlug, readScenario, type Scenario } from "./Scenario.ts";
 import { decide, type Reason } from "./Verdict.ts";
 
 type Session = Pick<
@@ -160,15 +159,15 @@ export function playtestTool(
     run: (workspace, args) => {
       const scenarioName = String(args.scenario);
       const round = randomUUID();
-      const incomplete = (reason: Reason): ToolResult => ({
+      const incomplete = (reason: Reason) => ({
         structuredContent: {
           scenario: scenarioName,
           round,
-          verdict: "INCONCLUSIVE",
+          verdict: "INCONCLUSIVE" as const,
           reasons: [reason],
         },
       });
-      return Effect.gen(function* () {
+      const run = Effect.gen(function* () {
         const scenario = yield* io("scenario-invalid", () =>
           readScenario(workspace.folder, scenarioName),
         );
@@ -205,7 +204,6 @@ export function playtestTool(
             message: "Forge started another build during Play.",
           });
         const { images } = report;
-        const folder = join(home, "playtests", round);
         const result = {
           scenario: scenarioName,
           round,
@@ -226,35 +224,23 @@ export function playtestTool(
           arrangements: report.arrangements,
           screenshots: images.map(({ name, width, height }) => ({ name, width, height })),
         };
-        yield* io("studio-tool-failed", async () => {
-          await mkdir(folder, { recursive: true });
-          await Promise.all(
-            images.map((image) =>
-              writeFile(join(folder, image.name + ".png"), Buffer.from(image.data, "base64"), {
-                flag: "wx",
-              }),
-            ),
-          );
-          await writeFile(
-            join(folder, "report.json"),
-            JSON.stringify(
-              {
-                ...result,
-                threadId: workspace.threadId,
-                scenarioInput: scenario,
-                scripts: { before, edit: edit.scripts, server: report.scripts, after },
-              },
-              null,
-              2,
-            ) + "\n",
-            { flag: "wx" },
-          );
-        });
         return {
           structuredContent: result,
           images,
-        } satisfies ToolResult;
+          proof: {
+            scenarioInput: scenario,
+            scripts: { before, edit: edit.scripts, server: report.scripts, after },
+          },
+        };
       }).pipe(Effect.catch((reason) => Effect.succeed(incomplete(reason))));
+      return Effect.gen(function* () {
+        const start = yield* reviewCommit(workspace);
+        const result = yield* run;
+        if (!isSlug(scenarioName)) return result;
+        return yield* archive(home, workspace, start, result).pipe(
+          Effect.catch((error) => Effect.succeed(incomplete(issue("studio-tool-failed")(error)))),
+        );
+      });
     },
   };
 }

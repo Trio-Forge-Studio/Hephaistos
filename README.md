@@ -1,8 +1,6 @@
 # Hephaistos
 
-Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Give Claude Code a task in a separate Git worktree, check the build in a Forge-managed Studio and review a commit before publishing to staging.
-
-M0 is in progress. One managed Studio can run at a time. The desktop and server have passed the live edit and sync check. A real staging upload still needs human approval.
+Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Give Claude Code or Codex a task in a separate Git worktree, check the build in a Forge-managed Studio and review the commit before publishing.
 
 ## Install on Windows x64
 
@@ -29,7 +27,15 @@ Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned g
 | Ctrl+W                    | Close a tab             |
 | Ctrl+,                    | Show system diagnostics |
 
-Open a thread and use **Request review** after committing the game changes. Enter the staging universe and place IDs and a staging-only Open Cloud key in the hub. Check the destination in the native dialog before choosing **Accept**. The first successful publication fixes that project's staging destination.
+## Review and publish a game
+
+1. Commit the changes in the thread. Run the relevant Play scenarios on that clean commit. Open **Review branch** to inspect the diff, verdicts and screenshots. **Approve and merge** fast-forwards the branch checked out in the local project. If the branches have diverged, update the thread and rerun the checks. Merging and publishing are independent decisions.
+2. Set up two distinct places for staging and live. Follow [Roblox’s place publishing guide](https://create.roblox.com/docs/cloud/guides/usage-place-publishing) to create one user-owned Open Cloud key per project. Grant `universe:publish` for the experiences containing those places. Keep the key out of chat and the game folder.
+3. Open **Publish → Review staging**. Enter the staging universe and place IDs and the project key. Check the commit and destination in the native dialog before choosing **Accept**. After a successful upload, the desktop encrypts the key locally. Leave the key blank to reuse it or enter a replacement for the next successful upload.
+4. Test staging. In the same thread, choose **Publish → Promote to live**, enter the live IDs and check the staged version. The second native **Accept** uploads the exact staged file, even if the thread has moved on. Each destination is fixed by its first successful publication. Only the latest unpromoted staging build is eligible.
+5. Check **Project publications** for the target, version, commit, approver and time. If the hub cannot confirm an upload, check the place’s version history in Roblox before trying again.
+
+The automated release check uses a real starter build and simulated Roblox responses. Publishing a real game requires both human approvals.
 
 [AGENTS.md](AGENTS.md) lists the build, test and smoke commands.
 
