@@ -86,8 +86,9 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Dialog overlaps Windows caption");
   };
   checkCaption(false);
+  const openSettings = () => window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}));
   const settingsStart = performance.now();
-  window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}));
+  openSettings();
   const buttonWithText = text => [...document.querySelectorAll(modal+" button")].find(b=>b.textContent===text);
   const closeDialog = async () => {
     find(modal + ' button[aria-label="Close"]').click();
@@ -159,10 +160,31 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     };
     fill("name", "Smoke Game");
     fill("parentFolder", parent);
+    const waitForCreation = async (condition, timeout) => {
+      await waitFor(() => find('[role="alert"]') || condition(), timeout);
+      const error = find('[role="alert"]');
+      if (error) throw new Error(error.textContent);
+    };
+    const status = text => [...document.querySelectorAll('[role="status"]')].find(
+      node => node.checkVisibility() && node.innerText.includes(text)
+    );
+    const opened = () => find(active)?.textContent === "Smoke Game";
+    const ready = () => status("Smoke Game is ready");
     form.requestSubmit();
-    await waitFor(() => (!find(modal) && find(active)) || form.querySelector('[role="alert"]'), 300000);
-    const error = form.querySelector('[role="alert"]');
-    if (error) throw new Error(error.textContent);
+    await waitForCreation(() => !find(modal) && status("Preparing Smoke Game…"));
+    openSettings();
+    await waitForCreation(() => buttonWithText("About")?.checkVisibility());
+    buttonWithText("About").click();
+    await waitForCreation(() => find(modal + " dl")?.checkVisibility());
+    if (opened()) throw new Error("Project creation switched tabs while Settings was open");
+    await closeDialog();
+    await waitForCreation(() => opened() || ready(), 300000);
+    if (!opened()) {
+      const open = [...ready().querySelectorAll("button")].find(button => button.textContent === "Open");
+      if (!open) throw new Error("Missing Open action for the new game");
+      open.click();
+      await waitForCreation(opened);
+    }
   }
   const game = find(active)?.textContent;
   if (game && !parent) {
