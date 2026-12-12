@@ -29,9 +29,11 @@ type Command =
   | { kind: "query"; path: readonly string[]; properties: readonly string[] }
   | { kind: "run"; code: string }
   | { kind: "logs"; limit: number }
+  | { kind: "capturePart"; name: string; nonce: string; properties: readonly string[] }
+  | { kind: "confirmPart"; nonce: string; finish: boolean }
   | { kind: "screenshot" };
 
-export const companionVersion = "1.1.0";
+export const companionVersion = "1.2.0";
 const pair = Schema.is(
   Schema.Struct({ version: Schema.Literal(companionVersion), sessionId: Schema.String }),
 );
@@ -161,6 +163,10 @@ export async function listenCompanion(matches: (id: string) => boolean, timeout 
         { kind: "query", path: request.path, properties: request.properties ?? [] },
         Schema.is(Result),
       ),
+    capturePart: (name: string, nonce: string, properties: readonly string[]) =>
+      call({ kind: "capturePart", name, nonce, properties }, Schema.is(Result)),
+    confirmPart: (nonce: string, finish: boolean) =>
+      call({ kind: "confirmPart", nonce, finish }, Schema.is(Schema.Boolean)),
     run: async (code: string) => {
       if (!code.trim() || Buffer.byteLength(code) > 128 * 1024)
         throw new StudioError({ message: "Expected 1 to 131072 bytes of Luau" });

@@ -38,6 +38,7 @@
     },
     "Workspace": {
       "$className": "Workspace",
+      "Map": { "$path": "map" },
       "Spawn": {
         "$className": "SpawnLocation",
         "$properties": {

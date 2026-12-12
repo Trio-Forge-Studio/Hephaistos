@@ -1,8 +1,9 @@
+import * as Memory from "../projects/Memory.ts";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
-import { ProjectId, ThreadId, type Thread } from "@hephaistos/contracts";
+import { ProjectId, ThreadId, type Thread, type Message } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { makeServices } from "../threads/Runtime.ts";
@@ -19,6 +20,13 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
       id: ThreadId.make(randomUUID()),
       projectId: ProjectId.make(randomUUID()),
       title: "Test",
+      preset: {
+        name: "Inspect",
+        mode: "review",
+        skills: ["game-verification"],
+        provider: "codex",
+        prompt: "",
+      },
       provider: "codex",
       folder,
       branch: "test",
@@ -26,33 +34,46 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
       createdAt: "",
     };
     let requests = 0;
+    const bodies: string[] = [];
     const model = createServer((request, response) => {
-      request.resume();
+      let body = "";
+      request
+        .setEncoding("utf8")
+        .on("data", (chunk: string) => {
+          body += chunk;
+        })
+        .on("end", () => bodies.push(body));
       if (request.url !== "/v1/responses") {
         response.writeHead(404).end();
         return;
       }
       const n = ++requests;
       const id = "resp_" + n;
-      const item =
-        n === 1
-          ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "probe", arguments: "{}" }
-          : {
-              type: "message",
-              id: "msg_" + n,
-              role: "assistant",
-              status: "completed",
-              content: [{ type: "output_text", text: "Done", annotations: [] }],
-            };
+      const isCall = n === 1 || n === 3;
+      const item = isCall
+        ? {
+            type: "function_call",
+            id: "fc_" + n,
+            call_id: "call_" + n,
+            name: "probe",
+            arguments: "{}",
+          }
+        : {
+            type: "message",
+            id: "msg_" + n,
+            role: "assistant",
+            status: "completed",
+            content: [{ type: "output_text", text: "Done", annotations: [] }],
+          };
       response.writeHead(200, { "content-type": "text/event-stream" });
       const emit = (type: string, params: object) =>
         response.write("data: " + JSON.stringify({ type, ...params }) + "\n\n");
       emit("response.created", { response: { id, status: "in_progress", output: [] } });
       emit("response.output_item.added", {
         output_index: 0,
-        item: n === 1 ? { ...item, arguments: "" } : { ...item, content: [] },
+        item: isCall ? { ...item, arguments: "" } : { ...item, content: [] },
       });
-      if (n !== 1)
+      if (!isCall)
         emit("response.output_text.delta", {
           item_id: item.id,
           output_index: 0,
@@ -100,35 +121,66 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
     vi.stubEnv("CODEX_HOME", home);
     vi.stubEnv("OPENAI_API_KEY", undefined);
     const approved = vi.fn(async () => true);
-    const messages: unknown[] = [];
+    const messages: Omit<Message, "id">[] = [];
     const probe = vi.fn(() => Effect.succeed({ structuredContent: { ok: true } }));
     await Effect.runPromise(
       Effect.gen(function* () {
-        const services = yield* makeServices(home, [
-          { name: "probe", description: "Verify thread routing", parameters: {}, run: probe },
-        ]);
+        const memory = Memory.make(home);
+        const store = memory.forProject(thread.projectId);
+        yield* store.save(
+          { kind: "decision", title: "Use a shared score", body: "Hidden until requested." },
+          undefined,
+          "You",
+        );
+        const services = yield* makeServices(
+          home,
+          [{ name: "probe", description: "Verify thread routing", parameters: {}, run: probe }],
+          memory,
+        );
         const turn = (sessionId?: string) =>
           services.run({
             thread,
             sessionId,
             prompt: "Run the probe",
+            mode: sessionId ? "ask" : "review",
             effort: "high",
             model: "gpt-5.4",
             ask: approved,
-            emit: (message) => messages.push(message),
+            emit: (message) => {
+              const last = messages.at(-1);
+              if (last?.kind === "assistant" && message.kind === "assistant") {
+                messages[messages.length - 1] = { ...last, text: last.text + message.text };
+              } else messages.push(message);
+            },
           });
         const session = yield* turn();
         expect(session).toBeTruthy();
+        yield* store.save(
+          { kind: "lesson", title: "Check the HUD", body: "Always test mobile." },
+          undefined,
+          "You",
+        );
         expect(yield* turn(session)).toBe(session);
       }).pipe(Effect.scoped, Effect.timeout("50 seconds")),
     );
     expect(approved).toHaveBeenCalledOnce();
-    expect(probe).toHaveBeenCalledWith({ threadId: thread.id, folder }, {});
-    expect(requests).toBe(3);
+    expect(probe).toHaveBeenCalledWith(
+      { threadId: thread.id, folder, projectId: thread.projectId, review: false },
+      {},
+    );
+    expect(requests).toBe(4);
+    expect(bodies[0]).toContain("Use a shared score");
+    expect(bodies[0]).toContain("game-verification/SKILL.md");
+    expect(bodies[0]).not.toContain("Hidden until requested.");
+    expect(bodies.at(-1)).toContain("Check the HUD");
+    expect(probe).toHaveBeenCalledOnce();
     expect(messages).toEqual([
       { kind: "tool", text: "probe" },
       { kind: "assistant", text: "Done" },
+      { kind: "usage", text: "Turn usage", usage: { input: 2, cached: 0, written: 0, output: 2 } },
+      { kind: "tool", text: "probe" },
       { kind: "assistant", text: "Done" },
+      { kind: "usage", text: "Turn usage", usage: { input: 2, cached: 0, written: 0, output: 2 } },
     ]);
   },
 );

@@ -12,51 +12,64 @@ import * as FileSystem from "effect/FileSystem";
 
 import * as Server from "./Server.ts";
 
-const start = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const home = yield* fs.makeTempDirectoryScoped();
-  const template = yield* fs.makeTempDirectoryScoped();
-  yield* fs.writeFileString(Path.join(template, "starter.txt"), "game");
-  return yield* Server.listen.pipe(
-    Effect.provide(
-      yield* Layer.build(
-        Server.layer(
-          home,
-          Path.resolve(import.meta.dirname, "../drizzle"),
-          {
-            template,
-            prepare: () => Effect.void,
-          },
-          {
-            create: (project, id) =>
-              Effect.succeed({
-                folder: Path.join(project.folder, id),
-                branch: id,
-                baseCommit: "test",
-              }),
-            verify: () => Effect.void,
-            discard: () => Effect.void,
-            run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
-              Effect.promise(async () => {
-                emit({ kind: "tool", text: "Edit" });
-                emit({
-                  kind: "assistant",
-                  text:
-                    thread.provider === "codex"
-                      ? [thread.provider, model, effort, fast].join(" ")
-                      : (sessionId ?? "First"),
-                });
-                if (await ask({ tool: "Edit", description: "config.ts" })) {
-                  emit({ kind: "assistant", text: " turn" });
-                }
-                return "Resumed";
-              }),
-          },
+const startAt = (directory?: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = directory ?? (yield* fs.makeTempDirectoryScoped());
+    const template = yield* fs.makeTempDirectoryScoped();
+    yield* fs.writeFileString(Path.join(template, "starter.txt"), "game");
+    return yield* Server.listen.pipe(
+      Effect.provide(
+        yield* Layer.build(
+          Server.layer(
+            home,
+            Path.resolve(import.meta.dirname, "../drizzle"),
+            {
+              template,
+              prepare: () => Effect.void,
+            },
+            {
+              threads: {
+                create: (project, id) =>
+                  Effect.succeed({
+                    folder: Path.join(project.folder, id),
+                    branch: id,
+                    baseCommit: "test",
+                  }),
+                verify: () => Effect.void,
+                discard: () => Effect.void,
+                run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
+                  Effect.promise(async () => {
+                    emit({ kind: "tool", text: "Edit" });
+                    emit({
+                      kind: "assistant",
+                      text:
+                        thread.provider === "codex"
+                          ? [thread.provider, model, effort, fast].join(" ")
+                          : (sessionId ?? "First"),
+                    });
+                    if (await ask({ tool: "Edit", description: "config.ts" })) {
+                      emit({ kind: "assistant", text: " turn" });
+                      emit({
+                        kind: "usage",
+                        text: "Turn usage",
+                        usage:
+                          thread.provider === "claude"
+                            ? { input: 11, cached: 5, written: 2, output: 4, usd: 0.01 }
+                            : { input: 21, cached: 7, written: 0, output: 3 },
+                      });
+                    }
+                    return "Resumed";
+                  }),
+              },
+            },
+          ),
         ),
       ),
-    ),
-  );
-});
+    );
+  });
+
+const start = startAt();
 
 it.live("only the launcher credential can read the migrated database over WebSocket", () =>
   Effect.gen(function* () {
@@ -139,9 +152,9 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       yield* client.respond({ threadId, requestId, allow: true });
       yield* Effect.flip(client.respond({ threadId, requestId, allow: true }));
       const done = yield* idle;
-      assert.strictEqual(done.messages.at(-1)?.text, text);
-      assert.strictEqual(done.messages.at(-1)?.id, messages.at(-1)?.id);
-      assert.strictEqual(done.messages.at(-2), messages.at(-2));
+      assert.strictEqual(done.messages.at(-2)?.text, text);
+      assert.strictEqual(done.messages.at(-2)?.id, messages.at(-1)?.id);
+      assert.strictEqual(done.messages.at(-3), messages.at(-2));
       assert.isNull(done.permission);
     }
     yield* client.sendMessage({ threadId, prompt: "Deny this" });
@@ -168,8 +181,154 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
     assert.deepStrictEqual(restored, stopped);
     yield* client.respond({ threadId: other.id, requestId: second.permission!.id, allow: true });
     assert.strictEqual(
-      (yield* wait(false, other.id)).messages.at(-1)?.text,
+      (yield* wait(false, other.id)).messages.at(-2)?.text,
       "codex local-test high true turn",
     );
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live(
+  "concurrent Claude and Codex approvals and usage stay separate across a server restart",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const threads = yield* Effect.gen(function* () {
+        const client = yield* connect(yield* startAt(home));
+        const project = yield* client.createProject({ name: "Bramble Bay", parentFolder: home });
+        const pair = yield* Effect.all(
+          (["claude", "codex"] as const).map((provider) =>
+            client.createThread({ projectId: project.id, title: provider, provider }),
+          ),
+        );
+        const pending = yield* Effect.forEach(
+          pair,
+          ({ id: threadId, provider }) =>
+            Effect.gen(function* () {
+              yield* client.sendMessage({ threadId, prompt: "Edit " + provider });
+              const [request] = yield* client.watchThread({ threadId }).pipe(
+                Stream.filter((state) => state.permission !== null),
+                Stream.take(1),
+                Stream.runCollect,
+              );
+              return { threadId, requestId: request!.permission!.id, allow: true };
+            }),
+          { concurrency: "unbounded" },
+        );
+        for (const request of pending) {
+          const other = pending.find((p) => p.threadId !== request.threadId)!;
+          const denied = yield* Effect.flip(
+            client.respond({ ...request, threadId: other.threadId }),
+          );
+          assert.match(denied.message, /expired/);
+        }
+        yield* Effect.forEach(pending, (request) => client.respond(request), {
+          concurrency: "unbounded",
+        });
+        for (const { threadId } of pending)
+          yield* client.watchThread({ threadId }).pipe(
+            Stream.filter((state) => !state.running),
+            Stream.take(1),
+            Stream.runDrain,
+          );
+        return pair;
+      }).pipe(Effect.scoped);
+      const reopened = yield* connect(yield* startAt(home));
+      for (const thread of threads) {
+        const [state] = yield* reopened
+          .watchThread({ threadId: thread.id })
+          .pipe(Stream.take(1), Stream.runCollect);
+        assert.equal(state!.messages[0]?.text, "Edit " + thread.provider);
+        assert.deepEqual(
+          state!.messages.filter((m) => m.kind === "usage").map((m) => m.usage),
+          thread.provider === "claude"
+            ? [{ input: 11, cached: 5, written: 2, output: 4, usd: 0.01 }]
+            : [{ input: 21, cached: 7, written: 0, output: 3 }],
+        );
+        assert.isNull(state!.permission);
+        assert.isFalse(state!.running);
+      }
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("snapshots project presets and persists only that project's memory through restart", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped();
+    const preset = {
+      name: "Inspect",
+      mode: "review",
+      skills: [],
+      model: "test-model",
+      effort: "high",
+      provider: "codex",
+      prompt: "Inspect the score.",
+    } as const;
+    const { thread, other, fact } = yield* Effect.gen(function* () {
+      const client = yield* connect(yield* startAt(home));
+      const { id: projectId } = yield* client.createProject({ name: "First", parentFolder: home });
+      const second = yield* client.createProject({ name: "Second", parentFolder: home });
+      yield* client.savePreset({ projectId, preset });
+      yield* Effect.flip(
+        client.savePreset({ projectId, preset: { ...preset, skills: ["missing"] } }),
+      );
+      yield* Effect.flip(
+        client.createThread({
+          projectId: second.id,
+          provider: "codex",
+          presetName: preset.name,
+          title: "Other",
+        }),
+      );
+      yield* Effect.flip(
+        client.createThread({
+          projectId,
+          provider: "claude",
+          presetName: preset.name,
+          title: "Wrong provider",
+        }),
+      );
+      const created = yield* client.createThread({
+        projectId,
+        provider: "codex",
+        presetName: preset.name,
+        title: "Review",
+      });
+      assert.deepEqual(created.preset, preset);
+      yield* client.savePreset({ projectId, preset: { ...preset, prompt: "Inspect the HUD." } });
+      const saved = yield* client.saveFact({
+        projectId,
+        fact: { title: "HUD", kind: "convention", body: "Keep the score visible." },
+      });
+      yield* Effect.flip(
+        client.deleteFact({
+          projectId: second.id,
+          previous: { id: saved.id, revision: saved.revision },
+        }),
+      );
+      return { thread: created, other: second.id, fact: saved };
+    }).pipe(Effect.scoped);
+    const reopened = yield* connect(yield* startAt(home));
+    const projectId = thread.projectId;
+    assert.deepEqual((yield* reopened.agentPresets({ projectId: other })).presets, []);
+    assert.equal(
+      (yield* reopened.agentPresets({ projectId })).presets[0]?.prompt,
+      "Inspect the HUD.",
+    );
+    yield* reopened.deletePreset({ projectId, name: preset.name });
+    assert.deepEqual((yield* reopened.listThreads({ projectId }))[0], thread);
+    const facts = (id: typeof projectId) =>
+      reopened.watchMemory({ projectId: id }).pipe(Stream.take(1), Stream.runCollect);
+    assert.deepEqual(yield* facts(other), [[]]);
+    assert.deepEqual(yield* facts(projectId), [[fact]]);
+    const previous = { id: fact.id, revision: fact.revision };
+    const next = yield* reopened.saveFact({
+      projectId,
+      previous,
+      fact: { title: fact.title, kind: fact.kind, body: "Keep the score on the left." },
+    });
+    yield* Effect.flip(reopened.deleteFact({ projectId, previous }));
+    yield* reopened.deleteFact({ projectId, previous: { id: next.id, revision: next.revision } });
+    assert.deepEqual(yield* facts(projectId), [[]]);
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );

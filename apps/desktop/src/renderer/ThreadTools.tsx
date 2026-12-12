@@ -1,14 +1,15 @@
 import { Modal } from "./Dialogs.tsx";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type Review, type Thread } from "@hephaistos/contracts";
+import { type MapReview, type Review, type Thread } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Box, CloudUpload, LoaderCircle, Square } from "lucide-react";
+import { Box, CloudUpload, LoaderCircle, MapPinned, Square } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import {
   closeStudioAtom,
+  mapReviewAtom,
   openStudioAtom,
   requestReviewAtom,
   declineReviewAtom,
@@ -16,6 +17,7 @@ import {
   studioAtom,
 } from "./atoms.ts";
 
+const MapDialog = lazy(() => import("./MapDialog.tsx"));
 const ReviewDialog = lazy(() => import("./ReviewDialog.tsx"));
 
 export function ThreadTools({
@@ -31,6 +33,9 @@ export function ThreadTools({
   const close = useAtomSet(closeStudioAtom, { mode: "promiseExit" });
   const request = useAtomSet(requestReviewAtom, { mode: "promiseExit" });
   const [warning, setWarning] = useState(false);
+  const mapReview = useAtomSet(mapReviewAtom, { mode: "promiseExit" });
+  const [map, setMap] = useState<MapReview | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
   const [dialog, setDialog] = useState<Review>();
   const [busy, setBusy] = useState(false);
   const decline = useAtomSet(declineReviewAtom, { mode: "promiseExit" });
@@ -117,6 +122,34 @@ export function ThreadTools({
         )}
         {ready ? "Close Studio" : starting ? "Opening Studio…" : "Open Studio"}
       </button>
+      <button
+        className={map ? "primary" : "secondary"}
+        title={map ? (map.diff ? "Review " : "Capture ") + map.name : "Map edits"}
+        aria-label="Map edits"
+        disabled={busy}
+        onClick={async () => {
+          const current = await action(
+            mapReview({ threadId: thread.id, action: { type: "read" } }),
+          );
+          if (current !== undefined && (!current || !("warning" in current))) {
+            setMap(current);
+            setMapOpen(true);
+          }
+        }}
+      >
+        <MapPinned size={15} />
+      </button>
+      {mapOpen && (
+        <Suspense fallback={null}>
+          <MapDialog
+            threadId={thread.id}
+            ready={ready}
+            review={map}
+            setReview={setMap}
+            dismiss={() => setMapOpen(false)}
+          />
+        </Suspense>
+      )}
       <button
         className={report ? "primary" : "secondary"}
         disabled={busy}

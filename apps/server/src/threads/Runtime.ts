@@ -1,3 +1,4 @@
+import * as Memory from "../projects/Memory.ts";
 import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
@@ -15,8 +16,9 @@ const runners: Record<Provider, AgentRunner> = { claude: Claude.run, codex: Code
 export const makeServices = Effect.fn("Threads.services")(function* (
   dataDirectory: string,
   tools: readonly Gateway.Tool[],
+  memory: ReturnType<typeof Memory.make> = Memory.make(dataDirectory),
 ) {
-  const gateway = yield* Gateway.make(dataDirectory, tools);
+  const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
   return {
     create: (project, threadId) =>
       Worktrees.create({
@@ -31,45 +33,80 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       Worktrees.cleanup({ dataDirectory, project, threadId, worktree }),
     run: ({ thread, prompt, sessionId, emit, ask, ...options }) =>
       Effect.gen(function* () {
+        const review = options.mode === "review";
+        const index = yield* memory.instructions(thread.projectId);
+        const skills = thread.preset?.skills ?? [];
+        const skillFolder = thread.provider === "claude" ? ".claude" : ".agents";
+        const context = [
+          review
+            ? "Review only. Inspect files and project memory. Do not edit, build, publish or request elevated access."
+            : "",
+          skills.length
+            ? "Read and apply these worktree skills: " +
+              skills.map((name) => skillFolder + "/skills/" + name + "/SKILL.md").join(", ")
+            : "",
+          index,
+        ]
+          .filter(Boolean)
+          .join("\n");
         const signal = yield* Effect.abortSignal;
         const mcp = yield* Effect.acquireRelease(
           Effect.sync(() =>
-            gateway.issue({ threadId: thread.id, folder: thread.folder }, (name, result) => {
-              if (result.isError) {
-                emit({
-                  kind: "error",
-                  text:
-                    name + " failed: " + JSON.stringify(result.structuredContent).slice(0, 2000),
-                });
-                return;
-              }
-              if (name === "build") emit({ kind: "notice", text: "Build passed." });
-              if (name === "studio_query") {
-                const fields = result.structuredContent.properties;
-                if (
-                  fields &&
-                  typeof fields === "object" &&
-                  "Source" in fields &&
-                  typeof fields.Source === "string"
-                ) {
-                  const hash = createHash("sha256")
-                    .update(fields.Source.replaceAll("\r\n", "\n"))
-                    .digest("hex");
-                  emit({ kind: "notice", text: "Studio source SHA-256 " + hash });
+            gateway.issue(
+              { projectId: thread.projectId, review, threadId: thread.id, folder: thread.folder },
+              (name, result) => {
+                if (result.isError) {
+                  emit({
+                    kind: "error",
+                    text:
+                      name + " failed: " + JSON.stringify(result.structuredContent).slice(0, 2000),
+                  });
+                  return;
                 }
-              }
-            }),
+                if (name === "memory_write") {
+                  const fact = result.structuredContent.fact;
+                  if (
+                    fact &&
+                    typeof fact === "object" &&
+                    "title" in fact &&
+                    typeof fact.title === "string"
+                  )
+                    emit({
+                      kind: "notice",
+                      text: "Project memory updated · " + fact.title,
+                    });
+                }
+                if (name === "build") emit({ kind: "notice", text: "Build passed." });
+                if (name === "studio_query") {
+                  const fields = result.structuredContent.properties;
+                  if (
+                    fields &&
+                    typeof fields === "object" &&
+                    "Source" in fields &&
+                    typeof fields.Source === "string"
+                  ) {
+                    const hash = createHash("sha256")
+                      .update(fields.Source.replaceAll("\r\n", "\n"))
+                      .digest("hex");
+                    emit({ kind: "notice", text: "Studio source SHA-256 " + hash });
+                  }
+                }
+              },
+            ),
           ),
           (grant) => Effect.sync(grant.revoke),
         );
         let session = sessionId;
         yield* runners[thread.provider]({
           folder: thread.folder,
-          prompt,
+          prompt: context ? context + "\n\nUser request:\n" + prompt : prompt,
           ...options,
           signal,
           mcp,
-          ask,
+          ask: (request, cancel) =>
+            review && !Gateway.reviewTool(request.tool.replace(/^mcp__hephaistos__/, ""))
+              ? Promise.resolve(false)
+              : ask(request, cancel),
           ...(sessionId ? { sessionId } : {}),
           onEvent: (event) => {
             switch (event.type) {
@@ -94,8 +131,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                     : event.path,
                 });
                 break;
-              case "cost":
-                emit({ kind: "cost", text: "$" + event.usd.toFixed(4) });
+              case "usage":
+                emit({ kind: "usage", text: "Turn usage", usage: event.usage });
                 break;
             }
           },

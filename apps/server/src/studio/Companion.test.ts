@@ -9,7 +9,7 @@ async function setup(timeout?: number) {
       headers: { "X-Hephaistos": token },
       body: JSON.stringify(body),
     });
-  const hello = { sessionId: "owned", version: "1.1.0" };
+  const hello = { sessionId: "owned", version: "1.2.0" };
   const pair = async () => {
     const response = await post("/pair", bridge.secret, hello);
     expect(response.status).toBe(200);
@@ -67,6 +67,35 @@ test("queries are delivered once, correlated and isolated across connections", a
   };
   await poll({ id: one.id, ok: true, result });
   expect(await first).toEqual(result);
+});
+
+test("a stale Studio capture returns false and is never mistaken for a synced part", async ({
+  onTestFinished,
+}) => {
+  const { bridge, post, pair } = await setup();
+  onTestFinished(() => bridge.close());
+  const token = await pair();
+  const poll = async (body: unknown) => (await post("/poll", token, body)).json();
+  const captured = bridge.capturePart("Pier", "draft", ["Name"]);
+  const check = bridge.confirmPart("draft", false);
+  const first = await poll({});
+  expect(first).toMatchObject({
+    kind: "capturePart",
+    name: "Pier",
+    nonce: "draft",
+    properties: ["Name"],
+  });
+  const part = { name: "Pier", className: "Part", children: [], properties: { Name: "Pier" } };
+  const next = await poll({ id: first.id, ok: true, result: part });
+  expect(await captured).toEqual(part);
+  expect(next).toMatchObject({ kind: "confirmPart", nonce: "draft", finish: false });
+  await poll({ id: next.id, ok: true, result: false });
+  expect(await check).toBe(false);
+  const synced = expect(bridge.confirmPart("draft", true)).rejects.toThrow(/Invalid companion/);
+  const finish = await poll({});
+  expect(finish.finish).toBe(true);
+  await poll({ id: finish.id, ok: true, result: "false" });
+  await synced;
 });
 
 test("closing rejects pending work and revokes the listener", async () => {

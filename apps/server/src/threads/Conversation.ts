@@ -29,9 +29,16 @@ export function conversation(
   history: ReadonlyArray<Message>,
   previousSession?: string,
   before: string | null = null,
+  earlierUsage?: Conversation["earlierUsage"],
 ) {
   let sessionId = previousSession;
-  let state: Conversation = { messages: history, running: false, permission: null, before };
+  let state: Conversation = {
+    messages: history,
+    running: false,
+    permission: null,
+    before,
+    ...(earlierUsage ? { earlierUsage } : {}),
+  };
   let active: Deferred.Deferred<void> | undefined;
   let decide: ((allow: boolean) => void) | undefined;
   const listeners = new Set<(state: Conversation) => void>();

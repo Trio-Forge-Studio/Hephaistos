@@ -45,11 +45,44 @@ export class ProjectError extends Schema.TaggedError<ProjectError>()("ProjectErr
   }
 }
 
+export const PermissionMode = Schema.Literals(["ask", "review"]);
+export type PermissionMode = typeof PermissionMode.Type;
+export const AgentPreset = Schema.Struct({
+  name: Schema.NonEmptyString.check(Schema.isMaxLength(64)),
+  provider: Provider,
+  model: Schema.optionalKey(ModelId),
+  effort: Schema.optionalKey(Schema.Literals(["low", "medium", "high"])),
+  mode: PermissionMode,
+  skills: Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,80}$/))),
+  prompt: Schema.String.check(Schema.isMaxLength(12000)),
+});
+export type AgentPreset = typeof AgentPreset.Type;
+export const FactKind = Schema.Literals(["decision", "convention", "lesson", "reference"]);
+export const FactId = Schema.String.check(Schema.isUUID());
+export const FactInput = Schema.Struct({
+  kind: FactKind,
+  title: Schema.NonEmptyString.check(Schema.isMaxLength(120), Schema.isPattern(/^[^\r\n]+$/)),
+  body: Schema.NonEmptyString.check(Schema.isMaxLength(16000)),
+});
+export type FactInput = typeof FactInput.Type;
+export const FactVersion = Schema.Struct({
+  id: FactId,
+  revision: Schema.String.check(Schema.isUUID()),
+});
+export type FactVersion = typeof FactVersion.Type;
+export const Fact = Schema.Struct({
+  ...FactInput.fields,
+  ...FactVersion.fields,
+  updatedAt: Schema.String,
+  author: Schema.String,
+});
+export type Fact = typeof Fact.Type;
 export const Thread = Schema.Struct({
   id: ThreadId,
   projectId: ProjectId,
   title: Schema.NonEmptyString,
   provider: Provider,
+  preset: Schema.optionalKey(Schema.NullOr(AgentPreset)),
   folder: Schema.NonEmptyString,
   branch: Schema.NonEmptyString,
   baseCommit: Schema.NonEmptyString,
@@ -57,16 +90,27 @@ export const Thread = Schema.Struct({
 });
 export type Thread = typeof Thread.Type;
 export const TurnOptions = Schema.Struct({
+  mode: Schema.optionalKey(PermissionMode),
   model: Schema.optionalKey(ModelId),
   effort: Schema.optionalKey(Schema.Literals(["low", "medium", "high"])),
   fast: Schema.optionalKey(Schema.Boolean),
 });
 export type TurnOptions = typeof TurnOptions.Type;
+const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const TurnUsage = Schema.Struct({
+  input: tokens,
+  cached: tokens,
+  written: tokens,
+  output: tokens,
+  usd: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+});
+export type TurnUsage = typeof TurnUsage.Type;
 export const Message = Schema.Struct({
   id: Schema.String,
-  kind: Schema.Literals(["user", "assistant", "tool", "file", "cost", "error", "notice"]),
+  kind: Schema.Literals(["user", "assistant", "tool", "file", "cost", "usage", "error", "notice"]),
   text: Schema.String,
   detail: Schema.optionalKey(Schema.String),
+  usage: Schema.optionalKey(TurnUsage),
 });
 export type Message = typeof Message.Type;
 
@@ -83,7 +127,14 @@ export const ThreadHistory = Schema.Struct({
 });
 export type ThreadHistory = typeof ThreadHistory.Type;
 
+export const UsageSummary = Schema.Struct({
+  ...TurnUsage.fields,
+  tokenTurns: tokens,
+  costTurns: tokens,
+});
+export type UsageSummary = typeof UsageSummary.Type;
 export const Conversation = Schema.Struct({
+  earlierUsage: Schema.optionalKey(UsageSummary),
   ...ThreadHistory.fields,
   running: Schema.Boolean,
   permission: Schema.NullOr(Permission),
@@ -137,6 +188,20 @@ export const ReviewStatus = Schema.Struct({
   last: Schema.NullOr(Publication),
 });
 
+export const MapAction = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("read") }),
+  Schema.Struct({ type: Schema.Literal("begin"), name: Schema.String }),
+  Schema.Struct({ type: Schema.Literals(["capture", "discard", "apply"]), id: Schema.String }),
+]);
+export type MapAction = typeof MapAction.Type;
+export const MapReview = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  revision: Schema.String,
+  path: Schema.String,
+  diff: Schema.NullOr(Schema.String),
+});
+export type MapReview = typeof MapReview.Type;
 const thread = { threadId: ThreadId };
 const project = { projectId: ProjectId };
 
@@ -159,9 +224,39 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("closeStudio", { payload: thread, error: ThreadError }),
+  Rpc.make("agentPresets", {
+    payload: project,
+    success: Schema.Struct({
+      presets: Schema.Array(AgentPreset),
+      skills: Schema.Array(Schema.String),
+    }),
+    error: ThreadError,
+  }),
+  Rpc.make("savePreset", { payload: { ...project, preset: AgentPreset }, error: ThreadError }),
+  Rpc.make("deletePreset", {
+    payload: { ...project, name: Schema.NonEmptyString },
+    error: ThreadError,
+  }),
+  Rpc.make("watchMemory", {
+    payload: project,
+    success: Schema.Array(Fact),
+    stream: true,
+    error: ThreadError,
+  }),
+  Rpc.make("saveFact", {
+    payload: { ...project, fact: FactInput, previous: Schema.optionalKey(FactVersion) },
+    success: Fact,
+    error: ThreadError,
+  }),
+  Rpc.make("deleteFact", { payload: { ...project, previous: FactVersion }, error: ThreadError }),
   Rpc.make("listThreads", { payload: project, success: Schema.Array(Thread), error: ThreadError }),
   Rpc.make("createThread", {
-    payload: { ...project, title: Schema.NonEmptyString, provider: Schema.optionalKey(Provider) },
+    payload: {
+      ...project,
+      title: Schema.NonEmptyString,
+      provider: Schema.optionalKey(Provider),
+      presetName: Schema.optionalKey(Schema.NonEmptyString),
+    },
     success: Thread,
     error: ThreadError,
   }),
@@ -178,6 +273,11 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("sendMessage", {
     payload: { ...thread, prompt: Schema.NonEmptyString, ...TurnOptions.fields },
+    error: ThreadError,
+  }),
+  Rpc.make("mapReview", {
+    payload: { ...thread, action: MapAction },
+    success: Schema.NullOr(Schema.Union([MapReview, Schema.Struct({ warning: Schema.String })])),
     error: ThreadError,
   }),
   Rpc.make("threadChanges", { payload: thread, success: Schema.String, error: ThreadError }),

@@ -164,3 +164,27 @@ it("cancellation during approval never invokes the tool", async () => {
   ).rejects.toThrow();
   expect(fetch).toHaveBeenCalledOnce();
 });
+
+it("counts each model response once, excluding cached input from fresh input and ignoring other turns", async () => {
+  const { run, events } = fixture();
+  const usage = (totalTokens: number, owner = turnId) =>
+    notify("thread/tokenUsage/updated", {
+      turnId: owner,
+      tokenUsage: {
+        total: { totalTokens },
+        last: {
+          inputTokens: 20,
+          cachedInputTokens: 12,
+          cacheWriteInputTokens: 3,
+          outputTokens: 4,
+          reasoningOutputTokens: 2,
+        },
+      },
+    });
+  await run([...startup, usage(200, "old"), usage(224), usage(224), usage(248), usage(224), done]);
+  expect(events.at(-1)).toEqual({
+    type: "usage",
+    usage: { input: 10, cached: 24, written: 6, output: 8 },
+  });
+  expect(events.filter((e) => e.type === "usage")).toHaveLength(1);
+});

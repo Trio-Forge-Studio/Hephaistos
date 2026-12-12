@@ -1,4 +1,14 @@
-import type { NewProject, ProjectId, ThreadId, Provider, TurnOptions } from "@hephaistos/contracts";
+import type {
+  AgentPreset,
+  FactInput,
+  FactVersion,
+  MapAction,
+  NewProject,
+  ProjectId,
+  ThreadId,
+  Provider,
+  TurnOptions,
+} from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -71,7 +81,7 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
   ),
 );
 export const createThreadAtom = runtime.fn(
-  (input: { projectId: ProjectId; title: string; provider: Provider }) =>
+  (input: { projectId: ProjectId; title: string; provider: Provider; presetName?: string }) =>
     Session.use(({ client }) => client.createThread(input)),
 );
 export const sendMessageAtom = runtime.fn(
@@ -96,6 +106,9 @@ export const openStudioAtom = runtime.fn(
 export const closeStudioAtom = runtime.fn((threadId: ThreadId) =>
   Session.use(({ client }) => client.closeStudio({ threadId })),
 );
+export const mapReviewAtom = runtime.fn((input: { threadId: ThreadId; action: MapAction }) =>
+  Session.use(({ client }) => client.mapReview(input)),
+);
 export const requestReviewAtom = runtime.fn((threadId: ThreadId) =>
   Session.use(({ client }) => client.requestReview({ threadId })),
 );
@@ -109,4 +122,24 @@ export const declineReviewAtom = runtime.fn((input: { threadId: ThreadId; reques
 
 export const changesAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Session.use(({ client }) => client.threadChanges({ threadId }))),
+);
+
+export const presetsAtom = Atom.family((projectId: ProjectId) =>
+  runtime.atom(Session.use(({ client }) => client.agentPresets({ projectId }))),
+);
+export const savePresetAtom = runtime.fn((input: { projectId: ProjectId; preset: AgentPreset }) =>
+  Session.use(({ client }) => client.savePreset(input)),
+);
+export const deletePresetAtom = runtime.fn((input: { projectId: ProjectId; name: string }) =>
+  Session.use(({ client }) => client.deletePreset(input)),
+);
+export const memoryAtom = Atom.family((projectId: ProjectId) =>
+  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchMemory({ projectId })))),
+);
+export const saveFactAtom = runtime.fn(
+  (input: { projectId: ProjectId; fact: FactInput; previous?: FactVersion }) =>
+    Session.use(({ client }) => client.saveFact(input)),
+);
+export const deleteFactAtom = runtime.fn((input: { projectId: ProjectId; previous: FactVersion }) =>
+  Session.use(({ client }) => client.deleteFact(input)),
 );

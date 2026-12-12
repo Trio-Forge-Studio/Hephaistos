@@ -128,8 +128,8 @@ const result = await runServer((connection, checkExpired) =>
       );
       const messages = replies.at(-1)!.messages;
       for (const message of messages)
-        if (message.kind === "tool" || message.kind === "cost" || message.kind === "error")
-          console.log(message.kind, message.text);
+        if (message.kind === "tool" || message.kind === "usage" || message.kind === "error")
+          console.log(message.kind, message.usage ?? message.text);
       assert(!messages.some((m) => m.kind === "error"));
       assert.equal(
         readFileSync(config, "utf8"),

@@ -9,9 +9,11 @@ import { promisify } from "node:util";
 import { ProjectError, type Thread } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import { hasOwner } from "../studio/Ownership.ts";
+import * as StudioHost from "../threads/StudioHost.ts";
 import { inspectBay } from "./InspectBay.ts";
 import * as Server from "../Server.ts";
 import { build } from "../mcp/Build.ts";
@@ -146,14 +148,23 @@ async function loopback(cwd: string) {
 }
 
 function seed(home: string, template: string, artifacts: string) {
-  const layer = Server.layer(home, resolve(import.meta.dirname, "../../drizzle"), {
-    template,
-    prepare: (folder) =>
-      prepare(home, folder).pipe(
-        Effect.mapError((error) => new ProjectError({ reason: error.message })),
-      ),
-  });
   return Effect.gen(function* () {
+    const host = yield* StudioHost.make(home, {
+      desktop: "hidden",
+      pluginSource: resolve(import.meta.dirname, "../../../studio-plugin/Companion.lua"),
+    });
+    const layer = Server.layer(
+      home,
+      resolve(import.meta.dirname, "../../drizzle"),
+      {
+        template,
+        prepare: (folder) =>
+          prepare(home, folder).pipe(
+            Effect.mapError((error) => new ProjectError({ reason: error.message })),
+          ),
+      },
+      { studio: host },
+    );
     console.log("Preparing the pinned Bun, Rojo and game dependencies…");
     yield* prepare(output, template);
     yield* io(() => cp(join(output, "toolchain"), join(home, "toolchain"), { recursive: true }));
@@ -176,11 +187,41 @@ function seed(home: string, template: string, artifacts: string) {
     const binary = yield* io(() => readFile(place));
     assert(binary.byteLength > 0);
     const placeSha256 = createHash("sha256").update(binary).digest("hex");
+    const reviewer = {
+      name: "Inspect catches",
+      provider: "codex",
+      mode: "review",
+      effort: "high",
+      skills: ["game-verification"],
+      prompt: "Review the catch radius.",
+    } as const;
+    const builder = {
+      name: "Tune rewards",
+      provider: "claude",
+      mode: "ask",
+      effort: "medium",
+      skills: ["game-engineering"],
+      prompt: "Check the nest reward.",
+    } as const;
+    if (verify) {
+      for (const preset of [builder, reviewer])
+        yield* client.savePreset({ projectId: project.id, preset });
+    }
     const threadStart = performance.now();
     const [claude, codex] = yield* Effect.all(
       [
-        client.createThread({ projectId: project.id, title: "Nest rewards", provider: "claude" }),
-        client.createThread({ projectId: project.id, title: "Feeding and aim", provider: "codex" }),
+        client.createThread({
+          projectId: project.id,
+          title: "Nest rewards",
+          provider: "claude",
+          ...(verify ? { presetName: builder.name } : {}),
+        }),
+        client.createThread({
+          projectId: project.id,
+          title: "Feeding and aim",
+          provider: "codex",
+          ...(verify ? { presetName: reviewer.name } : {}),
+        }),
       ],
       { concurrency: "unbounded" },
     );
@@ -190,6 +231,23 @@ function seed(home: string, template: string, artifacts: string) {
     assert.notEqual(claude.folder, codex.folder);
     assert.notEqual(claude.branch, codex.branch);
     assert.equal(claude.baseCommit, codex.baseCommit);
+    if (verify) {
+      assert.deepEqual(saved.find((t) => t.id === claude.id)?.preset, builder);
+      assert.deepEqual(saved.find((t) => t.id === codex.id)?.preset, reviewer);
+      const note = yield* client.saveFact({
+        projectId: claude.projectId,
+        fact: {
+          title: "Unlock the nest",
+          kind: "decision",
+          body: "Catch three berries before collecting the egg.",
+        },
+      });
+      const [facts] = yield* client
+        .watchMemory({ projectId: codex.projectId })
+        .pipe(Stream.take(1), Stream.runCollect);
+      assert.deepEqual(facts, [note]);
+      console.log("Both presets and shared project memory verified.");
+    }
     const changes = (thread: Thread) => client.threadChanges({ threadId: thread.id });
     for (const thread of [claude, codex]) assert.equal(yield* changes(thread), "");
     const timings: Record<string, number> = { projectMs, baselineMs, threadsMs };
@@ -234,20 +292,17 @@ function seed(home: string, template: string, artifacts: string) {
     if (studio) {
       const launched = performance.now();
       studioMode = yield* io(() =>
-        inspectBay(
-          home,
-          codex,
-          claude,
-          env,
-          artifacts,
-          process.argv.includes("--confirm-low-memory"),
-        ),
+        inspectBay(client, host, codex, claude, artifacts, {
+          confirmLowMemory: process.argv.includes("--confirm-low-memory"),
+          sequential: process.argv.includes("--sequential"),
+        }),
       );
       timings.studioMs = Math.round(performance.now() - launched);
     }
     return {
       timings,
       studioMode,
+      verifiedMapReview: studio,
       loopbackFrames: gameplay?.frames,
       placeBytes: binary.byteLength,
       placeSha256,
@@ -283,6 +338,7 @@ try {
       digest,
       measuredAt: new Date().toISOString(),
       verifiedWorktreeEdits: verify,
+      verifiedPresetsAndMemory: verify,
       studio,
       ...result,
     };

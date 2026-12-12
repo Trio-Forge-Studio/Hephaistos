@@ -73,7 +73,87 @@ local function screenshot(request)
 	return capture(request)
 end
 
-local operations = { query = query, run = run, logs = logs, screenshot = screenshot }
+local pending
+local function plainBlock(part)
+	return part.ClassName == "Part" and part.Anchored and part.Shape == Enum.PartType.Block
+		and not part.Locked and part.Archivable and not part.CustomPhysicalProperties
+		and part.MaterialVariant == "" and part.CollisionGroup == "Default"
+		and not part.Massless and part.RootPriority == 0
+		and #part:GetChildren() == 0 and not next(part:GetAttributes()) and #part:GetTags() == 0
+		and #part:GetJoints() == 0
+end
+
+local function capturePart(request)
+	local folder = workspace:FindFirstChild("Map")
+	assert(folder and folder:IsA("Folder"), "Missing Workspace.Map")
+	local part = folder:FindFirstChild(request.name)
+	assert(part and plainBlock(part), "Expected a plain anchored block")
+	local values = {}
+	for _, key in request.properties do
+		values[key] = part[key]
+	end
+	pending = { nonce = request.nonce, folder = folder, part = part, name = part.Name, values = values }
+	return query({ path = { "Workspace", "Map", part.Name }, properties = request.properties })
+end
+
+local function unchanged(snapshot)
+	local part = snapshot.part
+	if snapshot.folder ~= workspace:FindFirstChild("Map") or part.Parent ~= snapshot.folder
+		or part.Name ~= snapshot.name or not plainBlock(part) then return false end
+	for key, value in snapshot.values do
+		if part[key] ~= value then return false end
+	end
+	return true
+end
+
+local function matches(snapshot, copy)
+	if not plainBlock(copy) then return false end
+	for key, value in snapshot.values do
+		if key == "CFrame" then
+			local delta = value:ToObjectSpace(copy.CFrame)
+			local _, angle = delta:ToAxisAngle()
+			if delta.Position.Magnitude > 0.001 or math.abs(angle) > 0.001 then return false end
+		elseif key == "Color" then
+			local color = copy.Color
+			if math.max(math.abs(color.R-value.R), math.abs(color.G-value.G), math.abs(color.B-value.B)) > 1/255 then return false end
+		elseif key == "Size" then
+			if not copy.Size:FuzzyEq(value, 0.0001) then return false end
+		elseif copy[key] ~= value then return false end
+	end
+	return true
+end
+
+local function confirmPart(request)
+	local snapshot = pending
+	if not snapshot or snapshot.nonce ~= request.nonce then return false end
+	repeat
+		if not unchanged(snapshot) or not game:GetService("RunService"):IsEdit() then return false end
+		local copy
+		for _, child in snapshot.folder:GetChildren() do
+			if child ~= snapshot.part and string.lower(child.Name) == string.lower(snapshot.name) then
+				if copy or child.Name ~= snapshot.name then return false end
+				copy = child
+			end
+		end
+		if not request.finish then return copy == nil end
+		if copy and matches(snapshot, copy) then
+			local history = game:GetService("ChangeHistoryService")
+			local recording = history:TryBeginRecording("HephaistosMap", "Use synced " .. snapshot.name)
+			if not recording then return false end
+			snapshot.part.Parent = nil
+			history:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+			pending = nil
+			return true
+		end
+		task.wait(0.1)
+	until DateTime.now().UnixTimestampMillis >= request.expiresAt - 1000
+	return false
+end
+
+local operations = {
+	query = query, run = run, logs = logs, screenshot = screenshot,
+	capturePart = capturePart, confirmPart = confirmPart,
+}
 
 local function dispatch(request)
 	assert(game:GetService("RunService"):IsEdit(), "Studio is not in edit mode")
@@ -113,7 +193,7 @@ local function post(route, token, body)
 end
 
 local function serve(sessionId)
-	local paired = post("/pair", secret, { version = "1.1.0", sessionId = sessionId })
+	local paired = post("/pair", secret, { version = "1.2.0", sessionId = sessionId })
 	if not paired then return end
 	local reply = {}
 	while true do
