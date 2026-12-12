@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -34,6 +35,7 @@ export const checkSplash = Effect.fn("Smoke.checkSplash")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  if (!window.isVisible()) yield* Effect.promise(() => once(window, "show"));
   const visible = yield* Effect.promise(() => window.webContents.executeJavaScript(splashVisible));
   if (!visible) return yield* new SmokeError({ reason: "Missing startup splash" });
   const image = yield* Effect.promise(() => window.webContents.capturePage());
