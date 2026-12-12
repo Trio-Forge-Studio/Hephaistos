@@ -2,8 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { ProviderError, type Provider, type UsageRow } from "@hephaistos/contracts";
+import { ProviderError, Provider, type UsageRow } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import prices from "./prices.json" with { type: "json" };
 
@@ -41,52 +40,83 @@ function tokens(raw: unknown, codex: boolean): Counts {
   };
 }
 
-export async function collect(lines: AsyncIterable<string>, provider: Provider) {
+const lineFeed = 10;
+const carriageReturn = 13;
+const otherSeparators = /[\r\u2028\u2029]/;
+async function readUsageLines(
+  chunks: AsyncIterable<Buffer>,
+  provider: Provider,
+  add: (line: string) => void,
+) {
+  const relevant = (line: Buffer | string) =>
+    provider === "codex"
+      ? line.includes('"token_count"') || line.includes('"turn_context"')
+      : line.includes('"usage"') && line.includes('"assistant"');
+  function consume(bytes: Buffer) {
+    if (!relevant(bytes)) return;
+    const end = bytes.at(-1) === carriageReturn ? bytes.length - 1 : bytes.length;
+    const line = bytes.toString("utf8", 0, end);
+    if (otherSeparators.test(line)) {
+      for (const part of line.split(otherSeparators)) if (relevant(part)) add(part);
+    } else add(line);
+  }
+  const fragments: Buffer[] = [];
+  for await (const chunk of chunks) {
+    let start = 0;
+    for (let end = chunk.indexOf(lineFeed); end !== -1; end = chunk.indexOf(lineFeed, start)) {
+      const line = chunk.subarray(start, end);
+      if (fragments.length) {
+        fragments.push(line);
+        consume(Buffer.concat(fragments));
+        fragments.length = 0;
+      } else consume(line);
+      start = end + 1;
+    }
+    if (start < chunk.length) fragments.push(chunk.subarray(start));
+  }
+  if (fragments.length) consume(Buffer.concat(fragments));
+}
+
+export async function collect(chunks: AsyncIterable<Buffer>, provider: Provider) {
   const rows = new Map<string, Sample>();
   const messages = new Set<string>();
   let model = "Unknown model";
   let total = 0;
-  for await (const line of lines) {
-    if (
-      provider === "codex"
-        ? !line.includes('"token_count"') && !line.includes('"turn_context"')
-        : !line.includes('"usage"') || !line.includes('"assistant"')
-    )
-      continue;
+  await readUsageLines(chunks, provider, (line) => {
     let event: Record<string, unknown>;
     try {
       event = record(JSON.parse(line));
     } catch {
-      continue;
+      return;
     }
     const timestamp = typeof event.timestamp === "string" ? Date.parse(event.timestamp) : NaN;
-    if (!Number.isFinite(timestamp)) continue;
+    if (!Number.isFinite(timestamp)) return;
     const hour = Math.floor(timestamp / hourMs) * hourMs;
     let value: Counts;
     if (provider === "codex") {
       const payload = record(event.payload);
       if (event.type === "turn_context") {
         model = modelName(payload.model);
-        continue;
+        return;
       }
-      if (event.type !== "event_msg" || payload.type !== "token_count") continue;
+      if (event.type !== "event_msg" || payload.type !== "token_count") return;
       const info = record(payload.info);
       const current = count(record(info.total_token_usage).total_tokens);
-      if (current && current === total) continue;
+      if (current && current === total) return;
       total = current;
       value = tokens(info.last_token_usage, true);
     } else {
-      if (event.type !== "assistant") continue;
+      if (event.type !== "assistant") return;
       const message = record(event.message);
-      if (!message.usage || message.model === "<synthetic>") continue;
+      if (!message.usage || message.model === "<synthetic>") return;
       if (typeof message.id === "string") {
-        if (messages.has(message.id)) continue;
+        if (messages.has(message.id)) return;
         messages.add(message.id);
       }
       model = modelName(message.model);
       value = tokens(message.usage, false);
     }
-    if (!value.input && !value.cached && !value.output && !value.written) continue;
+    if (!value.input && !value.cached && !value.output && !value.written) return;
     const key = hour + " " + model;
     const previous = rows.get(key);
     if (previous) {
@@ -95,7 +125,7 @@ export async function collect(lines: AsyncIterable<string>, provider: Provider) 
       previous.output += value.output;
       previous.written += value.written;
     } else rows.set(key, { hour, model, ...value });
-  }
+  });
   return [...rows.values()];
 }
 
@@ -103,10 +133,12 @@ const root = (provider: Provider) =>
   provider === "codex"
     ? join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions")
     : join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
-type Entry = { size: number; mtime: number; rows: Sample[] };
-export function history() {
+type Entry = { size: number; mtime: number; rows: Sample[]; lastSeen: number };
+export function history(capacity = 4096) {
   const cache = new Map<string, Entry>();
-  return async (provider: Provider, days: number, signal: AbortSignal) => {
+  let generation = 0;
+  let activeScans = 0;
+  const scan = async (provider: Provider, days: number, signal: AbortSignal) => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
     start.setDate(start.getDate() - days + 1);
@@ -119,19 +151,19 @@ export function history() {
       signal.throwIfAborted();
       if (mtimeMs < cutoff) return undefined;
       const cached = cache.get(path);
-      if (cached && cached.size === size && cached.mtime === mtimeMs) return cached.rows;
+      if (cached && cached.size === size && cached.mtime === mtimeMs) {
+        cached.lastSeen = generation;
+        return cached.rows;
+      }
       const stream = createReadStream(path, {
-        encoding: "utf8",
         signal,
-        highWaterMark: 256 * 1024,
+        highWaterMark: Math.min(size, 256 * 1024) || undefined,
       });
-      const samples = await collect(
-        createInterface({ input: stream, crlfDelay: Infinity }),
-        provider,
-      );
+      const samples = await collect(stream, provider);
       signal.throwIfAborted();
-      if (cache.size >= 4096) cache.delete(cache.keys().next().value ?? "");
-      cache.set(path, { size, mtime: mtimeMs, rows: samples });
+      if (cache.size < capacity || cache.has(path)) {
+        cache.set(path, { size, mtime: mtimeMs, rows: samples, lastSeen: generation });
+      }
       return samples;
     };
     const batch: string[] = [];
@@ -175,6 +207,22 @@ export function history() {
     }
     await flush();
     return { rows, skipped };
+  };
+  return async (provider: Provider, days: number, signal: AbortSignal) => {
+    activeScans++;
+    try {
+      const report = await scan(provider, days, signal);
+      if (activeScans > 1) return report;
+      if (cache.size === capacity) {
+        for (const [path, entry] of cache) {
+          if (generation - entry.lastSeen >= Provider.literals.length) cache.delete(path);
+        }
+      }
+      generation++;
+      return report;
+    } finally {
+      activeScans--;
+    }
   };
 }
 export function makeUsage() {

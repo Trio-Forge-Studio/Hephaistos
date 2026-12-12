@@ -1,15 +1,27 @@
 import { it, expect, vi, onTestFinished } from "vitest";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync, appendFileSync } from "node:fs";
+import {
+  createReadStream,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+  appendFileSync,
+} from "node:fs";
 import { collect, history } from "./Usage.ts";
 import { readLimits } from "./Providers.ts";
 
+vi.mock(import("node:fs"), async (original) => {
+  const fs = await original();
+  return { ...fs, createReadStream: vi.fn(fs.createReadStream) };
+});
+
 const timestamp = "2026-03-01T12:15:00Z";
-async function* lines(...events: unknown[]) {
-  yield "broken";
-  for (const event of events)
-    yield JSON.stringify({ timestamp, ...(typeof event === "object" ? event : {}) });
+const line = (event: object) => JSON.stringify({ timestamp, ...event });
+async function* chunks(text: string, width: number) {
+  const bytes = Buffer.from(text);
+  for (let i = 0; i < bytes.length; i += width) yield bytes.subarray(i, i + width);
 }
 const message = (id: string) => ({
   type: "assistant",
@@ -26,7 +38,8 @@ const message = (id: string) => ({
   },
 });
 it("counts a Claude message once across content blocks and omits its contents", async () => {
-  const rows = await collect(lines(message("a"), message("a"), message("b")), "claude");
+  const text = [message("a"), message("a"), message("b")].map(line).join("\n");
+  const rows = await collect(chunks(text, 128), "claude");
   expect(rows).toEqual([
     {
       hour: Date.parse("2026-03-01T12:00:00Z"),
@@ -38,6 +51,20 @@ it("counts a Claude message once across content blocks and omits its contents", 
     },
   ]);
 });
+it.each(["\r\n", "\r", "\u2028", "\u2029"])(
+  "preserves split UTF-8 IDs and skips malformed records separated by %j",
+  async (separator) => {
+    const text = [
+      line(message("🌒")),
+      '{"type":"assistant","usage":',
+      line(message("🌒")),
+      line(message("🌔")),
+    ].join(separator);
+    expect(await collect(chunks(text, 1), "claude")).toMatchObject([
+      { model: "claude-opus-5-5", input: 20, output: 10 },
+    ]);
+  },
+);
 it("excludes cached Codex tokens from fresh input and ignores replayed totals", async () => {
   const usage = {
     type: "event_msg",
@@ -49,10 +76,9 @@ it("excludes cached Codex tokens from fresh input and ignores replayed totals", 
       },
     },
   };
-  const rows = await collect(
-    lines({ type: "turn_context", payload: { model: "gpt-6.3-astra" } }, usage, usage),
-    "codex",
-  );
+  const context = { type: "turn_context", payload: { model: "gpt-6.3-astra" } };
+  const text = [context, usage, usage].map(line).join("\r\n");
+  const rows = await collect(chunks(text, 5), "codex");
   expect(rows).toEqual([
     {
       hour: Date.parse("2026-03-01T12:00:00Z"),
@@ -100,6 +126,57 @@ it("propagates cancellation while opening the session directory", async () => {
   const pending = history()("claude", 7, controller.signal);
   controller.abort();
   await expect(pending).rejects.toBe(controller.signal.reason);
+});
+it("reopens only the overflow on repeated scans larger than the cache", async () => {
+  const dir = projects();
+  mkdirSync(dir);
+  vi.stubEnv("CODEX_HOME", dir);
+  const event = JSON.stringify({ ...message("one"), timestamp: new Date().toISOString() });
+  for (let i = 0; i < 24; i++) writeFileSync(join(dir, `${i}.jsonl`), event);
+  const opens = vi.mocked(createReadStream).mockClear();
+  const scan = history(16);
+  const signal = new AbortController().signal;
+  const report = await scan("claude", 7, signal);
+  expect(report.rows).toHaveLength(24);
+  expect(opens).toHaveBeenCalledTimes(24);
+  const refresh = async (days: number) => {
+    opens.mockClear();
+    const aborted = AbortSignal.abort();
+    await expect(scan("codex", days, aborted)).rejects.toBe(aborted.reason);
+    const reports = await Promise.all([scan("claude", days, signal), scan("codex", days, signal)]);
+    expect(reports).toEqual([report, { rows: [], skipped: 0 }]);
+    expect(opens).toHaveBeenCalledTimes(8);
+  };
+  await refresh(90);
+  await refresh(7);
+});
+it("replaces changed entries in a full cache and reuses space after a deletion", async () => {
+  const dir = projects();
+  mkdirSync(dir);
+  const event = (id: string) =>
+    JSON.stringify({ ...message(id), timestamp: new Date().toISOString() });
+  const first = join(dir, "a.jsonl");
+  const second = join(dir, "b.jsonl");
+  const scan = history(2);
+  const signal = new AbortController().signal;
+  const read = () => scan("claude", 7, signal);
+  writeFileSync(first, event("a"));
+  await read();
+  writeFileSync(second, event("b"));
+  await read();
+  appendFileSync(second, "\n" + event("c"));
+  const opens = vi.mocked(createReadStream).mockClear();
+  expect((await read()).rows).toMatchObject([{ input: 10 }, { input: 20 }]);
+  await read();
+  expect(opens).toHaveBeenCalledTimes(1);
+  rmSync(first);
+  writeFileSync(join(dir, "c.jsonl"), event("d"));
+  expect((await read()).rows).toMatchObject([{ input: 20 }, { input: 10 }]);
+  await read();
+  await read();
+  opens.mockClear();
+  await read();
+  expect(opens).not.toHaveBeenCalled();
 });
 it("returns only usage aggregates, refreshes changed files and leaves unknown prices unset", async () => {
   const dir = join(projects(), "private-game");

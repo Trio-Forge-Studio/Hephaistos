@@ -1,14 +1,10 @@
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Combobox } from "@base-ui/react/combobox";
 import { Dialog } from "@base-ui/react/dialog";
-import { useAtomSet } from "@effect/atom-react";
-import type { Project, ProjectId } from "@hephaistos/contracts";
-import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
-import { Box, FolderOpen, LoaderCircle, Plus, Search, X } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
+import { Box, FolderOpen, Plus, Search, X } from "lucide-react";
+import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { createProjectAtom } from "./atoms.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import type { ProjectTabs } from "./projectTabs.ts";
 
@@ -61,6 +57,74 @@ export function Modal({
   );
 }
 
+const projectRowHeight = 54;
+const overscan = 3;
+
+function ProjectList({
+  children,
+  list,
+  first,
+  setFirst,
+  highlighted,
+}: {
+  readonly children: (project: Project, position?: Combobox.Item.Props) => ReactNode;
+  readonly list: RefObject<HTMLDivElement | null> | null;
+  readonly first: number;
+  readonly setFirst: (index: number) => void;
+  readonly highlighted: number;
+}) {
+  const projects = Combobox.useFilteredItems<Project>();
+  const [visible, setVisible] = useState(0);
+  useLayoutEffect(() => {
+    const view = list?.current;
+    if (!view) return undefined;
+    const measure = () => setVisible(Math.ceil(view.clientHeight / projectRowHeight));
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(view);
+    return () => resize.disconnect();
+  }, [list]);
+
+  const className = "mx-2 my-3 max-h-[45vh] overflow-y-auto";
+  if (!list) {
+    return (
+      <Combobox.List className={className}>{(project: Project) => children(project)}</Combobox.List>
+    );
+  }
+
+  const start = Math.max(0, first - overscan);
+  const end = Math.min(projects.length, first + visible + overscan);
+  const indices = Array.from({ length: end - start }, (_, offset) => start + offset);
+  if (highlighted >= 0 && highlighted < start) indices.unshift(highlighted);
+  if (highlighted >= end && highlighted < projects.length) indices.push(highlighted);
+
+  return (
+    <Combobox.List
+      ref={list}
+      className={className}
+      onScroll={(event) => setFirst(Math.floor(event.currentTarget.scrollTop / projectRowHeight))}
+    >
+      <div className="relative" style={{ height: projects.length * projectRowHeight }}>
+        {indices.map((index) => {
+          const project = projects[index];
+          if (!project) return null;
+          return children(project, {
+            index,
+            "aria-posinset": index + 1,
+            "aria-setsize": projects.length,
+            style: {
+              position: "absolute",
+              insetInline: 0,
+              top: index * projectRowHeight,
+              height: projectRowHeight,
+            },
+          });
+        })}
+      </div>
+    </Combobox.List>
+  );
+}
+
 export function ProjectSwitcher({
   open,
   dismiss,
@@ -72,16 +136,41 @@ export function ProjectSwitcher({
   readonly projects: readonly Project[];
   readonly tabs: ProjectTabs;
   readonly select: (id: ProjectId) => void;
-  readonly create: () => void;
+  readonly create: (() => void) | undefined;
 }) {
+  const virtualized = projects.length > 20;
+  const items = useMemo(() => projects.toReversed(), [projects]);
+  const list = useRef<HTMLDivElement>(null);
+  const [first, setFirst] = useState(0);
+  const [highlighted, setHighlighted] = useState(-1);
+  const reveal = (index: number) => {
+    const view = list.current;
+    if (!view) return;
+    const top = index * projectRowHeight;
+    const bottom = top + projectRowHeight;
+    if (top < view.scrollTop) view.scrollTop = top;
+    else if (bottom > view.scrollTop + view.clientHeight)
+      view.scrollTop = bottom - view.clientHeight;
+    setFirst(Math.floor(view.scrollTop / projectRowHeight));
+  };
   return (
     <Modal open={open} dismiss={dismiss} title="Projects" icon={<FolderOpen size={17} />} wide>
       {projects.length ? (
         <Combobox.Root<Project>
-          items={projects.toReversed()}
+          items={items}
           inline
           open
           autoHighlight
+          virtualized={virtualized}
+          onItemHighlighted={
+            virtualized
+              ? (_, { index, reason }) => {
+                  setHighlighted(index);
+                  if (reason === "keyboard" && index >= 0) reveal(index);
+                }
+              : undefined
+          }
+          onInputValueChange={virtualized ? () => reveal(0) : undefined}
           itemToStringLabel={(item) => item.name}
           filter={(item, query) => {
             const term = query.trim().toLowerCase();
@@ -104,10 +193,16 @@ export function ProjectSwitcher({
           <Combobox.Empty className="p-6 text-center text-muted empty:hidden">
             No matching projects.
           </Combobox.Empty>
-          <Combobox.List className="mx-2 my-3 max-h-[45vh] overflow-y-auto">
-            {(project: Project) => (
+          <ProjectList
+            list={virtualized ? list : null}
+            first={first}
+            setFirst={setFirst}
+            highlighted={highlighted}
+          >
+            {(project, position) => (
               <Combobox.Item
                 key={project.id}
+                {...position}
                 value={project}
                 title={project.folder}
                 className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 data-highlighted:bg-raised"
@@ -126,13 +221,13 @@ export function ProjectSwitcher({
                 )}
               </Combobox.Item>
             )}
-          </Combobox.List>
+          </ProjectList>
         </Combobox.Root>
       ) : (
         <p className="p-8 text-center text-muted">No projects yet.</p>
       )}
       <div className="border-t border-line p-2">
-        <button className="row text-ink" onClick={create}>
+        <button className="row text-ink" disabled={!create} onClick={create}>
           <Plus size={16} />
           New project
         </button>
@@ -141,48 +236,26 @@ export function ProjectSwitcher({
   );
 }
 
-export function NewProject({
-  open,
-  dismiss,
-  created,
-}: ModalProps & { readonly created: (game: Project) => void }) {
-  const [name, setName] = useState("");
-  const [parentFolder, setFolder] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const create = useAtomSet(createProjectAtom, { mode: "promiseExit" });
+interface ProjectFormProps {
+  readonly dismiss: () => void;
+  readonly initial: NewProject | undefined;
+  readonly submit: (input: NewProject) => void;
+}
+
+function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [parentFolder, setFolder] = useState(initial?.parentFolder ?? "");
+  const valid = Boolean(name.trim() && parentFolder.trim());
   return (
-    <Modal
-      open={open}
-      dismiss={() => {
-        setError("");
-        dismiss();
-      }}
-      title="New project"
-      icon={<Box size={17} />}
-      busy={busy}
-    >
+    <Modal open dismiss={dismiss} title="New project" icon={<Box size={17} />}>
       <form
         className="p-5"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          if (busy) return;
-          setBusy(true);
-          setError("");
-          const result = await create({ name, parentFolder });
-          setBusy(false);
-          if (Exit.isFailure(result)) {
-            const reason = Cause.squash(result.cause);
-            setError(
-              reason instanceof Error ? reason.message : "The server could not create the project.",
-            );
-            return;
-          }
-          setName("");
-          created(result.value);
+          if (valid) submit({ name, parentFolder });
         }}
       >
-        <fieldset disabled={busy} className="space-y-4">
+        <fieldset className="space-y-4">
           <label className="block">
             Game name
             <input
@@ -217,25 +290,13 @@ export function NewProject({
               </button>
             </div>
           </div>
-          <p className="text-[13px] text-muted" role="status">
-            {busy
-              ? "Installing tools and preparing the game…"
-              : "Hephaistos creates a new folder and commits the starter files to Git."}
+          <p className="text-[13px] text-muted">
+            Hephaistos creates a new folder and commits the starter files to Git.
           </p>
-          {error && (
-            <p role="alert" className="text-danger">
-              {error}
-            </p>
-          )}
           <div className="flex justify-end gap-2 pt-2">
             <Dialog.Close className="secondary">Cancel</Dialog.Close>
-            <button
-              type="submit"
-              className="primary"
-              disabled={!name.trim() || !parentFolder.trim()}
-            >
-              {busy && <LoaderCircle size={16} className="motion-safe:animate-spin" />}
-              {busy ? "Creating…" : "Create project"}
+            <button type="submit" className="primary" disabled={!valid}>
+              Create project
             </button>
           </div>
         </fieldset>
@@ -250,16 +311,15 @@ export function ProjectDialogs({
   projects,
   tabs,
   open,
-  refresh,
+  initial,
+  submit,
   create,
-}: {
+}: ProjectFormProps & {
   readonly dialog: "projects" | "new";
-  readonly dismiss: () => void;
   readonly projects: readonly Project[];
   readonly tabs: ProjectTabs;
   readonly open: (id: ProjectId) => void;
-  readonly refresh: () => void;
-  readonly create: () => void;
+  readonly create: (() => void) | undefined;
 }) {
   if (dialog === "projects")
     return (
@@ -272,14 +332,5 @@ export function ProjectDialogs({
         create={create}
       />
     );
-  return (
-    <NewProject
-      open
-      dismiss={dismiss}
-      created={(project) => {
-        open(project.id);
-        refresh();
-      }}
-    />
-  );
+  return <ProjectForm dismiss={dismiss} initial={initial} submit={submit} />;
 }

@@ -1,10 +1,22 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { Project, ProjectId } from "@hephaistos/contracts";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { ChartNoAxesColumn, Settings, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
+import {
+  ChartNoAxesColumn,
+  Settings,
+  ChevronDown,
+  FolderClosed,
+  Plus,
+  X,
+  LoaderCircle,
+  CircleCheck,
+  CircleAlert,
+} from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -16,7 +28,7 @@ import {
 } from "react";
 
 import { ProjectMark } from "./ProjectMark.tsx";
-import { projectsAtom } from "./atoms.ts";
+import { createProjectAtom, projectsAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
 
@@ -32,6 +44,10 @@ const Preferences = lazy(() =>
 );
 const storageKey = "project-tabs";
 type DialogName = "projects" | "new" | "settings" | "usage";
+type Creation =
+  | { status: "preparing"; name: string }
+  | { status: "failed"; input: NewProject; message: string }
+  | { status: "ready"; project: Project };
 
 export function App() {
   const projects = useAtomValue(projectsAtom);
@@ -59,6 +75,10 @@ function ProjectShell({
 }) {
   const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
   const [dialog, setDialog] = useState<DialogName>();
+  const [creation, setCreation] = useState<Creation>();
+  const create = useAtomSet(createProjectAtom, { mode: "promiseExit" });
+  const newProject = creation?.status === "preparing" ? undefined : () => setDialog("new");
+  const autoOpen = useRef(false);
   const deferredDialog = useDeferredValue(dialog);
   const picker = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLElement>(null);
@@ -66,17 +86,48 @@ function ProjectShell({
   const initialTabs = useRef(tabs);
   const byId = new Map(projects.map((game) => [game.id, game]));
   const current = tabs.active ? byId.get(tabs.active) : undefined;
+  const hasCurrent = Boolean(current);
   const dismiss = () => setDialog(undefined);
   const open = (id: ProjectId) => {
     dismiss();
+    if (creation?.status === "ready" && creation.project.id === id) setCreation(undefined);
     setTabs((previous) => openTab(previous, id));
   };
   const close = (id: ProjectId) => setTabs((previous) => closeTab(previous, id));
 
   useLayoutEffect(() => {
+    if (tabs.active || dialog) autoOpen.current = false;
+  }, [tabs.active, dialog]);
+
+  const submit = async (input: NewProject) => {
+    if (creation?.status === "preparing") return;
+    autoOpen.current = !tabs.active;
+    dismiss();
+    setCreation({ status: "preparing", name: input.name });
+    const result = await create(input);
+    if (Exit.isFailure(result)) {
+      const reason = Cause.squash(result.cause);
+      setCreation({
+        status: "failed",
+        input,
+        message:
+          reason instanceof Error ? reason.message : "The server could not create the project.",
+      });
+      return;
+    }
+    if (autoOpen.current) {
+      setCreation(undefined);
+      open(result.value.id);
+    } else {
+      setCreation({ status: "ready", project: result.value });
+    }
+    refresh();
+  };
+
+  useLayoutEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(tabs));
-    const target = current ? selectedTab.current : picker.current;
-    if (!target || (tabs.active && !current)) return undefined;
+    const target = hasCurrent ? selectedTab.current : picker.current;
+    if (!target || (tabs.active && !hasCurrent)) return undefined;
     const reveal = () => target.scrollIntoView({ block: "nearest", inline: "nearest" });
     const resize = new ResizeObserver(reveal);
     if (strip.current) resize.observe(strip.current);
@@ -89,7 +140,7 @@ function ProjectShell({
       cancelAnimationFrame(frame);
       resize.disconnect();
     };
-  }, [tabs, current]);
+  }, [tabs, hasCurrent]);
 
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (
@@ -124,7 +175,8 @@ function ProjectShell({
       if (next) open(next);
     } else if (!event.shiftKey && (key === "p" || key === "n")) {
       event.preventDefault();
-      setDialog(key === "p" ? "projects" : "new");
+      if (key === "p") setDialog("projects");
+      else newProject?.();
     }
   });
   useLayoutEffect(() => {
@@ -216,7 +268,8 @@ function ProjectShell({
           aria-haspopup="dialog"
           aria-keyshortcuts="Control+N"
           title="New project (Ctrl+N)"
-          onClick={() => setDialog("new")}
+          disabled={!newProject}
+          onClick={newProject}
         >
           <Plus size={17} /> <span className="max-lg:hidden">New project</span>
         </button>
@@ -243,6 +296,48 @@ function ProjectShell({
           </button>
         </div>
       </header>
+      {creation && (
+        <div
+          role={creation.status === "failed" ? "alert" : "status"}
+          className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line bg-panel px-4 py-1 text-[13px]"
+        >
+          {creation.status === "preparing" ? (
+            <>
+              <LoaderCircle size={15} className="shrink-0 text-ember motion-safe:animate-spin" />
+              <span className="truncate">Preparing {creation.name}…</span>
+            </>
+          ) : (
+            <>
+              {creation.status === "ready" ? (
+                <>
+                  <CircleCheck size={15} className="shrink-0 text-ember" />
+                  <span className="truncate">{creation.project.name} is ready</span>
+                  <button className="toolbar text-ember" onClick={() => open(creation.project.id)}>
+                    Open
+                  </button>
+                </>
+              ) : (
+                <>
+                  <CircleAlert size={15} className="shrink-0 text-danger" />
+                  <span className="max-h-20 overflow-y-auto wrap-anywhere">
+                    Could not create {creation.input.name}. {creation.message}
+                  </span>
+                  <button className="toolbar text-ember" onClick={newProject}>
+                    Edit and retry
+                  </button>
+                </>
+              )}
+              <button
+                className="icon ml-auto"
+                aria-label="Dismiss"
+                onClick={() => setCreation(undefined)}
+              >
+                <X size={15} />
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
           <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -252,7 +347,7 @@ function ProjectShell({
           <Home
             projects={projects}
             open={open}
-            create={() => setDialog("new")}
+            create={newProject}
             browse={() => setDialog("projects")}
           />
         ) : (
@@ -278,8 +373,9 @@ function ProjectShell({
               projects={projects}
               tabs={tabs}
               open={open}
-              refresh={refresh}
-              create={() => setDialog("new")}
+              initial={creation?.status === "failed" ? creation.input : undefined}
+              submit={submit}
+              create={newProject}
             />
           ))}
       </Suspense>
@@ -309,7 +405,7 @@ function Home({
 }: {
   readonly projects: readonly Project[];
   readonly open: (id: ProjectId) => void;
-  readonly create: () => void;
+  readonly create: (() => void) | undefined;
   readonly browse: () => void;
 }) {
   return (
@@ -350,7 +446,7 @@ function Home({
               All projects <kbd>Ctrl P</kbd>
             </button>
           )}
-          <button className="primary" onClick={create}>
+          <button className="primary" disabled={!create} onClick={create}>
             <Plus size={16} />
             New project <kbd>Ctrl N</kbd>
           </button>

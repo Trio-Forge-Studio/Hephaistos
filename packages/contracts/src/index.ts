@@ -1,10 +1,27 @@
-import { providerCalls, ModelId } from "./providers.ts";
-export * from "./providers.ts";
 import * as Schema from "effect/Schema";
 import { Rpc, RpcGroup } from "effect/rpc";
 
-export const ProjectId = Schema.String.pipe(Schema.brand("ProjectId"));
-export type ProjectId = typeof ProjectId.Type;
+import {
+  type Connection,
+  ProjectId,
+  ServerInfo,
+  stagingRequest,
+  TargetId,
+  ThreadId,
+} from "./ipc.ts";
+import { providerCalls, ModelId } from "./providers.ts";
+
+export {
+  Connection,
+  ProjectId,
+  PublishCommand,
+  PublishReply,
+  ServerInfo,
+  StagingInput,
+  StagingResult,
+  ThreadId,
+} from "./ipc.ts";
+export * from "./providers.ts";
 
 export const ProjectEmoji = Schema.String.check(
   Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
@@ -64,15 +81,6 @@ export class ProjectError extends Schema.TaggedError<ProjectError>()("ProjectErr
   }
 }
 
-export const ServerInfo = Schema.Struct({
-  nodeVersion: Schema.String,
-  sqliteVersion: Schema.String,
-  dataDirectory: Schema.String,
-  databasePath: Schema.String,
-});
-
-export const ThreadId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("ThreadId"));
-export type ThreadId = typeof ThreadId.Type;
 export const Thread = Schema.Struct({
   id: ThreadId,
   projectId: ProjectId,
@@ -135,52 +143,22 @@ export const StudioState = Schema.NullOr(
 );
 export type StudioState = typeof StudioState.Type;
 
-const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/));
-const targetId = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,18}$/));
-const request = {
-  projectId: ProjectId,
-  threadId: ThreadId,
-  requestId: Schema.String.check(Schema.isUUID()),
-  commit: hash,
-};
 export const Review = Schema.Struct({
-  ...request,
+  ...stagingRequest,
   diff: Schema.String,
   universeId: Schema.String,
   placeId: Schema.String,
 });
 export type Review = typeof Review.Type;
-export const StagingInput = Schema.Struct({
-  ...request,
-  universeId: targetId,
-  placeId: targetId,
-  apiKey: Schema.String,
-});
-export type StagingInput = typeof StagingInput.Type;
-export const StagingResult = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(true), version: Schema.Int }),
-  Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
-]);
-export type StagingResult = typeof StagingResult.Type;
 export const Publication = Schema.Struct({
   version: Schema.Int,
-  commit: hash,
-  placeId: targetId,
+  commit: stagingRequest.commit,
+  placeId: TargetId,
   acceptedAt: Schema.String,
 });
 export const ReviewStatus = Schema.Struct({
   pending: Schema.NullOr(Review),
   last: Schema.NullOr(Publication),
-});
-export const PublishCommand = Schema.Struct({
-  type: Schema.Literal("publish"),
-  nonce: Schema.String,
-  input: StagingInput,
-});
-export const PublishReply = Schema.Struct({
-  type: Schema.Literal("result"),
-  nonce: Schema.String,
-  result: StagingResult,
 });
 
 const thread = { threadId: ThreadId };
@@ -236,12 +214,6 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("listProjects", { success: Schema.Array(Project) }),
 );
-
-export const Connection = Schema.Struct({
-  port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 })),
-  token: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
-});
-export type Connection = typeof Connection.Type;
 
 export const RPC_PATH = "/rpc";
 export const rpcUrl = ({ port }: Connection) => `ws://127.0.0.1:${port}${RPC_PATH}`;
