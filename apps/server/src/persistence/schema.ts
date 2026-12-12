@@ -50,6 +50,7 @@ export const threads = sqliteTable(
       .references(() => projects.id),
     initialOptions: text("preset", { mode: "json" }).$type<TurnOptions>(),
     title: text().notNull(),
+    paused: integer({ mode: "boolean" }).notNull().default(false),
     provider: text({ enum: ["claude", "codex"] })
       .notNull()
       .default("claude"),

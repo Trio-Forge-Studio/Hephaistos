@@ -101,10 +101,27 @@ function shortTitle(text: string) {
   );
 }
 
+const pausedError = () => problem("This thread is paused. Resume it first.");
+
+export const launchGuard = Effect.gen(function* () {
+  const database = yield* Database;
+  return Effect.fn("Threads.canLaunch")(function* (id: string) {
+    const [row] = yield* database
+      .select({ paused: threads.paused })
+      .from(threads)
+      .where(eq(threads.id, id))
+      .pipe(Effect.mapError(storageError));
+    if (!row) return yield* problem("This thread no longer exists.");
+    if (row.paused) return yield* pausedError();
+    return yield* Effect.void;
+  });
+});
+
 export const make = Effect.fn("Threads.make")(function* (
   services: Services,
   allows?: (provider: Provider, model?: string) => boolean,
   pendingReviews: Effect.Effect<ReadonlySet<string>> = Effect.succeed(new Set<string>()),
+  release: (id: ThreadId) => Effect.Effect<void, ThreadError> = () => Effect.void,
 ) {
   const database = yield* Database;
   const sqlite = yield* SqliteClient.SqliteClient;
@@ -277,6 +294,12 @@ export const make = Effect.fn("Threads.make")(function* (
     );
   });
   const chats = yield* RcMap.make({ lookup: loadChat });
+  const gates = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
+  const exclusive = <A>(id: ThreadId, action: Effect.Effect<A, ThreadError>) =>
+    RcMap.get(gates, id).pipe(
+      Effect.flatMap((gate) => gate.withPermits(1)(action.pipe(Effect.uninterruptible))),
+      Effect.scoped,
+    );
   const tasks = delegations();
   const branchLocks = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
   const withBranch = <A, E>(id: ThreadId, action: Effect.Effect<A, E>) =>
@@ -337,7 +360,7 @@ export const make = Effect.fn("Threads.make")(function* (
       }
     });
 
-  const submit = Effect.fn("Threads.submit")(function* (
+  const runTurn = Effect.fn("Threads.submit")(function* (
     thread: Thread,
     { prompt, ...options }: TurnInput,
     {
@@ -493,6 +516,15 @@ export const make = Effect.fn("Threads.make")(function* (
     return yield* Deferred.await(accepted);
   });
 
+  const submit = (thread: Thread, input: TurnInput, options?: Parameters<typeof runTurn>[2]) =>
+    exclusive(
+      thread.id,
+      Effect.gen(function* () {
+        if (!options?.first && (yield* getThread(thread.id)).paused) return yield* pausedError();
+        return yield* runTurn(thread, input, options);
+      }),
+    );
+
   const restartLimitReached = Effect.fn("Threads.restartLimitReached")(function* (source: {
     createdAt: string;
     restartOf: string | null;
@@ -622,6 +654,7 @@ export const make = Effect.fn("Threads.make")(function* (
         );
         const thread: Thread = {
           id,
+          paused: false,
           parentThreadId: launch?.parentThreadId ?? null,
           projectId,
           title,
@@ -681,6 +714,43 @@ export const make = Effect.fn("Threads.make")(function* (
       Effect.tap(() => cancelRestart(threadId)),
       Effect.scoped,
     );
+  const setPaused =
+    (paused: boolean) =>
+    ({ threadId }: { threadId: ThreadId }) =>
+      exclusive(
+        threadId,
+        Effect.gen(function* () {
+          const thread = yield* getThread(threadId);
+          if (thread.paused !== paused) {
+            yield* database
+              .update(threads)
+              .set({ paused })
+              .where(eq(threads.id, threadId))
+              .pipe(Effect.mapError(storageError));
+            yield* PubSub.publish(changes, thread.projectId);
+          }
+          if (paused) {
+            tasks.stop(threadId);
+            yield* cancelRestart(threadId);
+            yield* existing(threadId).pipe(
+              Effect.flatMap((current) =>
+                current
+                  ? current.interrupt.pipe(
+                      Effect.andThen(
+                        current.watch.pipe(
+                          Stream.filter((state) => !state.running),
+                          Stream.runHead,
+                        ),
+                      ),
+                    )
+                  : Effect.void,
+              ),
+              Effect.scoped,
+            );
+            yield* release(threadId);
+          }
+        }),
+      );
   const sendFromThread = Effect.fn("Threads.sendFromThread")(function* (
     projectId: ProjectId,
     sender: ThreadId,
@@ -696,13 +766,13 @@ export const make = Effect.fn("Threads.make")(function* (
   });
   const listAgents = Effect.fn("Threads.listAgents")(function* (projectId: ProjectId) {
     const all = yield* listThreads({ projectId });
-    return all.map(({ id, title, provider, parentThreadId, initialOptions }) => ({
+    return all.map(({ id, title, provider, parentThreadId, initialOptions, paused }) => ({
       threadId: id,
       title,
       provider,
       parentThreadId: parentThreadId ?? null,
       initialModel: initialOptions?.model ?? null,
-      status: activeStatus(id) ?? "idle",
+      status: paused ? "paused" : (activeStatus(id) ?? "idle"),
     }));
   });
   const taskStatus = Effect.fn("Threads.taskStatus")(function* (
@@ -738,13 +808,19 @@ export const make = Effect.fn("Threads.make")(function* (
     requestId: string;
     allow: boolean;
   }) =>
-    existing(threadId).pipe(
-      Effect.flatMap(
-        (current) =>
-          current?.respond(requestId, allow) ??
-          Effect.fail(problem("This permission request has expired.")),
-      ),
-      Effect.scoped,
+    exclusive(
+      threadId,
+      Effect.gen(function* () {
+        if ((yield* getThread(threadId)).paused) return yield* pausedError();
+        return yield* existing(threadId).pipe(
+          Effect.flatMap(
+            (current) =>
+              current?.respond(requestId, allow) ??
+              Effect.fail(problem("This permission request has expired.")),
+          ),
+          Effect.scoped,
+        );
+      }),
     );
   return {
     getProject,
@@ -764,6 +840,8 @@ export const make = Effect.fn("Threads.make")(function* (
     watchThread,
     readHistory,
     sendMessage,
+    pauseThread: setPaused(true),
+    resumeThread: setPaused(false),
     interrupt,
     respond,
   };

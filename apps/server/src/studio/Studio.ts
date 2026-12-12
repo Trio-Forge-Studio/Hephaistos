@@ -253,7 +253,12 @@ export async function createStudio(
   const close = () => {
     if (closing) return closing;
     companion?.close();
-    return (closing = compiler ? closeStudioOnly() : sessionHandle.close());
+    companion = undefined;
+    closing = (compiler ? closeStudioOnly() : sessionHandle.close()).catch((error: unknown) => {
+      closing = undefined;
+      throw error;
+    });
+    return closing;
   };
   async function closeStudioOnly() {
     const current = await forge("status");
@@ -285,6 +290,7 @@ export async function createStudio(
       rojo,
       rojoSessionId,
       companionVersion,
+      unresponsive: bridge.unresponsive,
       buildStamp: async () => {
         const status = await forge("status", "--wait");
         if (!built(status) || status.sessionId !== sessionId)

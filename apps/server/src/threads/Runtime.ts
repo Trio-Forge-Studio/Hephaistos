@@ -130,9 +130,19 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                 }
                 if (name === "build") emit({ kind: "notice", text: "Build passed." });
                 if (name === "playtest") {
-                  const { scenario, verdict } = result.structuredContent;
+                  const { scenario, device, players, film, verdict } = result.structuredContent;
                   if (typeof scenario === "string" && typeof verdict === "string")
-                    emit({ kind: "notice", text: "Playtest " + scenario + " · " + verdict });
+                    emit({
+                      kind: "notice",
+                      text:
+                        "Playtest " +
+                        scenario +
+                        (typeof device === "string" ? " · " + device : "") +
+                        (players === 2 ? " · 2 players" : "") +
+                        (film ? " · MP4 saved" : "") +
+                        " · " +
+                        verdict,
+                    });
                 }
                 if (name === "studio_query") {
                   const fields = result.structuredContent.properties;

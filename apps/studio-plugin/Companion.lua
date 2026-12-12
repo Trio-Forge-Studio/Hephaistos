@@ -160,9 +160,9 @@ local function playPlayer()
 	return players.LocalPlayer or players:GetPlayers()[1]
 end
 
-local function resolve(path)
+local function resolve(path, selectedPlayer)
 	local parts = string.split(path, ".")
-	local player = playPlayer()
+	local player = selectedPlayer or playPlayer()
 	local target
 	if parts[1] == "PlayerGui" then
 		target = player and player:FindFirstChildOfClass("PlayerGui")
@@ -281,19 +281,19 @@ local function activatePrompt(path, deadline)
 	if not ok then error(message, 0) end
 end
 
-local function action(request)
+local function action(request, selectedPlayer)
 	local deadline = os.clock() + request.timeout
 	if request.arrange then
 		local run = compile("return function(saved)\n" .. request.prelude .. "\n" .. request.arrange .. "\nend")()
 		run(request.saved)
 	elseif request.goto then
 		local point = awaitTarget(deadline, function()
-			local position = positionOf(resolve(request.goto.to))
+			local position = positionOf(resolve(request.goto.to, selectedPlayer))
 			if not position then return nil, "Missing destination: " .. request.goto.to end
-			if not resolve("Character") then return nil, "Missing player character" end
+			if not resolve("Character", selectedPlayer) then return nil, "Missing player character" end
 			return position
 		end)
-		resolve("Character"):PivotTo(CFrame.new(point + Vector3.new(table.unpack(request.goto.offset))))
+		resolve("Character", selectedPlayer):PivotTo(CFrame.new(point + Vector3.new(table.unpack(request.goto.offset))))
 	elseif request.prompt then
 		activatePrompt(request.prompt, deadline)
 	else
@@ -364,9 +364,76 @@ local function preparePoll(plan)
 	end
 end
 
+local windowSetting = "HephaistosScreen"
+
+local function captureWindow(round, request)
+	local viewport = workspace.CurrentCamera.ViewportSize
+	local width, height = math.round(viewport.X), math.round(viewport.Y)
+	assert(width >= 16 and height > 8, "Missing client viewport")
+	local marker = Http:GenerateGUID(false):gsub("-", ""):lower():sub(1, 24)
+	local setting = windowSetting .. round
+	local overlay = Instance.new("ScreenGui")
+	local ok, problem = pcall(function()
+		overlay.ScreenInsets = Enum.ScreenInsets.None
+		overlay.DisplayOrder = 99999
+		overlay.ResetOnSpawn = false
+		for i = 0, 3 do
+			local color = Color3.fromHex(marker:sub(6 * i + 1, 6 * i + 6))
+			for _, corner in {Vector2.zero, Vector2.new(width - 16, height - 4)} do
+				local square = Instance.new("Frame")
+				square.BackgroundColor3 = color
+				square.BorderSizePixel = 0
+				square.Size = UDim2.fromOffset(4, 4)
+				square.Position = UDim2.fromOffset(corner.X + 4 * i, corner.Y)
+				square.Parent = overlay
+			end
+		end
+		overlay.Parent = game.Players.LocalPlayer.PlayerGui
+		RunService.PreRender:Wait()
+		RunService.PreRender:Wait()
+		plugin:SetSetting(setting, {marker = marker, width = width, height = height, durationMs = request.durationMs or 0})
+		repeat
+			task.wait(0.1)
+			assert(DateTime.now().UnixTimestampMillis < request.expiresAt, "Client window capture timed out")
+			assert(workspace.CurrentCamera.ViewportSize == viewport, "Client viewport changed during capture")
+		until plugin:GetSetting(setting) == marker
+	end)
+	overlay:Destroy()
+	plugin:SetSetting(setting, nil)
+	if not ok then error(problem, 0) end
+	return {marker = marker}
+end
+
+local function film(request)
+	local duration = request.durationMs
+	assert(duration >= 1000 and duration <= 30000, "Film duration outside 1 to 30 seconds")
+	local count = math.min(150, math.floor(duration / 200 + 0.5))
+	local started = os.clock()
+	local frames = {}
+	for index = 0, count - 1 do
+		local waitTime = started + index * duration / count / 1000 - os.clock()
+		if waitTime > 0 then task.wait(waitTime) end
+		local atMs = if index == 0 then 0 else math.floor((os.clock() - started) * 1000)
+		if atMs >= duration then break end
+		assert(DateTime.now().UnixTimestampMillis < request.expiresAt, "Film step timed out")
+		local contentId = captureId(request)
+		assert(type(contentId) == "string" and #contentId > 0, "Missing film frame " .. index + 1)
+		table.insert(frames, {atMs = atMs, contentId = contentId})
+	end
+	assert(#frames >= 2, "Studio captured fewer than two frames during this take")
+	local remaining = started + duration / 1000 - os.clock()
+	if remaining > 0 then task.wait(remaining) end
+	assert(DateTime.now().UnixTimestampMillis < request.expiresAt, "Film step timed out")
+	return frames
+end
+
 local clientPoll
 local function clientRead(round, request)
-	if request.kind == "console" then return readConsole("client", round) end
+	if request.kind == "console" then return readConsole(request.role, round) end
+	if request.multiplayer and (request.kind == "film" or request.kind == "screenshot") then
+		return captureWindow(round, request)
+	end
+	if request.kind == "film" then return film(request) end
 	if request.kind == "screenshot" then return {contentId = captureId(request)} end
 	if request.kind == "action" then return action(request) end
 	assert(request.kind == "poll", "Unknown Play read")
@@ -381,6 +448,7 @@ local function playClient()
 	local round = relay:GetAttribute("Round")
 	local key = roundKey(round)
 	if not key or relay:GetAttribute("Proof") ~= proofFor(key, "relay", round) then return end
+	key = proofFor(key, "player", tostring(game:GetService("Players").LocalPlayer.UserId))
 	local sequence = 0
 	relay.OnClientEvent:Connect(function(id, body, proof)
 		if id ~= sequence + 1 or type(body) ~= "string" or proof ~= proofFor(key, "read" .. id, body) then return end
@@ -401,52 +469,85 @@ local function playClient()
 	until sequence > 0 or not relay.Parent or os.clock() >= deadline
 end
 
-local function connectClient(round, key)
+local function connectClients(round, key, count)
 	local players = game:GetService("Players")
 	local relay = Instance.new("RemoteEvent")
 	relay.Name = relayName
 	relay.Archivable = false
 	relay:SetAttribute("Round", round)
 	relay:SetAttribute("Proof", proofFor(key, "relay", round))
-	local player, reply
-	local sequence = 0
-	local chunks = {}
-	local received = 0
+	local peers = {}
+	local departed = false
+	players.PlayerRemoving:Connect(function()
+		departed = true
+	end)
 	relay.OnServerEvent:Connect(function(sender, id, start, total, chunk, hash)
-		if id ~= sequence or sender ~= players:GetPlayers()[1] then return end
+		local peer = peers[sender]
 		if id == 0 then
-			if start == proofFor(key, "ready", round) then player = sender end
+			if peer then return end
+			local secret = proofFor(key, "player", tostring(sender.UserId))
+			if start == proofFor(secret, "ready", round) then
+				peers[sender] = { key = secret, sequence = 0, player = sender }
+			end
 			return
 		end
-		if sender ~= player or reply or start ~= received + 1 or type(total) ~= "number" or total > maxReply
-			or type(chunk) ~= "string" or #chunk > chunkSize or received + #chunk > total then return end
-		if hash ~= proofFor(key, "reply" .. id .. ":" .. start .. ":" .. total, chunk) then return end
-		table.insert(chunks, chunk)
-		received += #chunk
-		if received == total then reply = buffer.fromstring(table.concat(chunks)) end
+		if not peer or id ~= peer.sequence or not peer.chunks or start ~= peer.received + 1
+			or type(total) ~= "number" or total > maxReply or (peer.total and total ~= peer.total)
+			or type(chunk) ~= "string" or #chunk == 0 or #chunk > chunkSize or peer.received + #chunk > total then return end
+		if hash ~= proofFor(peer.key, "reply" .. id .. ":" .. start .. ":" .. total, chunk) then return end
+		table.insert(peer.chunks, chunk)
+		peer.total = total
+		peer.received += #chunk
+		if peer.received == total then
+			peer.reply = buffer.fromstring(table.concat(peer.chunks))
+			peer.chunks = nil
+		end
 	end)
 	relay.Parent = game:GetService("ReplicatedStorage")
-	local deadline = os.clock() + 15
-	while not player do
-		assert(os.clock() < deadline, "Missing Play client")
+	local deadline = os.clock() + (if count == 2 then 30 else 15)
+	local clients = {}
+	repeat
+		local joined = players:GetPlayers()
+		assert(not departed and #joined <= count, "Unexpected change in Play clients")
+		if #joined == count then
+			table.clear(clients)
+			for _, player in joined do
+				if peers[player] then table.insert(clients, peers[player]) end
+			end
+			if #clients == count then break end
+		end
+		assert(os.clock() < deadline, "Missing Play client. Ready " .. #clients .. " of " .. count)
 		task.wait()
+	until false
+	local function checkClients()
+		assert(not departed and #players:GetPlayers() == count, "Play client count changed")
+		for _, peer in clients do
+			assert(peer.player.Parent == players, "Play client left")
+		end
 	end
-	return function(request, timeout)
-		sequence += 1
-		received, reply = 0, nil
-		table.clear(chunks)
+	local function call(peer, request, timeout)
+		checkClients()
+		peer.sequence += 1
+		peer.received, peer.reply, peer.total, peer.chunks = 0, nil, nil, {}
 		local body = Http:JSONEncode(request)
-		relay:FireClient(player, sequence, body, proofFor(key, "read" .. sequence, body))
+		relay:FireClient(peer.player, peer.sequence, body, proofFor(peer.key, "read" .. peer.sequence, body))
 		local untilTime = os.clock() + timeout
-		while not reply do
+		while not peer.reply do
+			assert(not departed, "Play client left")
 			assert(os.clock() < untilTime, "Missing client " .. request.kind .. " reply")
 			task.wait()
 		end
+		local reply = peer.reply
+		peer.reply = nil
 		assert(encoding:GetDecompressedBufferSize(reply, compression) <= maxReply, "Play reply too large")
 		local result = Http:JSONDecode(buffer.tostring(encoding:DecompressBuffer(reply, compression)))
 		assert(result.ok, result.value)
 		return result.value
 	end
+	for _, peer in clients do
+		peer.call = function(request, timeout) return call(peer, request, timeout) end
+	end
+	return clients, checkClients
 end
 
 local function equal(a, b)
@@ -460,7 +561,7 @@ local function equal(a, b)
 	return true
 end
 
-local function perform(step, prelude, saved, client, report)
+local function perform(step, prelude, saved, peer, report)
 	local request = { kind = "action", timeout = step.timeout }
 	if step.arrange then
 		local side = if step.arrange.server then "server" else "client"
@@ -471,17 +572,17 @@ local function perform(step, prelude, saved, client, report)
 		if side == "server" then return action(request) end
 	elseif step.goto then
 		request.goto = step.goto
-		return action(request)
+		return action(request, peer.player)
 	elseif step.click or step.press or step.prompt then
 		request.click, request.press, request.prompt = step.click, step.press, step.prompt
 	else
 		return
 	end
-	client(request, step.timeout + 5)
+	peer.call(request, step.timeout + 5)
 end
 
-local function checkStep(step, prelude, saved, client, result, report)
-	perform(step, prelude, saved, client, report)
+local function checkStep(step, prelude, saved, peer, result, report)
+	perform(step, prelude, saved, peer, report)
 	local serverReads, clientReads = {}, {}
 	local serverValues, clientValues
 	local function read(list, description)
@@ -546,7 +647,7 @@ local function checkStep(step, prelude, saved, client, result, report)
 		local start = os.clock()
 		if serverPoll then serverValues = serverPoll() end
 		if #clientReads > 0 then
-			clientValues = client(request, math.max(0, deadline - start) + 5)
+			clientValues = peer.call(request, math.max(0, deadline - start) + 5)
 			request = { kind = "poll" }
 		end
 		local failure, problem = evaluate(waits, 0)
@@ -574,26 +675,52 @@ local function playServer(args, key)
 	local round = args.round
 	local code = "playtest-did-not-start"
 	local function runScenario()
-		local client = connectClient(round, key)
+		local count = args.scenario.players or 1
+		local clients, checkClients = connectClients(round, key, count)
 		code = "place-not-current-build"
 		local report = { status = "done", round = round, scripts = fingerprint(args.services), steps = {}, arrangements = 0, images = {} }
+		if count == 2 then report.windows = {} end
 		local prelude, saved = args.scenario.luau or {}, {}
 		for _, step in args.scenario.step do
+			checkClients()
+			local peer = assert(clients[step.player or 1], "Invalid Play client")
 			local result = { id = step.id, checks = {}, observed = {} }
 			table.insert(report.steps, result)
-			if step.screenshot then
+			if step.film then
 				code = "studio-tool-failed"
-				local captured, image = pcall(client, { kind = "screenshot", expiresAt = DateTime.now().UnixTimestampMillis + step.timeout * 1000 }, step.timeout + 5)
-				if captured then
-					image.name = step.screenshot
-					table.insert(report.images, image)
-				else
-					result.outcome, result.message = "capture-error", tostring(image)
+				local duration = math.floor(step.film.seconds * 1000 + 0.5)
+				local captured, frames = pcall(peer.call, {
+					kind = "film", durationMs = duration, multiplayer = count == 2,
+					expiresAt = DateTime.now().UnixTimestampMillis + step.timeout * 1000,
+				}, step.timeout + 5)
+				if not captured then
+					result.outcome, result.message = "capture-error", tostring(frames)
 					break
 				end
+				report.filmDurationMs = duration
+				if report.windows then
+					table.insert(report.windows, {marker = frames.marker, player = step.player or 1})
+				else
+					report.frames, report.filmFrameCount = frames, #frames
+				end
+			elseif step.screenshot then
+				code = "studio-tool-failed"
+				for slot, target in clients do
+					local captured, image = pcall(target.call, {
+						kind = "screenshot", multiplayer = count == 2,
+						expiresAt = DateTime.now().UnixTimestampMillis + step.timeout * 1000,
+					}, step.timeout + 5)
+					if not captured then
+						result.outcome, result.message = "capture-error", tostring(image)
+						break
+					end
+					image.name = if count == 2 then "p" .. slot .. "-" .. step.screenshot else step.screenshot
+					table.insert(report.windows or report.images, image)
+				end
+				if result.outcome then break end
 			end
 			code = "step-did-not-finish"
-			local ok, outcome, message = pcall(checkStep, step, prelude, saved, client, result, report)
+			local ok, outcome, message = pcall(checkStep, step, prelude, saved, peer, result, report)
 			if not ok then outcome, message = "error", tostring(outcome) end
 			result.outcome, result.message = outcome, message
 			if outcome ~= "passed" then break end
@@ -603,8 +730,17 @@ local function playServer(args, key)
 			if ok then return log end
 			return {marker = "", entries = 0, errors = {}, problem = tostring(log)}
 		end
-		report.client = console(pcall(client, { kind = "console" }, 7))
+		if count == 2 then report.clients = {} end
+		for slot, peer in clients do
+			local role = if count == 2 then "client" .. slot else "client"
+			local log = console(pcall(peer.call, { kind = "console", role = role }, 7))
+			if slot == 1 then report.client = log end
+			if report.clients then
+				table.insert(report.clients, {slot = slot, userId = peer.player.UserId, console = log})
+			end
+		end
 		report.server = console(pcall(readConsole, "server", round))
+		checkClients()
 		return Http:JSONEncode(report)
 	end
 	local ended = false
@@ -634,22 +770,26 @@ if not RunService:IsEdit() then
 	return
 end
 
-local activePlay
+local activePlay, windowRequests
 local function play(request)
 	assert(not activePlay, "Play result pending")
 	local round = request.round
+	local count = request.scenario.players or 1
+	assert(count == 1 or count == 2, "Expected one or two Play clients")
 	local key = Http:GenerateGUID(false)
-	local deadline = DateTime.now().UnixTimestampMillis + 30000
+	local deadline = DateTime.now().UnixTimestampMillis + (if count == 2 then 60000 else 30000)
 	for _, step in request.scenario.step do deadline += step.timeout * 2000 end
 	local body = Http:JSONEncode({ round = round, scenario = request.scenario, services = request.services, deadline = deadline })
 	local state = { status = "running", round = round }
 	activePlay = state
+	windowRequests = if count == 2 then {} else nil
 	task.defer(function()
 		local code = "playtest-did-not-start"
 		local ok, result = pcall(function()
 			plugin:SetSetting(relayName .. round, key)
 			assert(roundKey(round) == key, "Cannot store Play key")
-			local reply = Test:ExecutePlayModeAsync({ round = round, hephaistos = body, proof = proofFor(key, "scenario", body) })
+			local args = { round = round, hephaistos = body, proof = proofFor(key, "scenario", body) }
+			local reply = if count == 2 then Test:ExecuteMultiplayerTestAsync(count, args) else Test:ExecutePlayModeAsync(args)
 			code = "playtest-did-not-stop"
 			assert(Test.EditModeActive, "Studio did not return to edit mode")
 			code = "studio-tool-failed"
@@ -659,8 +799,12 @@ local function play(request)
 			return Http:JSONDecode(value)
 		end)
 		pcall(function() plugin:SetSetting(relayName .. round, nil) end)
+		if windowRequests then
+			windowRequests = nil
+			pcall(function() plugin:SetSetting(windowSetting .. round, nil) end)
+		end
 		activePlay = if ok then result else playError(round, code, result)
-		task.delay(30, function()
+		task.delay(if activePlay.frames then 300 else 30, function()
 			if activePlay and activePlay.round == round then activePlay = nil end
 		end)
 	end)
@@ -670,6 +814,35 @@ end
 local function playResult(request)
 	local report = activePlay
 	assert(report and report.round == request.round, "Unknown Play round")
+	if windowRequests then
+		local setting = windowSetting .. request.round
+		if request.ack then
+			assert(request.ack == windowRequests.pending, "Unexpected client window acknowledgement")
+			plugin:SetSetting(setting, request.ack)
+			windowRequests.pending = nil
+		end
+		local window = plugin:GetSetting(setting)
+		if type(window) == "table" and not windowRequests[window.marker] then
+			assert(not windowRequests.pending, "Previous client window still pending")
+			assert(type(window.marker) == "string" and #window.marker == 24 and window.marker:match("^[a-f0-9]+$"), "Invalid window marker")
+			windowRequests.pending = window.marker
+			windowRequests[window.marker] = true
+			return {
+				status = "window", round = request.round, marker = window.marker,
+				width = window.width, height = window.height, durationMs = window.durationMs,
+			}
+		end
+	end
+	if report.status == "done" and report.frames then
+		local frame = table.remove(report.frames, 1)
+		local ok, image = pcall(pixelsFor, frame.contentId)
+		if not ok then
+			activePlay = nil
+			return playError(request.round, "studio-tool-failed", "Unreadable film frame at " .. frame.atMs .. " ms: " .. tostring(image))
+		end
+		if #report.frames == 0 then report.frames = nil end
+		return {status = "frame", round = request.round, atMs = frame.atMs, image = image}
+	end
 	if report.status == "done" and #report.images > 0 then
 		local capture = table.remove(report.images, 1)
 		local ok, image = pcall(pixelsFor, capture.contentId)

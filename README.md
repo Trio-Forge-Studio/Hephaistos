@@ -39,6 +39,17 @@ When a subagent finishes, its result automatically starts a new turn in the pare
 | Ctrl+W                    | Close a tab             |
 | Ctrl+,                    | Show system diagnostics |
 
+## Work with Studio
+
+- **Pause thread** stops the current turn and closes that thread’s Studio and compiler. Save unsynced Studio edits first. The conversation, worktree and paused state survive a restart. **Resume** lets you send the next message. An interrupted action stays stopped.
+- If Studio stops responding, the thread warns you and keeps the session available to close. To restart it, choose **Close Studio**, then **Open Studio**.
+- Ask the agent to audit a map, rig, asset or UI, or to sample Edit-mode performance. To check a layout in Play, ask it to run the same scenario on the default viewport, a phone and a tablet. Branch and publication reviews keep each profile’s results separate.
+
+- Ask for the starter’s `duo` scenario to test two clients in one server. It checks a shared change and separate counters, with a console and a screenshot for each player.
+- Ask for `film` to record a three-second camera move. Install FFmpeg and ffprobe 9.0.1 on PATH for recording. Open the review for the tested commit to play or download a silent MP4. [Multiplayer and filming](docs/multiplayer.md) covers scenario settings and limits.
+
+Run `pnpm run verify:depth` for the audits, viewport checks and pause cleanup. Run `pnpm run verify:media` for recording, two-player Play and a return to solo Play. Both use a disposable, managed Studio. See the [M4 acceptance checks](docs/spec.md#m4-acceptance-checks).
+
 ## Review and publish a game
 
 1. Commit the changes in the thread. Run the relevant Play scenarios on that clean commit. Open **Review branch** to inspect the diff, verdicts and screenshots. **Approve and merge** fast-forwards the branch checked out in the local project. If the branches have diverged, update the thread and rerun the checks. Merging and publishing are independent decisions.

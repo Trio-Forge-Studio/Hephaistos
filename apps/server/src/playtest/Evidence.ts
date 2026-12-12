@@ -10,7 +10,10 @@ import { cleanCommit } from "../publishing/Publisher.ts";
 import { isSlug } from "./Scenario.ts";
 
 type Owner = Pick<Thread, "id" | "projectId" | "folder">;
-type Result = Pick<ReviewEvidence, "round" | "scenario" | "verdict" | "reasons"> &
+type Result = Pick<
+  ReviewEvidence,
+  "round" | "scenario" | "verdict" | "reasons" | "device" | "profile" | "players" | "film"
+> &
   Schema.JsonObject;
 type Round = {
   structuredContent: Result;
@@ -22,6 +25,16 @@ class EvidenceError extends Schema.TaggedError<EvidenceError>()("EvidenceError",
 }) {}
 
 const isRound = Schema.is(Schema.String.check(Schema.isUUID()));
+const summaryFile = ({
+  scenario,
+  device,
+  players,
+}: Pick<ReviewEvidence, "scenario" | "device" | "players">) =>
+  players === 2
+    ? scenario + ".duo.json"
+    : device
+      ? scenario + "." + device + ".json"
+      : scenario + ".json";
 const digest = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 const key = (project: string, thread: string, commit: string) =>
   digest(JSON.stringify([project, thread, commit]));
@@ -45,7 +58,7 @@ export const archive = Effect.fn("Playtest.archive")(function* (
   { structuredContent, images, proof }: Round,
 ) {
   const { projectId, threadId } = workspace;
-  const { round, scenario, verdict, reasons } = structuredContent;
+  const { round, scenario, verdict, reasons, device, profile, players, film } = structuredContent;
   const commit = start && start === (yield* reviewCommit(workspace)) ? start : null;
   const recordedAt = new Date().toISOString();
   yield* Effect.tryPromise({
@@ -75,6 +88,10 @@ export const archive = Effect.fn("Playtest.archive")(function* (
       const evidence = {
         round,
         scenario,
+        ...(device ? { device } : {}),
+        ...(profile ? { profile } : {}),
+        ...(players ? { players } : {}),
+        ...(film ? { film } : {}),
         recordedAt,
         verdict,
         reasons: reasons
@@ -85,7 +102,7 @@ export const archive = Effect.fn("Playtest.archive")(function* (
       const record = { projectId, threadId, commit, evidence, digests } satisfies typeof entry.Type;
       const temporary = join(directory, round + ".tmp");
       await writeFile(temporary, JSON.stringify(record), { flag: "wx" });
-      await rename(temporary, join(directory, scenario + ".json"));
+      await rename(temporary, join(directory, summaryFile(evidence)));
     },
     catch: () => new EvidenceError({ message: "Could not save this playtest report." }),
   });
@@ -124,7 +141,7 @@ async function records(home: string, thread: Owner, commit: string) {
   )
     return [];
   const results = await Array.fromAsync((await readdir(directory)).toSorted(), async (file) => {
-    if (!file.endsWith(".json") || !isSlug(file.slice(0, -5))) return undefined;
+    if (!file.endsWith(".json") || !isSlug(file.split(".")[0])) return undefined;
     const record = await read(join(directory, file), 128 * 1024)
       .then((data) => Schema.decodeUnknownSync(entry)(JSON.parse(data.toString("utf8"))))
       .catch(() => undefined);
@@ -135,10 +152,10 @@ async function records(home: string, thread: Owner, commit: string) {
       record.commit !== commit
     )
       return undefined;
-    const { round, scenario, screenshots } = record.evidence;
+    const { round, screenshots } = record.evidence;
     if (
       !isRound(round) ||
-      file !== scenario + ".json" ||
+      file !== summaryFile(record.evidence) ||
       !screenshots.every(isSlug) ||
       screenshots.length !== record.digests.length
     )
@@ -163,16 +180,19 @@ async function available(home: string, evidence: ReviewEvidence): Promise<Review
   const found = valid
     ? await Promise.all(evidence.screenshots.map((name) => present(join(folder, name + ".png"))))
     : [];
-  if (valid && found.every(Boolean)) return evidence;
+  const hasFilm = !evidence.film || (valid && (await present(join(folder, "take.mp4"))));
+  if (valid && hasFilm && found.every(Boolean)) return evidence;
+  const { film, ...rest } = evidence;
   return {
-    ...evidence,
+    ...rest,
+    ...(hasFilm && film ? { film } : {}),
     screenshots: evidence.screenshots.filter((_, index) => found[index]),
     verdict: evidence.verdict === "FAIL" ? "FAIL" : "INCONCLUSIVE",
     reasons: [
       ...evidence.reasons,
       {
         code: "missing-evidence",
-        message: "A local report or screenshot is missing. Rerun the scenario.",
+        message: "A local report, screenshot or film is missing. Rerun the scenario.",
       },
     ],
   };
@@ -211,6 +231,22 @@ export async function reviewCapture(
     throw unavailable();
   const bytes = await read(join(folder, name + ".png"), 65 * 1024 * 1024).catch(() => undefined);
   if (!bytes || bytes.toString("hex", 0, 8) !== "89504e470d0a1a0a" || digest(bytes) !== expected)
+    throw unavailable();
+  return bytes.toString("base64");
+}
+
+export async function reviewFilm(home: string, thread: Owner, commit: string, round: string) {
+  if (!isRound(round)) throw unavailable();
+  const match = (await records(home, thread, commit)).find(
+    ({ evidence }) => evidence.round === round,
+  );
+  const expected = match?.evidence.film?.sha256;
+  if (!expected) throw unavailable();
+  const folder = join(home, "playtests", round);
+  if (!(await isDirectory(folder)) || !(await present(join(folder, "report.json"))))
+    throw unavailable();
+  const bytes = await read(join(folder, "take.mp4"), 64 * 1024 * 1024).catch(() => undefined);
+  if (!bytes || bytes.toString("ascii", 4, 8) !== "ftyp" || digest(bytes) !== expected)
     throw unavailable();
   return bytes.toString("base64");
 }

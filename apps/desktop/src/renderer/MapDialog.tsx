@@ -10,12 +10,14 @@ import { changesAtom, mapReviewAtom } from "./atoms.ts";
 export default function MapDialog({
   threadId,
   ready,
+  frozen,
   review,
   setReview,
   dismiss,
 }: {
   readonly threadId: ThreadId;
   readonly ready: boolean;
+  readonly frozen: boolean;
   readonly review: MapReview | null;
   readonly setReview: (next: MapReview | null) => void;
   readonly dismiss: () => void;
@@ -56,7 +58,11 @@ export default function MapDialog({
             {notice}
           </p>
         )}
-        {review ? (
+        {frozen ? (
+          <p role="alert" className="text-warning">
+            Studio is not responding. Close this dialog, then close and reopen Studio to reconnect.
+          </p>
+        ) : review ? (
           <>
             <div className="flex items-center justify-between gap-3 font-mono text-xs">
               <span className="truncate">{review.path}</span>
@@ -140,7 +146,7 @@ export default function MapDialog({
             </div>
           </form>
         )}
-        {!ready && !review?.diff && (
+        {!frozen && !ready && !review?.diff && (
           <p className="text-muted">
             {review
               ? "The original Studio session is unavailable. Discard this review to start again."
