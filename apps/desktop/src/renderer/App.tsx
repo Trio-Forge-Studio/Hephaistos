@@ -1,3 +1,4 @@
+import { ContextMenu } from "@base-ui/react/context-menu";
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
@@ -45,7 +46,7 @@ const Preferences = lazy(() =>
   import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
 );
 const storageKey = "project-tabs";
-type DialogName = "projects" | "new" | "settings" | "usage" | "projectSettings";
+type DialogState = "projects" | "new" | "settings" | "usage" | { projectSettings: ProjectId };
 type Creation =
   | { status: "preparing"; name: string }
   | { status: "failed"; input: NewProject; message: string }
@@ -76,7 +77,7 @@ function ProjectShell({
   readonly refresh: () => void;
 }) {
   const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
-  const [dialog, setDialog] = useState<DialogName>();
+  const [dialog, setDialog] = useState<DialogState>();
   const [creation, setCreation] = useState<Creation>();
   const create = useAtomSet(createProjectAtom, { mode: "promiseExit" });
   const newProject = creation?.status === "preparing" ? undefined : () => setDialog("new");
@@ -236,37 +237,54 @@ function ProjectShell({
               if (!project) return null;
               const active = id === tabs.active;
               return (
-                <div
-                  key={id}
-                  role="presentation"
-                  className="group relative flex max-w-48 min-w-32 shrink-0 items-center"
-                  onAuxClick={(event) => {
-                    if (event.button === 1) close(id);
-                  }}
-                >
-                  <Tabs.Tab
-                    ref={active ? selectedTab : null}
-                    value={id}
-                    className="project-tab"
-                    title={project.folder}
-                    aria-keyshortcuts="Delete Control+W"
-                    onKeyDown={(event) => {
-                      if (event.key === "Delete") close(id);
+                <ContextMenu.Root key={id}>
+                  <ContextMenu.Trigger
+                    role="presentation"
+                    className="group relative flex max-w-48 min-w-32 shrink-0 items-center"
+                    onMouseDown={(event) => {
+                      if (event.button === 2) event.preventDefault();
+                    }}
+                    onAuxClick={(event) => {
+                      if (event.button === 1) close(id);
                     }}
                   >
-                    <ProjectMark project={project} active={active} />
-                    <span className="truncate">{project.name}</span>
-                  </Tabs.Tab>
-                  <button
-                    tabIndex={-1}
-                    aria-label={`Close ${project.name}`}
-                    title={active ? "Close project (Ctrl+W)" : "Close project"}
-                    className="icon absolute right-1.5 size-6"
-                    onClick={() => close(id)}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
+                    <Tabs.Tab
+                      ref={active ? selectedTab : null}
+                      value={id}
+                      className="project-tab"
+                      title={project.folder}
+                      aria-keyshortcuts="Delete Control+W"
+                      onKeyDown={(event) => {
+                        if (event.key === "Delete") close(id);
+                      }}
+                    >
+                      <ProjectMark project={project} active={active} />
+                      <span className="truncate">{project.name}</span>
+                    </Tabs.Tab>
+                    <button
+                      tabIndex={-1}
+                      aria-label={`Close ${project.name}`}
+                      title={active ? "Close project (Ctrl+W)" : "Close project"}
+                      className="icon absolute right-1.5 size-6"
+                      onClick={() => close(id)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </ContextMenu.Trigger>
+                  <ContextMenu.Portal>
+                    <ContextMenu.Positioner className="isolate z-50">
+                      <ContextMenu.Popup className="min-w-40 rounded-lg border border-edge bg-panel p-1 text-[13px] text-panel-ink shadow-xl outline-none">
+                        <ContextMenu.Item
+                          className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-raised data-highlighted:text-raised-ink"
+                          onClick={() => setDialog({ projectSettings: id })}
+                        >
+                          <Settings size={14} />
+                          Settings
+                        </ContextMenu.Item>
+                      </ContextMenu.Popup>
+                    </ContextMenu.Positioner>
+                  </ContextMenu.Portal>
+                </ContextMenu.Root>
               );
             })}
           </Tabs.List>
@@ -358,7 +376,7 @@ function ProjectShell({
               sidebarOpen={sidebarOpen}
               onUsage={() => setDialog("usage")}
               onSettings={() => setDialog("settings")}
-              onProjects={() => setDialog("projectSettings")}
+              onProjects={() => setDialog({ projectSettings: current.id })}
             />
           </Tabs.Panel>
         ) : !tabs.active ? (
@@ -377,11 +395,11 @@ function ProjectShell({
       <Suspense fallback={null}>
         {dialog &&
           dialog === deferredDialog &&
-          (dialog === "usage" || dialog === "settings" || dialog === "projectSettings" ? (
+          (dialog === "usage" || dialog === "settings" || typeof dialog === "object" ? (
             <Preferences
               projects={projects}
-              active={current?.id}
-              initial={dialog}
+              active={typeof dialog === "object" ? dialog.projectSettings : current?.id}
+              initial={typeof dialog === "object" ? "projectSettings" : dialog}
               dismiss={dismiss}
             />
           ) : (
