@@ -1,4 +1,4 @@
-import { Connection, ServerInfo } from "@hephaistos/contracts";
+import { Connection, ServerInfo } from "@hephaistos/contracts/ipc";
 import * as Schema from "effect/Schema";
 
 const versions = {

@@ -6,7 +6,7 @@ import {
   PublishReply,
   type StagingInput,
   type StagingResult,
-} from "@hephaistos/contracts";
+} from "@hephaistos/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
