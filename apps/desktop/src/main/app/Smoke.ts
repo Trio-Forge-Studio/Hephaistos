@@ -380,6 +380,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   if (game) {
     if (game !== "Renamed Game") throw new Error("The project name was not saved");
     await find(active + " img").decode();
+    find(active).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+    const settingsItem = () => [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Settings");
+    await waitFor(settingsItem);
+    settingsItem().click();
+    await waitFor(() => find("#project-name")?.value === game);
+    await closeDialog();
   }
   if (game && !parent) {
     const log = find('[role="log"]');
