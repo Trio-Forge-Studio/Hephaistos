@@ -4,7 +4,8 @@ import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { type Project, type ProjectId, type Provider } from "@hephaistos/contracts";
-import type { Preference } from "./modelPreferences.ts";
+import { type Preference, availableTextModel, visibleModels } from "./modelPreferences.ts";
+import { Select } from "./ui/select.tsx";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -24,7 +25,8 @@ import {
   Plug,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
-import { appInfoAtom } from "./atoms.ts";
+import type { UpdateState } from "../shared/updates.ts";
+import { appInfoAtom, updateAtom } from "./atoms.ts";
 import {
   displayName,
   accountChanged,
@@ -32,6 +34,8 @@ import {
   ids,
   loginAtom,
   names,
+  setContinueAfterRestart,
+  setTextModel,
   useProviderAtom,
   logoutAtom,
   usePreferences,
@@ -150,11 +154,51 @@ export function Preferences({
 }
 function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {
   const prefs = usePreferences();
+  const textModel = availableTextModel(prefs);
+  const options = ids
+    .filter((id) => prefs[id].enabled)
+    .flatMap((provider) =>
+      visibleModels(prefs[provider]).map(({ id, name }) => ({
+        value: provider + ":" + id,
+        label: displayName(provider, prefs[provider]) + " · " + name,
+        choice: { provider, model: id },
+      })),
+    );
   return (
     <div className="pref-content flex h-full flex-col !py-5">
       <div className="mb-3 flex items-center justify-between">
         <h2>Providers</h2>
         <span className="text-xs text-muted">All projects · This device</span>
+      </div>
+      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
+        <div className="min-w-0">
+          <strong>Text model</strong>
+          <p>
+            Names threads and worktrees using the project name and first message. Automatic uses the
+            thread's provider.
+          </p>
+        </div>
+        <div className="shrink-0">
+          <Select
+            label="Text model"
+            items={[{ value: "", label: "Automatic" }, ...options]}
+            value={textModel ? textModel.provider + ":" + textModel.model : ""}
+            onValueChange={(value) =>
+              setTextModel(options.find((item) => item.value === value)?.choice)
+            }
+          />
+        </div>
+      </div>
+      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
+        <div>
+          <strong>Continue threads after restart</strong>
+          <p>Resume running agents when Hephaistos reopens. This can use model credits.</p>
+        </div>
+        <Toggle
+          label="Continue threads after restart"
+          checked={prefs.continueAfterRestart ?? true}
+          set={setContinueAfterRestart}
+        />
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(202px,32%)_minmax(0,1fr)] grid-rows-1 overflow-hidden rounded-xl border border-line bg-panel/40">
         <div className="overflow-y-auto border-r border-line">
@@ -397,7 +441,27 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
   );
 }
 
+function updateMessage(state: UpdateState) {
+  switch (state.status) {
+    case "unavailable":
+      return "Updates are available in the installed Windows app.";
+    case "checking":
+      return "Checking for updates…";
+    case "current":
+      return "Hephaistos is up to date.";
+    case "downloading":
+      return `Downloading Hephaistos ${state.version}… ${state.percent}%`;
+    case "ready":
+      return `Version ${state.version} will install when you quit.`;
+    default:
+      return state.operation === "check"
+        ? "Could not check for updates. Try again later."
+        : "Download failed. Try again later.";
+  }
+}
+
 function About() {
+  const update = useAtomValue(updateAtom);
   const result = useAtomValue(appInfoAtom);
   const [copied, copy] = useState(false);
   if (!AsyncResult.isSuccess(result))
@@ -432,6 +496,20 @@ function About() {
         </button>
       </div>
       <Details rows={runtime} />
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p role="status" className="text-muted">
+          {updateMessage(update)}
+        </p>
+        {update.status !== "unavailable" && update.status !== "ready" && (
+          <button
+            className="secondary shrink-0"
+            disabled={update.status === "checking" || update.status === "downloading"}
+            onClick={() => window.hephaistos.checkUpdate()}
+          >
+            <RefreshCw size={14} /> {update.status === "failed" ? "Try again" : "Check for updates"}
+          </button>
+        )}
+      </div>
       <h2 className="mt-8 mb-4">Local storage</h2>
       <Details
         rows={[

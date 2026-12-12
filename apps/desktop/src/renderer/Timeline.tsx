@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   Message,
   PermissionMode,
+  ProjectId,
   Provider,
   ThreadHistory,
   ThreadId,
@@ -19,7 +20,8 @@ import {
 } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-import { conversationAtom, readHistoryAtom } from "./atoms.ts";
+import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
+import { selectedThread } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { activityTitle, messageRows, type StandaloneMessage } from "./threadRows.ts";
@@ -99,10 +101,30 @@ function Reply({
   );
 }
 
+function Sender({ projectId, id }: { projectId: ProjectId; id: ThreadId }) {
+  const sender = useAtomValue(threadsAtom(projectId), (state) =>
+    AsyncResult.isSuccess(state) ? state.value.find((thread) => thread.id === id) : undefined,
+  );
+  const select = useAtomSet(selectedThread(projectId));
+  return (
+    <button
+      type="button"
+      className="mb-1 flex max-w-full items-center gap-1.5 text-xs font-medium hover:underline"
+      disabled={!sender}
+      title={"Open sender · " + id}
+      onClick={() => sender && select(sender)}
+    >
+      {sender && <ProviderMark id={sender.provider} size={13} />}
+      <span className="truncate">From {sender?.title ?? id}</span>
+    </button>
+  );
+}
+
 const MessageRow = memo(function MessageRow({
   message,
+  projectId,
   ...author
-}: AuthorProps & { readonly message: StandaloneMessage }) {
+}: AuthorProps & { readonly message: StandaloneMessage; readonly projectId: ProjectId }) {
   const { kind, text } = message;
   switch (kind) {
     case "user":
@@ -111,7 +133,11 @@ const MessageRow = memo(function MessageRow({
           data-message
           className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"
         >
-          <span className="sr-only">You </span>
+          {message.senderThreadId ? (
+            <Sender projectId={projectId} id={message.senderThreadId} />
+          ) : (
+            <span className="sr-only">You </span>
+          )}
           {text}
         </p>
       );
@@ -155,6 +181,7 @@ const historyPage = 80;
 const History = memo(
   function History({
     messages,
+    projectId,
     provider,
     name,
     older,
@@ -162,6 +189,7 @@ const History = memo(
     end,
   }: {
     readonly messages: readonly Message[];
+    readonly projectId: ProjectId;
     readonly provider: Provider;
     readonly name: string;
     readonly older: readonly Message[] | undefined;
@@ -173,7 +201,13 @@ const History = memo(
       message.kind === "activity" ? (
         <Activity provider={provider} name={name} key={message.id} events={message.events} />
       ) : (
-        <MessageRow provider={provider} name={name} key={message.id} message={message} />
+        <MessageRow
+          projectId={projectId}
+          provider={provider}
+          name={name}
+          key={message.id}
+          message={message}
+        />
       ),
     );
   },
@@ -188,6 +222,7 @@ const History = memo(
 
 export function Timeline({
   threadId,
+  projectId,
   provider,
   name,
   mode,
@@ -198,6 +233,7 @@ export function Timeline({
   readonly name: string;
   readonly mode: PermissionMode;
   readonly threadId: ThreadId;
+  readonly projectId: ProjectId;
   readonly working: boolean;
   readonly pinnedRef: RefObject<boolean>;
 }) {
@@ -290,6 +326,7 @@ export function Timeline({
               </button>
             )}
             <History
+              projectId={projectId}
               provider={provider}
               name={name}
               messages={messages}

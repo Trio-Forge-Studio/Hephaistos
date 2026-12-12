@@ -88,6 +88,7 @@ await build({
   publish: "never",
   config: {
     appId: "studio.trioforge.hephaistos",
+    publish: { provider: "github", owner: "Trio-Forge-Studio", repo: "Hephaistos" },
     electronDist: dirname(ensureElectron()),
     electronVersion: electron.version,
     directories: { output: windowsOutput },
@@ -98,7 +99,7 @@ await build({
     nsis: {
       artifactName: "Hephaistos-Setup-${version}-${arch}.exe",
       perMachine: false,
-      differentialPackage: false,
+      differentialPackage: true,
     },
     afterPack: ({ appOutDir }) => {
       copyRuntime(join(appOutDir, "resources/app"));

@@ -51,9 +51,13 @@ The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately fro
 
 Electron takes the single-instance lock for the data directory. It starts the server with its own executable under `ELECTRON_RUN_AS_NODE` and passes the data directory in `HEPHAISTOS_HOME`. The server binds an ephemeral port on `127.0.0.1` and applies pending SQLite migrations before accepting RPC calls. It sends the port and a fresh random credential over the private parent-child IPC channel.
 
-The sandboxed preload exposes bootstrap, a native folder picker and the staging confirmation dialog. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
+The sandboxed preload exposes bootstrap, a native folder picker, the staging confirmation dialog and desktop update controls. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
 
-If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. Sessions that outlive the app would need a separate ownership and recovery policy.
+If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. The server stops its agent processes and saves eligible turns for the next launch.
+
+The packaged Windows app uses electron-updater with the public GitHub release feed and the per-user NSIS installer. The main process checks at startup and every four hours. It owns the download across window reloads and server recovery. Development and smoke runs skip updates. Only the trusted main frame can request a check or restart. A normal quit installs a ready update silently.
+
+**Restart to update** works during agent turns. A staging upload blocks the restart until the user retries after the upload finishes. The desktop waits for the server to save eligible turns and exit before it starts setup. The new version opens automatically and follows the usual [thread recovery rules](#agent-orchestration).
 
 ### Internal diagnostics
 
@@ -67,9 +71,17 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
+Each project tab counts agents that are running, waiting for permission, or done. Each thread counts once, including subagents. A successful turn counts as done until the next turn starts or the server restarts. Failed and stopped turns leave the counts.
+
 A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. **Auto** lets the provider choose the effort.
 
-The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the selected provider generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
+The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
+
+Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model from another provider, that provider receives the project name and first message for naming. The coding agent keeps its own model. Hiding or removing the selected model or disabling its provider restores **Automatic**.
+
+The first turn starts on a temporary branch such as `hephaistos/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `hephaistos/counter-updates`. If that name is taken, the server tries `hephaistos/counter-updates-2`, then `hephaistos/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
+
+Older threads keep their UUID branches. The conversation header shows a label such as **Worktree · test-thread** for these threads. Hover over the label to see the actual branch name and worktree folder.
 
 The server owns product operations. UI requests and agent tools use the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
 
@@ -117,6 +129,32 @@ Each agent sits behind one adapter with these operations: start a thread, send a
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
 
+### Agent orchestration
+
+Claude Code and Codex use the same Hephaistos tools. The server identifies the caller and its project from the active turn credential. A thread can contact any other thread in that project, including another agent's subagent. Review mode blocks launches, delegation and sends.
+
+Codex registers dynamic tools when it creates a session. Older Codex sessions can receive messages. Start a new Codex thread to call tools added since the session began.
+
+Call `orchestrator_capabilities` to discover available provider and model IDs. The server checks connected accounts and applies the desktop's enabled providers, custom IDs and hidden models. The agent receives no account details or credentials. A custom ID still needs support from the provider.
+
+Use `thread_launch` for independent work and `delegate_task` for a subagent. Both take `provider`, `model` and `task`. Each starts a new conversation in a separate Git worktree at the project repository's current commit. Include the context the recipient needs in the task. Uncommitted edits and the caller's conversation stay in the original thread.
+
+Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `message`. An idle recipient starts a new turn. A busy recipient handles messages in order after its current turn. Each turn uses the recipient's own session and permissions. Open a thread with a pause icon to answer its permission request.
+
+The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. The hub never replays queued messages on restart.
+
+By default, when you close Hephaistos during a turn, the server saves the partial reply and the provider session ID. On the next launch, the hub checks the worktree and provider settings. It asks the same agent to continue and check what already ran before repeating an action. The new turn keeps the model and permission mode and can use model credits. To disable this behavior, turn off **Settings > Providers > Continue threads after restart**.
+
+The hub skips turns you stopped, turns waiting for approval, and turns without a confirmed provider session. Stopping a parent also prevents its outstanding delegated tasks from restarting. The hub continues the same task at most three times in five minutes. A crash that prevents a clean shutdown leaves unfinished turns interrupted. Approvals expire when the original turn ends.
+
+When a delegated task finishes, the hub resumes its parent with the child's ID, status and final reply or error. A busy parent receives the result after its current turn and any earlier messages. The parent can end its turn while it waits. It does not need to poll or ask the child to send a second message. Each completion starts a turn that can use model credits.
+
+If the notification exceeds 16,000 UTF-8 bytes, the parent gets a pointer to the full result through `task_status`. Only the parent can read that result. A subagent that delegates work of its own resumes to handle the answers before reporting its final result up the chain. Independent threads and later messages to an already completed child do not trigger another notification.
+
+Stopping a child reports an interruption to its parent. Stopping a parent cancels queued notifications and suppresses future notifications from its outstanding children. Those children can still finish and the parent can read their results with `task_status`. Restarting the server never replays a notification. If the parent was already processing the report, its session can continue with the report in context.
+
+Run `vp exec node apps/server/src/threads/verifyOrchestration.ts` with both accounts connected. This uses model credits. The check creates a disposable game, asks Codex to launch a thread and delegate to Claude, and verifies that the receiving thread echoes Claude's message. Claude's completion resumes the Codex parent automatically. The check reopens the database and verifies a single notification, the parent link, sender and exact reply.
+
 ### Thread rendering
 
 Follow [T3 Code’s chat renderer](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/components/ChatMarkdown.tsx) for Claude Code and Codex. Render replies as they stream and use the same renderer when reopening a saved thread. Keep the original Markdown available for copying. Show the source of an incomplete or invalid block while the rest of the reply stays readable.
@@ -146,19 +184,23 @@ Each project has a memory that both agents read and write. It uses the same shap
 
 The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread a credential scoped to that thread and revoke it when the thread ends. Derive the project and thread from the credential on each call. The gateway resolves the workspace and Studio from the server's ownership records.
 
-| Tool                | What it does                                                                         | Needs Studio |
-| ------------------- | ------------------------------------------------------------------------------------ | ------------ |
-| `build`             | Compiles and lints the game. Returns structured errors with file and line.           | No           |
-| `studio_query`      | Reads the instance tree and properties of the edit place.                            | Yes          |
-| `studio_run`        | Runs Luau in the edit place.                                                         | Yes          |
-| `studio_logs`       | Reads the output of Studio.                                                          | Yes          |
-| `studio_screenshot` | Captures the viewport.                                                               | Yes          |
-| `studio_audit`      | Inspects a map, rig, asset or UI, or samples Edit-mode performance.                  | Yes          |
-| `playtest`          | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
-| `memory_*`          | Reads, searches and writes the project memory.                                       | No           |
-| `html_preview`      | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
-| `html_render`       | Attaches an interactive HTML page to the current thread for inline display.          | No           |
-| `publish_request`   | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
+| Tool                             | What it does                                                                         | Needs Studio |
+| -------------------------------- | ------------------------------------------------------------------------------------ | ------------ |
+| `build`                          | Compiles and lints the game. Returns structured errors with file and line.           | No           |
+| `studio_query`                   | Reads the instance tree and properties of the edit place.                            | Yes          |
+| `studio_run`                     | Runs Luau in the edit place.                                                         | Yes          |
+| `studio_logs`                    | Reads the output of Studio.                                                          | Yes          |
+| `studio_screenshot`              | Captures the viewport.                                                               | Yes          |
+| `studio_audit`                   | Inspects a map, rig, asset or UI, or samples Edit-mode performance.                  | Yes          |
+| `playtest`                       | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
+| `memory_*`                       | Reads, searches and writes the project memory.                                       | No           |
+| `orchestrator_capabilities`      | Lists available providers and models for the caller.                                 | No           |
+| `thread_launch`, `delegate_task` | Starts an independent thread or a subagent.                                          | No           |
+| `thread_list`, `thread_send`     | Finds threads and sends messages within the project.                                 | No           |
+| `task_status`                    | Returns the status and result of a task to its parent.                               | No           |
+| `html_preview`                   | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
+| `html_render`                    | Attaches an interactive HTML page to the current thread for inline display.          | No           |
+| `publish_request`                | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
 
 - **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The server's TypeScript service carries over the four facts behind a PASS, the named INCONCLUSIVE reasons, and their precedence. Run the same acceptance cases.
 - **Scenarios keep the format of [Lessons](lessons.md#the-scenario-format).** The tool owns the control flow, and the file owns the Luau reads. They live in `scenarios/` in the game repository, outside `src/`.
@@ -373,7 +415,7 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 - **Agent sign-in.** The Agent SDK docs say: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK. Use the API key authentication methods described in the Quickstart instead." A product for others therefore uses API keys, or gets Anthropic's approval. The Codex terms for third-party products still have to be checked. The adapter keeps the sign-in method separate so it can change.
 - **Branding.** The same docs forbid naming a product "Claude Code" or imitating its look. Allowed labels include "Claude Agent".
-- **Distribution.** Code signing, auto-update, crash reports with no personal data, and a privacy policy.
+- **Distribution.** Code signing, signed updates, crash reports with no personal data, and a privacy policy.
 - **Roblox.** The terms of Open Cloud and of the Roblox platform for automated publishing.
 
 ## Open decisions

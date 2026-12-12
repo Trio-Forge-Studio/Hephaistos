@@ -44,7 +44,12 @@ const verify = Effect.gen(function* () {
     pluginSource: resolve("apps/studio-plugin/Companion.lua"),
     canLaunch: yield* Threads.launchGuard,
   });
-  const control = yield* Threads.make(yield* makeServices(home, host.tools), host.release);
+  const control = yield* Threads.make(
+    yield* makeServices(home, host.tools),
+    undefined,
+    undefined,
+    host.release,
+  );
   const compiled = yield* build(home, folder);
   assert(!compiled.isError);
   const compiler = yield* host.startCompiler(workspace);

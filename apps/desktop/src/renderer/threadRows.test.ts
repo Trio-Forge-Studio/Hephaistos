@@ -1,7 +1,24 @@
 import { ProjectId, ThreadId, type Thread } from "@hephaistos/contracts";
 import { expect, it } from "vitest";
 
-import { activityTitle, messageRows, threadAge, threadDays } from "./threadRows.ts";
+import { activityTitle, branchLabel, messageRows, threadAge, threadDays } from "./threadRows.ts";
+
+it.each([
+  ["Fix the underwater shell counter and add a timer", "fix-the-underwater-shell-counter"],
+  ["界".repeat(100), "界".repeat(32)],
+])("provides a safe legacy label for %s", (title, slug) => {
+  const row = thread(title, new Date());
+  expect(branchLabel({ ...row, branch: "hephaistos/" + row.id })).toBe("Worktree · " + slug);
+});
+
+it("labels only the thread's legacy UUID branch using its title", () => {
+  const row = thread("Build / Café: 東京 🧱", new Date());
+  expect(branchLabel({ ...row, branch: "hephaistos/" + row.id })).toBe(
+    "Worktree · build-café-東京",
+  );
+  expect(branchLabel({ ...row, branch: "hephaistos/build-2" })).toBe("hephaistos/build-2");
+  expect(branchLabel(row)).toBe("main");
+});
 
 function thread(title: string, createdAt: Date): Thread {
   return {

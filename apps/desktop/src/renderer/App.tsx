@@ -1,3 +1,4 @@
+import { ContextMenu } from "@base-ui/react/context-menu";
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
@@ -8,6 +9,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
   ChartNoAxesColumn,
+  RefreshCw,
   Settings,
   ChevronDown,
   FolderClosed,
@@ -15,7 +17,10 @@ import {
   Plus,
   X,
   LoaderCircle,
+  Check,
   CircleCheck,
+  CirclePause,
+  Bot,
   CircleAlert,
 } from "lucide-react";
 import {
@@ -30,7 +35,7 @@ import {
 
 import { Anvil } from "./Anvil.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
-import { createProjectAtom, projectsAtom } from "./atoms.ts";
+import { createProjectAtom, projectsAtom, threadActivityAtom, updateAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
 
@@ -45,7 +50,7 @@ const Preferences = lazy(() =>
   import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
 );
 const storageKey = "project-tabs";
-type DialogName = "projects" | "new" | "settings" | "usage" | "projectSettings";
+type DialogState = "projects" | "new" | "settings" | "usage" | { projectSettings: ProjectId };
 type Creation =
   | { status: "preparing"; name: string }
   | { status: "failed"; input: NewProject; message: string }
@@ -68,6 +73,50 @@ export function App() {
   );
 }
 
+const agentBadges = [
+  {
+    status: "done",
+    label: "done this session",
+    Icon: Check,
+    className: "rounded-full bg-success/10 px-1 text-success inset-ring inset-ring-success/40",
+  },
+  { status: "working", label: "running", Icon: Bot, className: "opacity-80" },
+  {
+    status: "waiting",
+    label: "waiting for permission",
+    Icon: CirclePause,
+    className: "text-warning",
+  },
+] as const;
+
+function ProjectActivity({ id }: { readonly id: ProjectId }) {
+  const counts = useAtomValue(threadActivityAtom, (state) =>
+    AsyncResult.isSuccess(state) ? state.value.projects[id] : undefined,
+  );
+  if (!counts) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 leading-5 tabular-nums">
+      {agentBadges.map(({ status, label, Icon, className }) => {
+        const count = counts[status];
+        if (!count) return null;
+        const description = `${count} ${count === 1 ? "agent" : "agents"} ${label}`;
+        return (
+          <span
+            key={status}
+            role="img"
+            aria-label={description}
+            title={description}
+            className={`flex h-4.5 items-center gap-0.5 ${className}`}
+          >
+            <Icon aria-hidden size={14} />
+            {count}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function ProjectShell({
   projects,
   refresh,
@@ -75,8 +124,9 @@ function ProjectShell({
   readonly projects: readonly Project[];
   readonly refresh: () => void;
 }) {
+  const update = useAtomValue(updateAtom);
   const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
-  const [dialog, setDialog] = useState<DialogName>();
+  const [dialog, setDialog] = useState<DialogState>();
   const [creation, setCreation] = useState<Creation>();
   const create = useAtomSet(createProjectAtom, { mode: "promiseExit" });
   const newProject = creation?.status === "preparing" ? undefined : () => setDialog("new");
@@ -236,37 +286,55 @@ function ProjectShell({
               if (!project) return null;
               const active = id === tabs.active;
               return (
-                <div
-                  key={id}
-                  role="presentation"
-                  className="group relative flex max-w-48 min-w-32 shrink-0 items-center"
-                  onAuxClick={(event) => {
-                    if (event.button === 1) close(id);
-                  }}
-                >
-                  <Tabs.Tab
-                    ref={active ? selectedTab : null}
-                    value={id}
-                    className="project-tab"
-                    title={project.folder}
-                    aria-keyshortcuts="Delete Control+W"
-                    onKeyDown={(event) => {
-                      if (event.key === "Delete") close(id);
+                <ContextMenu.Root key={id}>
+                  <ContextMenu.Trigger
+                    role="presentation"
+                    className="group relative flex min-w-32 shrink-0 items-center"
+                    onMouseDown={(event) => {
+                      if (event.button === 2) event.preventDefault();
+                    }}
+                    onAuxClick={(event) => {
+                      if (event.button === 1) close(id);
                     }}
                   >
-                    <ProjectMark project={project} active={active} />
-                    <span className="truncate">{project.name}</span>
-                  </Tabs.Tab>
-                  <button
-                    tabIndex={-1}
-                    aria-label={`Close ${project.name}`}
-                    title={active ? "Close project (Ctrl+W)" : "Close project"}
-                    className="icon absolute right-1.5 size-6"
-                    onClick={() => close(id)}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
+                    <Tabs.Tab
+                      ref={active ? selectedTab : null}
+                      value={id}
+                      className="project-tab"
+                      title={project.folder}
+                      aria-keyshortcuts="Delete Control+W"
+                      onKeyDown={(event) => {
+                        if (event.key === "Delete") close(id);
+                      }}
+                    >
+                      <ProjectMark project={project} active={active} />
+                      <span className="max-w-30 truncate">{project.name}</span>
+                      <ProjectActivity id={id} />
+                    </Tabs.Tab>
+                    <button
+                      tabIndex={-1}
+                      aria-label={`Close ${project.name}`}
+                      title={active ? "Close project (Ctrl+W)" : "Close project"}
+                      className="icon absolute right-1.5 size-6"
+                      onClick={() => close(id)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </ContextMenu.Trigger>
+                  <ContextMenu.Portal>
+                    <ContextMenu.Positioner className="isolate z-50">
+                      <ContextMenu.Popup className="min-w-40 rounded-lg border border-edge bg-panel p-1 text-[13px] text-panel-ink shadow-xl outline-none">
+                        <ContextMenu.Item
+                          className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-raised data-highlighted:text-raised-ink"
+                          onClick={() => setDialog({ projectSettings: id })}
+                        >
+                          <Settings size={14} />
+                          Settings
+                        </ContextMenu.Item>
+                      </ContextMenu.Popup>
+                    </ContextMenu.Positioner>
+                  </ContextMenu.Portal>
+                </ContextMenu.Root>
               );
             })}
           </Tabs.List>
@@ -282,30 +350,42 @@ function ProjectShell({
         >
           <Plus size={17} /> {!current && <span>New project</span>}
         </button>
-        {(!current || !sidebarOpen) && (
-          <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+        <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+          {update.status === "ready" && (
             <button
-              className="icon"
-              aria-label="Usage"
-              title="Usage (Ctrl+Shift+U)"
-              aria-keyshortcuts="Control+Shift+U"
-              aria-haspopup="dialog"
-              onClick={() => setDialog("usage")}
+              className="toolbar text-ember"
+              disabled={creation?.status === "preparing"}
+              title={`Install Hephaistos ${update.version}`}
+              onClick={() => window.hephaistos.restartUpdate()}
             >
-              <ChartNoAxesColumn size={17} />
+              <RefreshCw size={15} /> Restart to update
             </button>
-            <button
-              className="icon"
-              aria-label="Settings"
-              title="Settings (Ctrl+,)"
-              aria-keyshortcuts="Control+,"
-              aria-haspopup="dialog"
-              onClick={() => setDialog("settings")}
-            >
-              <Settings size={16} />
-            </button>
-          </div>
-        )}
+          )}
+          {(!current || !sidebarOpen) && (
+            <>
+              <button
+                className="icon"
+                aria-label="Usage"
+                title="Usage (Ctrl+Shift+U)"
+                aria-keyshortcuts="Control+Shift+U"
+                aria-haspopup="dialog"
+                onClick={() => setDialog("usage")}
+              >
+                <ChartNoAxesColumn size={17} />
+              </button>
+              <button
+                className="icon"
+                aria-label="Settings"
+                title="Settings (Ctrl+,)"
+                aria-keyshortcuts="Control+,"
+                aria-haspopup="dialog"
+                onClick={() => setDialog("settings")}
+              >
+                <Settings size={16} />
+              </button>
+            </>
+          )}
+        </div>
       </header>
       {creation && (
         <div
@@ -358,7 +438,7 @@ function ProjectShell({
               sidebarOpen={sidebarOpen}
               onUsage={() => setDialog("usage")}
               onSettings={() => setDialog("settings")}
-              onProjects={() => setDialog("projectSettings")}
+              onProjects={() => setDialog({ projectSettings: current.id })}
             />
           </Tabs.Panel>
         ) : !tabs.active ? (
@@ -377,11 +457,11 @@ function ProjectShell({
       <Suspense fallback={null}>
         {dialog &&
           dialog === deferredDialog &&
-          (dialog === "usage" || dialog === "settings" || dialog === "projectSettings" ? (
+          (dialog === "usage" || dialog === "settings" || typeof dialog === "object" ? (
             <Preferences
               projects={projects}
-              active={current?.id}
-              initial={dialog}
+              active={typeof dialog === "object" ? dialog.projectSettings : current?.id}
+              initial={typeof dialog === "object" ? "projectSettings" : dialog}
               dismiss={dismiss}
             />
           ) : (

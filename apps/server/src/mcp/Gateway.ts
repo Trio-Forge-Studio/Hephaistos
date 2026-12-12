@@ -34,8 +34,15 @@ export interface Tool {
   ) => Effect.Effect<ToolResult, Error>;
 }
 
+const reviewTools = new Set([
+  "memory_read",
+  "memory_search",
+  "orchestrator_capabilities",
+  "thread_list",
+  "task_status",
+]);
 export function reviewTool(name: string) {
-  return name === "memory_read" || name === "memory_search";
+  return reviewTools.has(name);
 }
 const object = Schema.Record(Schema.String, Schema.Unknown);
 const isRequest = Schema.is(

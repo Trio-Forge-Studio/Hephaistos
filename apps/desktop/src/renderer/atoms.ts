@@ -9,7 +9,7 @@ import type {
   ProjectSettings,
   PublishTarget,
   ThreadId,
-  Provider,
+  StartThreadInput,
   TurnInput,
 } from "@hephaistos/contracts";
 import { ThreadError } from "@hephaistos/contracts";
@@ -22,12 +22,17 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 
+import type { UpdateState } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
+import { syncAgentModels } from "./providerSettings.ts";
 import { acceptStartedThread, selectedThread } from "./drafts.ts";
 
 declare global {
   interface Window {
     readonly hephaistos: {
+      readonly onUpdate: (receive: (state: UpdateState) => void) => () => void;
+      readonly checkUpdate: () => Promise<void>;
+      readonly restartUpdate: () => Promise<void>;
       readonly setCaptionColor: (color: string) => Promise<void>;
       readonly acceptPublication: (
         input: import("@hephaistos/contracts").PublishInput,
@@ -48,6 +53,7 @@ const makeClient = Effect.gen(function* () {
     catch: (cause) => new BootstrapError({ cause }),
   }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(DesktopBootstrap)));
   const client = yield* connect(connection);
+  yield* syncAgentModels(client.setAgentModels);
   yield* log("session.ready");
   return { client, desktop };
 }).pipe(Effect.withSpan("Session.bootstrap"));
@@ -59,6 +65,11 @@ export class Session extends Context.Service<Session, Effect.Success<typeof make
 }
 
 export const runtime = Atom.runtime(Session.layer.pipe(Layer.provideMerge(Diagnostics.layer)));
+
+export const updateAtom = Atom.make((ctx): UpdateState => {
+  ctx.addFinalizer(window.hephaistos.onUpdate((state) => ctx.setSelf(state)));
+  return { status: "unavailable" };
+});
 
 export const appInfoAtom = runtime
   .atom(
@@ -98,6 +109,9 @@ export const threadsAtom = Atom.family((projectId: ProjectId) =>
     .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThreads({ projectId }))))
     .pipe(Atom.setIdleTTL("5 minutes")),
 );
+export const threadActivityAtom = runtime.atom(
+  Stream.unwrap(Session.useSync(({ client }) => client.watchThreadActivity())),
+);
 export const conversationAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId })))),
 );
@@ -108,7 +122,7 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
 );
 export const startThreadAtom = Atom.family((projectId: ProjectId) =>
   runtime
-    .fn((input: TurnInput & { provider: Provider }, { registry }) =>
+    .fn((input: StartThreadInput, { registry }) =>
       Effect.gen(function* () {
         registry.set(selectedThread(projectId), "draft");
         const { client } = yield* Session;

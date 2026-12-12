@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,7 +10,7 @@ import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 
 import { changes } from "../threads/Changes.ts";
-import { cleanup, create, verify, WorktreeError } from "./Worktrees.ts";
+import { cleanup, create, rename, verify, WorktreeError } from "./Worktrees.ts";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true, stdio: "pipe" }).trim();
@@ -35,11 +36,90 @@ function fixture() {
     createdAt: "",
     folder,
   };
-  return { dataDirectory, project, threadId: randomUUID(), prepare: () => Effect.void };
+  return {
+    dataDirectory,
+    project,
+    title: "Fix: Lobby / Doors?!",
+    threadId: randomUUID(),
+    prepare: () => Effect.void,
+  };
 }
 
 const run = Effect.runPromise;
 const gitTimeout = { timeout: 20_000 };
+
+it("keeps simultaneous generated names on distinct branches", gitTimeout, async () => {
+  const first = { ...fixture(), title: "thread" };
+  const second = { ...first, threadId: randomUUID() };
+  const [a, b] = await Promise.all([run(create(first)), run(create(second))]);
+  const inputs = [
+    { ...first, worktree: a },
+    { ...second, worktree: b },
+  ];
+  const branches = await Promise.all(
+    inputs.map(async (input) => {
+      let saved = "";
+      await run(
+        rename(input, "Shared title", (branch) =>
+          Effect.sync(() => {
+            saved = branch;
+          }),
+        ),
+      );
+      await run(verify({ ...input, worktree: { ...input.worktree, branch: saved } }));
+      return saved;
+    }),
+  );
+  expect(branches.toSorted()).toEqual(["hephaistos/shared-title", "hephaistos/shared-title-2"]);
+});
+
+it(
+  "renames the checked out branch without touching edits or an existing ref",
+  gitTimeout,
+  async () => {
+    const owner = { ...fixture(), title: "thread" };
+    const tree = await run(create(owner));
+    const repo = owner.project.folder;
+    git(repo, "branch", "hephaistos/counter-updates");
+    git(tree.folder, "commit", "--allow-empty", "-m", "in progress");
+    writeFileSync(join(tree.folder, "game.txt"), "unsaved");
+    let saved = tree.branch;
+    await run(
+      rename({ ...owner, worktree: tree }, "Counter updates", (branch) =>
+        Effect.sync(() => {
+          saved = branch;
+        }),
+      ),
+    );
+    expect(saved).toBe("hephaistos/counter-updates-2");
+    expect(git(repo, "rev-parse", "hephaistos/counter-updates")).toBe(tree.baseCommit);
+    expect(git(tree.folder, "log", "-1", "--format=%s")).toBe("in progress");
+    expect(readFileSync(join(tree.folder, "game.txt"), "utf8")).toBe("unsaved");
+    const worktree = { ...tree, branch: saved };
+    expect(await run(verify({ ...owner, worktree }))).toEqual(worktree);
+  },
+);
+
+it(
+  "restores the original branch if saving fails and refuses a switched checkout",
+  gitTimeout,
+  async () => {
+    const owner = fixture();
+    const worktree = await run(create(owner));
+    const input = { ...owner, worktree };
+    const failure = new Error("storage unavailable");
+    expect(await run(Effect.flip(rename(input, "New name", () => Effect.fail(failure))))).toBe(
+      failure,
+    );
+    expect(await run(verify(input))).toEqual(worktree);
+    git(worktree.folder, "switch", "-c", "manual");
+    expect(await run(Effect.flip(rename(input, "New name", () => Effect.void)))).toBeInstanceOf(
+      WorktreeError,
+    );
+    expect(git(worktree.folder, "branch", "--show-current")).toBe("manual");
+    expect(git(worktree.folder, "branch", "--list", "hephaistos/new-name")).toBe("");
+  },
+);
 
 it(
   "isolates concurrent checkouts from dirty project files and reopens edited threads",
@@ -51,7 +131,13 @@ it(
     writeFileSync(join(main, "game.txt"), "dirty");
     const [a, b] = await Promise.all([run(create(first)), run(create(second))]);
     expect(a.baseCommit).toBe(git(main, "rev-parse", "HEAD"));
-    expect(a.branch).not.toBe(b.branch);
+    expect([a.branch, b.branch].toSorted()).toEqual([
+      "hephaistos/fix-lobby-doors",
+      "hephaistos/fix-lobby-doors-2",
+    ]);
+    expect(git(a.folder, "branch", "--show-current")).toBe(a.branch);
+    expect(git(b.folder, "branch", "--show-current")).toBe(b.branch);
+    expect(a.folder).toBe(join(await realpath(first.dataDirectory), "worktrees", first.threadId));
     writeFileSync(join(a.folder, "game.txt"), "thread");
     writeFileSync(join(a.folder, "new.txt"), "untracked");
     writeFileSync(join(a.folder, "ignored.txt"), "private");
@@ -86,6 +172,7 @@ it(
     expect(error).toBeInstanceOf(WorktreeError);
     expect(error.message).toBe("setup");
     const worktree = await run(create(owner));
+    expect(worktree.branch).toBe("hephaistos/fix-lobby-doors");
     expect(await run(Effect.flip(cleanup({ ...owner, worktree: { ...worktree } })))).toBeInstanceOf(
       WorktreeError,
     );
@@ -134,4 +221,38 @@ it("rejects path traversal before setup", gitTimeout, async () => {
   expect(await run(Effect.flip(create({ ...fixture(), threadId: "../game" })))).toBeInstanceOf(
     WorktreeError,
   );
+});
+
+it.each([
+  ["Ｎｕｌ", "thread-nul"],
+  ["Crème / 東京 🧱", "crème-東京"],
+  ["..@{ /\\~?:*[]^ 🧱", "thread"],
+])("checks out a usable branch for %s", gitTimeout, async (title, slug) => {
+  const tree = await run(create({ ...fixture(), title }));
+  expect(git(tree.folder, "branch", "--show-current")).toBe("hephaistos/" + slug);
+});
+
+it("preserves existing branches and accepts the original UUID checkout", gitTimeout, async () => {
+  const owner = fixture();
+  const repo = owner.project.folder;
+  const taken = "hephaistos/fix-lobby-doors";
+  git(repo, "branch", taken);
+  git(repo, "branch", taken + "-2/old");
+  const original = git(repo, "rev-parse", taken);
+  git(repo, "commit", "--allow-empty", "-m", "next");
+  const tree = await run(create(owner));
+  expect(tree.branch).toBe(taken + "-3");
+  expect(git(repo, "rev-parse", taken)).toBe(original);
+  const branch = "hephaistos/" + owner.threadId;
+  git(tree.folder, "branch", "-m", branch);
+  expect(await run(Effect.flip(verify({ ...owner, worktree: tree })))).toBeInstanceOf(
+    WorktreeError,
+  );
+  const worktree = { ...tree, branch };
+  expect(await run(verify({ ...owner, worktree }))).toEqual(worktree);
+  const foreign = "hephaistos/" + randomUUID();
+  git(tree.folder, "branch", "-m", foreign);
+  expect(
+    await run(Effect.flip(verify({ ...owner, worktree: { ...tree, branch: foreign } }))),
+  ).toBeInstanceOf(WorktreeError);
 });

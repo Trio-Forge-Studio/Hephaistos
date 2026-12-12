@@ -22,7 +22,12 @@ const credentials = () => [
   process.env.CLAUDE_CODE_OAUTH_TOKEN,
 ];
 
-export const generateTitle = (cwd: string, project: string, prompt: string) =>
+export const generateTitle = (
+  cwd: string,
+  project: string,
+  prompt: string,
+  model = "claude-haiku-5-5",
+) =>
   Effect.tryPromise({
     try: async (signal) => {
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
@@ -35,7 +40,7 @@ export const generateTitle = (cwd: string, project: string, prompt: string) =>
           cwd,
           env: claudeEnvironment(),
           abortController,
-          model: "claude-haiku-5-5",
+          model,
           maxTurns: 1,
           persistSession: false,
           permissionMode: "dontAsk",
@@ -102,11 +107,21 @@ function permissions(
 
 function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<typeof output>) {
   let streamed = "";
+  let session: string | undefined;
   const edits = new Map<string, string>();
   return (frame: SDKMessage) => {
+    if (
+      session &&
+      (frame.type === "stream_event" ||
+        (frame.type === "assistant" && !frame.error) ||
+        (frame.type === "result" && frame.subtype === "success" && !frame.is_error))
+    ) {
+      emit({ type: "session", sessionId: session });
+      session = undefined;
+    }
     switch (frame.type) {
       case "system":
-        if (frame.subtype === "init") emit({ type: "session", sessionId: clean(frame.session_id) });
+        if (frame.subtype === "init") session = clean(frame.session_id);
         break;
       case "stream_event": {
         const event = frame.event;
@@ -247,6 +262,8 @@ export const run = (input: AgentInput) =>
         try {
           for await (const frame of stream) {
             signal.throwIfAborted();
+            if (frame.type === "result" || (frame.type === "assistant" && frame.error))
+              input.onSettled?.();
             consume(frame);
             if (frame.type === "result") return;
           }

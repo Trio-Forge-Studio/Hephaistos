@@ -4,7 +4,10 @@ import {
   type Conversation,
   type Message,
   type Permission,
+  type ProjectId,
   type Thread,
+  type ThreadActivity,
+  type ThreadId,
   type TurnOptions,
   ThreadError,
 } from "@hephaistos/contracts";
@@ -12,17 +15,37 @@ import { logFailure } from "@hephaistos/contracts/diagnostics";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import { outcome } from "./Delegation.ts";
+
+export type Activity = {
+  projectId: ProjectId;
+  status: keyof ThreadActivity["projects"][ProjectId];
+};
+
+export type Prompt = {
+  readonly prompt: string;
+  readonly restart?: boolean;
+  readonly senderThreadId?: ThreadId;
+};
+
+export function promptMessage(id: string, { prompt, senderThreadId, restart }: Prompt): Message {
+  if (restart) return { id, kind: "notice", text: "Continuing after the server restarted." };
+  return { id, kind: "user", text: prompt, ...(senderThreadId && { senderThreadId }) };
+}
+
 export type Run = (
-  input: TurnOptions & {
-    readonly thread: Thread;
-    readonly prompt: string;
-    readonly sessionId: string | undefined;
-    readonly rememberSession?: (id: string) => void;
-    readonly emit: (message: Omit<Message, "id">) => void;
-    readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
-  },
+  input: TurnOptions &
+    Prompt & {
+      readonly thread: Thread;
+      readonly sessionId: string | undefined;
+      readonly onSession?: (id: string) => void;
+      readonly onSettled?: () => void;
+      readonly emit: (message: Omit<Message, "id">) => void;
+      readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
+    },
 ) => Effect.Effect<string | undefined, Error>;
 
 export const problem = (reason: string) => new ThreadError({ reason });
@@ -34,6 +57,7 @@ export function conversation(
   previousSession?: string,
   before: string | null = null,
   earlierUsage?: Conversation["earlierUsage"],
+  onActivity?: (activity: Activity | undefined) => void,
 ) {
   let sessionId = previousSession;
   let state: Conversation = {
@@ -114,39 +138,59 @@ export function conversation(
       return Effect.void;
     });
 
+  let generation = 0;
   const interrupt = Effect.sync(() => {
+    generation++;
     flush();
     if (active) Deferred.doneUnsafe(active, Effect.void);
     decide?.(false);
   });
 
+  const admission = Semaphore.makeUnsafe(1);
+  let tail: Deferred.Deferred<void> | undefined;
   const runTurn = (
     thread: Thread,
-    prompt: string,
+    input: Prompt,
     run: Run,
     save: (
       messages: ReadonlyArray<Message>,
       sessionId: string | undefined,
+      resumable: boolean,
     ) => Effect.Effect<void, ThreadError>,
     record: Effect.Effect<string, ThreadError>,
+    queued?: () => void,
   ) =>
     Effect.gen(function* () {
-      if (active) return yield* problem("Wait for this turn to finish or stop it first.");
+      const submitted = generation;
+      const done = Deferred.makeUnsafe<void>();
+      const { promptId, previous } = yield* admission.withPermits(1)(
+        Effect.gen(function* () {
+          if (tail && !queued)
+            return yield* problem("Wait for this turn to finish or stop it first.");
+          const entry = { previous: tail, promptId: yield* record };
+          tail = done;
+          return entry;
+        }),
+      );
+      if (previous) {
+        queued?.();
+        yield* Deferred.await(previous);
+      }
       const controller = Deferred.makeUnsafe<void>();
       active = controller;
+      if (previous && submitted !== generation) Deferred.doneUnsafe(controller, Effect.void);
       const receiving = () => active === controller && !Deferred.isDoneUnsafe(controller);
-      const promptId = yield* record.pipe(
-        Effect.onError(() =>
-          Effect.sync(() => {
-            active = undefined;
-          }),
-        ),
-      );
       const offset = state.messages.length + 1;
-      update({
+      const updateTurn = (patch: Partial<Conversation>, idle?: "done") => {
+        update(patch);
+        const status = state.permission ? "waiting" : state.running ? "working" : idle;
+        onActivity?.(status && { projectId: thread.projectId, status });
+      };
+      updateTurn({
         running: true,
-        messages: [...state.messages, { id: promptId, kind: "user", text: prompt }],
+        messages: [...state.messages, promptMessage(promptId, input)],
       });
+      let phase: "starting" | "running" | "settled" | "interrupted" = "starting";
       const ask = (request: Omit<Permission, "id">, signal?: AbortSignal) =>
         new Promise<boolean>((resolve) => {
           if (signal?.aborted || !receiving() || decide) {
@@ -158,37 +202,56 @@ export function conversation(
           decide = (answer) => {
             signal?.removeEventListener("abort", cancel);
             decide = undefined;
-            update({ permission: null });
+            updateTurn({ permission: null });
             resolve(answer);
           };
           flush();
-          update({ permission: { ...request, id: randomUUID() } });
+          updateTurn({ permission: { ...request, id: randomUUID() } });
         });
-      return yield* run({
-        thread,
-        prompt,
-        sessionId,
-        rememberSession: (id) => {
-          if (receiving() && id) sessionId = id;
-        },
-        emit: (message) => {
-          if (receiving()) emit(message);
-        },
-        ask,
-      }).pipe(
+      const execute = Effect.suspend(() =>
+        receiving()
+          ? run({
+              thread,
+              ...input,
+              sessionId,
+              onSession: (id) => {
+                if (receiving() && id.trim()) {
+                  sessionId = id;
+                  if (phase === "starting") phase = "running";
+                }
+              },
+              onSettled: () => {
+                phase = "settled";
+              },
+              emit: (message) => {
+                if (receiving()) emit(message);
+              },
+              ask,
+            })
+          : Effect.undefined,
+      );
+      return yield* execute.pipe(
         Effect.tapCause(logFailure("agent.failed")),
         Effect.withSpan(`Agent.turn.${thread.provider}`, { attributes: { threadId: thread.id } }),
         Effect.tap((id) =>
           Effect.sync(() => {
             if (id) sessionId = id;
+            phase = "settled";
           }),
         ),
         Effect.catch((error) =>
           Effect.sync(() => {
+            phase = "settled";
             if (!Deferred.isDoneUnsafe(controller)) emit({ kind: "error", text: error.message });
           }),
         ),
         Effect.raceFirst(Deferred.await(controller)),
+        Effect.onInterrupt(() =>
+          Effect.sync(() => {
+            if (phase === "running" && receiving() && !decide) phase = "interrupted";
+            Deferred.doneUnsafe(controller, Effect.void);
+          }),
+        ),
         Effect.ensuring(
           Effect.gen(function* () {
             flush();
@@ -196,13 +259,26 @@ export function conversation(
             if (!Deferred.doneUnsafe(controller, Effect.void)) {
               emit({ kind: "notice", text: "Turn stopped." });
             }
-            yield* save(state.messages.slice(offset), sessionId).pipe(
-              Effect.catch((error) =>
-                Effect.sync(() => emit({ kind: "error", text: error.reason })),
-              ),
+            const messages = state.messages.slice(offset);
+            const completed = yield* save(
+              messages,
+              sessionId,
+              phase === "interrupted" && !messages.some((m) => m.kind === "error"),
+            ).pipe(
+              Effect.match({
+                onFailure: (error) => {
+                  emit({ kind: "error", text: error.reason });
+                  return false;
+                },
+                onSuccess: () => phase === "settled" && outcome(messages).status === "completed",
+              }),
             );
             active = undefined;
-            update({ running: false });
+            if (tail === done) {
+              tail = undefined;
+              updateTurn({ running: false }, completed ? "done" : undefined);
+            }
+            Deferred.doneUnsafe(done, Effect.void);
           }),
         ),
       );

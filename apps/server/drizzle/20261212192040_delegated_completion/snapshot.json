@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "c40c0097-8b62-4ed0-a527-e4e44d321adc",
+  "id": "08027f1b-d1d4-4bde-86f0-81a465e9f011",
   "prevIds": [
-    "0a7b289e-fe7c-4f8e-9a0d-3f44251d8deb"
+    "dde5e139-edcd-46fb-b07f-85fe62150cba"
   ],
   "ddl": [
     {
@@ -202,36 +202,6 @@
     },
     {
       "table": "publications",
-      "name": "target",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'staging'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "publications",
-      "name": "stagedId",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "publications",
-      "name": "artifactSha256",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "publications",
       "name": "universeId",
       "type": "text",
       "notNull": true,
@@ -292,6 +262,16 @@
     },
     {
       "table": "threads",
+      "name": "parentThreadId",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "threads",
       "name": "projectId",
       "type": "text",
       "notNull": true,
@@ -317,16 +297,6 @@
       "notNull": true,
       "autoincrement": false,
       "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "threads",
-      "name": "paused",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -415,6 +385,36 @@
       "name": "prompt",
       "type": "text",
       "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "turns",
+      "name": "senderThreadId",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "turns",
+      "name": "taskState",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "turns",
+      "name": "options",
+      "type": "text",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -584,6 +584,21 @@
     },
     {
       "table": "threads",
+      "name": "fk_threads_parentThreadId_threads_id_fk",
+      "columns": [
+        "parentThreadId"
+      ],
+      "tableTo": "threads",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "threads",
       "name": "fk_threads_projectId_projects_id_fk",
       "columns": [
         "projectId"
@@ -602,6 +617,21 @@
       "name": "fk_turns_threadId_threads_id_fk",
       "columns": [
         "threadId"
+      ],
+      "tableTo": "threads",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "turns",
+      "name": "fk_turns_senderThreadId_threads_id_fk",
+      "columns": [
+        "senderThreadId"
       ],
       "tableTo": "threads",
       "columnsTo": [

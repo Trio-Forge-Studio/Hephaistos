@@ -1,4 +1,10 @@
-import type { Message, Thread } from "@hephaistos/contracts";
+import { worktreeSlug, type Message, type Thread } from "@hephaistos/contracts";
+
+export function branchLabel(thread: Thread) {
+  return thread.branch === "hephaistos/" + thread.id
+    ? "Worktree · " + worktreeSlug(thread.title)
+    : thread.branch;
+}
 
 export function threadDays(threads: readonly Thread[], query: string, now: Date) {
   const today = new Date(now);
