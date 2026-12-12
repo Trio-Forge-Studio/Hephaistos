@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import type { Project } from "@hephaistos/contracts";
+import { log } from "@hephaistos/contracts/diagnostics";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -163,7 +164,7 @@ export const create = Effect.fn("Worktrees.create")(function* (
         }),
       ).pipe(
         Effect.onError(() =>
-          cleanup(existing).pipe(Effect.catch((error) => Effect.logWarning(error.message))),
+          cleanup(existing).pipe(Effect.catch(() => log("worktree.cleanupFailed"))),
         ),
       );
     }),

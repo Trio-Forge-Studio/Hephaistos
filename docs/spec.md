@@ -55,6 +55,14 @@ The sandboxed preload exposes bootstrap, a native folder picker and the staging 
 
 If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. Sessions that outlive the app would need a separate ownership and recovery policy.
 
+### Internal diagnostics
+
+The Electron main process, renderer and server each keep their last 256 log entries and 256 completed spans in memory. The app writes no diagnostic files and sends no telemetry. The records disappear when the runtime stops.
+
+Inside an Effect with the app's services, import `Diagnostics` from `@hephaistos/contracts/diagnostics` and read `yield* Diagnostics.use((service) => service.snapshot)`. Match `traceId` across the renderer and server, then follow `parentSpanId` to see which operation started each span. Times and durations are in milliseconds. Agent turns and tool calls also record the thread ID.
+
+Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Effect.withSpan`. Keep user input and credentials out of span names. Use `log` from the same module for named events. The logger discards free-form messages, annotations and error details.
+
 ### Desktop workspace
 
 The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.

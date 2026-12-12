@@ -1,6 +1,7 @@
 import * as ChildProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 
+import { log } from "@hephaistos/contracts/diagnostics";
 import {
   Connection,
   PublishReply,
@@ -116,6 +117,8 @@ const launch = Effect.fn("Backend.launch")(function* () {
       Effect.fail(new ServerError({ reason: "invalid startup message" })),
     ),
     Effect.map((connection) => ({ connection, pid, publish: forward(server) })),
+    Effect.tap(() => log("backend.ready")),
+    Effect.withSpan("Backend.handshake"),
     Effect.forkScoped,
   );
   const ready = Fiber.join(handshake);
@@ -130,5 +133,6 @@ export const supervise = <A, E, R>(
     return yield* use(ready).pipe(Effect.raceFirst(failed));
   }).pipe(
     Effect.scoped,
+    Effect.tapErrorTag("ServerError", () => log("backend.failed")),
     Effect.retry({ times: 1, while: (error) => error instanceof ServerError }),
   );

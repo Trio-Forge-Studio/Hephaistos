@@ -38,7 +38,9 @@ const run = Backend.supervise((ready) =>
       Effect.sync(() => {
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
-          return runWithContext(Effect.andThen(splash.await, bootstrap));
+          return runWithContext(
+            Effect.andThen(splash.await, bootstrap).pipe(Effect.withSpan("Desktop.bootstrap")),
+          );
         });
         Electron.ipcMain.handle(
           ACCEPT_STAGING,

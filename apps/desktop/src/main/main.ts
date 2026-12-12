@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Diagnostics, logFailure } from "@hephaistos/contracts/diagnostics";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -36,6 +37,7 @@ const layerHub = layerMainWindow.pipe(
   Layer.provideMerge(ElectronApp.layer),
   Layer.provideMerge(AppPaths.layer(paths)),
   Layer.provideMerge(NodeServices.layer),
+  Layer.provideMerge(Diagnostics.layer),
 );
 
 // A clean end lets Chromium flush its profile. A failure keeps its exit code.
@@ -47,7 +49,11 @@ const teardown: Runtime.Teardown = (exit, _onExit) =>
 
 // Two hubs on one data directory would write the same database.
 if (Electron.app.requestSingleInstanceLock()) {
-  Hub.program.pipe(Effect.provide(layerHub), NodeRuntime.runMain({ teardown }));
+  Hub.program.pipe(
+    Effect.tapCause(logFailure("desktop.failed")),
+    Effect.provide(layerHub),
+    NodeRuntime.runMain({ teardown, disableErrorReporting: true }),
+  );
 } else {
   Electron.app.quit();
 }
