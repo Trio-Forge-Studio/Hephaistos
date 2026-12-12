@@ -415,7 +415,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(()=>find(modal)?.innerText.includes("Increase once per click."));
     await closeDialog();
     await waitFor(() => prompt()?.checkVisibility());
-    const checkPreset = () => waitFor(() =>
+    const checkReviewSettings = () => waitFor(() =>
       find('[aria-label="Permission mode"]')?.innerText.includes("Review only") &&
       find('[aria-label="Reasoning effort"]')?.innerText.includes("High"));
     if(parent) {
@@ -446,30 +446,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await choose("Provider and model","Codex · Default");
       await choose("Provider and model","smoke-claude");
       await choose("Provider and model","Codex · Default");
-      sidebar("Agent presets").click();
-      await waitFor(()=>buttonWithText("New preset"));
-      buttonWithText("New preset").click();
-      await waitFor(()=>find('[name="presetName"]'));
-      enter("presetName","Gameplay review");
-      await choose("Preset provider","Codex");
-      await choose("Preset effort","High");
-      await choose("Preset permissions","Review only");
-      enter("starter","Inspect the counter.");
-      find(modal+' input[type="checkbox"]').click();
-      buttonWithText("Save preset").click();
-      await waitFor(()=>buttonWithText("New preset"));
-      await closeDialog();
-      await waitFor(()=>find('[aria-label="Thread preset"]'));
-      await choose("Thread preset","Gameplay review");
-      await checkPreset();
-      if (prompt().value !== "Inspect the counter.") throw new Error("Missing preset starting prompt");
+      await choose("Reasoning effort","High");
+      await choose("Permission mode","Review only");
+      await checkReviewSettings();
       await sendFirst(firstMessage, "Counter updates");
     }
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates");
     if (find('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
     if (!parent && prompt().value !== "Unsent draft") throw new Error("Lost the thread draft");
     if(!find('[aria-label="Codex model"]')||!find('[aria-label="Reasoning effort"]'))throw new Error("Missing Codex thread controls");
-    await checkPreset();
+    await checkReviewSettings();
     if (!parent) {
       await waitFor(()=>find('[aria-label="Thread usage"]')?.textContent === "110 tokens");
     }

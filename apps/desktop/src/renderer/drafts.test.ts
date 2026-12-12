@@ -66,23 +66,6 @@ it("only notifies subscribers to the edited thread", () => {
   registry.dispose();
 });
 
-it("keeps a cleared preset empty across navigation and releases it after submission", async () => {
-  const registry = makeRegistry();
-  const message = draftMessage(first);
-  const text = () => registry.get(message) ?? "Inspect the counter.";
-  assert.strictEqual(text(), "Inspect the counter.");
-  registry.set(message, "");
-  await Promise.resolve();
-  assert.isFalse(registry.has(message));
-  assert.strictEqual(text(), "");
-  registry.set(message, "Keep this draft");
-  assert.strictEqual(registry.get(draftMessage(first)), "Keep this draft");
-  registry.set(message, undefined);
-  await Promise.resolve();
-  assert.strictEqual(registry.get(draftMessage(first)), undefined);
-  registry.dispose();
-});
-
 it("keeps a new prompt separate from chats and other projects after navigation", async () => {
   const registry = makeRegistry();
   const project = ProjectId.make(first);
@@ -118,14 +101,14 @@ it("keeps the draft open during a start and follows the accepted thread's live t
   assert.strictEqual(currentThread([renamed, another], undefined), another);
 });
 
-it("carries the draft settings into the accepted thread and resets the preset", () => {
+it("carries the draft settings into the accepted thread and resets the draft settings", () => {
   const registry = makeRegistry();
   const project = accepted.projectId;
   const draft = draftMessage(`draft:${project}`);
   const settings = { model: "selected", mode: "review" as const };
   registry.set(draft, "Inspect");
   registry.set(selectedThread(project), "draft");
-  registry.set(draftSetup(project), { provider: "codex", presetName: "Review", settings });
+  registry.set(draftSetup(project), { provider: "codex", settings });
   acceptStartedThread(registry, accepted, { prompt: "Inspect", ...settings });
   assert.strictEqual(registry.get(selectedThread(project)), accepted);
   assert.deepStrictEqual(registry.get(turnSettings(accepted.id)), settings);

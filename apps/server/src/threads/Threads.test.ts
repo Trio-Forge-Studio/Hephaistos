@@ -107,16 +107,10 @@ it.effect("the first prompt starts immediately and the title updates once during
   }).pipe(Effect.provide(database)),
 );
 
-it.effect("the first turn keeps the selected preset and uses the edited draft", () =>
+it.effect("the first turn saves only the chosen settings alongside the thread", () =>
   Effect.gen(function* () {
     yield* game;
-    const preset = {
-      provider: "codex",
-      name: "Review",
-      mode: "review",
-      prompt: "Check the score.",
-      skills: [],
-    } as const;
+    const settings = { mode: "review", effort: "high", model: "selected" } as const;
     const service = yield* make({
       ...services,
       generateTitle: () => Effect.succeed("Review score"),
@@ -126,19 +120,53 @@ it.effect("the first turn keeps the selected preset and uses the edited draft", 
           return undefined;
         }),
     });
-    yield* service.savePreset({ projectId, preset });
-    const input = { projectId, presetName: preset.name, prompt: "Check the HUD." };
-    yield* Effect.flip(service.startThread({ ...input, provider: "claude" }));
-    const thread = yield* service.startThread({ ...input, provider: "codex" });
-    yield* service.deletePreset({ projectId, name: preset.name });
+    const thread = yield* service.startThread({
+      projectId,
+      prompt: "Check the HUD.",
+      provider: "codex",
+      ...settings,
+    });
     const [saved] = yield* service.listThreads({ projectId });
-    assert.deepStrictEqual(saved?.preset, preset);
+    assert.deepStrictEqual(saved?.initialOptions, settings);
     const watch = service.watchThread({ threadId: thread.id });
     yield* snapshot(watch.pipe(Stream.filter((state) => !state.running)));
     const chat = yield* snapshot(watch);
     assert.deepStrictEqual(
       chat.messages.map(({ text }) => text),
       ["Check the HUD.", "review"],
+    );
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("old review threads keep their permissions without restoring prompts or skills", () =>
+  Effect.gen(function* () {
+    const db = yield* game;
+    const service = yield* make({
+      ...services,
+      run: ({ emit, mode }) =>
+        Effect.sync(() => {
+          emit({ kind: "assistant", text: mode ?? "unset" });
+          return undefined;
+        }),
+    });
+    const thread = yield* service.createThread({ projectId, title: "Inspect" });
+    const old = {
+      name: "Inspect",
+      provider: "claude",
+      mode: "review",
+      skills: ["score"],
+      prompt: "Old prompt",
+    };
+    yield* db.run(sql`UPDATE threads SET preset = ${JSON.stringify(old)} WHERE id = ${thread.id}`);
+    const [restored] = yield* service.listThreads({ projectId });
+    assert.deepStrictEqual(restored?.initialOptions, { mode: "review" });
+    yield* service.sendMessage({ threadId: thread.id, prompt: "Inspect HUD" });
+    const watch = service.watchThread({ threadId: thread.id });
+    yield* snapshot(watch.pipe(Stream.filter((state) => !state.running)));
+    const chat = yield* snapshot(watch);
+    assert.deepStrictEqual(
+      chat.messages.map(({ text }) => text),
+      ["Inspect HUD", "review"],
     );
   }).pipe(Effect.provide(database)),
 );

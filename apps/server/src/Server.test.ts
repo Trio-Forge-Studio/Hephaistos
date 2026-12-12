@@ -275,51 +275,19 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 
-it.live("snapshots project presets and persists only that project's memory through restart", () =>
+it.live("persists a thread and isolates project memory through restart", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    const preset = {
-      name: "Inspect",
-      mode: "review",
-      skills: [],
-      model: "test-model",
-      effort: "high",
-      provider: "codex",
-      prompt: "Inspect the score.",
-    } as const;
     const { thread, other, fact } = yield* Effect.gen(function* () {
       const client = yield* connect(yield* startAt(home));
       const { id: projectId } = yield* client.createProject({ name: "First", parentFolder: home });
       const second = yield* client.createProject({ name: "Second", parentFolder: home });
-      yield* client.savePreset({ projectId, preset });
-      yield* Effect.flip(
-        client.savePreset({ projectId, preset: { ...preset, skills: ["missing"] } }),
-      );
-      yield* Effect.flip(
-        client.createThread({
-          projectId: second.id,
-          provider: "codex",
-          presetName: preset.name,
-          title: "Other",
-        }),
-      );
-      yield* Effect.flip(
-        client.createThread({
-          projectId,
-          provider: "claude",
-          presetName: preset.name,
-          title: "Wrong provider",
-        }),
-      );
       const created = yield* client.createThread({
         projectId,
         provider: "codex",
-        presetName: preset.name,
         title: "Review",
       });
-      assert.deepEqual(created.preset, preset);
-      yield* client.savePreset({ projectId, preset: { ...preset, prompt: "Inspect the HUD." } });
       const saved = yield* client.saveFact({
         projectId,
         fact: { title: "HUD", kind: "convention", body: "Keep the score visible." },
@@ -334,12 +302,6 @@ it.live("snapshots project presets and persists only that project's memory throu
     }).pipe(Effect.scoped);
     const reopened = yield* connect(yield* startAt(home));
     const projectId = thread.projectId;
-    assert.deepEqual((yield* reopened.agentPresets({ projectId: other })).presets, []);
-    assert.equal(
-      (yield* reopened.agentPresets({ projectId })).presets[0]?.prompt,
-      "Inspect the HUD.",
-    );
-    yield* reopened.deletePreset({ projectId, name: preset.name });
     assert.deepEqual((yield* reopened.listThreads({ projectId }))[0], thread);
     const facts = (id: typeof projectId) =>
       reopened.watchMemory({ projectId: id }).pipe(Stream.take(1), Stream.runCollect);

@@ -1,5 +1,4 @@
 import type {
-  AgentPreset,
   FactInput,
   FactVersion,
   MapAction,
@@ -103,7 +102,7 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
 );
 export const startThreadAtom = Atom.family((projectId: ProjectId) =>
   runtime
-    .fn((input: TurnInput & { provider: Provider; presetName?: string }, { registry }) =>
+    .fn((input: TurnInput & { provider: Provider }, { registry }) =>
       Effect.gen(function* () {
         registry.set(selectedThread(projectId), "draft");
         const { client } = yield* Session;
@@ -152,15 +151,6 @@ export const changesAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Session.use(({ client }) => client.threadChanges({ threadId }))),
 );
 
-export const presetsAtom = Atom.family((projectId: ProjectId) =>
-  runtime.atom(Session.use(({ client }) => client.agentPresets({ projectId }))),
-);
-export const savePresetAtom = runtime.fn((input: { projectId: ProjectId; preset: AgentPreset }) =>
-  Session.use(({ client }) => client.savePreset(input)),
-);
-export const deletePresetAtom = runtime.fn((input: { projectId: ProjectId; name: string }) =>
-  Session.use(({ client }) => client.deletePreset(input)),
-);
 export const memoryAtom = Atom.family((projectId: ProjectId) =>
   runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchMemory({ projectId })))),
 );

@@ -57,20 +57,14 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       Effect.gen(function* () {
         const review = options.mode === "review";
         const index = yield* memory.instructions(thread.projectId);
-        const skills = thread.preset?.skills ?? [];
-        const skillFolder = thread.provider === "claude" ? ".claude" : ".agents";
-        const context = [
-          review
-            ? "Review only. Inspect files and project memory. Do not edit, build, publish or request elevated access."
-            : "",
-          skills.length
-            ? "Read and apply these worktree skills: " +
-              skills.map((name) => skillFolder + "/skills/" + name + "/SKILL.md").join(", ")
-            : "",
-          index,
-        ]
-          .filter(Boolean)
-          .join("\n");
+        const context = review
+          ? [
+              "Review only. Inspect files and project memory. Do not edit, build, publish or request elevated access.",
+              index,
+            ]
+              .filter(Boolean)
+              .join("\n")
+          : index;
         const signal = yield* Effect.abortSignal;
         const mcp = yield* Effect.acquireRelease(
           Effect.sync(() =>

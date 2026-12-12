@@ -13,17 +13,9 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
-  presetsAtom,
   changesAtom,
   studioAtom,
   conversationAtom,
@@ -170,17 +162,8 @@ function NewThread({
   const [request, start] = useAtom(startThreadAtom(project.id));
   const prefs = usePreferences();
   const fallback = ids.find((id) => prefs[id].enabled);
-  const setups = useAtomValue(presetsAtom(project.id));
-  const presets = AsyncResult.isSuccess(setups)
-    ? setups.value.presets.filter((p) => prefs[p.provider].enabled)
-    : [];
-  const presetName = setup.presetName ?? "";
-  const preset = presets.find((p) => p.name === presetName);
-  const provider =
-    preset?.provider ??
-    (prefs[setup.provider].enabled ? setup.provider : (fallback ?? setup.provider));
+  const provider = prefs[setup.provider].enabled ? setup.provider : (fallback ?? setup.provider);
   const busy = request.waiting;
-  const missingPreset = !!presetName && !preset;
   return (
     <section className="thread-chat overflow-y-auto" aria-label="New thread">
       <div className="thread-dock my-auto">
@@ -199,55 +182,16 @@ function NewThread({
             promptRef={promptRef}
             provider={provider}
             defaultModel={provider === "claude" ? project.defaultModel : null}
-            initial={preset?.prompt ?? ""}
-            settings={
-              provider === setup.provider ? (setup.settings ?? preset ?? {}) : (preset ?? {})
-            }
-            configure={(settings) => setSetup({ ...setup, provider, settings })}
-            onProviderChange={
-              preset ? undefined : (id, settings) => setSetup({ provider: id, settings })
-            }
-            pending={busy || missingPreset}
-            onSend={(message) =>
-              start({ ...message, provider, ...(preset ? { presetName: preset.name } : {}) })
-            }
-          >
-            {(presets.length > 0 || missingPreset) && (
-              <Select
-                label="Thread preset"
-                variant="ghost"
-                disabled={busy}
-                value={presetName}
-                onValueChange={(name) => {
-                  const picked = presets.find((p) => p.name === name);
-                  setSetup(
-                    picked ? { provider: picked.provider, presetName: picked.name } : { provider },
-                  );
-                }}
-                items={[
-                  { value: "", label: presetName ? "No preset" : "Preset" },
-                  ...(missingPreset ? [{ value: presetName, label: presetName }] : []),
-                  ...presets.map((p) => ({ value: p.name, label: p.name })),
-                ]}
-              />
-            )}
-          </Composer>
-          <div className="flex flex-wrap items-center gap-x-3 px-1 text-xs text-muted">
-            <div className="flex items-center gap-1">
-              <GitBranch size={14} />
-              New Git worktree
-            </div>
-            {preset && preset.skills.length > 0 && (
-              <span title={preset.skills.join(", ")}>
-                {preset.skills.length} {preset.skills.length === 1 ? "skill" : "skills"}
-              </span>
-            )}
+            settings={provider === setup.provider ? (setup.settings ?? {}) : {}}
+            configure={(settings) => setSetup({ provider, settings })}
+            onProviderChange={(id, settings) => setSetup({ provider: id, settings })}
+            pending={busy}
+            onSend={(message) => start({ ...message, provider })}
+          />
+          <div className="flex items-center gap-1 px-1 text-xs text-muted">
+            <GitBranch size={14} />
+            New Git worktree
           </div>
-          {missingPreset && !AsyncResult.isInitial(setups) && (
-            <p className="text-warning" role="alert">
-              This preset is unavailable. Choose another preset or select No preset.
-            </p>
-          )}
           {AsyncResult.isFailure(request) && !request.waiting ? (
             <p role="alert" className="px-3 text-danger wrap-anywhere">
               {describe(request.cause)}
@@ -481,13 +425,11 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
 
 function Prompt({
   name,
-  initial,
   draftKey,
   pending,
   promptRef,
 }: {
   name: string;
-  initial: string;
   readonly draftKey: DraftKey;
   readonly pending: boolean;
   readonly promptRef: RefObject<HTMLTextAreaElement | null> | undefined;
@@ -506,9 +448,9 @@ function Prompt({
       rows={1}
       name="prompt"
       aria-label={"Message " + name}
-      value={draft ?? initial}
+      value={draft ?? ""}
       readOnly={pending}
-      onChange={(event) => setDraft(event.target.value || (initial ? "" : undefined))}
+      onChange={(event) => setDraft(event.target.value || undefined)}
       onKeyDown={(event) => {
         if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
           event.preventDefault();
@@ -531,22 +473,18 @@ function useModels(id: Provider, active: boolean) {
 function Composer({
   draftKey,
   provider,
-  initial,
   defaultModel,
   settings,
   configure,
   pending,
-  children,
   onProviderChange,
   onSend,
   onStop,
   promptRef,
 }: {
-  children?: ReactNode;
   onProviderChange?: ((provider: Provider, settings: TurnOptions) => void) | undefined;
   draftKey: DraftKey;
   provider: Provider;
-  initial: string;
   defaultModel: string | null;
   settings: TurnOptions;
   configure: (options: TurnOptions) => void;
@@ -561,10 +499,7 @@ function Composer({
   const name = names[provider];
   const running = !!onStop;
   const mode = settings.mode ?? "ask";
-  const hasDraft = useAtomValue(
-    draftMessage(draftKey),
-    (value) => (value ?? initial).trim().length > 0,
-  );
+  const hasDraft = useAtomValue(draftMessage(draftKey), (value) => !!value?.trim());
   const models = {
     claude: useModels("claude", provider === "claude" || !!onProviderChange),
     codex: useModels("codex", provider === "codex" || !!onProviderChange),
@@ -618,13 +553,7 @@ function Composer({
         </p>
       )}
       <div className="thread-composer">
-        <Prompt
-          draftKey={draftKey}
-          name={name}
-          initial={initial}
-          pending={pending}
-          promptRef={promptRef}
-        />
+        <Prompt draftKey={draftKey} name={name} pending={pending} promptRef={promptRef} />
         <div className="flex items-center justify-between gap-2">
           {pref.enabled ? (
             <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -665,7 +594,6 @@ function Composer({
                 items={modes}
                 onValueChange={(value) => configure({ ...settings, mode: value })}
               />
-              {children}
               {selected?.fast && (
                 <button
                   type="button"
@@ -717,7 +645,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
   const threadId = thread.id;
   const name = useProviderNames()[thread.provider];
   const [configured, configure] = useAtom(turnSettings(thread.id));
-  const settings: TurnOptions = configured ?? thread.preset ?? {};
+  const settings: TurnOptions = configured ?? thread.initialOptions ?? {};
   const mode = settings.mode ?? "ask";
   const [showChanges, setShowChanges] = useState(false);
   const source = conversationAtom(threadId);
@@ -735,8 +663,6 @@ function Chat({ thread }: { readonly thread: Thread }) {
   const send = useAtomSet(sendMessageAtom, { mode: "promiseExit" });
   const respond = useAtomSet(respondAtom, { mode: "promiseExit" });
   const stop = useAtomSet(interruptAtom, { mode: "promiseExit" });
-  const empty = useAtomValue(source, (r) => AsyncResult.isSuccess(r) && !r.value.messages.length);
-  const initial = empty ? (thread.preset?.prompt ?? "") : "";
   const draft = draftMessage(threadId);
   const setDraft = useAtomSet(draft);
   const [error, setError] = useState("");
@@ -762,11 +688,6 @@ function Chat({ thread }: { readonly thread: Thread }) {
               <GitBranch size={13} />
               <span className="truncate">{thread.branch}</span>
             </div>
-            {thread.preset && (
-              <span className="truncate" title={thread.preset.skills.join(", ")}>
-                {thread.preset.name}
-              </span>
-            )}
             <ThreadUsage threadId={threadId} />
           </div>
         </div>
@@ -837,15 +758,12 @@ function Chat({ thread }: { readonly thread: Thread }) {
           defaultModel={thread.defaultModel}
           settings={settings}
           configure={configure}
-          initial={initial}
           pending={pending || !!state}
           onStop={running ? () => void handle(stop(threadId)) : undefined}
           onSend={async (message) => {
             pinned.current = true;
             if (await handle(send({ threadId, ...message })))
-              setDraft((current) =>
-                (current ?? initial) === message.prompt ? undefined : current,
-              );
+              setDraft((current) => (current === message.prompt ? undefined : current));
           }}
         />
       </div>

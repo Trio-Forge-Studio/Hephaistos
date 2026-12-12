@@ -1,10 +1,7 @@
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { readdir } from "node:fs/promises";
-import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import {
-  AgentPreset,
   UsageSummary,
   Message,
   Project,
@@ -23,14 +20,14 @@ import * as PubSub from "effect/PubSub";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 
 import { Database } from "../persistence/Database.ts";
-import { projects, presets, threads, turns } from "../persistence/schema.ts";
+import { projects, threads, turns } from "../persistence/schema.ts";
 import { conversation, problem, type Run } from "./Conversation.ts";
 
-type ThreadSetup = { projectId: ProjectId; presetName?: string };
-type PreparedThread = ThreadSetup & { provider?: Provider; title: string };
-type FirstTurn = ThreadSetup & { provider: Provider } & TurnInput;
+type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string };
+type FirstTurn = { projectId: ProjectId; provider: Provider } & TurnInput;
 type Workspace = Pick<Thread, "folder" | "branch" | "baseCommit">;
 export interface Services {
   readonly create: (project: Project, id: ThreadId) => Effect.Effect<Workspace, Error>;
@@ -135,64 +132,6 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     if (!thread) return yield* problem("This thread no longer exists.");
     return thread;
   });
-
-  const findPresets = (projectId: ProjectId) =>
-    database
-      .select({ settings: presets.settings })
-      .from(presets)
-      .where(eq(presets.projectId, projectId))
-      .orderBy(presets.name)
-      .pipe(
-        Effect.map((rows) => rows.map((row) => row.settings)),
-        Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(AgentPreset))),
-        Effect.mapError(storageError),
-      );
-  const agentPresets = Effect.fn("Threads.presets")(function* ({
-    projectId,
-  }: {
-    projectId: ProjectId;
-  }) {
-    const project = yield* getProject(projectId);
-    const skills = yield* Effect.tryPromise({
-      try: async () => {
-        const entries = await readdir(join(project.folder, ".agents", "skills"), {
-          withFileTypes: true,
-        }).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === "ENOENT") return [];
-          throw error;
-        });
-        return entries
-          .filter((entry) => entry.isDirectory() && /^[a-z0-9][a-z0-9-]{0,80}$/.test(entry.name))
-          .map((entry) => entry.name)
-          .toSorted();
-      },
-      catch: () => problem("Could not list project skills."),
-    });
-    return { presets: yield* findPresets(projectId), skills };
-  });
-  const savePreset = Effect.fn("Threads.savePreset")(function* ({
-    projectId,
-    preset,
-  }: {
-    projectId: ProjectId;
-    preset: AgentPreset;
-  }) {
-    if (!preset.name.trim() || preset.name.trim() !== preset.name)
-      return yield* problem("Give this preset a name without surrounding spaces.");
-    const { skills } = yield* agentPresets({ projectId });
-    if (preset.skills.some((skill) => !skills.includes(skill)))
-      return yield* problem("This project no longer contains a selected skill.");
-    return yield* database
-      .insert(presets)
-      .values({ projectId, name: preset.name, settings: preset })
-      .onConflictDoUpdate({ target: [presets.projectId, presets.name], set: { settings: preset } })
-      .pipe(Effect.asVoid, Effect.mapError(storageError));
-  });
-  const deletePreset = ({ projectId, name }: { projectId: ProjectId; name: string }) =>
-    database
-      .delete(presets)
-      .where(and(eq(presets.projectId, projectId), eq(presets.name, name)))
-      .pipe(Effect.asVoid, Effect.mapError(storageError));
 
   const history = Effect.fn("Threads.history")(function* (
     id: ThreadId,
@@ -301,7 +240,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
             return services.run({
               ...input,
               ...options,
-              mode: options.mode ?? thread.preset?.mode ?? "ask",
+              mode: options.mode ?? thread.initialOptions?.mode ?? "ask",
             });
           },
           save,
@@ -340,18 +279,12 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   const prepareThread = Effect.fn("Threads.prepare")(function* ({
     projectId,
     provider = "claude",
-    presetName,
     ...input
   }: PreparedThread | FirstTurn) {
     const first = "prompt" in input;
     const title = first ? shortTitle(input.prompt) : input.title.trim();
     if (!title) return yield* problem(first ? "Enter a message." : "Give this thread a name.");
     const project = yield* getProject(projectId);
-    const preset = presetName
-      ? (yield* findPresets(projectId)).find((item) => item.name === presetName)
-      : null;
-    if (presetName && (!preset || preset.provider !== provider))
-      return yield* problem("Choose a current preset for this provider.");
     const id = ThreadId.make(randomUUID());
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
@@ -362,7 +295,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
           id,
           projectId,
           title,
-          preset: preset ?? null,
+          initialOptions: first ? Struct.omit(input, ["prompt"]) : null,
           provider,
           defaultModel: provider === "claude" ? project.defaultModel : null,
           createdAt: new Date().toISOString(),
@@ -433,9 +366,6 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     );
   return {
     getProject,
-    agentPresets,
-    savePreset,
-    deletePreset,
     verified,
     createThread: (input: PreparedThread) => prepareThread(input),
     listThreads,
