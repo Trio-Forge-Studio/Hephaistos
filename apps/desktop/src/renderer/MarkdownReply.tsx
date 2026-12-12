@@ -3,10 +3,22 @@ import { fromHtml } from "hast-util-from-html";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
 import { Check, Copy } from "lucide-react";
-import { Fragment, lazy, Suspense, useState, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  Fragment,
+  lazy,
+  Suspense,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
+const Streaming = createContext(false);
 
 const mathColor = /^(?:[a-z]+|#[\da-f]{3,8})$/i;
 const mathText = [
@@ -80,6 +92,80 @@ function CopyButton({
   );
 }
 
+function CodeFence({
+  language,
+  code,
+  actions,
+  children,
+}: {
+  language: string;
+  code: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-line bg-panel">
+      <div className="flex items-center gap-1 border-b border-line py-1 pr-1.5 pl-3 text-xs text-muted">
+        <span className="mr-auto truncate font-mono">{language || "text"}</span>
+        {actions}
+        <CopyButton code value={code} />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+async function loadDiagram(code: string) {
+  const { renderDiagram } = await import("./diagram.ts");
+  return renderDiagram(code);
+}
+
+function MermaidDiagram({ code }: { code: string }) {
+  const preview = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [source, setSource] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void loadDiagram(code)
+      .then((diagram) => {
+        if (!active || !preview.current) return;
+        preview.current.replaceChildren(diagram);
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (active) setStatus("failed");
+      });
+    return () => {
+      active = false;
+    };
+  }, [code]);
+
+  return (
+    <CodeFence
+      language="mermaid"
+      code={code}
+      actions={
+        status === "ready" && (
+          <button type="button" className="toolbar" onClick={() => setSource(!source)}>
+            {source ? "Diagram" : "Source"}
+          </button>
+        )
+      }
+    >
+      <div className="reply-diagram" ref={preview} hidden={status !== "ready" || source} />
+      {status === "failed" && (
+        <p className="px-3 pt-3 text-xs text-warning">Couldn’t render diagram. Showing source.</p>
+      )}
+      {(status !== "ready" || source) && (
+        <pre>
+          <code>{code}</code>
+        </pre>
+      )}
+    </CodeFence>
+  );
+}
+
 const components: Partial<Components> = {
   svg: ({ children, style, width, height, viewBox, fontFamily, "aria-label": tex }) => {
     const display = style?.display === "block";
@@ -115,25 +201,27 @@ const components: Partial<Components> = {
       : "";
     const source = element.children[0];
     const code = source?.type === "text" ? source.value : "";
-    const streaming = node?.properties.dataMarkdownIncomplete !== undefined;
+    const incomplete = node?.properties.dataMarkdownIncomplete !== undefined;
+    const diagram = language === "mermaid";
+    if (diagram && !incomplete) return <MermaidDiagram key={code} code={code} />;
     return (
-      <div className="overflow-hidden rounded-lg border border-line bg-panel">
-        <div className="flex items-center justify-between border-b border-line py-1 pr-1.5 pl-3 text-xs text-muted">
-          <span className="truncate font-mono">{language || "text"}</span>
-          <CopyButton code value={code} />
-        </div>
+      <CodeFence language={language} code={code}>
         <pre>
           <code>
-            {language ? (
+            {language && !diagram ? (
               <Suspense fallback={code}>
-                <HighlightedCode code={code} language={language} streaming={streaming} />
+                <HighlightedCode
+                  code={code}
+                  language={language}
+                  streaming={incomplete && use(Streaming)}
+                />
               </Suspense>
             ) : (
               code
             )}
           </code>
         </pre>
-      </div>
+      </CodeFence>
     );
   },
   a: ({ href, children }) =>
@@ -150,14 +238,14 @@ const components: Partial<Components> = {
   ),
 };
 
-function blocks(html: string, offset: number, streaming = false) {
+function blocks(html: string, offset: number) {
   const tree = sanitize(fromHtml(html, { fragment: true }), {
     tagNames,
     attributes: {
       ...mathAttributes,
       a: ["href"],
       code: [["className", /^language-[\w.+#-]+$/]],
-      pre: streaming ? ["dataMarkdownIncomplete"] : [],
+      pre: ["dataMarkdownIncomplete"],
       img: ["alt"],
       input: ["checked"],
       ol: ["start"],
@@ -197,7 +285,7 @@ export function createReplyRenderer() {
       }
       if (completed.length || update.pending) {
         return update.pending
-          ? completed.concat(blocks(update.pending, update.stable.length, streaming))
+          ? completed.concat(blocks(update.pending, update.stable.length))
           : completed;
       }
     } catch {
@@ -212,7 +300,7 @@ export function MarkdownReply({ text, streaming }: { text: string; streaming: bo
   const [render] = useState(createReplyRenderer);
   return (
     <div className="reply-markdown">
-      {render(text, streaming)}
+      <Streaming value={streaming}>{render(text, streaming)}</Streaming>
       {!streaming && <CopyButton value={text} />}
     </div>
   );

@@ -63,6 +63,23 @@
 
   .reply-markdown {
     @apply leading-relaxed wrap-anywhere;
+    & .reply-diagram {
+      @apply overflow-x-auto p-3;
+      --pele-bg: var(--color-panel);
+      --pele-fg: var(--color-ink);
+      --pele-muted: var(--color-muted);
+      --pele-line: var(--color-muted);
+      --pele-surface: var(--color-raised);
+      --pele-surface-alt: var(--color-canvas);
+      --pele-border: var(--color-edge);
+      --pele-accent: var(--color-ember);
+      --pele-critical: var(--color-danger);
+      --pele-font: var(--font-sans);
+      --pele-font-mono: var(--font-mono);
+      & > svg {
+        @apply mx-auto block;
+      }
+    }
     & .reply-math {
       @apply max-w-full overflow-x-auto;
       & > svg {
