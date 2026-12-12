@@ -377,6 +377,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
         log.querySelector("pre code")?.textContent.trim() !== "local counter = 1")
       throw new Error("The saved reply lost its Markdown formatting");
     await waitFor(() => new Set([...log.querySelectorAll("pre code span")].map(token => getComputedStyle(token).color)).size >= 3);
+    const inline = log.querySelector('.reply-math.inline-block svg[aria-label="n"]');
+    const display = log.querySelector(".reply-math.block svg");
+    if (!inline?.getBBox().width || !display?.querySelector("rect")?.getBBox().width ||
+        display.getBBox().height <= inline.getBBox().height)
+      throw new Error("The saved reply lost inline or display math");
     await waitFor(()=>find('[aria-label="Thread usage"]')?.textContent==="110 tokens");
     const anchor = rows()[1];
     log.scrollTop = 100;

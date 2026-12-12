@@ -103,3 +103,58 @@ it("keeps untrusted replies inert during and after streaming", () => {
     expect(html).toContain("&lt;iframe&gt;");
   }
 });
+
+it.each([
+  ["$x^2$", "inline-block"],
+  ["\\(x^2\\)", "inline-block"],
+  ["$$x^2$$", "block"],
+  ["\\[\nx^2\n\\]", "block"],
+  ["```math\nx^2\n```", "block"],
+])("renders %s while streaming and after reopening", (formula, layout) => {
+  const render = createReplyRenderer();
+  const text = "Before\n\n" + formula + "\n\n**After**";
+  for (let i = 1; i < text.length; i++) render(text.slice(0, i), true);
+  const html = renderToStaticMarkup(render(text, true));
+  expect(html).toContain('class="reply-math ' + layout + '"');
+  expect(html).toContain('role="img" aria-label="x^2');
+  expect(html).toContain('viewBox="');
+  expect(html).toContain("<strong>After</strong>");
+  expect(renderToStaticMarkup(render(text, false))).toBe(html);
+  expect(renderToStaticMarkup(createReplyRenderer()(text, false))).toBe(html);
+});
+
+it("preserves fraction bars, radical strokes and inline baselines", () => {
+  const text = "Use $\\frac{1}{\\sqrt{x}}$ here.";
+  const html = renderToStaticMarkup(createReplyRenderer()(text, false));
+  expect(html).toContain("vertical-align:");
+  expect(html).toContain("<rect");
+  expect(html).toContain('stroke="currentColor"');
+  expect(html).toContain('font-size="1000"');
+});
+
+it("leaves prices, unfinished inline math and example code readable", async () => {
+  const text = "Pay $5 or $10. `$x$` and `\\(x\\)`\n\n~~~text\n\\[x\\] $$x$$\n~~~\n\nUse $y^2";
+  const render = createReplyRenderer();
+  const replies = await Promise.all([
+    highlighted(render(text, true)),
+    highlighted(render(text, false)),
+  ]);
+  for (const html of replies) {
+    expect(html).not.toContain("reply-math");
+    expect(html).toContain("Pay $5 or $10.");
+    expect(html).toContain("<code>$x$</code>");
+    expect(html).toContain("<code>\\(x\\)</code>");
+    expect(codeText(html)).toBe("\\[x\\] $$x$$\n");
+    expect(html).toContain("Use $y^2");
+  }
+});
+
+it("keeps raw SVG and external paint references out of formulas", () => {
+  const text =
+    '<svg onload="bad"><use href="https://example.org"/></svg>\n\n' +
+    "~~~math\n\\color{url(https://example.org)} x\n~~~\n\n$\\text{<script>}$";
+  const html = renderToStaticMarkup(createReplyRenderer()(text, false));
+  expect(html.match(/<svg /g)).toHaveLength(2);
+  expect(html).not.toMatch(/<script|<use|onload=|href=|(?:fill|stroke|style)="[^"]*url\(/);
+  expect(html).toContain("&lt;script&gt;");
+});

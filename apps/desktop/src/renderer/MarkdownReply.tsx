@@ -1,12 +1,45 @@
-import { createHtmlSession } from "@pierre/words/no-math";
+import { createHtmlSession } from "@pierre/words";
 import { fromHtml } from "hast-util-from-html";
-import { sanitize } from "hast-util-sanitize";
+import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
 import { Check, Copy } from "lucide-react";
 import { Fragment, lazy, Suspense, useState, type ReactElement, type ReactNode } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
+
+const mathColor = /^(?:[a-z]+|#[\da-f]{3,8})$/i;
+const mathText = [
+  "x",
+  "y",
+  "dx",
+  "dy",
+  "fontSize",
+  "fontFamily",
+  "fontWeight",
+  "fontStyle",
+  "textAnchor",
+];
+const mathAttributes = {
+  svg: [
+    "width",
+    "height",
+    "viewBox",
+    "ariaLabel",
+    "fontFamily",
+    [
+      "style",
+      "display:block;margin:1em auto;overflow:visible",
+      /^display:inline;vertical-align:-?[\d.]+em;overflow:visible$/,
+    ],
+  ],
+  g: ["fontSize", "transform", ["color", mathColor], ["fill", mathColor]],
+  text: [...mathText, ["style", "white-space:pre"]],
+  tspan: mathText,
+  rect: ["x", "y", "width", "height"],
+  path: ["d", "strokeWidth", ["fill", "none", "currentColor"], ["stroke", "currentColor"]],
+} satisfies Schema["attributes"];
+const tagNames = [...(defaultSchema.tagNames ?? []), ...Object.keys(mathAttributes)];
 
 function CopyButton({
   value,
@@ -48,6 +81,29 @@ function CopyButton({
 }
 
 const components: Partial<Components> = {
+  svg: ({ children, style, width, height, viewBox, fontFamily, "aria-label": tex }) => {
+    const display = style?.display === "block";
+    return (
+      <span
+        className={display ? "reply-math block" : "reply-math inline-block"}
+        style={display ? undefined : { verticalAlign: style?.verticalAlign }}
+        dir="ltr"
+        title={tex}
+      >
+        <svg
+          role="img"
+          aria-label={tex}
+          width={width}
+          height={height}
+          viewBox={viewBox}
+          fontFamily={fontFamily}
+          fill="currentColor"
+        >
+          {children}
+        </svg>
+      </span>
+    );
+  },
   pre: ({ node, children }) => {
     const element = node?.children[0];
     if (element?.type !== "element" || element.tagName !== "code") return <pre>{children}</pre>;
@@ -96,7 +152,9 @@ const components: Partial<Components> = {
 
 function blocks(html: string, offset: number, streaming = false) {
   const tree = sanitize(fromHtml(html, { fragment: true }), {
+    tagNames,
     attributes: {
+      ...mathAttributes,
       a: ["href"],
       code: [["className", /^language-[\w.+#-]+$/]],
       pre: streaming ? ["dataMarkdownIncomplete"] : [],
@@ -122,7 +180,12 @@ export function createReplyRenderer() {
   let revision = 0;
   return (text: string, streaming: boolean) => {
     try {
-      const update = session.render(text, { incomplete: streaming, cjk: true });
+      const update = session.render(text, {
+        incomplete: streaming,
+        cjk: true,
+        math: true,
+        texDelimiters: true,
+      });
       if (revision !== update.revision) {
         const reset = update.reset || revision + 1 !== update.revision;
         const html = reset ? update.stable : update.addition;
