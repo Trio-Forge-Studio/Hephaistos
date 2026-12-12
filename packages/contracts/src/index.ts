@@ -5,11 +5,12 @@ import {
   type Connection,
   ProjectId,
   ServerInfo,
-  stagingRequest,
+  publicationRequest,
+  PublishTarget,
   TargetId,
   ThreadId,
 } from "./ipc.ts";
-import { providerCalls, ModelId, Provider } from "./providers.ts";
+import { providerCalls, ModelId, Provider, TextModel } from "./providers.ts";
 
 export {
   Connection,
@@ -17,11 +18,13 @@ export {
   PublishCommand,
   PublishReply,
   ServerInfo,
-  StagingInput,
-  StagingResult,
+  PublishInput,
+  PublishResult,
+  PublishTarget,
   ThreadId,
 } from "./ipc.ts";
 export * from "./providers.ts";
+export { worktreeSlug } from "./worktreeSlug.ts";
 
 export const ProjectEmoji = Schema.String.check(
   Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
@@ -126,6 +129,8 @@ export const TurnOptions = Schema.Struct({
 export type TurnOptions = typeof TurnOptions.Type;
 export const Thread = Schema.Struct({
   id: ThreadId,
+  paused: Schema.optionalKey(Schema.Boolean),
+  parentThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
   projectId: ProjectId,
   title: Schema.NonEmptyString,
   provider: Provider,
@@ -142,6 +147,13 @@ export const TurnInput = Schema.Struct({
   ...TurnOptions.fields,
 });
 export type TurnInput = typeof TurnInput.Type;
+
+export const StartThreadInput = Schema.Struct({
+  ...TurnInput.fields,
+  provider: Provider,
+  textModel: Schema.optional(TextModel),
+});
+export type StartThreadInput = typeof StartThreadInput.Type;
 const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const TurnUsage = Schema.Struct({
   input: tokens,
@@ -153,6 +165,7 @@ export const TurnUsage = Schema.Struct({
 export type TurnUsage = typeof TurnUsage.Type;
 export const Message = Schema.Struct({
   id: Schema.String,
+  senderThreadId: Schema.optionalKey(ThreadId),
   kind: Schema.Literals(["user", "assistant", "tool", "file", "cost", "usage", "error", "notice"]),
   text: Schema.String,
   detail: Schema.optionalKey(Schema.String),
@@ -186,6 +199,14 @@ export const Conversation = Schema.Struct({
   permission: Schema.NullOr(Permission),
 });
 export type Conversation = typeof Conversation.Type;
+export const ThreadActivity = Schema.Struct({
+  threads: Schema.Record(ThreadId, Schema.Literals(["working", "waiting"])),
+  projects: Schema.Record(
+    ProjectId,
+    Schema.Struct({ working: Schema.Int, done: Schema.Int, waiting: Schema.Int }),
+  ),
+});
+export type ThreadActivity = typeof ThreadActivity.Type;
 
 const ConversationUpdate = Schema.Struct({
   ...Conversation.fields,
@@ -203,7 +224,7 @@ export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError"
 export const StudioSession = Schema.Struct({
   memoryBytes: Schema.optionalKey(Schema.Finite),
   threadId: ThreadId,
-  phase: Schema.Literals(["starting", "ready"]),
+  phase: Schema.Literals(["starting", "ready", "unresponsive"]),
   pid: Schema.optionalKey(Schema.Int),
   port: Schema.optionalKey(Schema.Int),
   version: Schema.optionalKey(Schema.String),
@@ -216,23 +237,96 @@ export const StudioState = Schema.Struct({
 });
 export type StudioState = typeof StudioState.Type;
 
+export const StudioPlugin = Schema.Struct({
+  status: Schema.Literals(["missing", "current", "update", "repair", "conflict", "newer"]),
+  path: Schema.String,
+  installedVersion: Schema.NullOr(Schema.String),
+  bundledVersion: Schema.String,
+  isDev: Schema.Boolean,
+  openPanel: Schema.Boolean,
+});
+export type StudioPlugin = typeof StudioPlugin.Type;
+
+export class PluginError extends Schema.TaggedError<PluginError>()("PluginError", {
+  message: Schema.String,
+}) {}
+
+export const ReviewEvidence = Schema.Struct({
+  round: Schema.String,
+  scenario: Schema.String,
+  players: Schema.optionalKey(Schema.Literal(2)),
+  film: Schema.optionalKey(
+    Schema.Struct({
+      durationMs: Schema.Int,
+      frames: Schema.Int,
+      width: Schema.Int,
+      height: Schema.Int,
+      player: Schema.Int,
+      sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+    }),
+  ),
+  device: Schema.optionalKey(Schema.Literals(["phone", "tablet"])),
+  profile: Schema.optionalKey(
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      width: Schema.Int,
+      height: Schema.Int,
+    }),
+  ),
+  verdict: Schema.Literals(["PASS", "FAIL", "INCONCLUSIVE"]),
+  reasons: Schema.Array(Schema.Struct({ code: Schema.String, message: Schema.String })),
+  screenshots: Schema.Array(Schema.String),
+  recordedAt: Schema.String,
+});
+export type ReviewEvidence = typeof ReviewEvidence.Type;
+const reviewedBranch = {
+  threadId: ThreadId,
+  commit: publicationRequest.commit,
+  baseCommit: publicationRequest.commit,
+  baseBranch: Schema.NonEmptyString,
+};
+export const BranchReview = Schema.Struct({
+  ...reviewedBranch,
+  projectId: ProjectId,
+  branch: Schema.String,
+  diff: Schema.String,
+  evidence: Schema.Array(ReviewEvidence),
+  canMerge: Schema.Boolean,
+  reason: Schema.String,
+});
+export type BranchReview = typeof BranchReview.Type;
+
 export const Review = Schema.Struct({
-  ...stagingRequest,
+  ...publicationRequest,
+  stagedId: Schema.NullOr(Schema.String),
+  stagingVersion: Schema.NullOr(Schema.Int),
+  evidence: Schema.Array(ReviewEvidence),
   diff: Schema.String,
   universeId: Schema.String,
   placeId: Schema.String,
 });
 export type Review = typeof Review.Type;
 export const Publication = Schema.Struct({
+  id: Schema.String,
+  projectId: Schema.String,
+  threadId: Schema.String,
+  target: PublishTarget,
+  stagedId: Schema.NullOr(Schema.String),
+  artifactSha256: Schema.NullOr(Schema.String),
+  acceptedBy: Schema.String,
+  universeId: TargetId,
   version: Schema.Int,
-  commit: stagingRequest.commit,
+  commit: publicationRequest.commit,
   placeId: TargetId,
   acceptedAt: Schema.String,
 });
+export type Publication = typeof Publication.Type;
 export const ReviewStatus = Schema.Struct({
   pending: Schema.NullOr(Review),
   last: Schema.NullOr(Publication),
+  history: Schema.Array(Publication),
 });
+export type ReviewStatus = typeof ReviewStatus.Type;
 
 export const MapAction = Schema.Union([
   Schema.Struct({ type: Schema.Literal("read") }),
@@ -263,8 +357,32 @@ export const Hub = RpcGroup.make(
     payload: { ...thread, requestId: Schema.String },
     error: ThreadError,
   }),
-  Rpc.make("requestReview", { payload: thread, success: Review, error: ThreadError }),
+  Rpc.make("requestReview", {
+    payload: { ...thread, target: Schema.optionalKey(PublishTarget) },
+    success: Review,
+    error: ThreadError,
+  }),
+  Rpc.make("branchReview", { payload: thread, success: BranchReview, error: ThreadError }),
+  Rpc.make("mergeBranch", { payload: reviewedBranch, error: ThreadError }),
+  Rpc.make("reviewCapture", {
+    payload: {
+      ...thread,
+      commit: publicationRequest.commit,
+      round: Schema.String,
+      name: Schema.String,
+    },
+    success: Schema.String,
+    error: ThreadError,
+  }),
+  Rpc.make("reviewFilm", {
+    payload: { ...thread, commit: publicationRequest.commit, round: Schema.String },
+    success: Schema.String,
+    error: ThreadError,
+  }),
   Rpc.make("watchStudio", { stream: true, success: StudioState }),
+  Rpc.make("studioPlugin", { success: StudioPlugin, error: PluginError }),
+  Rpc.make("installStudioPlugin", { error: PluginError }),
+  Rpc.make("setStudioPanel", { payload: { open: Schema.Boolean }, error: PluginError }),
   Rpc.make("openStudio", {
     payload: { ...thread, confirmLowMemory: Schema.optionalKey(Schema.Boolean) },
     error: ThreadError,
@@ -298,12 +416,9 @@ export const Hub = RpcGroup.make(
     stream: true,
     error: ThreadError,
   }),
+  Rpc.make("watchThreadActivity", { stream: true, success: ThreadActivity }),
   Rpc.make("startThread", {
-    payload: {
-      ...project,
-      provider: Provider,
-      ...TurnInput.fields,
-    },
+    payload: { ...project, ...StartThreadInput.fields },
     success: Thread,
     error: ThreadError,
   }),
@@ -329,6 +444,8 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("threadChanges", { payload: thread, success: Schema.String, error: ThreadError }),
   Rpc.make("interrupt", { payload: thread, error: ThreadError }),
+  Rpc.make("pauseThread", { payload: thread, error: ThreadError }),
+  Rpc.make("resumeThread", { payload: thread, error: ThreadError }),
   Rpc.make("respond", {
     payload: { ...thread, requestId: Schema.String, allow: Schema.Boolean },
     error: ThreadError,

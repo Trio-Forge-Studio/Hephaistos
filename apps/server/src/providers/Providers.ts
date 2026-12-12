@@ -4,6 +4,8 @@ import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
+  type AgentModelSettings,
+  availableModels,
   ModelId,
   ProviderError,
   type Provider,
@@ -14,6 +16,32 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { binary, environment } from "../agents/Binaries.ts";
+
+export function agentCatalog(discover = info) {
+  let settings: AgentModelSettings | undefined;
+  const models = (provider: Provider) =>
+    Effect.gen(function* () {
+      if (!settings?.providers[provider].enabled) return [];
+      const profile = yield* discover(provider, false);
+      if (profile.status !== "connected") return [];
+      const access = settings.providers[provider];
+      return access.enabled ? availableModels(access, profile.models) : [];
+    });
+  return {
+    models,
+    get textModel() {
+      return settings?.textModel;
+    },
+    allows: (provider: Provider, model?: string) => {
+      const access = settings?.providers[provider];
+      return !!access?.enabled && (!model || !access.hidden.includes(model));
+    },
+    setAgentModels: (input: AgentModelSettings) =>
+      Effect.sync(() => {
+        settings = input;
+      }),
+  };
+}
 
 const execute = promisify(execFile);
 const cwd = homedir();
@@ -155,6 +183,7 @@ const codexAccount = Schema.Struct({
   ),
 });
 const codexModels = Schema.Struct({
+  nextCursor: Schema.optional(Schema.NullOr(Schema.String)),
   data: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -209,6 +238,7 @@ async function codex(exe: string, limits: boolean, signal: AbortSignal): Promise
   });
   const lines = createInterface({ input: child.stdout });
   const responses = new Map<number, unknown>();
+  const models: ProviderInfo["models"][number][] = [];
   const send = (method: string, id?: number, params?: unknown) =>
     child.stdin.write(JSON.stringify({ method, id, params }) + "\n");
   child.on("error", () => lines.close());
@@ -234,11 +264,27 @@ async function codex(exe: string, limits: boolean, signal: AbortSignal): Promise
         if (limits) send("account/rateLimits/read", 4, {});
         continue;
       }
+      if (message.id === 3) {
+        const page = Schema.decodeUnknownOption(codexModels)(message.result);
+        if (Option.isSome(page)) {
+          for (const model of page.value.data) {
+            if (modelValid(model.id))
+              models.push({
+                id: model.id,
+                name: model.displayName,
+                fast: model.additionalSpeedTiers?.includes("fast") ?? false,
+              });
+          }
+          if (page.value.nextCursor) {
+            send("model/list", 3, { cursor: page.value.nextCursor });
+            continue;
+          }
+        }
+      }
       responses.set(message.id, message.result);
       if (responses.size === (limits ? 3 : 2)) break;
     }
     const { account } = Schema.decodeUnknownSync(codexAccount)(responses.get(2));
-    const list = Schema.decodeUnknownOption(codexModels)(responses.get(3));
     const plan = account?.planType;
     return {
       status: account ? "connected" : "signedOut",
@@ -254,15 +300,7 @@ async function codex(exe: string, limits: boolean, signal: AbortSignal): Promise
             ? "API key"
             : "",
       limits: readLimits(responses.get(4)),
-      models: Option.isSome(list)
-        ? list.value.data
-            .filter((m) => modelValid(m.id))
-            .map((m) => ({
-              id: m.id,
-              name: m.displayName,
-              fast: m.additionalSpeedTiers?.includes("fast") ?? false,
-            }))
-        : [],
+      models,
     };
   } finally {
     lines.close();

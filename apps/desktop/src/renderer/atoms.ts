@@ -1,4 +1,5 @@
 import type {
+  BranchReview,
   FactInput,
   FactVersion,
   MapAction,
@@ -6,10 +7,12 @@ import type {
   ProjectArtwork,
   ProjectId,
   ProjectSettings,
+  PublishTarget,
   ThreadId,
-  Provider,
+  StartThreadInput,
   TurnInput,
 } from "@hephaistos/contracts";
+import { ThreadError } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import { Diagnostics, log } from "@hephaistos/contracts/diagnostics";
 import * as Context from "effect/Context";
@@ -19,15 +22,20 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 
+import type { UpdateState } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
+import { syncAgentModels } from "./providerSettings.ts";
 import { acceptStartedThread, selectedThread } from "./drafts.ts";
 
 declare global {
   interface Window {
     readonly hephaistos: {
+      readonly onUpdate: (receive: (state: UpdateState) => void) => () => void;
+      readonly checkUpdate: () => Promise<void>;
+      readonly restartUpdate: () => Promise<void>;
       readonly setCaptionColor: (color: string) => Promise<void>;
-      readonly acceptStaging: (
-        input: import("@hephaistos/contracts").StagingInput,
+      readonly acceptPublication: (
+        input: import("@hephaistos/contracts").PublishInput,
       ) => Promise<unknown>;
       readonly chooseFolder: () => Promise<string | undefined>;
       readonly bootstrap: () => Promise<unknown>;
@@ -45,6 +53,7 @@ const makeClient = Effect.gen(function* () {
     catch: (cause) => new BootstrapError({ cause }),
   }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(DesktopBootstrap)));
   const client = yield* connect(connection);
+  yield* syncAgentModels(client.setAgentModels);
   yield* log("session.ready");
   return { client, desktop };
 }).pipe(Effect.withSpan("Session.bootstrap"));
@@ -56,6 +65,11 @@ export class Session extends Context.Service<Session, Effect.Success<typeof make
 }
 
 export const runtime = Atom.runtime(Session.layer.pipe(Layer.provideMerge(Diagnostics.layer)));
+
+export const updateAtom = Atom.make((ctx): UpdateState => {
+  ctx.addFinalizer(window.hephaistos.onUpdate((state) => ctx.setSelf(state)));
+  return { status: "unavailable" };
+});
 
 export const appInfoAtom = runtime
   .atom(
@@ -95,6 +109,9 @@ export const threadsAtom = Atom.family((projectId: ProjectId) =>
     .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThreads({ projectId }))))
     .pipe(Atom.setIdleTTL("5 minutes")),
 );
+export const threadActivityAtom = runtime.atom(
+  Stream.unwrap(Session.useSync(({ client }) => client.watchThreadActivity())),
+);
 export const conversationAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId })))),
 );
@@ -105,7 +122,7 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
 );
 export const startThreadAtom = Atom.family((projectId: ProjectId) =>
   runtime
-    .fn((input: TurnInput & { provider: Provider }, { registry }) =>
+    .fn((input: StartThreadInput, { registry }) =>
       Effect.gen(function* () {
         registry.set(selectedThread(projectId), "draft");
         const { client } = yield* Session;
@@ -121,9 +138,25 @@ export const sendMessageAtom = runtime.fn((input: TurnInput & { threadId: Thread
 export const interruptAtom = runtime.fn((threadId: ThreadId) =>
   Session.use(({ client }) => client.interrupt({ threadId })),
 );
+export const pauseThreadAtom = Atom.family((threadId: ThreadId) =>
+  runtime
+    .fn(() => Session.use(({ client }) => client.pauseThread({ threadId })))
+    .pipe(Atom.keepAlive),
+);
+export const resumeThreadAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.resumeThread({ threadId })),
+);
 export const respondAtom = runtime.fn(
   (input: { threadId: ThreadId; requestId: string; allow: boolean }) =>
     Session.use(({ client }) => client.respond(input)),
+);
+
+export const studioPluginAtom = runtime.atom(Session.use(({ client }) => client.studioPlugin()));
+export const installStudioPluginAtom = runtime.fn(() =>
+  Session.use(({ client }) => client.installStudioPlugin()),
+);
+export const setStudioPanelAtom = runtime.fn((open: boolean) =>
+  Session.use(({ client }) => client.setStudioPanel({ open })),
 );
 
 export const studioAtom = runtime.atom(
@@ -139,8 +172,39 @@ export const closeStudioAtom = runtime.fn((threadId: ThreadId) =>
 export const mapReviewAtom = runtime.fn((input: { threadId: ThreadId; action: MapAction }) =>
   Session.use(({ client }) => client.mapReview(input)),
 );
-export const requestReviewAtom = runtime.fn((threadId: ThreadId) =>
-  Session.use(({ client }) => client.requestReview({ threadId })),
+export const branchReviewAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.branchReview({ threadId })),
+);
+export const mergeBranchAtom = runtime.fn(
+  (input: Pick<BranchReview, "threadId" | "commit" | "baseCommit" | "baseBranch">) =>
+    Session.use(({ client }) => client.mergeBranch(input)),
+);
+export const reviewCaptureAtom = (input: {
+  threadId: ThreadId;
+  commit: string;
+  round: string;
+  name: string;
+}) => runtime.atom(Session.use(({ client }) => client.reviewCapture(input)));
+export const reviewFilmAtom = (input: { threadId: ThreadId; commit: string; round: string }) =>
+  runtime
+    .atom(
+      Session.use(({ client }) => client.reviewFilm(input)).pipe(
+        Effect.flatMap((data) =>
+          Effect.acquireRelease(
+            Effect.try({
+              try: () =>
+                URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], { type: "video/mp4" })),
+              catch: () => new ThreadError({ reason: "Could not open this Play film." }),
+            }),
+            (url) => Effect.sync(() => URL.revokeObjectURL(url)),
+          ),
+        ),
+      ),
+    )
+    .pipe(Atom.setIdleTTL(0));
+export const requestReviewAtom = runtime.fn(
+  (input: { threadId: ThreadId; target: PublishTarget }) =>
+    Session.use(({ client }) => client.requestReview(input)),
 );
 export const reviewAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchReview({ threadId })))),

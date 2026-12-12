@@ -1,4 +1,6 @@
 import * as Path from "node:path";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
@@ -12,6 +14,7 @@ import {
 import { connect } from "@hephaistos/contracts/client";
 import { Diagnostics } from "@hephaistos/contracts/diagnostics";
 import * as Schema from "effect/Schema";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -19,8 +22,11 @@ import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 
 import * as Server from "./Server.ts";
+import * as Worktrees from "./worktrees/Worktrees.ts";
+import { archive } from "./playtest/Evidence.ts";
+import { encodePng } from "./studio/Screenshot.ts";
 
-const startAt = (directory?: string) =>
+const startAt = (directory?: string, git = false, verify: Effect.Effect<void> = Effect.void) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = directory ?? (yield* fs.makeTempDirectoryScoped());
@@ -38,18 +44,40 @@ const startAt = (directory?: string) =>
             },
             {
               threads: {
-                create: (project, id) =>
-                  Effect.succeed({
-                    folder: Path.join(project.folder, id),
-                    branch: id,
-                    baseCommit: "test",
-                  }),
-                verify: () => Effect.void,
+                create: (project, id, title) =>
+                  git
+                    ? Worktrees.create({
+                        project,
+                        title,
+                        dataDirectory: home,
+                        threadId: id,
+                        prepare: () => Effect.void,
+                      })
+                    : Effect.succeed({
+                        folder: Path.join(project.folder, id),
+                        branch: id,
+                        baseCommit: "test",
+                      }),
+                verify: (project, thread) =>
+                  git
+                    ? Worktrees.verify({
+                        project,
+                        dataDirectory: home,
+                        threadId: thread.id,
+                        worktree: thread,
+                      })
+                    : verify,
+                rename: (_, _thread, title, save) => save(title),
                 discard: () => Effect.void,
-                generateTitle: (provider, name, prompt) =>
-                  Effect.succeed([provider, name, prompt].join(" ")),
-                run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
+                generateTitle: (provider, name, prompt, model) =>
+                  Effect.succeed([provider, model, name, prompt].filter(Boolean).join(" ")),
+                run: ({ emit, ask, sessionId, thread, model, effort, fast, onSession, prompt }) =>
                   Effect.promise(async () => {
+                    if (prompt === "Interrupt this") {
+                      onSession?.("accepted-session");
+                      emit({ kind: "tool", text: "Started" });
+                      return new Promise<never>(() => {});
+                    }
                     emit({ kind: "tool", text: "Edit" });
                     emit({
                       kind: "assistant",
@@ -80,6 +108,160 @@ const startAt = (directory?: string) =>
   });
 
 const start = startAt();
+
+it.live(
+  "reviews the exact thread's commit and playtest over RPC before merging",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const client = yield* connect(yield* startAt(home, true));
+      const project = yield* client.createProject({ name: "Game", parentFolder: home });
+      const projectId = project.id;
+      const thread = yield* client.createThread({ projectId, title: "Feature" });
+      const threadId = thread.id;
+      const git = (cwd: string, ...args: string[]) =>
+        execFileSync("git", args, {
+          cwd,
+          windowsHide: true,
+          encoding: "utf8",
+          stdio: "pipe",
+        }).trim();
+      const commit = (folder: string) => {
+        git(
+          folder,
+          "-c",
+          "user.name=Test",
+          "-c",
+          "user.email=test@localhost",
+          "commit",
+          "--no-gpg-sign",
+          "--allow-empty",
+          "-am",
+          "Edit",
+        );
+        return git(folder, "rev-parse", "HEAD");
+      };
+      const edit = Path.join(thread.folder, "starter.txt");
+      yield* fs.writeFileString(edit, "new game");
+      const revision = commit(thread.folder);
+      const round = randomUUID();
+      const capture = yield* Effect.promise(() =>
+        encodePng({ width: 1, height: 1, rgba: "AAAAAA==" }),
+      );
+      assert.isOk(capture);
+      const { data } = capture;
+      yield* archive(home, { threadId, projectId, folder: thread.folder }, revision, {
+        structuredContent: { round, scenario: "boot", verdict: "PASS", reasons: [] },
+        images: [{ name: "hud", mimeType: "image/png", data }],
+      });
+      const review = yield* client.branchReview({ threadId });
+      assert.equal(review.commit, revision);
+      assert.isTrue(review.canMerge);
+      assert.include(review.diff, "+new game");
+      assert.equal(review.evidence[0]?.verdict, "PASS");
+      assert.equal(
+        yield* client.reviewCapture({ threadId, commit: revision, round, name: "hud" }),
+        data,
+      );
+      yield* Effect.flip(
+        client.reviewCapture({ threadId, commit: thread.baseCommit, round, name: "hud" }),
+      );
+      const stage = yield* client.requestReview({ threadId });
+      assert.deepEqual(stage.evidence, review.evidence);
+      yield* client.declineReview({ threadId, requestId: stage.requestId });
+      yield* Effect.flip(client.requestReview({ threadId, target: "live" }));
+      yield* archive(home, { threadId, projectId, folder: thread.folder }, revision, {
+        structuredContent: { round: randomUUID(), scenario: "boot", verdict: "FAIL", reasons: [] },
+      });
+      assert.include((yield* Effect.flip(client.mergeBranch(review))).message, "results changed");
+      const failed = yield* client.branchReview({ threadId });
+      assert.equal(failed.evidence[0]?.verdict, "FAIL");
+      const next = commit(thread.folder);
+      yield* Effect.flip(client.mergeBranch({ ...failed, commit: next }));
+      yield* Effect.flip(client.mergeBranch(failed));
+      assert.equal(git(project.folder, "rev-parse", "HEAD"), thread.baseCommit);
+      const current = yield* client.branchReview({ threadId });
+      assert.isEmpty(current.evidence);
+      yield* client.mergeBranch(current);
+      assert.equal(git(project.folder, "rev-parse", "HEAD"), next);
+      assert.equal(yield* fs.readFileString(Path.join(project.folder, "starter.txt")), "new game");
+      yield* Effect.flip(client.mergeBranch(current));
+      assert.isFalse((yield* client.branchReview({ threadId })).canMerge);
+      commit(thread.folder);
+      const update = yield* client.branchReview({ threadId });
+      const local = Path.join(project.folder, "local.txt");
+      yield* fs.writeFileString(local, "keep");
+      yield* Effect.flip(client.mergeBranch(update));
+      assert.equal(yield* fs.readFileString(local), "keep");
+      yield* fs.remove(local);
+      const clean = yield* client.branchReview({ threadId });
+      git(project.folder, "switch", "-c", "other");
+      yield* Effect.flip(client.mergeBranch(clean));
+      assert.equal(git(project.folder, "rev-parse", "HEAD"), next);
+      commit(project.folder);
+      assert.include((yield* client.branchReview({ threadId })).reason, "diverged");
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+  60_000,
+);
+
+it.live(
+  "a clean server restart waits for model sync and resumes Claude with a fresh approval",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const enabled = { enabled: true, hidden: [], custom: [] };
+      const settings = { providers: { claude: enabled, codex: enabled } };
+      const threadId = yield* Effect.gen(function* () {
+        const client = yield* connect(yield* startAt(home));
+        yield* client.setAgentModels(settings);
+        const project = yield* client.createProject({ name: "Restart", parentFolder: home });
+        const { id } = yield* client.startThread({
+          projectId: project.id,
+          provider: "claude",
+          model: "fixture",
+          prompt: "Interrupt this",
+        });
+        yield* client.watchThread({ threadId: id }).pipe(
+          Stream.filter((s) => s.messages.some((m) => m.text === "Started")),
+          Stream.runHead,
+        );
+        return id;
+      }).pipe(Effect.scoped);
+      const verified = yield* Deferred.make<void>();
+      const client = yield* connect(yield* startAt(home, false, Deferred.await(verified)));
+      const read = client.watchThread({ threadId }).pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.map((rows) => rows[0]!),
+      );
+      assert.isFalse((yield* read).running);
+      yield* client.setAgentModels(settings);
+      yield* client.setAgentModels(settings);
+      yield* Deferred.succeed(verified, undefined);
+      const [pending] = yield* client.watchThread({ threadId }).pipe(
+        Stream.filter((s) => !!s.permission),
+        Stream.take(1),
+        Stream.runCollect,
+      );
+      assert.isDefined(pending);
+      assert.deepStrictEqual(
+        pending.messages.map((m) => m.text),
+        [
+          "Interrupt this",
+          "Started",
+          "Turn stopped.",
+          "Continuing after the server restarted.",
+          "Edit",
+          "accepted-session",
+        ],
+      );
+      yield* client.respond({ threadId, requestId: pending.permission!.id, allow: true });
+      const done = yield* read.pipe(Effect.repeat({ until: (s) => !s.running }));
+      assert.isTrue(done.messages.some((m) => m.text === "accepted-session turn"));
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
 
 it.live("records startup and correlates WebSocket RPC calls with service spans", () =>
   Effect.gen(function* () {
@@ -173,13 +355,22 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       projectId: project.id,
       provider: "codex",
       prompt: "Update Codex",
+      textModel: { provider: "claude", model: "title-model" },
       model: "local-test",
       effort: "high",
       fast: true,
     });
     const both = yield* Queue.take(threads).pipe(
-      Effect.repeat({ until: (items) => items[1]?.title === "codex Conversation Update Codex" }),
+      Effect.repeat({
+        until: (items) => items[1]?.title === "claude title-model Conversation Update Codex",
+      }),
     );
+    assert.strictEqual(both[1]?.branch, "claude title-model Conversation Update Codex");
+    assert.deepStrictEqual(both[1]?.initialOptions, {
+      model: "local-test",
+      effort: "high",
+      fast: true,
+    });
     assert.deepStrictEqual(
       both.map((item) => item.id),
       [threadId, other.id],
@@ -269,6 +460,13 @@ it.live(
             }),
           { concurrency: "unbounded" },
         );
+        const [activity] = yield* client
+          .watchThreadActivity()
+          .pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(
+          activity!.threads,
+          Object.fromEntries(pair.map((thread) => [thread.id, "waiting"])),
+        );
         for (const request of pending) {
           const other = pending.find((p) => p.threadId !== request.threadId)!;
           const denied = yield* Effect.flip(
@@ -285,6 +483,11 @@ it.live(
             Stream.take(1),
             Stream.runDrain,
           );
+        const [done] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(done, {
+          threads: {},
+          projects: { [project.id]: { working: 0, done: 2, waiting: 0 } },
+        });
         const { snapshot } = yield* Diagnostics;
         const { spans } = yield* snapshot;
         for (const thread of pair) {
@@ -296,6 +499,8 @@ it.live(
         return pair;
       }).pipe(Effect.scoped);
       const reopened = yield* connect(yield* startAt(home));
+      const [fresh] = yield* reopened.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
+      assert.deepEqual(fresh, { threads: {}, projects: {} });
       for (const thread of threads) {
         const [state] = yield* reopened
           .watchThread({ threadId: thread.id })

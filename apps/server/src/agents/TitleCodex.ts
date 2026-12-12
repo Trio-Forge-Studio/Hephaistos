@@ -4,7 +4,7 @@ import { redactor, titleInput, titleInstructions } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 import { CodexError } from "./Codex.ts";
 
-const args = [
+const args = (model: string) => [
   "exec",
   "--ephemeral",
   "--thread-source",
@@ -15,7 +15,7 @@ const args = [
   "--sandbox",
   "read-only",
   "--model",
-  "gpt-5.6-luna",
+  model,
   "-c",
   'approval_policy="never"',
   "-c",
@@ -45,14 +45,19 @@ const args = [
   "-",
 ];
 
-export const generateTitle = (dataDirectory: string, project: string, prompt: string) =>
+export const generateTitle = (
+  dataDirectory: string,
+  project: string,
+  prompt: string,
+  model = "gpt-5.6-luna",
+) =>
   Effect.tryPromise({
     try: (signal) => {
       const clean = redactor([process.env.OPENAI_API_KEY]);
       return new Promise<string>((resolve, reject) => {
         const child = execFile(
           binary("codex"),
-          args,
+          args(model),
           { cwd: dataDirectory, env: environment("codex"), signal, windowsHide: true },
           (error, stdout) => {
             if (error) reject(error);

@@ -64,6 +64,10 @@ function addHistory() {
     "INSERT INTO turns (id, threadId, prompt, createdAt, result) SELECT ?, id, ?, ?, ? FROM threads WHERE title = 'Counter updates'",
   );
   db.exec("BEGIN");
+  db.exec(`UPDATE threads SET parentThreadId = (SELECT id FROM threads WHERE provider = 'claude')
+    WHERE provider = 'codex'`);
+  db.exec(`UPDATE turns SET senderThreadId = (SELECT id FROM threads WHERE provider = 'claude')
+    WHERE threadId = (SELECT id FROM threads WHERE provider = 'codex')`);
   for (let index = 0; index < 120; index++) {
     insert.run(
       "turn-" + index,

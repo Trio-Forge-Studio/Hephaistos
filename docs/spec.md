@@ -6,7 +6,7 @@ The desktop creates and reopens projects and agent threads. Each thread has a Gi
 
 Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
-Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub removes the owned Studio session and companion before opening another Studio. It verifies source sync, edit-mode Luau, logs and a viewport capture.
+Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub stops the owned Studio session and reuses the unchanged companion installation for the next launch. It verifies source sync, edit-mode Luau, logs, a viewport capture and the status panel.
 
 Use [Bramble Bay](../benchmarks/bramble-bay/README.md) to compare Wave 1 builds and exercise isolated worktrees on a playable game. `pnpm run benchmark` opens a separate desktop profile. `pnpm run benchmark:verify` tests a clean copy without sending any model prompts.
 
@@ -51,9 +51,13 @@ The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately fro
 
 Electron takes the single-instance lock for the data directory. It starts the server with its own executable under `ELECTRON_RUN_AS_NODE` and passes the data directory in `HEPHAISTOS_HOME`. The server binds an ephemeral port on `127.0.0.1` and applies pending SQLite migrations before accepting RPC calls. It sends the port and a fresh random credential over the private parent-child IPC channel.
 
-The sandboxed preload exposes bootstrap, a native folder picker and the staging confirmation dialog. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
+The sandboxed preload exposes bootstrap, a native folder picker, the staging confirmation dialog and desktop update controls. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
 
-If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. Sessions that outlive the app would need a separate ownership and recovery policy.
+If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. The server stops its agent processes and saves eligible turns for the next launch.
+
+The packaged Windows app uses electron-updater with the public GitHub release feed and the per-user NSIS installer. The main process checks at startup and every four hours. It owns the download across window reloads and server recovery. Development and smoke runs skip updates. Only the trusted main frame can request a check or restart. A normal quit installs a ready update silently.
+
+**Restart to update** works during agent turns. A staging upload blocks the restart until the user retries after the upload finishes. The desktop waits for the server to save eligible turns and exit before it starts setup. The new version opens automatically and follows the usual [thread recovery rules](#agent-orchestration).
 
 ### Internal diagnostics
 
@@ -67,13 +71,23 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
+Each project tab counts agents that are running, waiting for permission, or done. Each thread counts once, including subagents. A successful turn counts as done until the next turn starts or the server restarts. Failed and stopped turns leave the counts.
+
 A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. **Auto** lets the provider choose the effort.
 
-The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the selected provider generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
+The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
+
+Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model from another provider, that provider receives the project name and first message for naming. The coding agent keeps its own model. Hiding or removing the selected model or disabling its provider restores **Automatic**.
+
+The first turn starts on a temporary branch such as `hephaistos/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `hephaistos/counter-updates`. If that name is taken, the server tries `hephaistos/counter-updates-2`, then `hephaistos/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
+
+Older threads keep their UUID branches. The conversation header shows a label such as **Worktree · test-thread** for these threads. Hover over the label to see the actual branch name and worktree folder.
 
 The server owns product operations. UI requests and agent tools use the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
 
 ### Settings and usage
+
+**Settings > Studio Plugin** shows the installed version, file path and number of Studio sessions connected to this hub. **Check again** reads the installation without changing it. The page offers installation, updates or toolbar icon repair when needed. Turn on **Open panel on connect** to show the status panel in new Studio sessions. This switch defaults to off and applies to the current hub profile.
 
 **Settings > Appearance** follows the system light or dark mode by default. The Default theme pairs a white transcript and orange controls in light mode with a black workspace and blue controls in dark mode. Indigo and Paper include a light and a dark palette too. Select a theme card for both modes or a single swatch for one mode. Create or duplicate a theme to change its colors. Import and export use JSON containing the name and both palettes. The desktop stores appearance preferences and custom themes on this device.
 
@@ -115,6 +129,32 @@ Each agent sits behind one adapter with these operations: start a thread, send a
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
 
+### Agent orchestration
+
+Claude Code and Codex use the same Hephaistos tools. The server identifies the caller and its project from the active turn credential. A thread can contact any other thread in that project, including another agent's subagent. Review mode blocks launches, delegation and sends.
+
+Codex registers dynamic tools when it creates a session. Older Codex sessions can receive messages. Start a new Codex thread to call tools added since the session began.
+
+Call `orchestrator_capabilities` to discover available provider and model IDs. The server checks connected accounts and applies the desktop's enabled providers, custom IDs and hidden models. The agent receives no account details or credentials. A custom ID still needs support from the provider.
+
+Use `thread_launch` for independent work and `delegate_task` for a subagent. Both take `provider`, `model` and `task`. Each starts a new conversation in a separate Git worktree at the project repository's current commit. Include the context the recipient needs in the task. Uncommitted edits and the caller's conversation stay in the original thread.
+
+Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `message`. An idle recipient starts a new turn. A busy recipient handles messages in order after its current turn. Each turn uses the recipient's own session and permissions. Open a thread with a pause icon to answer its permission request.
+
+The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. The hub never replays queued messages on restart.
+
+By default, when you close Hephaistos during a turn, the server saves the partial reply and the provider session ID. On the next launch, the hub checks the worktree and provider settings. It asks the same agent to continue and check what already ran before repeating an action. The new turn keeps the model and permission mode and can use model credits. To disable this behavior, turn off **Settings > Providers > Continue threads after restart**.
+
+The hub skips turns you stopped, turns waiting for approval, and turns without a confirmed provider session. Stopping a parent also prevents its outstanding delegated tasks from restarting. The hub continues the same task at most three times in five minutes. A crash that prevents a clean shutdown leaves unfinished turns interrupted. Approvals expire when the original turn ends.
+
+When a delegated task finishes, the hub resumes its parent with the child's ID, status and final reply or error. A busy parent receives the result after its current turn and any earlier messages. The parent can end its turn while it waits. It does not need to poll or ask the child to send a second message. Each completion starts a turn that can use model credits.
+
+If the notification exceeds 16,000 UTF-8 bytes, the parent gets a pointer to the full result through `task_status`. Only the parent can read that result. A subagent that delegates work of its own resumes to handle the answers before reporting its final result up the chain. Independent threads and later messages to an already completed child do not trigger another notification.
+
+Stopping a child reports an interruption to its parent. Stopping a parent cancels queued notifications and suppresses future notifications from its outstanding children. Those children can still finish and the parent can read their results with `task_status`. Restarting the server never replays a notification. If the parent was already processing the report, its session can continue with the report in context.
+
+Run `vp exec node apps/server/src/threads/verifyOrchestration.ts` with both accounts connected. This uses model credits. The check creates a disposable game, asks Codex to launch a thread and delegate to Claude, and verifies that the receiving thread echoes Claude's message. Claude's completion resumes the Codex parent automatically. The check reopens the database and verifies a single notification, the parent link, sender and exact reply.
+
 ### Thread rendering
 
 Follow [T3 Code’s chat renderer](https://github.com/pingdotgg/t3code/blob/7fb43516ad2b6876ce1c31d1c187d9bb74961052/apps/web/src/components/ChatMarkdown.tsx) for Claude Code and Codex. Render replies as they stream and use the same renderer when reopening a saved thread. Keep the original Markdown available for copying. Show the source of an incomplete or invalid block while the rest of the reply stays readable.
@@ -144,22 +184,47 @@ Each project has a memory that both agents read and write. It uses the same shap
 
 The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread a credential scoped to that thread and revoke it when the thread ends. Derive the project and thread from the credential on each call. The gateway resolves the workspace and Studio from the server's ownership records.
 
-| Tool                | What it does                                                                         | Needs Studio |
-| ------------------- | ------------------------------------------------------------------------------------ | ------------ |
-| `build`             | Compiles and lints the game. Returns structured errors with file and line.           | No           |
-| `studio_query`      | Reads the instance tree and properties of the edit place.                            | Yes          |
-| `studio_run`        | Runs Luau in the edit place.                                                         | Yes          |
-| `studio_logs`       | Reads the output of Studio.                                                          | Yes          |
-| `studio_screenshot` | Captures the viewport.                                                               | Yes          |
-| `playtest`          | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
-| `memory_*`          | Reads, searches and writes the project memory.                                       | No           |
-| `html_preview`      | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
-| `html_render`       | Attaches an interactive HTML page to the current thread for inline display.          | No           |
-| `publish_request`   | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
+| Tool                             | What it does                                                                         | Needs Studio |
+| -------------------------------- | ------------------------------------------------------------------------------------ | ------------ |
+| `build`                          | Compiles and lints the game. Returns structured errors with file and line.           | No           |
+| `studio_query`                   | Reads the instance tree and properties of the edit place.                            | Yes          |
+| `studio_run`                     | Runs Luau in the edit place.                                                         | Yes          |
+| `studio_logs`                    | Reads the output of Studio.                                                          | Yes          |
+| `studio_screenshot`              | Captures the viewport.                                                               | Yes          |
+| `studio_audit`                   | Inspects a map, rig, asset or UI, or samples Edit-mode performance.                  | Yes          |
+| `playtest`                       | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
+| `memory_*`                       | Reads, searches and writes the project memory.                                       | No           |
+| `orchestrator_capabilities`      | Lists available providers and models for the caller.                                 | No           |
+| `thread_launch`, `delegate_task` | Starts an independent thread or a subagent.                                          | No           |
+| `thread_list`, `thread_send`     | Finds threads and sends messages within the project.                                 | No           |
+| `task_status`                    | Returns the status and result of a task to its parent.                               | No           |
+| `html_preview`                   | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
+| `html_render`                    | Attaches an interactive HTML page to the current thread for inline display.          | No           |
+| `publish_request`                | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
 
 - **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The server's TypeScript service carries over the four facts behind a PASS, the named INCONCLUSIVE reasons, and their precedence. Run the same acceptance cases.
 - **Scenarios keep the format of [Lessons](lessons.md#the-scenario-format).** The tool owns the control flow, and the file owns the Luau reads. They live in `scenarios/` in the game repository, outside `src/`.
 - **The `studio_*` tools use the companion plugin.** The server sends each call to the companion connection owned by the authenticated thread.
+
+### Playtest proof on Windows
+
+Call `playtest` with `{"scenario":"boot"}` to run [boot](../packages/game-template/template/scenarios/boot.toml) in the calling thread's Studio. It checks that a player joins and sees the initial counter. [Loop](../packages/game-template/template/scenarios/loop.toml) saves the displayed count, clicks Add and compares the new HUD value with the increment configured on the server. It takes a screenshot before and after the click.
+
+Format 1 defaults to one player. Set `players = 2` under `[settings]` to run [two clients on one server](multiplayer.md). A step can move the character with `goto`, activate a `prompt`, `click` a GUI element, `press` a key, `arrange` state on either peer, take a named `screenshot` or record a `film`. The report counts arrangements. Use `[luau]` for shared server and client definitions and `save` for values needed by later steps. Checks support Luau expressions, equality with TOML values and visible text in PlayerGui. A wait can compare server and client values. The first poll where every `wait_for` succeeds also supplies the `expect` results. The parser rejects unsupported settings, multiple actions in a step and duplicate step or capture names.
+
+The hub waits for an error-free Forge build and compares Rojo script paths, classes and source hashes in edit mode and on the Play server. After Play it checks the files and the build start time again. Roblox adds scripts at runtime, so the server comparison permits extra scripts. The proof covers scripts only. The companion reads both consoles with fresh markers before stopping Play. Errors raised during shutdown can escape those reads.
+
+Completed rounds keep the full manifests, scenario, observations and verdict in `playtests/<round>/report.json` under the hub data folder. A step lists its waits first, then its expectations. In solo Play the client captures each frame with `CaptureService`. After Play, the edit plugin reads the temporary images one at a time. The hub saves `<name>.png` next to the report and sends the PNGs to the agent. FFmpeg and ffprobe 9.0.1 encode and verify a local silent `take.mp4` when requested. A missing capture prevents PASS.
+
+Run `pnpm run verify:playtest` with Studio installed and signed in. The check uses a disposable starter and two successive hidden Studios. It verifies the ten historical cases from [Lessons](lessons.md#the-playtest-verdict), repeats boot and loop on a kept session, and tests movement and a proximity prompt. It checks the hashes, markers, observations and images before deleting the test profile. The hub can attach Studio to its own running compiler and leave that compiler alive when Studio closes.
+
+The [Windows acceptance check](../apps/server/src/playtest/verify.ts) passed all ten cases on 12 December 2026. Each completed round compared 143 scripts. The stale-place case changed the source of `ReplicatedStorage.TS.config` in Studio and stopped before Play.
+
+| Verdict      | Cases                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| PASS         | Boot with a running compiler, a jump after Space, boot after restoring the script                                              |
+| FAIL         | A false expectation, a timed-out wait, an error in the server console, an error in the client console                          |
+| INCONCLUSIVE | A missing button and a throwing expression both gave `step-did-not-finish`. The changed script gave `place-not-current-build`. |
 
 ### Studio supervisor
 
@@ -174,9 +239,13 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 
 The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 and the managed sync plugin provided by Forge 2.4.1. On a [direct Studio launch](https://github.com/christopher-buss/rbx-forge/blob/v2.4.1/docs/studio.md#managed-rojo-plugin), Forge prepares the managed Rojo plugin. Its launch script creates a marker. The managed plugin consumes the marker and acknowledges initial sync through Forge's callback.
 
-The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the viewport with `CaptureService`, and later drives playtests. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
+The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the edit viewport with `CaptureService`, and drives playtests with `StudioTestService`. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
 
-The server supplies session-specific pairing data outside the synced tree. A companion in a place without pairing data stays idle. The server accepts a companion only for a live session it created and rejects expired or mismatched pairing data. Build publish artifacts from an approved commit without session data.
+On Windows the hub installs one `Hephaistos.lua` in the user's local Roblox Plugins folder. It checks the bundled version and contents on startup and before a managed launch. An unchanged installation stays in place. The hub replaces an intact older copy atomically and leaves unfamiliar or locally edited files alone. If the installed plugin is newer, update the older hub before opening a managed Studio. Reopen Studio to load a plugin update.
+
+Development and production share the installed file. The hub that pairs with each Studio selects its toolbar and panel color. Development sessions use the blue anvil and production sessions use orange. Studio starts with orange while waiting for a connection. Both toolbar images live in the registered Studio version's content folder when writable.
+
+The installed file contains no session credentials. The companion shows Disconnected until it sees Forge's temporary launch marker. The hub validates the marker against the managed Rojo port. Both sides use the random callback key to select a loopback port and derive separate proofs for pairing, server identity and polling. The companion accepts commands only after checking the server proof. Closing a session or recovering after a crash leaves the installation in place. Recovery still removes temporary files identified by older signed ownership records.
 
 For the prototype, confirm Forge readiness through that callback and companion readiness through its separate handshake. Change a file in the worktree and read the synced result through the companion in the paired place. Check Studio's localhost permission prompt, coexistence of both plugins, and clean teardown. Consider a Rojo or Forge change only after the prototype identifies a gap.
 
@@ -205,7 +274,7 @@ Upgrade a tool deliberately and rerun its acceptance checks.
 
 ### Skills and instructions
 
-Each new game ships with Hephaistos game pack 1.0.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
+Each new game ships with Hephaistos game pack 1.2.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
 
 - **`AGENTS.md` and `CLAUDE.md`** give the commands, the rules of the template and the tool list.
 - **Engineering and Roblox skills** cover feature design, TDD, TypeScript, Luau, verification, player saves, server authority, publishing and game design. The public starter uses its own guidance. Private plugin content stays outside the repository.
@@ -219,13 +288,22 @@ The starter lives in `packages/game-template/template`. The hub creates a tempor
 - Purchases granted once and recorded in the save
 - A config module for live values
 
+### Branch review
+
+**Review branch** shows the thread changes since its common ancestor with the checked-out project branch. **Approve and merge** fast-forwards that local branch to the reviewed commit. Both checkouts must be clean. The server verifies the worktree and checks both branch names and commits again before merging. Resolve divergence in the thread and review again. The hub never pushes the game or deletes its thread branch.
+
+Playtest reports in the local profile record the project, thread, time and commit. A run attaches to review only when it starts and ends on the same clean game commit. Older reports without this information need a rerun. Branch and publication reviews show the latest attempt for each scenario and device or player count, including failures and incomplete runs. Missing evidence is a warning. Opening a screenshot or a film checks its owner, round and SHA-256 digest.
+
 ### Publisher
 
-- **Credentials.** The user creates an Open Cloud API key. The desktop stores it with Electron `safeStorage` after the first successful upload. The server uses it during an approved publish, and the credential stays out of projects, logs, and agent prompts.
-- **Request.** An agent calls `publish_request`. The hub shows the commit and the diff since the last publish. For the first publish it compares against the initial commit. The user can also open a review directly from a thread. The dialog flags missing evidence until scenario verdicts and renders are available.
-- **Accept.** The native dialog shows the target IDs and commit. Accept passes the request and key over the parent process channel. The server verifies the pending request, builds the reviewed commit and uploads it to staging. A project keeps its first successful staging destination. The agent can request review and wait for a decision. Only the desktop can authorize it. M3 adds a second Accept for the live place.
-- **Retry.** A failed build or a rejected key leaves the review open for another human decision. An uncertain upload expires the review. Check staging version history before requesting a fresh review.
-- **Record.** Each publish records the commit, the version number Roblox returns, and who accepted. The thread header shows the latest staging version.
+- **Credentials.** One local Open Cloud key per project covers both places. Grant `universe:publish` to a user-owned key for the relevant experiences as described in [Roblox’s guide](https://create.roblox.com/docs/cloud/guides/usage-place-publishing). After a successful upload, Electron encrypts the supplied key with `safeStorage`. A blank field reuses it. The desktop passes it to the server only over the private parent process channel. It stays out of project files, SQLite, logs and agent prompts.
+- **Request.** An agent can call `publish_request` for staging only. The user can open **Publish** in a thread. Each review compares the selected commit with the last publication to that destination or the initial commit for a first upload.
+- **Staging.** The desktop shows the target, universe, place and commit in a native dialog. On **Accept**, the server verifies the request, builds the reviewed commit in isolation and stores the binary in the profile. It verifies the place belongs to the selected universe, uploads the binary and polls the Assets API for the published revision.
+- **Live.** Open the originating thread and choose **Promote to live**. Only the latest successful staging build is eligible, once. A second native **Accept** authorizes the live upload. The server checks the recorded SHA-256 and uploads those same bytes. It discards the old binary after promotion or replacement. A missing or altered file or a staging record from before M3 requires a new staging upload. Each destination is fixed by its first successful upload. The two places must differ.
+- **Retry.** A failed build or a rejected key leaves the review open for another human decision. An uncertain upload expires the review. Check the destination’s version history before requesting a fresh review.
+- **Record.** The project history names the destination, commit, version, approver and time. Each live row links to its staging row. The thread header shows the latest project publication.
+
+For the local release check, run `vp test run src/publishing --maxWorkers=2` in `apps/server` with `HEPHAISTOS_TEST_TOOLCHAIN=1`. The test compiles a fresh starter, simulates two approvals across a service restart and verifies identical uploads and recorded revisions using mocked Roblox responses. Real staging and live acceptance still require a human to approve both uploads and verify the resulting places.
 
 ## Stack
 
@@ -268,9 +346,8 @@ The [architecture table](#architecture) lists the current workspaces. Keep the p
 | Where agents run     | In an Ubuntu VM that reserves a little under half of the RAM, never less than 3 GB. It conflicts with VMware, VBS and anti-cheats. | On the host. A sandbox is an option later.                                                                                                                             |
 | Sync                 | One-way. The map, terrain and lighting are not synced, and Studio edits to scripts are overwritten.                                | Upstream Rojo syncs the build to Studio (M0). The server stages supported map edits for review before applying them (M1). Terrain remains open.                        |
 | Playtest verdict     | A PASS needs the console read and the latest build.                                                                                | A PASS needs four facts with evidence: the hash of each script, console markers, every step finished, every expected result true. INCONCLUSIVE has named reasons (M2). |
-| Multi-player tests   | 1 or 2 players, and no screenshots.                                                                                                | As many players as memory allows, with a capture per client (M4).                                                                                                      |
+| Multi-player tests   | 1 or 2 players, and no screenshots.                                                                                                | Two players in one server with a capture per client (M4).                                                                                                              |
 | Previews             | UI, animation and effect previews in the app, which the docs call approximate.                                                     | Real Studio captures first, then rur and ror, measured against Studio (later).                                                                                         |
-| Existing games       | No import, and roblox-ts only.                                                                                                     | Import a Rojo project, in Luau or roblox-ts (M4).                                                                                                                      |
 | Permissions          | No approval per tool.                                                                                                              | Each tool call that needs approval shows in the hub (M1).                                                                                                              |
 | Versions             | Agent CLIs are not pinned.                                                                                                         | Pin and check the tools as they enter the product (M0 onward).                                                                                                         |
 | Memory               | A notes folder inside the game.                                                                                                    | A memory per project that both agents read and write, kept outside the repo and editable in the hub (M1).                                                              |
@@ -298,7 +375,7 @@ Each milestone ends with a check on the laptop. The scaffold is the first part o
 | M1 Many agents    | Codex, parallel worktrees and Studios, approvals, cost, project memory, and staged Studio map edits.                                                                                                                                                    | Two threads on one game each change and query their own Studio while both run. Reject cross-session calls and keep an unrelated Studio open. Recheck captures with both sessions active. A part added in Studio appears in its owner's worktree after review. A conflicting map edit leaves the files intact and reports the conflict. A Studio script edit leaves worktree code intact. |
 | M2 Playtest proof | `playtest` with the full verdict and scenarios in the template.                                                                                                                                                                                         | The historical acceptance cases return the expected PASS, FAIL, and named INCONCLUSIVE outcomes, including the stale-place case. A PASS report has evidence for all four required facts.                                                                                                                                                                                                 |
 | M3 Ship well      | Staging then live, branch review with diffs, verdicts and screenshots, publish records, the skills pack, and template extras.                                                                                                                           | A new game reaches the live place after two Accepts. The publish record names the commit and the version that Roblox returns.                                                                                                                                                                                                                                                            |
-| M4 Studio depth   | Audits, device profiles, multi-player tests, filming, freeze detection, pause and resume, and existing Rojo project import.                                                                                                                             | Define the checks when M4 starts.                                                                                                                                                                                                                                                                                                                                                        |
+| M4 Studio depth   | Audits, device profiles, multi-player tests, filming, freeze detection, pause and resume.                                                                                                                                                               | Pass the [M4 acceptance checks](#m4-acceptance-checks) on the Windows laptop.                                                                                                                                                                                                                                                                                                            |
 | M5 Assets         | Asset library, image, icon, sound, and music generation, 3D, and the game map.                                                                                                                                                                          | Define the checks when M5 starts.                                                                                                                                                                                                                                                                                                                                                        |
 | M6 Go live        | Game page, thumbnails, release history and rollback, restarts, scheduled releases, and several places.                                                                                                                                                  | Define the checks when M6 starts.                                                                                                                                                                                                                                                                                                                                                        |
 | M7 After launch   | Analytics and community tools.                                                                                                                                                                                                                          | Define the checks when M7 starts.                                                                                                                                                                                                                                                                                                                                                        |
@@ -314,6 +391,23 @@ On 12 December 2026, [the three-Studio check](../benchmarks/bramble-bay/README.m
 The hub rejected the other thread's attempt to apply the review. Only the owning worktree received the reviewed block. A conflicting file and its pending review survived. A Studio script edit left the source and compiled files unchanged.
 
 After both Bramble Bay Studios exited, a third Studio in a separate profile returned its original marker and captured its viewport. The probe then closed that Studio. All three processes exited.
+
+### M4 acceptance checks
+
+Run `pnpm run verify:depth` for audits and device checks and `pnpm run verify:media` for [multiplayer and filming](multiplayer.md). Each builds a temporary starter, attaches Studio to the thread’s compiler and cleans up its own profile. The desktop restart check is part of `vp run smoke:project`.
+
+| Area             | Check                                                                                                                                                                                                                                     | Coverage                                                                                                           |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Pause and resume | Stop a turn awaiting permission. Preserve partial output and the provider session, reject stale approvals and new turns, close the owned Studio and compiler, and reopen the conversation after a restart. Resume waits for a new prompt. | Server tests, desktop smoke and managed Studio                                                                     |
+| Freeze detection | Surface 16 seconds of companion silence on the next two-second scan. A fresh poll restores readiness. Reject stale replies and recover by closing and reopening only the affected Studio.                                                 | Simulated silence and loopback transport. A Play-only stall while Edit still polls follows the scenario deadlines. |
+| Audits           | Find unanchored and overlapping blocks, a broken joint, an unanchored asset and overlapping off-screen buttons. Return frame timing and memory from Edit.                                                                                 | Managed Studio with temporary probes                                                                               |
+| Device profiles  | Replay `boot` on phone, tablet and the default viewport. Confirm preset and resolution from the Play client, retrieve three separate screenshots for one commit and restore the simulator after each run.                                 | Managed Studio                                                                                                     |
+| Multiplayer      | Show two clients on the same server observing a replicated change. Attach separate console evidence and a screenshot per client. Verify memory checks, cancellation and cleanup.                                                          | Managed Studio for both players and the next solo join. Server tests for capacity and interruption.                |
+| Filming          | Export a short take from the intended client. Play the MP4 locally after Studio exits.                                                                                                                                                    | Managed Studio for solo and player 2. FFmpeg decoded both takes after exit.                                        |
+
+Use `studio_audit` with `{"kind":"map","path":["Workspace","Map"]}` to narrow a scan. The limits are 4,096 visited nodes, 256 subjects and 32 findings. Map support and coplanar checks cover unrotated block Parts. UI inspection skips rotated or unavailable layouts. Performance samples Edit-mode heartbeat intervals and Studio memory.
+
+Use `playtest` with `{"scenario":"boot","device":"phone"}` or `"tablet"`. A requested device needs a built-in preset and a matching observation from Play. An existing user simulation is left alone. Omit `device` for the regular Studio viewport.
 
 ### Offline checks, later
 
@@ -331,12 +425,11 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 - **Agent sign-in.** The Agent SDK docs say: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK. Use the API key authentication methods described in the Quickstart instead." A product for others therefore uses API keys, or gets Anthropic's approval. The Codex terms for third-party products still have to be checked. The adapter keeps the sign-in method separate so it can change.
 - **Branding.** The same docs forbid naming a product "Claude Code" or imitating its look. Allowed labels include "Claude Agent".
-- **Distribution.** Code signing, auto-update, crash reports with no personal data, and a privacy policy.
+- **Distribution.** Code signing, signed updates, crash reports with no personal data, and a privacy policy.
 - **Roblox.** The terms of Open Cloud and of the Roblox platform for automated publishing.
 
 ## Open decisions
 
 - Decide how to identify existing instances across renames and concurrent edits, and which lighting edits to support.
 - Research terrain capture, storage, and conflict handling before choosing a format.
-- Choose whether a reviewed thread branch merges in the hub or reaches the main branch through a pull request.
 - Decide whether to add an agent sandbox after the host workflow is in use.

@@ -9,13 +9,15 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { type Connection, Hub, RPC_PATH } from "@hephaistos/contracts";
+import { type Connection, Hub, PluginError, RPC_PATH } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import { bundledPlugin, installPlugin, studioPlugin, setOpenPanel } from "./studio/Plugin.ts";
 import * as Providers from "./providers/Providers.ts";
+import * as Orchestrator from "./mcp/Orchestrator.ts";
 import { makeUsage } from "./providers/Usage.ts";
 import * as Approvals from "./publishing/Approvals.ts";
 import { makeServices } from "./threads/Runtime.ts";
@@ -24,6 +26,18 @@ import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
 import { create, type Starter } from "./projects/CreateProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
+import * as BranchReview from "./worktrees/BranchReview.ts";
+import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
+import { problem } from "./threads/Conversation.ts";
+
+const pluginAction = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) =>
+      new PluginError({
+        message: cause instanceof Error ? cause.message : "Could not access the Studio plugin.",
+      }),
+  });
 
 export const layer = (
   dataDirectory: string,
@@ -39,19 +53,41 @@ export const layer = (
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const sql = yield* SqliteClient.SqliteClient;
-      const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory));
+      const canLaunch = yield* Threads.launchGuard;
+      const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
       const maps = MapEdits.make(dataDirectory, studio.connected);
       const approvals = yield* Approvals.make(dataDirectory);
+      const branches = yield* BranchReview.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
+      const catalog = Providers.agentCatalog();
+      const lifetime = yield* Effect.scope;
+      const orchestrator = Orchestrator.make(catalog);
       const services =
         injected.threads ??
-        (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool], memory).pipe(
-          Effect.orDie,
-        ));
-      const { verified, getProject, ...threads } = yield* Threads.make(services);
+        (yield* makeServices(
+          dataDirectory,
+          [...studio.tools, approvals.tool, ...orchestrator.tools],
+          memory,
+        ).pipe(Effect.orDie));
+      const { verified, getProject, agents, syncRestarts, ...threads } = yield* Threads.make(
+        services,
+        catalog.allows,
+        approvals.pendingThreads,
+        studio.release,
+      );
+      yield* orchestrator.bind(agents);
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
+        setAgentModels: (input) =>
+          catalog
+            .setAgentModels(input)
+            .pipe(
+              Effect.andThen(
+                syncRestarts(input.continueAfterRestart ?? true).pipe(Effect.forkIn(lifetime)),
+              ),
+              Effect.asVoid,
+            ),
         watchMemory: ({ projectId }) =>
           Stream.unwrap(
             getProject(projectId).pipe(
@@ -71,14 +107,66 @@ export const layer = (
         providerLogout: ({ provider }) => Providers.logout(provider),
         providerUsage: makeUsage(),
         declineReview: approvals.decline,
-        watchReview: ({ threadId }) => approvals.watch(threadId),
-        requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),
+        watchReview: ({ threadId }) =>
+          Stream.unwrap(verified(threadId).pipe(Effect.map(approvals.watch))),
+        requestReview: ({ threadId, target }) =>
+          verified(threadId).pipe(Effect.flatMap((thread) => approvals.request(thread, target))),
+        branchReview: ({ threadId }) =>
+          Effect.gen(function* () {
+            const thread = yield* verified(threadId);
+            return yield* branches.review(thread, yield* getProject(thread.projectId));
+          }),
+        mergeBranch: (input) =>
+          Effect.gen(function* () {
+            const thread = yield* verified(input.threadId);
+            yield* branches.merge(thread, yield* getProject(thread.projectId), input);
+          }),
+        reviewFilm: ({ threadId, commit, round }) =>
+          verified(threadId).pipe(
+            Effect.flatMap((thread) =>
+              Effect.tryPromise({
+                try: () => reviewFilm(dataDirectory, thread, commit, round),
+                catch: () => problem("This film is no longer available for the reviewed commit."),
+              }),
+            ),
+          ),
+        reviewCapture: ({ threadId, commit, round, name }) =>
+          verified(threadId).pipe(
+            Effect.flatMap((thread) =>
+              Effect.tryPromise({
+                try: () => reviewCapture(dataDirectory, thread, commit, round, name),
+                catch: () =>
+                  problem("This capture is no longer available for the reviewed commit."),
+              }),
+            ),
+          ),
         mapReview: ({ threadId, action }) =>
-          verified(threadId).pipe(Effect.flatMap((thread) => maps(thread, action))),
+          verified(threadId).pipe(
+            Effect.flatMap((thread) =>
+              thread.paused && action.type !== "read"
+                ? Effect.fail(problem("Resume this thread before editing the map."))
+                : maps(thread, action),
+            ),
+          ),
         threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),
+        studioPlugin: () =>
+          pluginAction(() => studioPlugin(dataDirectory, bundledPlugin(), process.env)),
+        installStudioPlugin: () =>
+          pluginAction(async () => {
+            const source = bundledPlugin();
+            await installPlugin(source, process.env);
+            const info = await studioPlugin(dataDirectory, source, process.env);
+            if (info.status !== "current")
+              throw new PluginError({
+                message:
+                  "Could not finish installing the Studio plugin. Check folder permissions and try again.",
+              });
+          }),
+        setStudioPanel: ({ open }) => pluginAction(() => setOpenPanel(dataDirectory, open)),
         watchStudio: () => studio.watch,
         openStudio: ({ threadId, confirmLowMemory }) =>
-          verified(threadId).pipe(
+          canLaunch(threadId).pipe(
+            Effect.andThen(verified(threadId)),
             Effect.flatMap((thread) =>
               studio.acquire({ threadId, folder: thread.folder }, confirmLowMemory),
             ),

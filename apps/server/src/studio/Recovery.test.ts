@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ vi.mock("node:child_process", () => ({
   execFile: Object.assign(vi.fn(), { [Symbol.for("nodejs.util.promisify.custom")]: execute }),
 }));
 
-async function orphan() {
+async function orphan(icon?: { version: string; hash: string }) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "studio recovery ")));
   onTestFinished(() => rm(home, { recursive: true, force: true }));
   const threadId = randomUUID();
@@ -20,7 +20,14 @@ async function orphan() {
   await mkdir(worktree, { recursive: true });
   await mkdir(plugins, { recursive: true });
   const sessionId = randomUUID();
-  const owner = await (await prepareOwner(home, threadId, worktree))(sessionId);
+  const session = await (await prepareOwner(home, threadId, worktree))(sessionId);
+  const owner = { ...session, pluginId: randomUUID(), ...(icon && { icon }) };
+  const key = await readFile(join(home, "studio-owner.key"));
+  const signature = createHmac("sha256", key).update(JSON.stringify(owner)).digest("hex");
+  await writeFile(
+    join(home, "studio-owner-" + threadId + ".json"),
+    JSON.stringify({ owner, signature }),
+  );
   const plugin = join(plugins, `Hephaistos-${sessionId}.lua`);
   await writeFile(plugin, "-- Hephaistos " + owner.pluginId + "\n");
   const recover = () => recoverStudio(home, { USERPROFILE: home });
@@ -38,8 +45,27 @@ async function orphan() {
       const data = command === "status" ? status : { sessionId, status: "stopped" };
       return { stdout: JSON.stringify({ ok: true, data }) };
     });
-  return { home, worktree, plugin, plugins, recover, commands, status, threadId };
+  return { home, worktree, plugin, plugins, recover, commands, status, threadId, owner };
 }
+
+test.each([true, false])(
+  "recovery removes only its original toolbar icon (replaced: %s)",
+  async (replaced) => {
+    const version = "version-0123456789abcdef";
+    const hash = createHash("sha256").update("original").digest("hex");
+    const { plugins, owner, recover } = await orphan({ version, hash });
+    const folder = join(plugins, "..", "Versions", version, "content");
+    await mkdir(folder, { recursive: true });
+    const icon = join(folder, `Hephaistos-${owner.pluginId}.png`);
+    const other = join(folder, `Hephaistos-${randomUUID()}.png`);
+    await writeFile(icon, replaced ? "replacement" : "original");
+    await writeFile(other, "original");
+    await recover();
+    if (replaced) await expect(readFile(icon, "utf8")).resolves.toBe("replacement");
+    else await expect(readFile(icon)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(other, "utf8")).resolves.toBe("original");
+  },
+);
 
 test("restart stops only the recorded Forge session and removes only its plugin once", async () => {
   const { home, plugin, plugins, recover, commands } = await orphan();
@@ -133,6 +159,9 @@ test("the launch is recoverable before Forge opens Studio", async () => {
     }),
   ).rejects.toThrow("launch failed");
   expect(recorded).toBe(sessionId);
+  expect(
+    await readFile(join(home, "AppData", "Local", "Roblox", "Plugins", "Hephaistos.lua"), "utf8"),
+  ).toContain("return");
   expect(await readOwner(home)).toBeUndefined();
 });
 

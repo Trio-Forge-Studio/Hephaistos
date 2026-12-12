@@ -1,0 +1,1 @@
+ALTER TABLE `threads` ADD `paused` integer DEFAULT false NOT NULL;

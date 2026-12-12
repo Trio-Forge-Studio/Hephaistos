@@ -72,6 +72,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   };
   const tabs = '[aria-label="Open projects"] [role="tab"]';
   const active = tabs + '[aria-selected="true"]';
+  const projectName = () => find(active + " .truncate")?.textContent;
+  const agentCount = label => find(active + ' [aria-label="1 agent ' + label + '"]')?.checkVisibility();
   const modal = '[role="dialog"]';
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
@@ -80,12 +82,36 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const prompt = () => find('textarea[name="prompt"]');
   const typeMessage = text => fill(prompt(), text);
   const firstMessage = "Show the player a counter when they join.";
+  const checkPaused = async () => {
+    await waitFor(() => find('button[aria-label="Resume thread"]:enabled'));
+    if (!find('nav button[aria-current="true"] [aria-label="Paused"]') ||
+        !find('button[aria-label="Open Studio"]:disabled') ||
+        !find('button[aria-label="Map edits"]:disabled') ||
+        !find('button[aria-label="Send"]:disabled') ||
+        !find('[aria-label="Conversation"]')?.innerText.includes("Thread paused."))
+      throw new Error("Paused threads must show their state and prevent sending and Studio edits");
+  };
   await waitFor(() => find(switcher));
   if (${reopen}) {
-    await waitFor(() => find(active)?.textContent === "Renamed Game" &&
+    await waitFor(() => projectName() === "Renamed Game" &&
       prompt()?.checkVisibility() && find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
       find('[role="log"]')?.textContent.includes("Counter ready"));
     await waitFor(() => find(artwork));
+    if (!find('nav button[aria-current="true"] [aria-label="Subagent"]'))
+      throw new Error("Missing subagent marker after restart");
+    if (find('[role="log"] button[title^="Open sender"]')?.textContent !== "From Project default")
+      throw new Error("Missing sender attribution after restart");
+    find('button[title="Open parent thread · Project default"]').click();
+    await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Project default" &&
+      find('[role="log"]')?.textContent.includes("Plan complete") && !find('[aria-label="Stop"]'));
+    await waitFor(() => agentCount("done this session") && !agentCount("running"));
+    const plan = find('[role="log"]').textContent;
+    for (const text of ["Plan the counter.", "Planning counter", "Plan complete"]) {
+      if (plan.split(text).length !== 2) throw new Error("Missing or repeated after restart: " + text);
+    }
+    find('nav button[title="Counter updates"]').click();
+    await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
+      find('[role="log"]')?.textContent.includes("Counter ready"));
     if (root.dataset.theme !== "indigo" || root.dataset.mode !== "dark")
       throw new Error("The selected palette did not survive restart");
   } else {
@@ -174,8 +200,32 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (root.dataset.theme !== "indigo" || find('[aria-label="Use Smoke theme for light mode"]').getAttribute("aria-pressed") !== "true")
       throw new Error("Light and dark themes should be independent");
   }
+  if (windows) {
+    buttonWithText("Studio Plugin").click();
+    const autoPanel = () => find(modal + ' [aria-label="Open panel on connect"]');
+    await waitFor(() => autoPanel() && !autoPanel().disabled);
+    if (!find(modal).innerText.includes("Hephaistos.lua") || autoPanel().getAttribute("aria-checked") !== "false")
+      throw new Error("Missing Studio plugin path or incorrect panel default");
+    autoPanel().click();
+    await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="true" && !autoPanel().disabled);
+    buttonWithText("About").click();
+    await waitFor(() => find(modal+" dl"));
+    buttonWithText("Studio Plugin").click();
+    await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="true" && !autoPanel().disabled);
+    autoPanel().click();
+    await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="false" && !autoPanel().disabled);
+  }
   buttonWithText("Providers").click();
   await waitFor(()=>buttonWithText("Add custom model"));
+  const resumeThreads = () => find(modal + ' [aria-label="Continue threads after restart"]');
+  if (resumeThreads()?.getAttribute("aria-checked") !== "true")
+    throw new Error("Threads should resume after restart by default");
+  resumeThreads().click();
+  await waitFor(() => resumeThreads()?.getAttribute("aria-checked") === "false");
+  const textModel = () => find('[aria-label="Text model"]')?.innerText;
+  const chosenTextModel = "Claude Code · smoke-claude";
+  if (textModel() !== (${reopen} ? chosenTextModel : "Automatic"))
+    throw new Error("Unexpected text model in provider settings: " + textModel());
   const addModel = async (id) => {
     buttonWithText("Add custom model").click();
     await waitFor(()=>find('[aria-label="Model ID"]'));
@@ -183,8 +233,13 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(()=>!buttonWithText("Add").disabled);
     buttonWithText("Add").click();
     await waitFor(()=>find('[aria-label="Remove ' + id + '"]'));
+    const favorite = find('[aria-label="Favorite ' + id + '"]').getBoundingClientRect();
+    const toggle = find('[aria-label="Enable ' + id + '"]').getBoundingClientRect();
+    if (toggle.top >= favorite.bottom || toggle.bottom <= favorite.top)
+      throw new Error("The model switch is on a different line than its favorite button");
   };
   await addModel("smoke-custom");
+  await choose("Text model", "Codex · smoke-custom");
   find('[aria-label="Favorite smoke-custom"]').click();
   await waitFor(()=>find('[aria-label="Favorite smoke-custom"][aria-pressed="true"]'));
   const modelSwitch = () => find('[aria-label="Enable smoke-custom"]');
@@ -197,12 +252,17 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Toggling a model moved its switch");
   };
   await checkSwitch(false);
+  if (textModel() !== "Automatic") throw new Error("Hidden text model stayed selected");
   await checkSwitch(true);
   await checkSwitch(false);
   buttonWithText("About").click();
   await waitFor(()=>find(modal+" dl"));
   buttonWithText("Providers").click();
   await waitFor(()=>modelSwitch()?.getAttribute("aria-checked")==="false" && find(modal).innerText.includes("Hidden from picker"));
+  if (resumeThreads()?.getAttribute("aria-checked") !== "false")
+    throw new Error("Provider edits reset the restart preference");
+  resumeThreads().click();
+  await waitFor(() => resumeThreads()?.getAttribute("aria-checked") === "true");
   const runtimeVersion = name => [...document.querySelectorAll(modal + " button[aria-pressed] h3")]
     .find(h => h.textContent === name)?.nextElementSibling?.textContent ?? "";
   await waitFor(()=>["Claude Code", "Codex"].every(name => /^v\\d+\\.\\d+\\.\\d+$/.test(runtimeVersion(name))), 30000);
@@ -254,7 +314,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const status = text => [...document.querySelectorAll('[role="status"]')].find(
       node => node.checkVisibility() && node.innerText.includes(text)
     );
-    const opened = () => find(active)?.textContent === "Smoke Game";
+    const opened = () => projectName() === "Smoke Game";
     const ready = () => status("Smoke Game is ready");
     form.requestSubmit();
     await waitForCreation(() => !find(modal) && (opened() || status("Preparing Smoke Game…")));
@@ -324,7 +384,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const chosen = ' svg.lucide-ferris-wheel[stroke="#40e2aa"]';
     await waitFor(() => find(preview + chosen));
     await saveIcon();
-    await waitFor(() => find(active + chosen) && find(active).textContent === "Renamed Game");
+    await waitFor(() => find(active + chosen) && projectName() === "Renamed Game");
     await openIcons();
     if (find(custom).value !== "#40e2aa") throw new Error("The custom color was not restored");
     buttonWithText("Emoji").click();
@@ -361,10 +421,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => find(modal + ' [aria-label="Default model"]').textContent.includes("smoke-claude"));
     await closeDialog();
   }
-  const game = find(active)?.textContent;
+  const game = projectName();
   if (game) {
     if (game !== "Renamed Game") throw new Error("The project name was not saved");
     await find(active + " img").decode();
+    find(active).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+    const settingsItem = () => [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Settings");
+    await waitFor(settingsItem);
+    settingsItem().click();
+    await waitFor(() => find("#project-name")?.value === game);
+    await closeDialog();
   }
   if (game && !parent) {
     const log = find('[role="log"]');
@@ -415,6 +481,17 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (!log.textContent.includes("Turn · 45 tokens") || !log.textContent.includes("Turn · 65 tokens")) throw new Error("Missing turn usage");
     typeMessage("Unsent draft");
     await afterPaint();
+    await checkPaused();
+    prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await afterPaint();
+    if (prompt().value !== "Unsent draft" || find('[role="alert"]'))
+      throw new Error("Enter should preserve the draft while paused");
+    find('button[aria-label="Resume thread"]').click();
+    await waitFor(() => find('button[aria-label="Pause thread"]:enabled') &&
+      find('button[aria-label="Open Studio"]:enabled') && find('button[aria-label="Map edits"]:enabled') &&
+      find('button[aria-label="Send"]:enabled'));
+    if (prompt().value !== "Unsent draft" || rows().length !== 244)
+      throw new Error("Resuming should preserve the draft and history without replaying a turn");
     find('button[aria-label="Close Renamed Game"]').click();
     await waitFor(() => !find(active));
   }
@@ -429,7 +506,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (!find(option).textContent.includes(game)) throw new Error("Wrong name in project picker");
     await find(option + " img").decode();
     find(option).click();
-    await waitFor(() => !find(modal) && find(active)?.textContent === game && find('[role="tabpanel"]'));
+    await waitFor(() => !find(modal) && projectName() === game && find('[role="tabpanel"]'));
     if (document.querySelectorAll(tabs).length !== 1) throw new Error("Duplicate project tabs");
   } else {
     find(modal + ' button[aria-label="Close"]').click();
@@ -459,7 +536,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       find('[aria-label="Permission mode"]')?.innerText.includes("Review only") &&
       effortIs("High"));
     if(parent) {
-      const sendFirst = async (message, title) => {
+      const sendFirst = async (message, title, running = false) => {
         typeMessage(message);
         await afterPaint();
         const newline = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true });
@@ -468,9 +545,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
         if (newline.defaultPrevented || prompt()?.value !== message || prompt().disabled || prompt().readOnly)
           throw new Error("Shift+Enter did not leave the draft editable");
         prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        if (running) {
+          const allow = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Allow once" && !b.disabled);
+          await waitFor(allow, 120000);
+          await waitFor(() => agentCount("waiting for permission") && !agentCount("running"));
+          allow().click();
+          await waitFor(() => agentCount("running") && !agentCount("waiting for permission"));
+        }
         await waitFor(() => find('[role="alert"]') ||
-          (find('[role="log"]')?.textContent.includes("Counter ready") &&
-          !find('[role="log"] [role="status"]') &&
+          (find('[role="log"]')?.textContent.includes(running ? "Planning counter" : "Counter ready") &&
+          !!find('[aria-label="Stop"]') === running &&
           find('nav[aria-label="Threads"] button[aria-current="true"]')?.title === title &&
           find('[aria-label="Conversation"] h2')?.textContent === title), 120000);
         const log = find('[role="log"]');
@@ -479,8 +563,14 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
           throw new Error("First send failed: " + document.body.innerText.slice(0,400));
       };
       await waitFor(()=>find('[aria-label="Provider and model"]')?.innerText.includes("smoke-claude"));
-      await sendFirst("Plan the counter.", "Project default");
+      await sendFirst("Plan the counter.", "Project default", true);
       await waitFor(()=>find('[aria-label="Claude Code model"]')?.innerText.includes("smoke-claude"),120000);
+      openSettings();
+      await waitFor(() => buttonWithText("Providers"));
+      buttonWithText("Providers").click();
+      await waitFor(textModel);
+      await choose("Text model", chosenTextModel);
+      await closeDialog();
       find('button[aria-label="New thread"]').click();
       await checkDraft();
       const model = () => find('[aria-label="Provider and model"]');
@@ -534,8 +624,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       buttonWithText("Review only").click();
       await checkReviewSettings();
       await sendFirst(firstMessage, "Counter updates");
+      await waitFor(() => agentCount("running") && agentCount("done this session"));
     }
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates");
+    const branch = find('[aria-label="Conversation"] .thread-branch');
+    if (!branch?.checkVisibility() || branch.innerText !== "hephaistos/counter-updates")
+      throw new Error("Expected a branch from the generated title, got " + branch?.innerText);
     if (find('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
     if (!parent && prompt().value !== "Unsent draft") throw new Error("Lost the thread draft");
     if(!find('[aria-label="Codex model"]')||!composerEffort())throw new Error("Missing Codex thread controls");
@@ -552,14 +646,31 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(()=>find(modal+' [name="partName"]').value==="Pier" && find(modal).innerText.includes("Open Studio for this thread first."));
     if(!buttonWithText("Start capture")?.disabled)throw new Error("Map capture needs a connected Studio");
     await closeDialog();
-    const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
-    if(!button)throw new Error("Missing staging review action");
-    button.click();
-    await waitFor(()=>find(modal+' [name="placeId"]') || find('[role="alert"]'));
-    const reviewError = find('[role="alert"]');
-    if (reviewError) throw new Error("Cannot review the game: " + reviewError.textContent);
-    if(!find(modal+' [name="apiKey"]') || !/^[a-f0-9]{40,64}$/.test(find(modal+" .font-mono").innerText)) throw new Error("The staging review did not show a commit");
+    find('button[aria-label="Review branch"]').click();
+    await waitFor(()=>buttonWithText("Approve and merge") || find('[role="alert"]'));
+    if (!buttonWithText("Approve and merge")?.disabled || !find(modal+' [aria-label="Commit diff"]') || !find(modal+' [aria-label="Playtest evidence"]')?.innerText.includes("No verdicts"))
+      throw new Error("An unchanged branch must show missing evidence and disable merging");
     await closeDialog();
+    await waitFor(()=>find('button[aria-label="Publish"]:enabled'));
+    find('button[aria-label="Publish"]').click();
+    await waitFor(()=>buttonWithText("Review staging"));
+    if (!buttonWithText("Promote to live")?.disabled || !find(modal+' [aria-label="Publication history"]')?.innerText.includes("No versions"))
+      throw new Error("New games must have empty history and no live promotion");
+    buttonWithText("Review staging").click();
+    await waitFor(()=>find(modal+' [name="placeId"]') || find('[role="alert"]'));
+    const reviewError = find(modal+' [role="alert"]');
+    if (reviewError && !find(modal+' [name="placeId"]')) throw new Error("Cannot review the game: " + reviewError.textContent);
+    if(!find(modal+' [name="apiKey"][type="password"]') || !/^[a-f0-9]{40,64}$/.test(find(modal+" .font-mono").innerText) || !buttonWithText("Confirm staging…")) throw new Error("The staging review did not show a commit and key field");
+    await waitFor(()=>buttonWithText("Decline"));
+    buttonWithText("Decline").click();
+    await waitFor(()=>buttonWithText("Review staging") && buttonWithText("Promote to live")?.disabled);
+    await closeDialog();
+    if (parent) {
+      const idlePause = 'button[aria-label="Pause thread"]:enabled:not([aria-haspopup])';
+      await waitFor(() => find(idlePause));
+      find(idlePause).click();
+      await checkPaused();
+    }
     find('button[aria-label="New thread"]').click();
     await checkDraft();
     if (!parent) {

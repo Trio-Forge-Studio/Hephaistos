@@ -7,12 +7,20 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { StudioError } from "./studio/Companion.ts";
+import { bundledPlugin, installPlugin } from "./studio/Plugin.ts";
 import { prepare } from "./toolchain/Toolchain.ts";
 import * as Server from "./Server.ts";
 
 const services = Layer.unwrap(
   Effect.gen(function* () {
     const home = yield* Config.NonEmptyString("HEPHAISTOS_HOME");
+    if (process.platform === "win32") {
+      yield* Effect.tryPromise({
+        try: () => installPlugin(bundledPlugin(), process.env),
+        catch: () => new StudioError({ message: "Studio plugin installation failed" }),
+      }).pipe(Effect.catch(() => log("studio.maintenanceFailed")));
+    }
     return Server.layer(home, Path.resolve(__dirname, "../drizzle"), {
       template: Path.resolve(__dirname, "../../../packages/game-template/template"),
       prepare: (folder) =>

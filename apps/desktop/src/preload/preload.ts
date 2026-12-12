@@ -1,9 +1,28 @@
 import { contextBridge, ipcRenderer } from "electron";
-import { BOOTSTRAP, CHOOSE_FOLDER, ACCEPT_STAGING, SET_CAPTION_COLOR } from "../shared/channels.ts";
+import {
+  UPDATE_STATE,
+  CHECK_UPDATE,
+  RESTART_UPDATE,
+  BOOTSTRAP,
+  CHOOSE_FOLDER,
+  ACCEPT_PUBLICATION,
+  SET_CAPTION_COLOR,
+} from "../shared/channels.ts";
 
 contextBridge.exposeInMainWorld("hephaistos", {
+  onUpdate: (receive: (state: unknown) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: unknown) => receive(state);
+    ipcRenderer.on(UPDATE_STATE, listener);
+    void ipcRenderer.invoke(UPDATE_STATE);
+    return () => {
+      ipcRenderer.off(UPDATE_STATE, listener);
+    };
+  },
+  checkUpdate: () => ipcRenderer.invoke(CHECK_UPDATE),
+  restartUpdate: () => ipcRenderer.invoke(RESTART_UPDATE),
   setCaptionColor: (color: string) => ipcRenderer.invoke(SET_CAPTION_COLOR, color),
-  acceptStaging: (input: unknown): Promise<unknown> => ipcRenderer.invoke(ACCEPT_STAGING, input),
+  acceptPublication: (input: unknown): Promise<unknown> =>
+    ipcRenderer.invoke(ACCEPT_PUBLICATION, input),
   chooseFolder: (): Promise<string | undefined> => ipcRenderer.invoke(CHOOSE_FOLDER),
   bootstrap: () => ipcRenderer.invoke(BOOTSTRAP),
 });

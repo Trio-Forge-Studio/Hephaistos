@@ -1,5 +1,14 @@
 import type { TurnOptions } from "@hephaistos/contracts";
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { isNotNull } from "drizzle-orm";
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export const projects = sqliteTable("projects", {
   id: text().primaryKey(),
@@ -35,11 +44,13 @@ export const threads = sqliteTable(
   "threads",
   {
     id: text().primaryKey(),
+    parentThreadId: text().references((): AnySQLiteColumn => threads.id),
     projectId: text()
       .notNull()
       .references(() => projects.id),
     initialOptions: text("preset", { mode: "json" }).$type<TurnOptions>(),
     title: text().notNull(),
+    paused: integer({ mode: "boolean" }).notNull().default(false),
     provider: text({ enum: ["claude", "codex"] })
       .notNull()
       .default("claude"),
@@ -60,11 +71,20 @@ export const turns = sqliteTable(
       .notNull()
       .references(() => threads.id),
     prompt: text().notNull(),
+    senderThreadId: text().references(() => threads.id),
+    taskState: text({ enum: ["waiting", "finished"] }),
+    options: text({ mode: "json" }).$type<TurnOptions>(),
     createdAt: text().notNull(),
     sessionId: text(),
+    restart: text({ enum: ["pending", "delegated"] }),
+    restartOf: text().references((): AnySQLiteColumn => turns.id),
     result: text(),
   },
-  (table) => [index("turns_thread_created").on(table.threadId, table.createdAt)],
+  (table) => [
+    index("turns_thread_created").on(table.threadId, table.createdAt),
+    uniqueIndex("turns_restart_source").on(table.restartOf).where(isNotNull(table.restartOf)),
+    uniqueIndex("turns_pending_restart").on(table.threadId).where(isNotNull(table.restart)),
+  ],
 );
 
 export const publications = sqliteTable(
@@ -78,6 +98,11 @@ export const publications = sqliteTable(
       .notNull()
       .references(() => threads.id),
     commit: text().notNull(),
+    target: text({ enum: ["staging", "live"] })
+      .notNull()
+      .default("staging"),
+    stagedId: text(),
+    artifactSha256: text(),
     universeId: text().notNull(),
     placeId: text().notNull(),
     acceptedBy: text().notNull(),

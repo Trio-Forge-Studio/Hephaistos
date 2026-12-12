@@ -64,6 +64,7 @@ it("names the conversation separately without tools, credentials in the prompt o
       prompt: JSON.stringify({ project: "Counter", message: "Speed up [redacted]" }),
       options: {
         cwd: "home",
+        model: "claude-haiku-5-5",
         maxTurns: 1,
         persistSession: false,
         tools: [],
@@ -81,7 +82,7 @@ it("names the conversation separately without tools, credentials in the prompt o
   }
 });
 
-it("sends the title request only to the thread provider", async () => {
+it("sends the title request only to the chosen provider and model", async () => {
   const { start } = fixture(async function* () {
     yield { ...result, result: "Claude session" };
   });
@@ -90,7 +91,10 @@ it("sends the title request only to the thread provider", async () => {
       const services = yield* makeServices("home", []);
       expect(yield* services.generateTitle("codex", "Game", "Codex task")).toBe("Codex session");
       expect(start).not.toHaveBeenCalled();
-      expect(yield* services.generateTitle("claude", "Game", "Claude task")).toBe("Claude session");
+      expect(yield* services.generateTitle("claude", "Game", "Claude task", "custom-claude")).toBe(
+        "Claude session",
+      );
+      expect(start.mock.calls[0]?.[0].options.model).toBe("custom-claude");
       expect(start.mock.calls[0]?.[0].prompt).toBe(
         JSON.stringify({ project: "Game", message: "Claude task" }),
       );
@@ -210,6 +214,14 @@ it("approves only the requested call and denies foreign MCP tools and failed app
   expect(decisions).toEqual(["allow", "deny", "deny", "deny"]);
 });
 
+it("does not report a session on initialization alone", async () => {
+  const { input, events } = fixture(async function* () {
+    yield { type: "system", subtype: "init", session_id: "unaccepted" };
+  });
+  await expect(Effect.runPromise(run(input))).rejects.toThrow();
+  expect(events).toEqual([]);
+});
+
 it("cancels a pending approval and ignores late events", async () => {
   const decisions: unknown[] = [];
   const { input, controller, close, events } = fixture(async function* ({
@@ -301,6 +313,7 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
   const memory = Memory.make(home);
+  const senderThreadId = ThreadId.make(randomUUID());
   const approved = vi.fn(async () => true);
   const decisions: string[] = [];
   const { start, input } = fixture(async function* ({ canUseTool }) {
@@ -310,6 +323,9 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
       "Bash",
       "mcp__hephaistos__memory_write",
       "mcp__hephaistos__publish_request",
+      "mcp__hephaistos__thread_launch",
+      "mcp__hephaistos__delegate_task",
+      "mcp__hephaistos__thread_send",
       "mcp__hephaistos__memory_read",
     ];
     const replies = await Promise.all(
@@ -343,6 +359,7 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
           createdAt: "",
         },
         sessionId: undefined,
+        senderThreadId,
         prompt: "Inspect the score.",
         mode: "review",
         ask: approved,
@@ -351,11 +368,13 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
     }).pipe(Effect.scoped),
   );
   expect(approved).toHaveBeenCalledOnce();
-  expect(decisions).toEqual(["deny", "deny", "deny", "deny", "allow"]);
+  expect(decisions).toEqual(["deny", "deny", "deny", "deny", "deny", "deny", "deny", "allow"]);
   const params = start.mock.calls[0]![0];
   expect(params.options.tools).toEqual(["Read", "Glob", "Grep", "ToolSearch"]);
   expect(params.prompt).toContain("Show the streak");
   expect(params.prompt).not.toContain("Private detail.");
   expect(params.prompt).toContain("Review only.");
+  expect(params.prompt).toContain(senderThreadId);
+  expect(params.prompt).not.toContain("User request:");
   expect(params.prompt).toContain("Inspect the score.");
 });

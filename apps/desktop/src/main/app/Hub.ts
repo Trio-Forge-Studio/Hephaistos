@@ -1,29 +1,32 @@
-import { StagingInput, type StagingResult } from "@hephaistos/contracts/ipc";
-import * as Schema from "effect/Schema";
-import { AppPaths } from "./AppPaths.ts";
-import { readKey, writeKey } from "../publishing/Keys.ts";
+import { PublishInput, type PublishResult } from "@hephaistos/contracts/ipc";
+import { confirmation, publishApproved } from "../publishing/Approval.ts";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Electron from "electron";
 
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
 import {
+  UPDATE_STATE,
+  CHECK_UPDATE,
+  RESTART_UPDATE,
   BOOTSTRAP,
   CHOOSE_FOLDER,
-  ACCEPT_STAGING,
+  ACCEPT_PUBLICATION,
   SET_CAPTION_COLOR,
 } from "../../shared/channels.ts";
+import { DesktopUpdates } from "../electron/DesktopUpdates.ts";
 import { ElectronApp } from "../electron/ElectronApp.ts";
 import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
+import { AppPaths } from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
 import * as Smoke from "./Smoke.ts";
 
 const run = Backend.supervise((ready) =>
   Effect.gen(function* () {
     const app = yield* ElectronApp;
-    yield* app.whenReady;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
     const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
@@ -32,6 +35,8 @@ const run = Backend.supervise((ready) =>
       (gate) => gate.open,
     );
     const runWithContext = Effect.runPromiseWith(yield* Effect.context());
+    const updates = yield* DesktopUpdates;
+    let uploads = 0;
     const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
       appVersion: app.version,
@@ -41,6 +46,26 @@ const run = Backend.supervise((ready) =>
 
     yield* Effect.acquireRelease(
       Effect.sync(() => {
+        Electron.ipcMain.handle(UPDATE_STATE, (event) => {
+          if (mainWindow.isTrustedSender(event)) mainWindow.sendUpdate(updates.snapshot());
+        });
+        Electron.ipcMain.handle(CHECK_UPDATE, (event) => {
+          if (mainWindow.isTrustedSender(event)) updates.check();
+        });
+        Electron.ipcMain.handle(RESTART_UPDATE, async (event) => {
+          if (!mainWindow.isTrustedSender(event)) return;
+          const owner = Electron.BrowserWindow.fromWebContents(event.sender);
+          if (!owner) return;
+          const action = updates.requestRestart(uploads);
+          if (action === "restart") owner.close();
+          if (action === "uploading") {
+            await Electron.dialog.showMessageBox(owner, {
+              type: "info",
+              message: "Hephaistos can't restart yet.",
+              detail: "Wait for the upload to finish, then try again.",
+            });
+          }
+        });
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
           return runWithContext(
@@ -48,57 +73,38 @@ const run = Backend.supervise((ready) =>
           );
         });
         Electron.ipcMain.handle(
-          ACCEPT_STAGING,
-          async (event, input: unknown): Promise<StagingResult> => {
+          ACCEPT_PUBLICATION,
+          async (event, input: unknown): Promise<PublishResult> => {
             const owner = Electron.BrowserWindow.fromWebContents(event.sender);
-            if (!mainWindow.isTrustedSender(event) || !owner || !Schema.is(StagingInput)(input)) {
-              return { ok: false, message: "Check the staging universe and place IDs." };
+            if (!mainWindow.isTrustedSender(event) || !owner || !Schema.is(PublishInput)(input)) {
+              return {
+                ok: false,
+                message: "Check the publication target, universe and place IDs.",
+              };
             }
             const { publish } = await runWithContext(ready);
-            const choice = await Electron.dialog.showMessageBox(owner, {
-              type: "warning",
-              buttons: ["Cancel", "Accept"],
-              defaultId: 0,
-              cancelId: 0,
-              title: "Staging publication",
-              message: "Publish this commit to your staging place?",
-              detail: [
-                "Universe " + input.universeId,
-                "Place " + input.placeId,
-                "Commit " + input.commit,
-                "Verify that the destination is a staging place. Accept uploads this version immediately.",
-              ].join("\n"),
-            });
+            const choice = await Electron.dialog.showMessageBox(owner, confirmation(input));
             if (choice.response !== 1) return { ok: false, message: "Publication cancelled." };
-            const project = { dataDirectory: paths.dataDirectory, projectId: input.projectId };
             const waitForUpload = (e: Electron.Event) => e.preventDefault();
+            uploads++;
             owner.on("close", waitForUpload);
             Electron.app.on("before-quit", waitForUpload);
             try {
               return await runWithContext(
-                Effect.gen(function* () {
-                  const apiKey = input.apiKey || (yield* readKey(project));
-                  const result = yield* publish({ ...input, apiKey });
-                  if (result.ok && input.apiKey) {
-                    yield* writeKey({ ...project, apiKey }).pipe(
-                      Effect.catch(() =>
-                        Effect.sync(() =>
-                          Electron.dialog.showErrorBox(
-                            "Staging published",
-                            "The upload succeeded but the key could not be saved. Re-enter it for your next upload.",
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  return result;
-                }).pipe(
-                  Effect.catch((error) =>
-                    Effect.succeed({ ok: false as const, message: error.message }),
+                publishApproved(
+                  paths.dataDirectory,
+                  input,
+                  publish,
+                  Effect.sync(() =>
+                    Electron.dialog.showErrorBox(
+                      "Published to " + input.target,
+                      "The upload succeeded but the key could not be saved. Re-enter it for your next upload.",
+                    ),
                   ),
                 ),
               );
             } finally {
+              uploads--;
               owner.off("close", waitForUpload);
               Electron.app.off("before-quit", waitForUpload);
             }
@@ -129,8 +135,11 @@ const run = Backend.supervise((ready) =>
       }),
       () =>
         Effect.sync(() => {
+          Electron.ipcMain.removeHandler(UPDATE_STATE);
+          Electron.ipcMain.removeHandler(CHECK_UPDATE);
+          Electron.ipcMain.removeHandler(RESTART_UPDATE);
           Electron.ipcMain.removeHandler(BOOTSTRAP);
-          Electron.ipcMain.removeHandler(ACCEPT_STAGING);
+          Electron.ipcMain.removeHandler(ACCEPT_PUBLICATION);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),
@@ -153,5 +162,7 @@ export const program = Effect.gen(function* () {
   const app = yield* ElectronApp;
   const mainWindow = yield* MainWindow;
   yield* app.onSecondInstance(mainWindow.focus);
+  const updates = yield* DesktopUpdates;
   yield* run.pipe(Effect.raceFirst(app.allWindowsClosed));
+  updates.afterShutdown();
 }).pipe(Effect.scoped);

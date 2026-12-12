@@ -42,6 +42,7 @@ const runServer = async <A>(
         type: "publish",
         nonce,
         input: {
+          target: "staging",
           commit,
           projectId,
           threadId,

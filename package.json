@@ -17,7 +17,10 @@
     "smoke": "vp run @hephaistos/desktop#smoke",
     "start": "vp run @hephaistos/desktop#start",
     "test": "vp run -r test",
-    "smoke:project": "vp run @hephaistos/desktop#smoke:project"
+    "smoke:project": "vp run @hephaistos/desktop#smoke:project",
+    "verify:playtest": "node apps/server/src/playtest/verify.ts",
+    "verify:depth": "node apps/server/src/studio/verifyDepth.ts",
+    "verify:media": "node apps/server/src/studio/verifyDepth.ts --media"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",

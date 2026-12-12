@@ -1,0 +1,42 @@
+format = 1
+summary = "Two players see one shared server change and keep independent counters."
+
+[settings]
+players = 2
+
+[[step]]
+id = "both-joined"
+timeout = 25
+wait_for = [
+  { server = '#game:GetService("Players"):GetPlayers()', equals = 2 },
+  { text = "Count 0", at = "PlayerGui.Counter.Panel.Count" },
+]
+
+[[step]]
+id = "second-ready"
+player = 2
+timeout = 25
+wait_for = [{ text = "Count 0", at = "PlayerGui.Counter.Panel.Count" }]
+
+[[step]]
+id = "shared-change"
+arrange = { server = 'workspace:SetAttribute("SharedRound", 42)' }
+wait_for = [
+  { server = 'workspace:GetAttribute("SharedRound")', client = 'workspace:GetAttribute("SharedRound")' },
+]
+
+[[step]]
+id = "first-increments"
+player = 1
+click = "PlayerGui.Counter.Panel.Press"
+wait_for = [{ text = "Count 1", at = "PlayerGui.Counter.Panel.Count" }]
+
+[[step]]
+id = "second-observes"
+player = 2
+wait_for = [{ client = 'workspace:GetAttribute("SharedRound")', equals = 42 }]
+expect = [{ text = "Count 0", at = "PlayerGui.Counter.Panel.Count" }]
+
+[[step]]
+id = "both-views"
+screenshot = "counters"

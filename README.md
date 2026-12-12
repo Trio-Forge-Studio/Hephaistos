@@ -1,14 +1,22 @@
 # Hephaistos
 
-Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Claude Code and Codex can work on the same game in parallel. Each thread has its own Git worktree and opens its own Studio on demand.
+Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Claude Code and Codex can work on the same game in parallel. Each thread has its own Git worktree and opens its own Studio on demand.
 
-You can review tool requests and Studio map additions, track usage per thread and share project memory between agents. The remaining M0 check needs human approval for a real staging upload.
+You can review tool requests and Studio map additions, track usage per thread and share project memory between agents. Review each commit before publishing to staging or live.
 
 ## Install on Windows x64
 
 Download `Hephaistos-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.com/Trio-Forge-Studio/Hephaistos/releases). The installer and app are unsigned, so Windows may show an unknown publisher warning. Setup installs Hephaistos for your Windows account.
 
 Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Hephaistos keeps your projects and the profile in `%APPDATA%\Hephaistos`.
+
+If your version has no update controls in **Settings > About**, run the latest installer once under the same Windows account. Leave your existing installation in place.
+
+Hephaistos checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
+
+Select **Restart to update** in the title bar even while agents are working. Finish any staging uploads first. By default, eligible threads continue when Hephaistos reopens. Turns waiting for approval or without a confirmed provider session won't resume. You can turn off **Continue threads after restart** in **Settings > Providers**.
+
+These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
 
 ## Run from source
 
@@ -21,6 +29,10 @@ vp run dev
 
 Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned game tools on first use.
 
+Ask an agent to start an independent thread, delegate a task to a subagent, or message another thread in the same game. For example, try "Launch a Codex thread to plan the lobby. Delegate a review of the spawn rules to Claude and ask it to send its findings to the lobby thread." Each agent gets a separate worktree. The sidebar shows which threads need approval. Open a subagent and click **Subagent of** to return to its parent.
+
+When a subagent finishes, its result automatically starts a new turn in the parent thread. If the parent is busy, the result waits in its queue. **Stop** on the parent prevents outstanding subagents from waking it again.
+
 | Shortcut                  | Action                  |
 | ------------------------- | ----------------------- |
 | Ctrl+N                    | Create a game           |
@@ -29,7 +41,26 @@ Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned g
 | Ctrl+W                    | Close a tab             |
 | Ctrl+,                    | Show system diagnostics |
 
-Open a thread and use **Request review** after committing the game changes. Enter the staging universe and place IDs and a staging-only Open Cloud key in the hub. Check the destination in the native dialog before choosing **Accept**. The first successful publication fixes that project's staging destination.
+## Work with Studio
+
+- **Pause thread** stops the current turn and closes that thread’s Studio and compiler. Save unsynced Studio edits first. The conversation, worktree and paused state survive a restart. **Resume** lets you send the next message. An interrupted action stays stopped.
+- If Studio stops responding, the thread warns you and keeps the session available to close. To restart it, choose **Close Studio**, then **Open Studio**.
+- Ask the agent to audit a map, rig, asset or UI, or to sample Edit-mode performance. To check a layout in Play, ask it to run the same scenario on the default viewport, a phone and a tablet. Branch and publication reviews keep each profile’s results separate.
+
+- Ask for the starter’s `duo` scenario to test two clients in one server. It checks a shared change and separate counters, with a console and a screenshot for each player.
+- Ask for `film` to record a three-second camera move. Install FFmpeg and ffprobe 9.0.1 on PATH for recording. Open the review for the tested commit to play or download a silent MP4. [Multiplayer and filming](docs/multiplayer.md) covers scenario settings and limits.
+
+Run `pnpm run verify:depth` for the audits, viewport checks and pause cleanup. Run `pnpm run verify:media` for recording, two-player Play and a return to solo Play. Both use a disposable, managed Studio. See the [M4 acceptance checks](docs/spec.md#m4-acceptance-checks).
+
+## Review and publish a game
+
+1. Commit the changes in the thread. Run the relevant Play scenarios on that clean commit. Open **Review branch** to inspect the diff, verdicts and screenshots. **Approve and merge** fast-forwards the branch checked out in the local project. If the branches have diverged, update the thread and rerun the checks. Merging and publishing are independent decisions.
+2. Set up two distinct places for staging and live. Follow [Roblox’s place publishing guide](https://create.roblox.com/docs/cloud/guides/usage-place-publishing) to create one user-owned Open Cloud key per project. Grant `universe:publish` for the experiences containing those places. Keep the key out of chat and the game folder.
+3. Open **Publish → Review staging**. Enter the staging universe and place IDs and the project key. Check the commit and destination in the native dialog before choosing **Accept**. After a successful upload, the desktop encrypts the key locally. Leave the key blank to reuse it or enter a replacement for the next successful upload.
+4. Test staging. In the same thread, choose **Publish → Promote to live**, enter the live IDs and check the staged version. The second native **Accept** uploads the exact staged file, even if the thread has moved on. Each destination is fixed by its first successful publication. Only the latest unpromoted staging build is eligible.
+5. Check **Project publications** for the target, version, commit, approver and time. If the hub cannot confirm an upload, check the place’s version history in Roblox before trying again.
+
+The automated release check uses a real starter build and simulated Roblox responses. Publishing a real game requires both human approvals.
 
 [AGENTS.md](AGENTS.md) lists the build, test and smoke commands.
 
@@ -50,7 +81,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Hephaistos. It publishes the tested installer to GitHub Releases after the installed app passes its smoke test.
+The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Hephaistos. After the installed app passes its smoke test, the workflow uploads the tested installer, its `.blockmap` and `latest.yml` to the same GitHub release. Keep all three files together so installed copies can find the release and download changed blocks.
 
 ## Contributing
 

@@ -16,7 +16,7 @@ interface Project {
 
 const failure = () =>
   new KeyError({
-    message: "Cannot access the staging API key. Check secure storage and save the key again.",
+    message: "Cannot read the project key. Check secure storage or enter an Open Cloud key.",
   });
 const securely = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: failure });
 
@@ -31,7 +31,7 @@ const location = Effect.fnUntraced(function* ({ dataDirectory, projectId }: Proj
 export const writeKey = Effect.fnUntraced(function* (input: Project & { readonly apiKey: string }) {
   const { directory, id, path } = yield* location(input);
   if (!/^[!-~]+$/.test(input.apiKey))
-    return yield* new KeyError({ message: "Enter a valid staging API key." });
+    return yield* new KeyError({ message: "Enter a valid Open Cloud key." });
   const encrypted = yield* securely(() => safeStorage.encryptStringAsync(id + "\n" + input.apiKey));
   yield* securely(() => mkdir(directory, { recursive: true }));
   const temporary = join(directory, randomUUID());
