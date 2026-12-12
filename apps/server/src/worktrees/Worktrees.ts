@@ -41,11 +41,14 @@ const git = (cwd: string, ...args: string[]) =>
 
 const samePath = (a: string, b: string) => relative(a, b) === "";
 
-const location = Effect.fnUntraced(function* ({ dataDirectory, project, threadId }: Owner) {
+const location = Effect.fnUntraced(function* ({ dataDirectory, threadId }: Owner) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(threadId))
     return yield* failure("Invalid thread id.");
   const root = yield* io(() => realpath(dataDirectory));
-  const folder = join(root, "worktrees", threadId);
+  return { folder: join(root, "worktrees", threadId), branch: `hephaistos/${threadId}` };
+});
+
+const repository = Effect.fnUntraced(function* (project: Project) {
   const repo = yield* io(() => realpath(project.folder));
   const [top, common, baseCommit] = (yield* git(
     repo,
@@ -57,7 +60,7 @@ const location = Effect.fnUntraced(function* ({ dataDirectory, project, threadId
   )).split(/\r?\n/);
   if (!top || !common || !baseCommit || !samePath(repo, top))
     return yield* failure("Project is not a repository root.");
-  return { repo, common, baseCommit, folder, branch: `hephaistos/${threadId}` };
+  return { repo, common, baseCommit };
 });
 
 const directoryId = Effect.fnUntraced(function* (folder: string) {
@@ -68,21 +71,28 @@ const directoryId = Effect.fnUntraced(function* (folder: string) {
 });
 
 export const verify = Effect.fn("Worktrees.verify")(function* (input: Existing) {
-  const { common, folder, branch } = yield* location(input);
+  const { folder, branch } = yield* location(input);
   const { worktree } = input;
   if (worktree.folder !== folder || worktree.branch !== branch)
     return yield* failure("Worktree does not belong to this thread.");
   yield* directoryId(folder);
-  const [top, shared, admin, ref] = (yield* git(
-    folder,
-    "rev-parse",
-    "--path-format=absolute",
-    "--show-toplevel",
-    "--git-common-dir",
-    "--absolute-git-dir",
-    "--symbolic-full-name",
-    "HEAD",
-  )).split(/\r?\n/);
+  const [{ common }, registration] = yield* Effect.all(
+    [
+      repository(input.project),
+      git(
+        folder,
+        "rev-parse",
+        "--path-format=absolute",
+        "--show-toplevel",
+        "--git-common-dir",
+        "--absolute-git-dir",
+        "--symbolic-full-name",
+        "HEAD",
+      ),
+    ],
+    { concurrency: "unbounded" },
+  );
+  const [top, shared, admin, ref] = registration.split(/\r?\n/);
   if (
     !admin ||
     !top ||
@@ -132,7 +142,8 @@ export const create = Effect.fn("Worktrees.create")(function* (
     readonly prepare: (folder: string) => Effect.Effect<unknown, Error>;
   },
 ) {
-  const { repo, folder, branch, baseCommit } = yield* location(input);
+  const { folder, branch } = yield* location(input);
+  const { repo, baseCommit } = yield* repository(input.project);
   const worktree = Object.freeze({ folder, branch, baseCommit });
   yield* io(() => mkdir(dirname(folder), { recursive: true }));
   yield* directoryId(dirname(folder));

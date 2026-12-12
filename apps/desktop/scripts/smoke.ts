@@ -4,6 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import {
   desktopDirectory,
@@ -17,12 +18,27 @@ const create = process.argv.includes("--create");
 const TIMEOUT_MS = create ? 330_000 : 60_000;
 
 requireBundles();
+const electron = ensureElectron();
 const workDirectory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "hephaistos-smoke-"));
 const home = NodePath.join(workDirectory, "home");
 const reportPath = NodePath.join(workDirectory, "report.json");
 
+function addHistory() {
+  const db = new DatabaseSync(NodePath.join(home, "hephaistos.sqlite"));
+  const messages = Array.from({ length: 240 }, (_, index) => ({
+    id: String(index),
+    kind: "assistant",
+    text: "Saved reply " + index,
+  }));
+  db.prepare(
+    "INSERT INTO turns (id, threadId, prompt, createdAt, result) SELECT 'smoke', id, 'First prompt', ?, ? FROM threads WHERE title = 'Counter updates'",
+  ).run(new Date().toISOString(), JSON.stringify(messages));
+  db.close();
+}
+
 function launch(first: boolean) {
-  const child = NodeChildProcess.spawn(ensureElectron(), [desktopDirectory], {
+  const startedAt = Date.now();
+  const child = NodeChildProcess.spawn(electron, [desktopDirectory], {
     cwd: desktopDirectory,
     stdio: "inherit",
     env: electronEnvironment({
@@ -60,7 +76,9 @@ function launch(first: boolean) {
       }
       process.stdout.write(
         `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
-          `SQLite ${info.sqliteVersion}, ${report.projectCount} projects\n`,
+          `SQLite ${info.sqliteVersion}, ${report.projectCount} projects, ` +
+          `${first ? "home" : "thread"} ready in ${report.readyAt - startedAt} ms, ` +
+          `Settings ${report.settingsMs} ms, Projects ${report.projectsMs} ms\n`,
       );
       // A unit test proves nothing about the app if it ran on another Node.
       if (info.nodeVersion !== process.versions.node) {
@@ -92,6 +110,7 @@ function launch(first: boolean) {
     }
     if (create && first) {
       NodeFS.renameSync(reportPath, NodePath.join(workDirectory, "created.json"));
+      addHistory();
       launch(false);
       return;
     }

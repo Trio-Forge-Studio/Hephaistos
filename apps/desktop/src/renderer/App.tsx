@@ -1,16 +1,26 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project, ProjectId } from "@hephaistos/contracts";
+import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { ChartNoAxesColumn, Settings, Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
-import { lazy, Suspense, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useDeferredValue,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { projectsAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
 
-const Workspace = lazy(() =>
-  import("./Workspace.tsx").then((module) => ({ default: module.Workspace })),
+const workspaceModuleAtom = Atom.make(Effect.promise(() => import("./Workspace.tsx"))).pipe(
+  Atom.keepAlive,
 );
 const Dialogs = lazy(() =>
   import("./Dialogs.tsx").then(({ ProjectDialogs }) => ({ default: ProjectDialogs })),
@@ -48,6 +58,7 @@ function ProjectShell({
 }) {
   const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
   const [dialog, setDialog] = useState<DialogName>();
+  const deferredDialog = useDeferredValue(dialog);
   const picker = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -234,9 +245,7 @@ function ProjectShell({
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
           <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <Suspense fallback={<p className="p-5 text-muted">Opening workspace…</p>}>
-              <Workspace key={current.id} project={current} />
-            </Suspense>
+            <WorkspaceSlot key={current.id} project={current} />
           </Tabs.Panel>
         ) : !tabs.active ? (
           <Home
@@ -251,9 +260,10 @@ function ProjectShell({
           </p>
         )}
       </main>
-      {dialog && (
-        <Suspense fallback={null}>
-          {dialog === "usage" || dialog === "settings" ? (
+      <Suspense fallback={null}>
+        {dialog &&
+          dialog === deferredDialog &&
+          (dialog === "usage" || dialog === "settings" ? (
             <Preferences initial={dialog} dismiss={dismiss} />
           ) : (
             <Dialogs
@@ -265,10 +275,23 @@ function ProjectShell({
               refresh={refresh}
               create={() => setDialog("new")}
             />
-          )}
-        </Suspense>
-      )}
+          ))}
+      </Suspense>
     </Tabs.Root>
+  );
+}
+
+function WorkspaceSlot({ project }: { readonly project: Project }) {
+  const result = useAtomValue(workspaceModuleAtom);
+  if (AsyncResult.isSuccess(result)) return <result.value.Workspace project={project} />;
+  return AsyncResult.isFailure(result) ? (
+    <p className="p-5 text-muted" role="alert">
+      Could not load the workspace. Restart Hephaistos to try again.
+    </p>
+  ) : (
+    <p className="p-5 text-muted" role="status">
+      Opening workspace…
+    </p>
   );
 }
 

@@ -54,6 +54,12 @@ it.effect("the host retires only an exited Studio and stops probing it", () =>
     first.exited.mockClear();
     yield* TestClock.adjust("4 seconds");
     assert.equal(first.exited.mock.calls.length, 0);
+    const next = session();
+    launch.mockResolvedValueOnce(next);
+    yield* host.acquire(workspace);
+    next.exited.mockReturnValue(true);
+    yield* TestClock.adjust("2 seconds");
+    assert.equal(next.close.mock.calls.length, 1);
   }),
 );
 

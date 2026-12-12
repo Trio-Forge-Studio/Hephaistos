@@ -8,7 +8,6 @@ import {
   ThreadError,
 } from "@hephaistos/contracts";
 import * as Deferred from "effect/Deferred";
-import type * as Scope from "effect/Scope";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -56,6 +55,17 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
         (publish) => Effect.sync(() => listeners.delete(publish)),
       ),
     { bufferSize: 1, strategy: "sliding" },
+  ).pipe(
+    Stream.mapAccum(
+      (): ReadonlyArray<Message> => [],
+      (previous, current) => {
+        const last = previous.length - 1;
+        const offset =
+          last >= 0 && previous[last] !== current.messages[last] ? last : previous.length;
+        const messages = offset === 0 ? current.messages : current.messages.slice(offset);
+        return [current.messages, [{ ...current, offset, messages }]];
+      },
+    ),
   );
 
   const respond = (id: string, allow: boolean) =>
@@ -71,8 +81,7 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
     decide?.(false);
   });
 
-  const start = (
-    lifetime: Scope.Scope,
+  const runTurn = (
     thread: Thread,
     prompt: string,
     run: Run,
@@ -80,13 +89,13 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
       messages: ReadonlyArray<Message>,
       sessionId: string | undefined,
     ) => Effect.Effect<void, ThreadError>,
-    record: Effect.Effect<void, ThreadError>,
+    record: Effect.Effect<string, ThreadError>,
   ) =>
     Effect.gen(function* () {
       if (active) return yield* problem("Wait for this turn to finish or stop it first.");
       const controller = Deferred.makeUnsafe<void>();
       active = controller;
-      yield* record.pipe(
+      const promptId = yield* record.pipe(
         Effect.onError(() =>
           Effect.sync(() => {
             active = undefined;
@@ -96,7 +105,7 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
       const offset = state.messages.length + 1;
       update({
         running: true,
-        messages: [...state.messages, { id: randomUUID(), kind: "user", text: prompt }],
+        messages: [...state.messages, { id: promptId, kind: "user", text: prompt }],
       });
       const ask = (request: Omit<Permission, "id">, signal?: AbortSignal) =>
         new Promise<boolean>((resolve) => {
@@ -119,7 +128,7 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
           };
           update({ permission: { ...request, id: randomUUID() } });
         });
-      const turn = run({
+      return yield* run({
         thread,
         prompt,
         sessionId,
@@ -153,7 +162,6 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
           }),
         ),
       );
-      return yield* Effect.forkIn(turn.pipe(Effect.interruptible), lifetime).pipe(Effect.asVoid);
     });
-  return { watch, start, interrupt, respond };
+  return { watch, runTurn, interrupt, respond };
 }

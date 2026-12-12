@@ -64,14 +64,45 @@ it("excludes cached Codex tokens from fresh input and ignores replayed totals", 
     },
   ]);
 });
-it("returns only usage aggregates, refreshes changed files and leaves unknown prices unset", async () => {
+function projects() {
   const root = mkdtempSync(join(tmpdir(), "hp-usage-"));
   vi.stubEnv("CLAUDE_CONFIG_DIR", root);
   onTestFinished(() => {
     vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
-  const dir = join(root, "projects", "private-game");
+  return join(root, "projects");
+}
+it("keeps sessions in folder order across batches and cache hits", async () => {
+  const root = projects();
+  const now = new Date().toISOString();
+  const expected = Array.from({ length: 19 }, (_, i) => ({ session: i + 1, model: `model-${i}` }));
+  for (const { session, model } of expected.toReversed()) {
+    const dir = join(root, String(session).padStart(2, "0"), "nested");
+    mkdirSync(dir, { recursive: true });
+    const event = {
+      type: "assistant",
+      timestamp: now,
+      message: { ...message("a").message, model },
+    };
+    const padding = session === 1 ? "x".repeat(512 * 1024) + "\n" : "";
+    writeFileSync(join(dir, "session.jsonl"), padding + JSON.stringify(event));
+  }
+  const scan = history();
+  const signal = new AbortController().signal;
+  const report = await scan("claude", 7, signal);
+  expect(report).toMatchObject({ skipped: 0, rows: expected });
+  expect(await scan("claude", 7, signal)).toEqual(report);
+});
+it("propagates cancellation while opening the session directory", async () => {
+  mkdirSync(projects());
+  const controller = new AbortController();
+  const pending = history()("claude", 7, controller.signal);
+  controller.abort();
+  await expect(pending).rejects.toBe(controller.signal.reason);
+});
+it("returns only usage aggregates, refreshes changed files and leaves unknown prices unset", async () => {
+  const dir = join(projects(), "private-game");
   mkdirSync(dir, { recursive: true });
   const file = join(dir, "session.jsonl");
   const now = new Date().toISOString();

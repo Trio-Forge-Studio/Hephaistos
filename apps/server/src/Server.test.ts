@@ -5,6 +5,7 @@ import { assert, it } from "@effect/vitest";
 import { rpcUrl } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
@@ -90,7 +91,8 @@ it.live("one client can disconnect while another continues to query the same sto
 
 it.live("routes permissions and interruptions only to the requesting turn", () =>
   Effect.gen(function* () {
-    const client = yield* connect(yield* start);
+    const connection = yield* start;
+    const client = yield* connect(connection);
     const info = yield* client.serverInfo();
     const project = yield* client.createProject({
       name: "Conversation",
@@ -102,26 +104,38 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
     });
     const other = yield* client.createThread({ projectId: project.id, title: "Another task" });
     assert.strictEqual((yield* client.listThreads({ projectId: project.id })).length, 2);
-    const wait = (running: boolean) =>
-      client.watchThread({ threadId }).pipe(
-        Stream.filter((state) => (running ? !!state.permission : !state.running)),
-        Stream.take(1),
-        Stream.runCollect,
-        Effect.map((rows) => rows[0]!),
-      );
+    const updates = yield* Stream.toQueue(client.watchThread({ threadId }), { capacity: 1 });
+    const pending = Queue.take(updates).pipe(
+      Effect.repeat({ until: (state) => !!state.permission }),
+    );
+    const idle = Queue.take(updates).pipe(Effect.repeat({ until: (state) => !state.running }));
+    assert.deepStrictEqual((yield* idle).messages, []);
     for (const text of ["First turn", "Resumed turn"]) {
       yield* client.sendMessage({ threadId, prompt: "Update config" });
-      const { permission } = yield* wait(true);
+      const { permission, messages } = yield* pending;
       const requestId = permission!.id;
       yield* Effect.flip(client.sendMessage({ threadId, prompt: "race" }));
       yield* Effect.flip(client.respond({ threadId: other.id, requestId, allow: true }));
       yield* client.respond({ threadId, requestId, allow: true });
       yield* Effect.flip(client.respond({ threadId, requestId, allow: true }));
-      assert.strictEqual((yield* wait(false)).messages.at(-1)?.text, text);
+      const done = yield* idle;
+      assert.strictEqual(done.messages.at(-1)?.text, text);
+      assert.strictEqual(done.messages.at(-2), messages.at(-1));
+      assert.isNull(done.permission);
     }
+    yield* client.sendMessage({ threadId, prompt: "Deny this" });
+    const waiting = yield* pending;
+    yield* client.respond({ threadId, requestId: waiting.permission!.id, allow: false });
+    assert.strictEqual((yield* idle).messages, waiting.messages);
     yield* client.sendMessage({ threadId, prompt: "Stop this" });
-    yield* wait(true);
+    yield* pending;
     yield* client.interrupt({ threadId });
-    assert.strictEqual((yield* wait(false)).messages.at(-1)?.text, "Turn stopped.");
+    const stopped = yield* idle;
+    assert.strictEqual(stopped.messages.at(-1)?.text, "Turn stopped.");
+    const reconnected = yield* connect(connection);
+    const [restored] = yield* reconnected
+      .watchThread({ threadId })
+      .pipe(Stream.take(1), Stream.runCollect);
+    assert.deepStrictEqual(restored, stopped);
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );

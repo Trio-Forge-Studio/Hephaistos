@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -15,6 +16,9 @@ export class SmokeError extends Schema.TaggedError<SmokeError>()("SmokeError", {
 }
 
 const PageReport = Schema.Struct({
+  readyAt: Schema.Finite,
+  settingsMs: Schema.Finite,
+  projectsMs: Schema.Finite,
   title: Schema.String,
   appInfo: AppInfo,
   projectCount: Schema.Finite,
@@ -31,6 +35,7 @@ export const checkSplash = Effect.fn("Smoke.checkSplash")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  if (!window.isVisible()) yield* Effect.promise(() => once(window, "show"));
   const visible = yield* Effect.promise(() => window.webContents.executeJavaScript(splashVisible));
   if (!visible) return yield* new SmokeError({ reason: "Missing startup splash" });
   const image = yield* Effect.promise(() => window.webContents.capturePage());
@@ -38,7 +43,7 @@ export const checkSplash = Effect.fn("Smoke.checkSplash")(function* (
   return yield* fs.writeFile(path.join(directory, "splash.png"), image.toPNG());
 });
 
-const readPage = (parent: string | undefined) => `(async () => {
+const readPage = (parent: string | undefined, reopen: boolean) => `(async () => {
   const waitFor = async (condition, timeout = 20000) => {
     if (condition()) return;
     await new Promise((resolve, reject) => {
@@ -59,6 +64,15 @@ const readPage = (parent: string | undefined) => `(async () => {
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
   await waitFor(() => find(switcher));
+  if (${reopen}) {
+    await waitFor(() => find(active)?.textContent === "Smoke Game" &&
+      find('[name="prompt"]')?.checkVisibility() && document.body.innerText.includes("Counter updates"));
+  } else {
+    await waitFor(() => find("h1")?.innerText === "Create your first game");
+  }
+  const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await afterPaint();
+  const readyAt = Date.now();
   if (${splashVisible}) throw new Error("The splash stayed visible after the workspace opened");
   const windows = ${process.platform === "win32"};
   const checkCaption = (dialog) => {
@@ -74,6 +88,7 @@ const readPage = (parent: string | undefined) => `(async () => {
       throw new Error("Dialog overlaps Windows caption");
   };
   checkCaption(false);
+  const settingsStart = performance.now();
   window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}));
   const buttonWithText = text => [...document.querySelectorAll(modal+" button")].find(b=>b.textContent===text);
   const closeDialog = async () => {
@@ -81,6 +96,8 @@ const readPage = (parent: string | undefined) => `(async () => {
     await waitFor(() => !find(modal));
   };
   await waitFor(()=>buttonWithText("Add custom model"));
+  await afterPaint();
+  const settingsMs = Math.round(performance.now() - settingsStart);
   checkCaption(true);
   buttonWithText("Add custom model").click();
   await waitFor(()=>find('[aria-label="Model ID"]'));
@@ -151,11 +168,34 @@ const readPage = (parent: string | undefined) => `(async () => {
   }
   const game = find(active)?.textContent;
   if (game && !parent) {
+    const log = find('[role="log"]');
+    const rows = () => log.querySelectorAll("p");
+    const count = rows().length;
+    if (!log.textContent.includes("Saved reply 239") || log.textContent.includes("First prompt") ||
+        log.scrollHeight - log.clientHeight - log.scrollTop > 1)
+      throw new Error("The saved conversation did not open on its latest page");
+    const anchor = rows()[1];
+    log.scrollTop = 100;
+    const top = anchor.getBoundingClientRect().top;
+    await waitFor(() => rows().length > count);
+    await afterPaint();
+    if (Math.abs(anchor.getBoundingClientRect().top - top) > 1)
+      throw new Error("Loading older messages moved the reading position");
+    log.querySelector("button")?.click();
+    await waitFor(() => log.textContent.includes("First prompt"));
+    if (rows().length !== 241) throw new Error("Missing or repeated messages");
+    const draft = find('[name="prompt"]');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(draft,"Unsent draft");
+    draft.dispatchEvent(new Event("input",{bubbles:true}));
+    await afterPaint();
     find('button[aria-label="Close Smoke Game"]').click();
     await waitFor(() => !find(active));
   }
+  const projectsStart = performance.now();
   find(switcher).click();
   await waitFor(() => find(option) || find(modal)?.innerText.includes("No projects yet."));
+  await afterPaint();
+  const projectsMs = Math.round(performance.now() - projectsStart);
   const projectCount = document.querySelectorAll(option).length;
   if (projectCount && game !== "Smoke Game") throw new Error("Saved game did not open in a tab");
   if (game) {
@@ -176,6 +216,7 @@ const readPage = (parent: string | undefined) => `(async () => {
     }
     await waitFor(()=>find('[name="prompt"]')||find('[role="alert"]'),120000);
     if(!find('[name="prompt"]')||!document.body.innerText.includes("Counter updates")) throw new Error("Thread did not open: "+document.body.innerText.slice(0,400));
+    if (!parent && find('[name="prompt"]').value !== "Unsent draft") throw new Error("Lost the thread draft");
     const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
     if(!button)throw new Error("Missing staging review action");
     button.click();
@@ -190,7 +231,7 @@ const readPage = (parent: string | undefined) => `(async () => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
     setTimeout(resolve, 1000);
   });
-  return { title: document.title, appInfo, projectCount, text: document.body.innerText };
+  return { readyAt, settingsMs, projectsMs, title: document.title, appInfo, projectCount, text: document.body.innerText };
 })()`;
 
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */
@@ -204,10 +245,11 @@ export const run = Effect.fn("Smoke.run")(function* (
 
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
+  const mode = process.env["HEPHAISTOS_SMOKE_CREATE"];
   const page = yield* Effect.tryPromise({
     try: () =>
       window.webContents.executeJavaScript(
-        readPage(process.env["HEPHAISTOS_SMOKE_CREATE"] === "1" ? directory : undefined),
+        readPage(mode === "1" ? directory : undefined, mode === "reopen"),
         true,
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),

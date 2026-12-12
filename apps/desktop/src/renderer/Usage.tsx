@@ -10,7 +10,7 @@ import { Close, ProviderMark } from "./ProviderControls.tsx";
 import { summarize, type Total, type Data, type SummaryData } from "./usageSummary.ts";
 import {
   ids,
-  reportAtom,
+  useReportAtom,
   colors,
   useProviderNames,
   usePreferences,
@@ -111,8 +111,8 @@ function Report({
 }) {
   const [group, groupBy] = useState<"Model" | "Day">("Model");
   const period = metric === "Limits" ? 0 : days;
-  const left = reportAtom("codex", selected, period);
-  const right = reportAtom("claude", selected, period);
+  const left = useReportAtom("codex", selected, period);
+  const right = useReportAtom("claude", selected, period);
   const codex = useAtomValue(left);
   const claude = useAtomValue(right);
   const refreshCodex = useAtomRefresh(left);

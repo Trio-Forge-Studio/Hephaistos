@@ -1,0 +1,138 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { Message, ThreadId } from "@hephaistos/contracts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+
+import { conversationAtom } from "./atoms.ts";
+
+const labels: Record<Message["kind"], string> = {
+  user: "You",
+  assistant: "Claude",
+  tool: "Tool",
+  file: "File",
+  error: "Error",
+  cost: "Cost",
+  notice: "Hub",
+};
+
+const MessageRow = memo(function MessageRow({ message }: { readonly message: Message }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs font-medium text-muted">{labels[message.kind]}</span>
+      <p
+        className={
+          "break-words whitespace-pre-wrap " +
+          (message.kind === "error"
+            ? "text-red-300"
+            : message.kind === "assistant" || message.kind === "user"
+              ? "leading-relaxed"
+              : "font-mono text-xs")
+        }
+      >
+        {message.text}
+      </p>
+    </div>
+  );
+});
+
+const historyPage = 80;
+
+const History = memo(
+  function History({
+    messages,
+    start,
+  }: {
+    readonly messages: readonly Message[];
+    readonly start: number;
+  }) {
+    return messages
+      .slice(start, -1)
+      .map((message) => <MessageRow key={message.id} message={message} />);
+  },
+  // Each update replaces a suffix. The last shared row identifies the entire unchanged prefix.
+  (previous, next) =>
+    previous.start === next.start &&
+    previous.messages.length === next.messages.length &&
+    previous.messages.at(-2) === next.messages.at(-2),
+);
+
+export function Timeline({
+  threadId,
+  working,
+  pinnedRef,
+}: {
+  readonly threadId: ThreadId;
+  readonly working: boolean;
+  readonly pinnedRef: RefObject<boolean>;
+}) {
+  const messages = useAtomValue(conversationAtom(threadId), (state) =>
+    AsyncResult.isSuccess(state) ? state.value.messages : undefined,
+  );
+  const latest = messages?.at(-1);
+  const [start, setStart] = useState(() => Math.max(0, (messages?.length ?? 0) - historyPage));
+  const viewport = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const anchor = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const view = viewport.current;
+    if (view && anchor.current !== null) {
+      view.scrollTop = view.scrollHeight - anchor.current;
+      anchor.current = null;
+    }
+  });
+  const reveal = (view: HTMLDivElement, first: number) => {
+    anchor.current = view.scrollHeight - view.scrollTop;
+    setStart(first);
+  };
+  useLayoutEffect(() => {
+    const view = viewport.current;
+    if (!view || !content.current) return undefined;
+    const resize = new ResizeObserver(() => {
+      if (pinnedRef.current) view.scrollTop = view.scrollHeight;
+    });
+    resize.observe(view);
+    resize.observe(content.current);
+    return () => resize.disconnect();
+  }, [pinnedRef]);
+  return (
+    <div
+      role="log"
+      ref={viewport}
+      className="min-h-0 flex-1 overflow-y-auto"
+      onScroll={(event) => {
+        const view = event.currentTarget;
+        pinnedRef.current = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
+        if (start && !pinnedRef.current && view.scrollTop < view.clientHeight) {
+          reveal(view, Math.max(0, start - historyPage));
+        }
+      }}
+    >
+      <div ref={content} className="mx-auto max-w-3xl space-y-5 px-6 py-6">
+        {messages && latest ? (
+          <>
+            {start > 0 && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  if (viewport.current) reveal(viewport.current, 0);
+                }}
+              >
+                Show all earlier messages
+              </button>
+            )}
+            <History messages={messages} start={start} />
+            <MessageRow key={latest.id} message={latest} />
+          </>
+        ) : (
+          <p className="text-muted">What should Claude change in this game?</p>
+        )}
+        {working && (
+          <p className="animate-pulse text-xs text-ember" role="status">
+            Claude is working…
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -16,15 +16,17 @@ export function summarize(data: readonly Data[], days: Days, now = new Date()) {
   const byModel = new Map<string, Total>();
   const byDate = new Map<number, { label: string; codex: Total; claude: Total; all: Total }>();
   const overDay = days !== 1;
+  const labels = new Intl.DateTimeFormat(
+    undefined,
+    overDay ? { month: "short", day: "numeric" } : { hour: "2-digit", minute: "2-digit" },
+  );
   for (let i = (overDay ? days : 24) - 1; i >= 0; i--) {
     const date = new Date(now);
     if (overDay) {
       date.setHours(0, 0, 0, 0);
       date.setDate(date.getDate() - i);
     } else date.setTime(Math.floor(now.getTime() / 3600000) * 3600000 - i * 3600000);
-    const label = overDay
-      ? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
-      : date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    const label = labels.format(date);
     byDate.set(date.getTime(), { label, codex: empty(), claude: empty(), all: empty() });
   }
   const all = empty();

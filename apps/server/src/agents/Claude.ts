@@ -1,9 +1,4 @@
-import {
-  query,
-  type CanUseTool,
-  type Options,
-  type SDKMessage,
-} from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -147,12 +142,7 @@ function events(emit: AgentInput["onEvent"], clean: (value: string) => string) {
   };
 }
 
-type Start = (params: {
-  prompt: string;
-  options: Options;
-}) => AsyncIterable<SDKMessage> & { close(): void };
-
-export const makeRun = (start: Start) => (input: AgentInput) =>
+export const run = (input: AgentInput) =>
   Effect.tryPromise({
     try: async (fiber) => {
       const signal = AbortSignal.any([fiber, input.signal]);
@@ -170,6 +160,8 @@ export const makeRun = (start: Start) => (input: AgentInput) =>
       ) {
         throw new ClaudeError({ reason: "gateway", message: "Invalid local tool gateway." });
       }
+      const { query } = await import("@anthropic-ai/claude-agent-sdk");
+      signal.throwIfAborted();
       const secrets = [
         token,
         process.env.ANTHROPIC_API_KEY,
@@ -187,7 +179,7 @@ export const makeRun = (start: Start) => (input: AgentInput) =>
       signal.addEventListener("abort", cancel, { once: true });
       const consume = events(input.onEvent, clean);
       try {
-        const stream = start({
+        const stream = query({
           prompt: clean(input.prompt),
           options: {
             cwd: input.folder,
@@ -245,5 +237,3 @@ export const makeRun = (start: Start) => (input: AgentInput) =>
               message: "Claude Code failed to start or stream a response.",
             }),
   });
-
-export const run = makeRun(query);

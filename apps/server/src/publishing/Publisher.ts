@@ -79,19 +79,26 @@ const files = [
 ];
 const hash = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
-const repository = Effect.fn("Publisher.repository")(function* (folder: string) {
+const layout = [
+  "rev-parse",
+  "--path-format=absolute",
+  "--git-path",
+  "objects",
+  "--show-object-format",
+];
+
+const repository = Effect.fn("Publisher.repository")(function* (
+  objects: string | undefined,
+  format: string | undefined,
+) {
+  if (!objects || (format !== "sha1" && format !== "sha256"))
+    return yield* failure("Cannot read the game repository layout.");
   const root = yield* Effect.acquireRelease(
     io("Cannot create the staging build folder.", () =>
       mkdtemp(join(tmpdir(), "hephaistos-publish-")),
     ),
     (path) => Effect.promise(() => rm(path, { recursive: true, force: true, maxRetries: 3 })),
   );
-  const path = (name: string) =>
-    git(folder, ["rev-parse", "--path-format=absolute", "--git-path", name]).pipe(
-      Effect.map((s) => s.trim()),
-    );
-  const objects = yield* path("objects");
-  const format = (yield* git(folder, ["rev-parse", "--show-object-format"])).trim();
   const metadata = join(root, "repository");
   yield* git(root, ["init", "--bare", "--template=", `--object-format=${format}`, metadata]);
   const run = (cwd: string, args: string[], overrides: NodeJS.ProcessEnv = {}) =>
@@ -101,7 +108,7 @@ const repository = Effect.fn("Publisher.repository")(function* (folder: string) 
       GIT_WORK_TREE: cwd,
       ...overrides,
     });
-  return { root, run, path };
+  return { root, run };
 });
 
 interface Review {
@@ -112,17 +119,27 @@ interface Review {
 export const review = Effect.fn("Publisher.review")(function* ({ folder, previousCommit }: Review) {
   if (previousCommit !== undefined && !hash.test(previousCommit))
     return yield* failure("Invalid previous publish commit.");
-  if ((yield* git(folder, ["rev-parse", "--show-prefix"])).trim())
-    return yield* failure("Choose the game repository root.");
-  const commit = (yield* git(folder, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
-  const { run, path } = yield* repository(folder);
+  const [objects, format, prefix, index, commit, extra] = (yield* git(folder, [
+    ...layout,
+    "--show-prefix",
+    "--git-path",
+    "index",
+    "--verify",
+    "HEAD^{commit}",
+  ]))
+    .trimEnd()
+    .split(/\r?\n/);
+  if (prefix !== "") return yield* failure("Choose the game repository root.");
+  if (!index || !commit || !hash.test(commit) || extra !== undefined)
+    return yield* failure("Cannot read the game repository layout.");
+  const { run } = yield* repository(objects, format);
   yield* run(folder, ["update-ref", "--no-deref", "HEAD", commit]);
   if (
     yield* run(
       folder,
       ["-c", "core.autocrlf=input", "status", "--porcelain", "--untracked-files=all", ...files],
       {
-        GIT_INDEX_FILE: yield* path("index"),
+        GIT_INDEX_FILE: index,
       },
     )
   )
@@ -157,7 +174,8 @@ const build = Effect.fn("Publisher.build")(function* ({
   folder,
   commit,
 }: Pick<Approved, "dataDirectory" | "folder" | "commit">) {
-  const { root, run: checkout } = yield* repository(folder);
+  const [objects, format] = (yield* git(folder, layout)).trimEnd().split(/\r?\n/);
+  const { root, run: checkout } = yield* repository(objects, format);
   if (/^(120000|160000) /m.test(yield* checkout(folder, ["ls-tree", "-r", commit])))
     return yield* failure("Publishing requires regular files without symlinks or submodules.");
   const cwd = join(root, "game");
