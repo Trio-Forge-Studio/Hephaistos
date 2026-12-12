@@ -27,7 +27,7 @@ const game = Effect.gen(function* () {
 });
 
 const services: Services = {
-  create: (_, id) => Effect.succeed({ folder: id, branch: id, baseCommit: "base" }),
+  create: (_, id, title) => Effect.succeed({ folder: id, branch: title, baseCommit: "base" }),
   verify: () => Effect.void,
   discard: () => Effect.void,
   generateTitle: () => Effect.die("Unexpected title request"),
@@ -63,6 +63,7 @@ it.effect("the first prompt starts immediately and the title updates once during
       model: "selected",
     });
     const threadId = first.id;
+    assert.strictEqual(first.branch, first.title);
     assert.strictEqual(
       first.title,
       "Change the counter to show how many shells each player has collected…",
@@ -148,6 +149,7 @@ it.effect("old review threads keep their permissions without restoring prompts o
         }),
     });
     const thread = yield* service.createThread({ projectId, title: "Inspect" });
+    assert.strictEqual(thread.branch, "Inspect");
     const old = {
       name: "Inspect",
       provider: "claude",
@@ -205,9 +207,9 @@ it.effect("blank prompts, failed ownership checks and failed first inserts leave
     const discarded: ThreadId[] = [];
     const service = yield* make({
       ...services,
-      create: (project, id) => {
+      create: (project, id, title) => {
         created.push(id);
-        return services.create(project, id);
+        return services.create(project, id, title);
       },
       verify: () =>
         created.length === 1

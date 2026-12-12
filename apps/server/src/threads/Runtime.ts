@@ -23,11 +23,12 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   memory: ReturnType<typeof Memory.make> = Memory.make(dataDirectory),
 ) {
   const worktrees: Pick<Services, "create" | "verify" | "discard"> = {
-    create: (project, threadId) =>
+    create: (project, threadId, title) =>
       Worktrees.create({
         dataDirectory,
         project,
         threadId,
+        title,
         prepare: (folder) => prepare(dataDirectory, folder),
       }),
     verify: (project, thread) =>

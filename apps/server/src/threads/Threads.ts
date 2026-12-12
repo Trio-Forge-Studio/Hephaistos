@@ -30,7 +30,11 @@ type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string
 type FirstTurn = { projectId: ProjectId; provider: Provider } & TurnInput;
 type Workspace = Pick<Thread, "folder" | "branch" | "baseCommit">;
 export interface Services {
-  readonly create: (project: Project, id: ThreadId) => Effect.Effect<Workspace, Error>;
+  readonly create: (
+    project: Project,
+    id: ThreadId,
+    title: string,
+  ) => Effect.Effect<Workspace, Error>;
   readonly verify: (project: Project, thread: Thread) => Effect.Effect<unknown, Error>;
   readonly discard: (
     project: Project,
@@ -288,7 +292,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     const id = ThreadId.make(randomUUID());
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
-        const tree = yield* restore(services.create(project, id)).pipe(
+        const tree = yield* restore(services.create(project, id, title)).pipe(
           Effect.mapError(workspaceError),
         );
         const thread: Thread = {

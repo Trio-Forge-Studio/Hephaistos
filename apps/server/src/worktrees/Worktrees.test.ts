@@ -35,7 +35,13 @@ function fixture() {
     createdAt: "",
     folder,
   };
-  return { dataDirectory, project, threadId: randomUUID(), prepare: () => Effect.void };
+  return {
+    dataDirectory,
+    project,
+    title: "Fix: Lobby / Doors?!",
+    threadId: randomUUID(),
+    prepare: () => Effect.void,
+  };
 }
 
 const run = Effect.runPromise;
@@ -51,7 +57,13 @@ it(
     writeFileSync(join(main, "game.txt"), "dirty");
     const [a, b] = await Promise.all([run(create(first)), run(create(second))]);
     expect(a.baseCommit).toBe(git(main, "rev-parse", "HEAD"));
-    expect(a.branch).not.toBe(b.branch);
+    expect([a.branch, b.branch].toSorted()).toEqual([
+      "hephaistos/fix-lobby-doors",
+      "hephaistos/fix-lobby-doors-2",
+    ]);
+    expect(git(a.folder, "branch", "--show-current")).toBe(a.branch);
+    expect(git(b.folder, "branch", "--show-current")).toBe(b.branch);
+    expect(a.folder).toBe(join(first.dataDirectory, "worktrees", first.threadId));
     writeFileSync(join(a.folder, "game.txt"), "thread");
     writeFileSync(join(a.folder, "new.txt"), "untracked");
     writeFileSync(join(a.folder, "ignored.txt"), "private");
@@ -86,6 +98,7 @@ it(
     expect(error).toBeInstanceOf(WorktreeError);
     expect(error.message).toBe("setup");
     const worktree = await run(create(owner));
+    expect(worktree.branch).toBe("hephaistos/fix-lobby-doors");
     expect(await run(Effect.flip(cleanup({ ...owner, worktree: { ...worktree } })))).toBeInstanceOf(
       WorktreeError,
     );
@@ -134,4 +147,38 @@ it("rejects path traversal before setup", gitTimeout, async () => {
   expect(await run(Effect.flip(create({ ...fixture(), threadId: "../game" })))).toBeInstanceOf(
     WorktreeError,
   );
+});
+
+it.each([
+  ["Ｎｕｌ", "thread-nul"],
+  ["Crème / 東京 🧱", "crème-東京"],
+  ["..@{ /\\~?:*[]^ 🧱", "thread"],
+])("checks out a usable branch for %s", gitTimeout, async (title, slug) => {
+  const tree = await run(create({ ...fixture(), title }));
+  expect(git(tree.folder, "branch", "--show-current")).toBe("hephaistos/" + slug);
+});
+
+it("preserves existing branches and accepts the original UUID checkout", gitTimeout, async () => {
+  const owner = fixture();
+  const repo = owner.project.folder;
+  const taken = "hephaistos/fix-lobby-doors";
+  git(repo, "branch", taken);
+  git(repo, "branch", taken + "-2/old");
+  const original = git(repo, "rev-parse", taken);
+  git(repo, "commit", "--allow-empty", "-m", "next");
+  const tree = await run(create(owner));
+  expect(tree.branch).toBe(taken + "-3");
+  expect(git(repo, "rev-parse", taken)).toBe(original);
+  const branch = "hephaistos/" + owner.threadId;
+  git(tree.folder, "branch", "-m", branch);
+  expect(await run(Effect.flip(verify({ ...owner, worktree: tree })))).toBeInstanceOf(
+    WorktreeError,
+  );
+  const worktree = { ...tree, branch };
+  expect(await run(verify({ ...owner, worktree }))).toEqual(worktree);
+  const foreign = "hephaistos/" + randomUUID();
+  git(tree.folder, "branch", "-m", foreign);
+  expect(
+    await run(Effect.flip(verify({ ...owner, worktree: { ...tree, branch: foreign } }))),
+  ).toBeInstanceOf(WorktreeError);
 });

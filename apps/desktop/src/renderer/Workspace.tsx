@@ -59,7 +59,7 @@ import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
 
 import { ProjectArtwork } from "./ProjectArtwork.tsx";
-import { threadAge, threadDays } from "./threadRows.ts";
+import { branchLabel, threadAge, threadDays } from "./threadRows.ts";
 import "./workspace.css";
 
 const noProfile = Atom.make(AsyncResult.initial<ProviderInfo>());
@@ -635,7 +635,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
           <div className="flex items-center gap-3 text-xs text-muted">
             <div className="thread-branch min-w-0" title={thread.branch + "\n" + thread.folder}>
               <GitBranch size={13} />
-              <span className="truncate">{thread.branch}</span>
+              <span className="truncate">{branchLabel(thread)}</span>
             </div>
             <ThreadUsage threadId={threadId} />
           </div>
