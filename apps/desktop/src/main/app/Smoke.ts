@@ -15,13 +15,14 @@ export class SmokeError extends Schema.TaggedError<SmokeError>()("SmokeError", {
 }
 
 const PageReport = Schema.Struct({
+  readyAt: Schema.Finite,
   title: Schema.String,
   appInfo: AppInfo,
   projectCount: Schema.Finite,
   text: Schema.String,
 });
 
-const readPage = (parent: string | undefined) => `(async () => {
+const readPage = (parent: string | undefined, reopen: boolean) => `(async () => {
   const waitFor = async (condition, timeout = 20000) => {
     if (condition()) return;
     await new Promise((resolve, reject) => {
@@ -42,6 +43,14 @@ const readPage = (parent: string | undefined) => `(async () => {
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
   await waitFor(() => find(switcher));
+  if (${reopen}) {
+    await waitFor(() => find(active)?.textContent === "Smoke Game" &&
+      find('[name="prompt"]')?.checkVisibility() && document.body.innerText.includes("Counter updates"));
+  } else {
+    await waitFor(() => find("h1")?.innerText === "Create your first game");
+  }
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const readyAt = Date.now();
   const windows = ${process.platform === "win32"};
   const checkCaption = (dialog) => {
     if (!windows) return;
@@ -172,7 +181,7 @@ const readPage = (parent: string | undefined) => `(async () => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
     setTimeout(resolve, 1000);
   });
-  return { title: document.title, appInfo, projectCount, text: document.body.innerText };
+  return { readyAt, title: document.title, appInfo, projectCount, text: document.body.innerText };
 })()`;
 
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */
@@ -186,10 +195,11 @@ export const run = Effect.fn("Smoke.run")(function* (
 
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
+  const mode = process.env["HEPHAISTOS_SMOKE_CREATE"];
   const page = yield* Effect.tryPromise({
     try: () =>
       window.webContents.executeJavaScript(
-        readPage(process.env["HEPHAISTOS_SMOKE_CREATE"] === "1" ? directory : undefined),
+        readPage(mode === "1" ? directory : undefined, mode === "reopen"),
         true,
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),

@@ -17,12 +17,14 @@ const create = process.argv.includes("--create");
 const TIMEOUT_MS = create ? 330_000 : 60_000;
 
 requireBundles();
+const electron = ensureElectron();
 const workDirectory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "hephaistos-smoke-"));
 const home = NodePath.join(workDirectory, "home");
 const reportPath = NodePath.join(workDirectory, "report.json");
 
 function launch(first: boolean) {
-  const child = NodeChildProcess.spawn(ensureElectron(), [desktopDirectory], {
+  const startedAt = Date.now();
+  const child = NodeChildProcess.spawn(electron, [desktopDirectory], {
     cwd: desktopDirectory,
     stdio: "inherit",
     env: electronEnvironment({
@@ -60,7 +62,8 @@ function launch(first: boolean) {
       }
       process.stdout.write(
         `smoke: window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
-          `SQLite ${info.sqliteVersion}, ${report.projectCount} projects\n`,
+          `SQLite ${info.sqliteVersion}, ${report.projectCount} projects, ` +
+          `${first ? "home" : "thread"} ready in ${report.readyAt - startedAt} ms\n`,
       );
       // A unit test proves nothing about the app if it ran on another Node.
       if (info.nodeVersion !== process.versions.node) {
