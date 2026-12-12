@@ -52,6 +52,15 @@
 }
 
 @layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-streaming] .reply-markdown > :not(button) {
+      transition: opacity 600ms ease-out;
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+
   .reply-markdown {
     @apply leading-relaxed wrap-anywhere;
     & > :not(:first-child, button),

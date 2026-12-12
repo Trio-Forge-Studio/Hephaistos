@@ -26,6 +26,8 @@ export type Run = (
 
 export const problem = (reason: string) => new ThreadError({ reason });
 
+const assistantBatchMs = 50;
+
 export function conversation(
   history: ReadonlyArray<Message>,
   previousSession?: string,
@@ -47,7 +49,7 @@ export function conversation(
     state = { ...state, ...patch };
     for (const publish of listeners) publish(state);
   };
-  const emit = (message: Omit<Message, "id">) => {
+  const publishMessage = (message: Omit<Message, "id">) => {
     const last = state.messages.at(-1);
     const messages =
       last?.kind === "assistant" && message.kind === "assistant"
@@ -57,6 +59,26 @@ export function conversation(
           })
         : [...state.messages, { ...message, id: randomUUID() }];
     update({ messages });
+  };
+
+  let pendingText = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    const text = pendingText;
+    pendingText = "";
+    publishMessage({ kind: "assistant", text });
+  };
+  const emit = (message: Omit<Message, "id">) => {
+    if (message.kind !== "assistant") {
+      flush();
+      publishMessage(message);
+    } else if (message.text) {
+      pendingText += message.text;
+      timer ??= setTimeout(flush, assistantBatchMs);
+    }
   };
 
   const watch = Stream.callback<Conversation>(
@@ -92,6 +114,7 @@ export function conversation(
     });
 
   const interrupt = Effect.sync(() => {
+    flush();
     if (active) Deferred.doneUnsafe(active, Effect.void);
     decide?.(false);
   });
@@ -110,6 +133,7 @@ export function conversation(
       if (active) return yield* problem("Wait for this turn to finish or stop it first.");
       const controller = Deferred.makeUnsafe<void>();
       active = controller;
+      const receiving = () => active === controller && !Deferred.isDoneUnsafe(controller);
       const promptId = yield* record.pipe(
         Effect.onError(() =>
           Effect.sync(() => {
@@ -124,12 +148,7 @@ export function conversation(
       });
       const ask = (request: Omit<Permission, "id">, signal?: AbortSignal) =>
         new Promise<boolean>((resolve) => {
-          if (
-            signal?.aborted ||
-            Deferred.isDoneUnsafe(controller) ||
-            active !== controller ||
-            decide
-          ) {
+          if (signal?.aborted || !receiving() || decide) {
             resolve(false);
             return;
           }
@@ -141,6 +160,7 @@ export function conversation(
             update({ permission: null });
             resolve(answer);
           };
+          flush();
           update({ permission: { ...request, id: randomUUID() } });
         });
       return yield* run({
@@ -148,7 +168,7 @@ export function conversation(
         prompt,
         sessionId,
         emit: (message) => {
-          if (active === controller && !Deferred.isDoneUnsafe(controller)) emit(message);
+          if (receiving()) emit(message);
         },
         ask,
       }).pipe(
@@ -167,8 +187,11 @@ export function conversation(
         Effect.raceFirst(Deferred.await(controller)),
         Effect.ensuring(
           Effect.gen(function* () {
+            flush();
             decide?.(false);
-            if (Deferred.isDoneUnsafe(controller)) emit({ kind: "notice", text: "Turn stopped." });
+            if (!Deferred.doneUnsafe(controller, Effect.void)) {
+              emit({ kind: "notice", text: "Turn stopped." });
+            }
             yield* save(state.messages.slice(offset), sessionId).pipe(
               Effect.catch((error) =>
                 Effect.sync(() => emit({ kind: "error", text: error.reason })),

@@ -4,9 +4,31 @@ import { assert, it } from "@effect/vitest";
 import { type Message, ProjectId, ThreadId } from "@hephaistos/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import { afterEach, beforeEach, vi } from "vitest";
 
-import { conversation, type Run } from "./Conversation.ts";
+import { conversation, problem, type Run } from "./Conversation.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const thread = {
+  id: ThreadId.make(randomUUID()),
+  projectId: ProjectId.make("game"),
+  provider: "claude",
+  title: "Test",
+  defaultModel: null,
+  folder: "game",
+  branch: "main",
+  baseCommit: "test",
+  createdAt: "today",
+} as const;
 
 it.effect(
   "each watcher receives only changes since its last pull, even across skipped updates",
@@ -25,17 +47,7 @@ it.effect(
 
       const started = yield* Deferred.make<Parameters<Run>[0]>();
       const turn = chat.runTurn(
-        {
-          id: ThreadId.make(randomUUID()),
-          projectId: ProjectId.make("game"),
-          provider: "claude",
-          title: "Test",
-          defaultModel: null,
-          folder: "game",
-          branch: "main",
-          baseCommit: "test",
-          createdAt: "today",
-        },
+        thread,
         "Hello",
         (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
         () => Effect.void,
@@ -44,6 +56,7 @@ it.effect(
       yield* Effect.forkScoped(turn);
       const { emit } = yield* Deferred.await(started);
       emit({ kind: "assistant", text: "One" });
+      vi.advanceTimersByTime(50);
       const [first] = yield* slow;
       assert.strictEqual(first.append, "");
       assert.deepStrictEqual(
@@ -52,6 +65,7 @@ it.effect(
       );
 
       emit({ kind: "assistant", text: " two" });
+      vi.advanceTimersByTime(50);
       const late = yield* Stream.toPull(chat.watch);
       const [snapshot] = yield* late;
       assert.strictEqual(snapshot.append, "");
@@ -60,6 +74,7 @@ it.effect(
 
       emit({ kind: "tool", text: "Edit" });
       emit({ kind: "assistant", text: "Done" });
+      vi.advanceTimersByTime(50);
       const [caughtUp] = yield* slow;
       assert.strictEqual(caughtUp.append, " two");
       assert.deepStrictEqual(
@@ -73,9 +88,88 @@ it.effect(
         ["Edit", "Done"],
       );
       emit({ kind: "assistant", text: " 🚀" });
+      vi.advanceTimersByTime(50);
       const [continued] = yield* slow;
       assert.strictEqual(continued.append, " 🚀");
       assert.deepStrictEqual(continued.messages, []);
       yield* chat.interrupt;
+    }),
+);
+
+it.effect("batches from the first chunk and flushes before a tool, permission or stop", () =>
+  Effect.gen(function* () {
+    const chat = conversation([]);
+    const snapshot = Stream.runHead(chat.watch).pipe(Effect.map(Option.getOrThrow));
+    const started = yield* Deferred.make<Parameters<Run>[0]>();
+    let saved: readonly Message[] = [];
+    const turn = yield* chat
+      .runTurn(
+        thread,
+        "Hello",
+        (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+        (messages) =>
+          Effect.sync(() => {
+            saved = messages;
+          }),
+        Effect.succeed("prompt-id"),
+      )
+      .pipe(Effect.forkScoped);
+    const { emit, ask } = yield* Deferred.await(started);
+    const append = (text: string) => emit({ kind: "assistant", text });
+    append("abc");
+    vi.advanceTimersByTime(49);
+    append("\nd");
+    assert.strictEqual((yield* snapshot).messages.length, 1);
+    vi.advanceTimersByTime(1);
+    assert.strictEqual((yield* snapshot).messages.at(-1)?.text, "abc\nd");
+    append("ef");
+    emit({ kind: "tool", text: "Read" });
+    assert.deepStrictEqual(
+      (yield* snapshot).messages.map((m) => m.text),
+      ["Hello", "abc\ndef", "Read"],
+    );
+    append("Need access");
+    const approval = ask({ tool: "Edit", description: "config" });
+    const pending = yield* snapshot;
+    assert.strictEqual(pending.messages.at(-1)?.text, "Need access");
+    assert.strictEqual(pending.permission?.tool, "Edit");
+    yield* chat.respond(pending.permission!.id, true);
+    assert.isTrue(yield* Effect.promise(() => approval));
+    append(" now");
+    yield* chat.interrupt;
+    append("ignored");
+    yield* Fiber.join(turn);
+    assert.deepStrictEqual(
+      saved.map((m) => m.text),
+      ["abc\ndef", "Read", "Need access now", "Turn stopped."],
+    );
+    assert.strictEqual(vi.getTimerCount(), 0);
+  }),
+);
+
+it.effect(
+  "saves the final partial batch on success and failure without leaking into the next turn",
+  () =>
+    Effect.gen(function* () {
+      const chat = conversation([]);
+      const replies: string[][] = [];
+      for (const fail of [false, true]) {
+        yield* chat.runTurn(
+          { ...thread, provider: "codex" },
+          "Hello",
+          ({ emit }) => {
+            emit({ kind: "assistant", text: "Partial" });
+            emit({ kind: "assistant", text: " reply" });
+            return fail ? Effect.fail(problem("Failed")) : Effect.succeed("session");
+          },
+          (messages) =>
+            Effect.sync(() => {
+              replies.push(messages.map((m) => m.text));
+            }),
+          Effect.succeed(randomUUID()),
+        );
+        assert.strictEqual(vi.getTimerCount(), 0);
+      }
+      assert.deepStrictEqual(replies, [["Partial reply"], ["Partial reply", "Failed"]]);
     }),
 );
