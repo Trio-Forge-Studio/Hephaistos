@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 
 export const desktopDirectory = NodePath.resolve(import.meta.dirname, "..");
 export const repositoryRoot = NodePath.resolve(desktopDirectory, "..", "..");
+export const windowsOutput = NodePath.join(repositoryRoot, "out/windows");
 export const serverDirectory = NodePath.join(repositoryRoot, "apps/server");
 export const serverBundle = NodePath.join(serverDirectory, "dist/server.cjs");
 export const mainBundle = NodePath.join(desktopDirectory, "dist-electron", "main.cjs");

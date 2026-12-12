@@ -35,7 +35,7 @@ Hephaistos is a desktop hub where coding agents build a Roblox game and check th
 
 ## Architecture
 
-The distribution target is one installer for the desktop app and local server. Today the launchers run these builds from the workspace. The desktop app owns the local server's lifetime.
+The [Windows x64 installer](../README.md#build-and-release-the-installer) ships the desktop app and local server together. The desktop app owns the local server's lifetime.
 
 | Path                     | Responsibility                                                                                                   |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------- |

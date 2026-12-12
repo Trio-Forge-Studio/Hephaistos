@@ -4,7 +4,13 @@ Hephaistos is a Windows desktop hub for building Roblox games with coding agents
 
 M0 is in progress. One managed Studio can run at a time. The desktop and server have passed the live edit and sync check. A real staging upload still needs human approval.
 
-## Run it
+## Install on Windows x64
+
+Download `Hephaistos-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.com/Trio-Forge-Studio/Hephaistos/releases). The installer and app are unsigned, so Windows may show an unknown publisher warning. Setup installs Hephaistos for your Windows account.
+
+Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Hephaistos keeps your projects and the profile in `%APPDATA%\Hephaistos`.
+
+## Run from source
 
 Install Git and [Vite+](https://viteplus.dev) on Windows x64. Run these commands from the repository root.
 
@@ -13,7 +19,7 @@ vp install
 vp run dev
 ```
 
-Sign in to Claude Code for agent turns. Install Roblox Studio and sign in before opening a managed session. The hub provisions the pinned game tools on first use.
+Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned game tools on first use.
 
 | Shortcut                  | Action                  |
 | ------------------------- | ----------------------- |
@@ -32,6 +38,19 @@ Open a thread and use **Request review** after committing the game changes. Ente
 | [`docs/spec.md`](docs/spec.md)               | What the hub does, its architecture, the stack, the roadmap, and what selling it would need             |
 | [`docs/lessons.md`](docs/lessons.md)         | What the first Hephaistos proved about Studio, ree, the compiler, the playtest verdict and the template |
 | [`docs/vibestarter.md`](docs/vibestarter.md) | What Vibestarter 4.6.0 does, the bar Hephaistos must clear                                              |
+
+## Build and release the installer
+
+Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Hephaistos-Setup-X.Y.Z-x64.exe` and tests the unpacked app with a temporary profile. Run `vp run smoke:packaged --create` to check project creation and restart.
+
+To publish, set `version` in [apps/desktop/package.json](apps/desktop/package.json) and merge the change. Tag that commit with the matching version and push the tag. For example, for version `0.1.0`, run these commands on the merged commit.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Hephaistos. It publishes the tested installer to GitHub Releases after the installed app passes its smoke test.
 
 ## Contributing
 

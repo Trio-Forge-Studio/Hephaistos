@@ -1,6 +1,6 @@
 {
   "name": "@hephaistos/desktop",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -36,6 +36,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "electron": "catalog:",
+    "electron-builder": "catalog:",
     "oxc-transform-react": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",
