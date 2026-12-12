@@ -12,6 +12,7 @@ import {
 import { connect } from "@hephaistos/contracts/client";
 import { Diagnostics } from "@hephaistos/contracts/diagnostics";
 import * as Schema from "effect/Schema";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -20,7 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 
 import * as Server from "./Server.ts";
 
-const startAt = (directory?: string) =>
+const startAt = (directory?: string, verify: Effect.Effect<void> = Effect.void) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = directory ?? (yield* fs.makeTempDirectoryScoped());
@@ -45,12 +46,17 @@ const startAt = (directory?: string) =>
                     baseCommit: "test",
                   }),
                 rename: (_, _thread, title, save) => save(title),
-                verify: () => Effect.void,
+                verify: () => verify,
                 discard: () => Effect.void,
                 generateTitle: (provider, name, prompt, model) =>
                   Effect.succeed([provider, model, name, prompt].filter(Boolean).join(" ")),
-                run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
+                run: ({ emit, ask, sessionId, thread, model, effort, fast, onSession, prompt }) =>
                   Effect.promise(async () => {
+                    if (prompt === "Interrupt this") {
+                      onSession?.("accepted-session");
+                      emit({ kind: "tool", text: "Started" });
+                      return new Promise<never>(() => {});
+                    }
                     emit({ kind: "tool", text: "Edit" });
                     emit({
                       kind: "assistant",
@@ -81,6 +87,64 @@ const startAt = (directory?: string) =>
   });
 
 const start = startAt();
+
+it.live(
+  "a clean server restart waits for model sync and resumes Claude with a fresh approval",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const enabled = { enabled: true, hidden: [], custom: [] };
+      const settings = { providers: { claude: enabled, codex: enabled } };
+      const threadId = yield* Effect.gen(function* () {
+        const client = yield* connect(yield* startAt(home));
+        yield* client.setAgentModels(settings);
+        const project = yield* client.createProject({ name: "Restart", parentFolder: home });
+        const { id } = yield* client.startThread({
+          projectId: project.id,
+          provider: "claude",
+          model: "fixture",
+          prompt: "Interrupt this",
+        });
+        yield* client.watchThread({ threadId: id }).pipe(
+          Stream.filter((s) => s.messages.some((m) => m.text === "Started")),
+          Stream.runHead,
+        );
+        return id;
+      }).pipe(Effect.scoped);
+      const verified = yield* Deferred.make<void>();
+      const client = yield* connect(yield* startAt(home, Deferred.await(verified)));
+      const read = client.watchThread({ threadId }).pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.map((rows) => rows[0]!),
+      );
+      assert.isFalse((yield* read).running);
+      yield* client.setAgentModels(settings);
+      yield* client.setAgentModels(settings);
+      yield* Deferred.succeed(verified, undefined);
+      const [pending] = yield* client.watchThread({ threadId }).pipe(
+        Stream.filter((s) => !!s.permission),
+        Stream.take(1),
+        Stream.runCollect,
+      );
+      assert.isDefined(pending);
+      assert.deepStrictEqual(
+        pending.messages.map((m) => m.text),
+        [
+          "Interrupt this",
+          "Started",
+          "Turn stopped.",
+          "Continuing after the server restarted.",
+          "Edit",
+          "accepted-session",
+        ],
+      );
+      yield* client.respond({ threadId, requestId: pending.permission!.id, allow: true });
+      const done = yield* read.pipe(Effect.repeat({ until: (s) => !s.running }));
+      assert.isTrue(done.messages.some((m) => m.text === "accepted-session turn"));
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
 
 it.live("records startup and correlates WebSocket RPC calls with service spans", () =>
   Effect.gen(function* () {

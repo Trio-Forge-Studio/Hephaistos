@@ -37,6 +37,344 @@ const services: Services = {
 const snapshot = <A, E>(stream: Stream.Stream<A, E>) =>
   stream.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
 
+type LiveTurn = Parameters<Services["run"]>[0];
+
+const interruptedThread = (
+  beforeShutdown?: (
+    input: LiveTurn,
+    hub: Effect.Success<ReturnType<typeof make>>,
+  ) => Effect.Effect<unknown, Error>,
+  accepted = true,
+) =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<LiveTurn>();
+    const hub = yield* make({
+      ...services,
+      generateTitle: () => Effect.succeed("Restart"),
+      run: (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+    });
+    const thread = yield* hub.startThread({
+      projectId,
+      provider: "codex",
+      prompt: "Original request",
+      mode: "review",
+      model: "selected",
+      effort: "high",
+      fast: true,
+    });
+    const input = yield* Deferred.await(started);
+    if (accepted) input.onSession?.("native");
+    input.emit({ kind: "assistant", text: "partial" });
+    if (beforeShutdown) yield* beforeShutdown(input, hub);
+    return thread.id;
+  }).pipe(Effect.scoped);
+
+it.effect(
+  "continues an accepted first turn once with its partial output, session and options",
+  () =>
+    Effect.gen(function* () {
+      const db = yield* game;
+      const threadId = yield* interruptedThread();
+      const calls: LiveTurn[] = [];
+      const started = yield* Deferred.make<void>();
+      let verified = 0;
+      const reopen = () =>
+        make({
+          ...services,
+          verify: () =>
+            Effect.sync(() => {
+              verified++;
+            }),
+          run: (input) =>
+            Effect.sync(() => {
+              calls.push(input);
+              Deferred.doneUnsafe(started, Effect.void);
+              input.onSession?.("native");
+            }).pipe(Effect.andThen(Effect.never)),
+        });
+      yield* Effect.gen(function* () {
+        const hub = yield* reopen();
+        assert.lengthOf(calls, 0);
+        yield* hub.syncRestarts(true);
+        yield* hub.syncRestarts(true);
+        yield* Deferred.await(started);
+        assert.lengthOf(calls, 1);
+        const input = calls[0]!;
+        assert.strictEqual(input.sessionId, "native");
+        assert.strictEqual(input.mode, "review");
+        assert.strictEqual(input.model, "selected");
+        assert.strictEqual(input.effort, "high");
+        assert.isTrue(input.fast);
+        assert.include(input.prompt, "already took effect");
+        assert.notInclude(input.prompt, "Original request");
+        assert.strictEqual(verified, 1);
+        const chat = yield* snapshot(hub.watchThread({ threadId }));
+        assert.deepStrictEqual(
+          chat.messages.map((m) => m.text),
+          [
+            "Original request",
+            "partial",
+            "Turn stopped.",
+            "Continuing after the server restarted.",
+          ],
+        );
+        yield* hub.interrupt({ threadId });
+      }).pipe(Effect.scoped);
+      const again = yield* reopen();
+      yield* again.syncRestarts(true);
+      assert.lengthOf(calls, 1);
+      const rows = yield* db.select().from(turns);
+      assert.lengthOf(rows, 2);
+      assert.strictEqual(rows[1]?.restartOf, rows[0]?.id);
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect("allows another clean restart but limits a chain to three in five minutes", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const threadId = yield* interruptedThread();
+    const calls: LiveTurn[] = [];
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      yield* Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const hub = yield* make({
+          ...services,
+          run: (input) => {
+            calls.push(input);
+            input.onSession?.("native");
+            return Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never));
+          },
+        });
+        yield* hub.syncRestarts(true);
+        assert.strictEqual((yield* snapshot(hub.watchThread({ threadId }))).running, attempt <= 3);
+        if (attempt <= 3) yield* Deferred.await(started);
+        assert.lengthOf(calls, Math.min(attempt, 3));
+      }).pipe(Effect.scoped);
+    }
+    assert.isTrue(calls.every((input) => input.sessionId === "native"));
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a parent's Stop keeps its delegated child from restarting", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const child = yield* Effect.gen(function* () {
+      const started = yield* Deferred.make<LiveTurn>();
+      const hub = yield* make({
+        ...services,
+        generateTitle: () => Effect.succeed("Child"),
+        run: (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+      });
+      const parent = yield* hub.createThread({ projectId, title: "Parent" });
+      const task = yield* hub.agents.launch(
+        { projectId, prompt: "Task", provider: "claude" },
+        { senderThreadId: parent.id, parentThreadId: parent.id },
+      );
+      (yield* Deferred.await(started)).onSession?.("child");
+      yield* hub.interrupt({ threadId: parent.id });
+      return task;
+    }).pipe(Effect.scoped);
+    const hub = yield* make(services);
+    yield* hub.syncRestarts(true);
+    const chat = yield* snapshot(hub.watchThread({ threadId: child.id }));
+    assert.isFalse(chat.running);
+    assert.deepStrictEqual(
+      chat.messages.map((m) => m.text),
+      ["Task", "Turn stopped."],
+    );
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("never resumes stopped, blocked, failed, settled, disabled or unaccepted work", () =>
+  Effect.gen(function* () {
+    const db = yield* game;
+    yield* interruptedThread((_, hub) => hub.syncRestarts(false));
+    yield* interruptedThread(undefined, false);
+    yield* interruptedThread((input, hub) => hub.interrupt({ threadId: input.thread.id }));
+    yield* interruptedThread((input) =>
+      Effect.sync(() => {
+        void input.ask({ tool: "Edit", description: "pending" });
+      }),
+    );
+    yield* interruptedThread((input) =>
+      Effect.sync(() => input.emit({ kind: "error", text: "failed" })),
+    );
+    yield* interruptedThread((input) => Effect.sync(() => input.onSettled?.()));
+    const threadId = yield* interruptedThread();
+    yield* db
+      .insert(turns)
+      .values({ id: randomUUID(), threadId, prompt: "crash", sessionId: "old", createdAt: "0" });
+    let attempts = 0;
+    const hub = yield* make(services, () => {
+      attempts++;
+      return false;
+    });
+    yield* hub.syncRestarts(true);
+    assert.strictEqual(attempts, 1);
+    const again = yield* make(services);
+    yield* again.syncRestarts(true);
+    assert.lengthOf(yield* db.select().from(turns), 8);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "continues the active child, drops queued messages and wakes its parent exactly once",
+  () =>
+    Effect.gen(function* () {
+      yield* game;
+      const { parent: owner, child: delegate } = yield* Effect.gen(function* () {
+        const started = yield* Deferred.make<LiveTurn>();
+        const hub = yield* make({
+          ...services,
+          generateTitle: () => Effect.succeed("Child"),
+          run: (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+        });
+        const parent = yield* hub.createThread({ projectId, title: "Parent" });
+        const child = yield* hub.agents.launch(
+          { projectId, prompt: "Task", provider: "claude" },
+          { senderThreadId: parent.id, parentThreadId: parent.id },
+        );
+        (yield* Deferred.await(started)).onSession?.("child");
+        assert.strictEqual(
+          yield* hub.agents.sendFromThread(projectId, parent.id, child.id, "Do not replay"),
+          "queued",
+        );
+        return { parent, child };
+      }).pipe(Effect.scoped);
+      const calls: LiveTurn[] = [];
+      const notified = yield* Deferred.make<void>();
+      const hub = yield* make({
+        ...services,
+        run: (input) =>
+          Effect.sync(() => {
+            calls.push(input);
+            input.emit({ kind: "assistant", text: "Child result" });
+            if (input.thread.id === owner.id) Deferred.doneUnsafe(notified, Effect.void);
+            return "session";
+          }),
+      });
+      yield* hub.syncRestarts(true);
+      yield* Deferred.await(notified);
+      assert.deepStrictEqual(
+        calls.map((c) => c.thread.id),
+        [delegate.id, owner.id],
+      );
+      assert.strictEqual(calls[0]?.sessionId, "child");
+      assert.include(calls[1]!.prompt, "Child result");
+      assert.deepStrictEqual(yield* hub.agents.taskStatus(projectId, owner.id, delegate.id), {
+        status: "completed",
+        result: "Child result",
+      });
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "continues an accepted parent notification without sending the child's report twice",
+  () =>
+    Effect.gen(function* () {
+      yield* game;
+      const parent = yield* Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const hub = yield* make({
+          ...services,
+          generateTitle: () => Effect.succeed("Child"),
+          run: (input) => {
+            if (input.thread.parentThreadId) {
+              input.emit({ kind: "assistant", text: "Child result" });
+              return Effect.succeed("child");
+            }
+            input.onSession?.("reading-report");
+            return Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never));
+          },
+        });
+        const owner = yield* hub.createThread({ projectId, title: "Parent" });
+        yield* hub.agents.launch(
+          { projectId, prompt: "Task", provider: "claude" },
+          { senderThreadId: owner.id, parentThreadId: owner.id },
+        );
+        yield* Deferred.await(started);
+        return owner;
+      }).pipe(Effect.scoped);
+      const hub = yield* make({
+        ...services,
+        run: ({ emit, sessionId }) => {
+          emit({ kind: "assistant", text: "Resumed " + sessionId });
+          return Effect.succeed(sessionId);
+        },
+      });
+      yield* hub.syncRestarts(true);
+      const watch = hub.watchThread({ threadId: parent.id });
+      yield* snapshot(watch.pipe(Stream.filter((s) => !s.running)));
+      const chat = yield* snapshot(watch);
+      assert.lengthOf(
+        chat.messages.filter((m) => m.text.includes("Child result")),
+        1,
+      );
+      assert.strictEqual(chat.messages.at(-1)?.text, "Resumed reading-report");
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect("a resumed parent sees its active child before it can send more work", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const { parentId, childId } = yield* Effect.gen(function* () {
+      const started = yield* Queue.unbounded<string>();
+      const hub = yield* make({
+        ...services,
+        generateTitle: () => Effect.succeed("Child"),
+        run: ({ onSession, thread }) => {
+          onSession?.(thread.id);
+          return Queue.offer(started, thread.id).pipe(Effect.andThen(Effect.never));
+        },
+      });
+      const parent = yield* hub.createThread({ projectId, title: "Parent" });
+      yield* hub.sendMessage({ threadId: parent.id, prompt: "Coordinate" });
+      assert.strictEqual(yield* Queue.take(started), parent.id);
+      const child = yield* hub.agents.launch(
+        { projectId, prompt: "Task", provider: "codex" },
+        { senderThreadId: parent.id, parentThreadId: parent.id },
+      );
+      assert.strictEqual(yield* Queue.take(started), child.id);
+      return { parentId: parent.id, childId: child.id };
+    }).pipe(Effect.scoped);
+    const delivery = yield* Deferred.make<string>();
+    const hub: Effect.Success<ReturnType<typeof make>> = yield* make({
+      ...services,
+      run: ({ thread }) =>
+        thread.id === parentId
+          ? hub.agents.sendFromThread(projectId, parentId, childId, "Next step").pipe(
+              Effect.flatMap((status) => Deferred.succeed(delivery, status)),
+              Effect.andThen(Effect.never),
+            )
+          : Effect.never,
+    });
+    yield* hub.syncRestarts(true);
+    assert.strictEqual(yield* Deferred.await(delivery), "queued");
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("an opt-out, failed verification or disabled model consumes the pending restart", () =>
+  Effect.gen(function* () {
+    const db = yield* game;
+    yield* interruptedThread();
+    const disabled = yield* make(services);
+    yield* disabled.syncRestarts(false);
+    yield* disabled.syncRestarts(true);
+    yield* interruptedThread();
+    const unverified = yield* make({
+      ...services,
+      verify: () => Effect.fail(new ThreadError({ reason: "Worktree changed" })),
+    });
+    yield* unverified.syncRestarts(true);
+    yield* interruptedThread();
+    const hidden = yield* make(services, () => false);
+    yield* hidden.syncRestarts(true);
+    const next = yield* make(services);
+    yield* next.syncRestarts(true);
+    assert.lengthOf(yield* db.select().from(turns), 3);
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect("the first prompt starts immediately and the title updates once during the turn", () =>
   Effect.gen(function* () {
     yield* game;

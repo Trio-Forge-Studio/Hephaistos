@@ -1,4 +1,5 @@
 import type { TurnOptions } from "@hephaistos/contracts";
+import { isNotNull } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
   index,
@@ -6,6 +7,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
 export const projects = sqliteTable("projects", {
@@ -73,9 +75,15 @@ export const turns = sqliteTable(
     options: text({ mode: "json" }).$type<TurnOptions>(),
     createdAt: text().notNull(),
     sessionId: text(),
+    restart: text({ enum: ["pending", "delegated"] }),
+    restartOf: text().references((): AnySQLiteColumn => turns.id),
     result: text(),
   },
-  (table) => [index("turns_thread_created").on(table.threadId, table.createdAt)],
+  (table) => [
+    index("turns_thread_created").on(table.threadId, table.createdAt),
+    uniqueIndex("turns_restart_source").on(table.restartOf).where(isNotNull(table.restartOf)),
+    uniqueIndex("turns_pending_restart").on(table.threadId).where(isNotNull(table.restart)),
+  ],
 );
 
 export const publications = sqliteTable(

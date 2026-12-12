@@ -214,6 +214,14 @@ it("approves only the requested call and denies foreign MCP tools and failed app
   expect(decisions).toEqual(["allow", "deny", "deny", "deny"]);
 });
 
+it("does not report a session on initialization alone", async () => {
+  const { input, events } = fixture(async function* () {
+    yield { type: "system", subtype: "init", session_id: "unaccepted" };
+  });
+  await expect(Effect.runPromise(run(input))).rejects.toThrow();
+  expect(events).toEqual([]);
+});
+
 it("cancels a pending approval and ignores late events", async () => {
   const decisions: unknown[] = [];
   const { input, controller, close, events } = fixture(async function* ({

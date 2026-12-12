@@ -17,9 +17,14 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-export type Prompt = { readonly prompt: string; readonly senderThreadId?: ThreadId };
+export type Prompt = {
+  readonly prompt: string;
+  readonly restart?: boolean;
+  readonly senderThreadId?: ThreadId;
+};
 
-export function promptMessage(id: string, { prompt, senderThreadId }: Prompt): Message {
+export function promptMessage(id: string, { prompt, senderThreadId, restart }: Prompt): Message {
+  if (restart) return { id, kind: "notice", text: "Continuing after the server restarted." };
   return { id, kind: "user", text: prompt, ...(senderThreadId && { senderThreadId }) };
 }
 
@@ -28,6 +33,8 @@ export type Run = (
     Prompt & {
       readonly thread: Thread;
       readonly sessionId: string | undefined;
+      readonly onSession?: (id: string) => void;
+      readonly onSettled?: () => void;
       readonly emit: (message: Omit<Message, "id">) => void;
       readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
     },
@@ -142,6 +149,7 @@ export function conversation(
     save: (
       messages: ReadonlyArray<Message>,
       sessionId: string | undefined,
+      resumable: boolean,
     ) => Effect.Effect<void, ThreadError>,
     record: Effect.Effect<string, ThreadError>,
     queued?: () => void,
@@ -171,6 +179,7 @@ export function conversation(
         running: true,
         messages: [...state.messages, promptMessage(promptId, input)],
       });
+      let phase: "starting" | "running" | "settled" | "interrupted" = "starting";
       const ask = (request: Omit<Permission, "id">, signal?: AbortSignal) =>
         new Promise<boolean>((resolve) => {
           if (signal?.aborted || !receiving() || decide) {
@@ -194,6 +203,15 @@ export function conversation(
               thread,
               ...input,
               sessionId,
+              onSession: (id) => {
+                if (receiving() && id.trim()) {
+                  sessionId = id;
+                  if (phase === "starting") phase = "running";
+                }
+              },
+              onSettled: () => {
+                phase = "settled";
+              },
               emit: (message) => {
                 if (receiving()) emit(message);
               },
@@ -207,15 +225,22 @@ export function conversation(
         Effect.tap((id) =>
           Effect.sync(() => {
             if (id) sessionId = id;
+            phase = "settled";
           }),
         ),
         Effect.catch((error) =>
           Effect.sync(() => {
+            phase = "settled";
             if (!Deferred.isDoneUnsafe(controller)) emit({ kind: "error", text: error.message });
           }),
         ),
         Effect.raceFirst(Deferred.await(controller)),
-        Effect.onInterrupt(() => Deferred.succeed(controller, undefined)),
+        Effect.onInterrupt(() =>
+          Effect.sync(() => {
+            if (phase === "running" && receiving() && !decide) phase = "interrupted";
+            Deferred.doneUnsafe(controller, Effect.void);
+          }),
+        ),
         Effect.ensuring(
           Effect.gen(function* () {
             flush();
@@ -223,7 +248,12 @@ export function conversation(
             if (!Deferred.doneUnsafe(controller, Effect.void)) {
               emit({ kind: "notice", text: "Turn stopped." });
             }
-            yield* save(state.messages.slice(offset), sessionId).pipe(
+            const messages = state.messages.slice(offset);
+            yield* save(
+              messages,
+              sessionId,
+              phase === "interrupted" && !messages.some((m) => m.kind === "error"),
+            ).pipe(
               Effect.catch((error) =>
                 Effect.sync(() => emit({ kind: "error", text: error.reason })),
               ),

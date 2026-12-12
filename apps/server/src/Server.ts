@@ -55,6 +55,7 @@ export const layer = (
       const approvals = yield* Approvals.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
       const catalog = Providers.agentCatalog();
+      const lifetime = yield* Effect.scope;
       const orchestrator = Orchestrator.make(catalog);
       const services =
         injected.threads ??
@@ -63,15 +64,24 @@ export const layer = (
           [...studio.tools, approvals.tool, ...orchestrator.tools],
           memory,
         ).pipe(Effect.orDie));
-      const { verified, getProject, agents, ...threads } = yield* Threads.make(
+      const { verified, getProject, agents, syncRestarts, ...threads } = yield* Threads.make(
         services,
         catalog.allows,
+        approvals.pendingThreads,
       );
       yield* orchestrator.bind(agents);
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
-        setAgentModels: catalog.setAgentModels,
+        setAgentModels: (input) =>
+          catalog
+            .setAgentModels(input)
+            .pipe(
+              Effect.andThen(
+                syncRestarts(input.continueAfterRestart ?? true).pipe(Effect.forkIn(lifetime)),
+              ),
+              Effect.asVoid,
+            ),
         watchMemory: ({ projectId }) =>
           Stream.unwrap(
             getProject(projectId).pipe(

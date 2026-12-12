@@ -209,7 +209,17 @@ export const make = Effect.fn("Approvals.make")(function* (
       gate.withPermits(1),
       Effect.catch((error) => Effect.succeed(failed(error.message))),
     );
-  return { watch, request: (thread: Thread) => request(thread, undefined), decline, accept, tool };
+  const pendingThreads = SubscriptionRef.get(pending).pipe(
+    Effect.map((reviews) => new Set(reviews.keys())),
+  );
+  return {
+    pendingThreads,
+    watch,
+    request: (thread: Thread) => request(thread, undefined),
+    decline,
+    accept,
+    tool,
+  };
 });
 
 type Verify = (id: ThreadId) => Effect.Effect<Thread, Error>;

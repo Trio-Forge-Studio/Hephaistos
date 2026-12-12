@@ -69,6 +69,12 @@ function fixture() {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+it("does not report a session until Codex accepts the prompt", async () => {
+  const { run, events } = fixture();
+  await expect(run([...startup.slice(0, -1), { id: 3, error: {} }])).rejects.toThrow("rejected");
+  expect(events).toEqual([]);
+});
+
 it("binds tools to the active turn and streams without replaying the completed item", async () => {
   const { events, sent, ask, fetch, run } = fixture();
   const call = notify("item/tool/call", { tool: "build", arguments: {} });
