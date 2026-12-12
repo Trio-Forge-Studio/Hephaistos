@@ -552,8 +552,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     }
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates");
     const branch = find('[aria-label="Conversation"] .thread-branch');
-    if (!branch?.checkVisibility() || !branch.innerText.startsWith("hephaistos/show-the-player"))
-      throw new Error("Expected a branch from the first prompt, got " + branch?.innerText);
+    if (!branch?.checkVisibility() || branch.innerText !== "hephaistos/counter-updates")
+      throw new Error("Expected a branch from the generated title, got " + branch?.innerText);
     if (find('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
     if (!parent && prompt().value !== "Unsent draft") throw new Error("Lost the thread draft");
     if(!find('[aria-label="Codex model"]')||!composerEffort())throw new Error("Missing Codex thread controls");

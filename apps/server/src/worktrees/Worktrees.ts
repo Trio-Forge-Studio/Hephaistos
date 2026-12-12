@@ -8,6 +8,7 @@ import { log } from "@hephaistos/contracts/diagnostics";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 export class WorktreeError extends Schema.TaggedError<WorktreeError>()("WorktreeError", {
   message: Schema.String,
@@ -148,11 +149,25 @@ export const cleanup = Effect.fn("Worktrees.cleanup")(function* (input: Existing
   return yield* Effect.asVoid(git(repo, "update-ref", "-d", `refs/heads/${branch}`, baseCommit));
 });
 
-const createBranch = Effect.fnUntraced(function* (repo: string, title: string, baseCommit: string) {
+const branchLocks = new Map<Project["id"], Semaphore.Semaphore>();
+function branchLock(project: Project) {
+  let lock = branchLocks.get(project.id);
+  if (!lock) {
+    lock = Semaphore.makeUnsafe(1);
+    branchLocks.set(project.id, lock);
+  }
+  return lock.withPermits(1);
+}
+
+const nameBranch = Effect.fnUntraced(function* (
+  repo: string,
+  title: string,
+  claim: (branch: string) => Effect.Effect<unknown, WorktreeError>,
+) {
   const stem = "hephaistos/" + worktreeSlug(title);
   for (let number = 1; ; number++) {
     const branch = number === 1 ? stem : stem + "-" + number;
-    const result = yield* Effect.result(git(repo, "branch", "--no-track", branch, baseCommit));
+    const result = yield* Effect.result(claim(branch));
     if (Result.isSuccess(result)) return branch;
     const taken = yield* git(
       repo,
@@ -164,6 +179,25 @@ const createBranch = Effect.fnUntraced(function* (repo: string, title: string, b
     if (!taken) return yield* result.failure;
   }
 });
+
+export const rename = Effect.fn("Worktrees.rename")(
+  function* (input: Existing, title: string, save: (branch: string) => Effect.Effect<void, Error>) {
+    const { folder, branch } = yield* verify(input);
+    const next = yield* nameBranch(folder, title, (name) =>
+      name === branch ? Effect.void : git(folder, "branch", "-m", branch, name),
+    );
+    if (next === branch) return yield* save(branch);
+    return yield* save(next).pipe(
+      Effect.onError(() =>
+        git(folder, "branch", "-m", next, branch).pipe(
+          Effect.catch(() => log("worktree.renameRollbackFailed")),
+        ),
+      ),
+    );
+  },
+  Effect.uninterruptible,
+  (action, input) => branchLock(input.project)(action),
+);
 
 export const create = Effect.fn("Worktrees.create")(function* (
   input: Owner & {
@@ -179,7 +213,10 @@ export const create = Effect.fn("Worktrees.create")(function* (
     Effect.gen(function* () {
       yield* io(() => mkdir(folder));
       const removeFolder = io(() => rmdir(folder));
-      const branch = yield* createBranch(repo, input.title, baseCommit).pipe(
+      const branch = yield* nameBranch(repo, input.title, (name) =>
+        git(repo, "branch", "--no-track", name, baseCommit),
+      ).pipe(
+        branchLock(input.project),
         Effect.onError(() => removeFolder.pipe(Effect.ignore)),
       );
       yield* git(repo, "worktree", "add", folder, branch).pipe(

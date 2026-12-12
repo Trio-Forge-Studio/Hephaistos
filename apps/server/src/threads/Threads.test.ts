@@ -28,6 +28,7 @@ const game = Effect.gen(function* () {
 
 const services: Services = {
   create: (_, id, title) => Effect.succeed({ folder: id, branch: title, baseCommit: "base" }),
+  rename: (_, _thread, title, save) => save(title),
   verify: () => Effect.void,
   discard: () => Effect.void,
   generateTitle: () => Effect.die("Unexpected title request"),
@@ -63,7 +64,7 @@ it.effect("the first prompt starts immediately and the title updates once during
       model: "selected",
     });
     const threadId = first.id;
-    assert.strictEqual(first.branch, first.title);
+    assert.strictEqual(first.branch, "thread");
     assert.strictEqual(
       first.title,
       "Change the counter to show how many shells each player has collected…",
@@ -81,7 +82,7 @@ it.effect("the first prompt starts immediately and the title updates once during
       [prompt, "selected"],
     );
     yield* Deferred.succeed(title, "  Counter\nupdates ");
-    const renamed = [{ ...first, title: "Counter updates" }];
+    const renamed = [{ ...first, title: "Counter updates", branch: "Counter updates" }];
     assert.deepStrictEqual(yield* Queue.take(snapshots), renamed);
     const idle = watch.pipe(
       Stream.filter((state) => !state.running),
@@ -186,6 +187,7 @@ it.effect("a failed title request keeps a short fallback and the complete first 
     const prompt = "Make " + "🧱".repeat(100);
     const first = yield* service.startThread({ projectId, provider: "codex", prompt });
     yield* Deferred.await(failed);
+    assert.strictEqual(first.branch, "thread");
     assert.strictEqual(first.title, "Make " + "🧱".repeat(66) + "…");
     assert.deepStrictEqual(yield* snapshot(service.watchThreads({ projectId })), [first]);
     const watch = service.watchThread({ threadId: first.id });

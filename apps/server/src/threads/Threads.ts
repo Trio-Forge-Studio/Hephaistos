@@ -19,6 +19,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 
@@ -35,6 +36,12 @@ export interface Services {
     id: ThreadId,
     title: string,
   ) => Effect.Effect<Workspace, Error>;
+  readonly rename: (
+    project: Project,
+    thread: Thread,
+    title: string,
+    save: (branch: string) => Effect.Effect<void, Error>,
+  ) => Effect.Effect<void, Error>;
   readonly verify: (project: Project, thread: Thread) => Effect.Effect<unknown, Error>;
   readonly discard: (
     project: Project,
@@ -200,19 +207,28 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     );
   });
   const chats = yield* RcMap.make({ lookup: loadChat });
+  const branchLocks = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
+  const withBranch = <A, E>(id: ThreadId, action: Effect.Effect<A, E>) =>
+    RcMap.get(branchLocks, id).pipe(
+      Effect.flatMap((lock) => lock.withPermits(1)(action)),
+      Effect.scoped,
+    );
 
-  const verified = Effect.fn("Threads.verified")(function* (threadId: ThreadId) {
-    const [row] = yield* database
-      .select({ thread: threads, project: projects })
-      .from(threads)
-      .innerJoin(projects, eq(threads.projectId, projects.id))
-      .where(eq(threads.id, threadId))
-      .pipe(Effect.mapError(storageError));
-    if (!row) return yield* problem("This thread no longer exists.");
-    const { thread, project } = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
-    yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
-    return thread;
-  });
+  const verified = Effect.fn("Threads.verified")(
+    function* (threadId: ThreadId) {
+      const [row] = yield* database
+        .select({ thread: threads, project: projects })
+        .from(threads)
+        .innerJoin(projects, eq(threads.projectId, projects.id))
+        .where(eq(threads.id, threadId))
+        .pipe(Effect.mapError(storageError));
+      if (!row) return yield* problem("This thread no longer exists.");
+      const { thread, project } = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
+      yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
+      return thread;
+    },
+    (action, threadId) => withBranch(threadId, action),
+  );
   const submit = Effect.fn("Threads.submit")(function* (
     thread: Thread,
     { prompt, ...options }: TurnInput,
@@ -275,8 +291,17 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
       .generateTitle(thread.provider, project.name, prompt)
       .pipe(Effect.timeout("30 seconds"));
     const title = shortTitle(result);
-    if (!title || title === thread.title || title === "New thread") return;
-    yield* database.update(threads).set({ title }).where(eq(threads.id, thread.id));
+    if (!title || title === "New thread") return;
+    const save = (branch: string) =>
+      database
+        .update(threads)
+        .set({ title, branch })
+        .where(eq(threads.id, thread.id))
+        .pipe(Effect.asVoid, Effect.mapError(storageError));
+    yield* withBranch(
+      thread.id,
+      services.rename(project, thread, title, save).pipe(Effect.catch(() => save(thread.branch))),
+    );
     yield* PubSub.publish(changes, thread.projectId);
   });
 
@@ -292,7 +317,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
     const id = ThreadId.make(randomUUID());
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
-        const tree = yield* restore(services.create(project, id, title)).pipe(
+        const tree = yield* restore(services.create(project, id, first ? "thread" : title)).pipe(
           Effect.mapError(workspaceError),
         );
         const thread: Thread = {
