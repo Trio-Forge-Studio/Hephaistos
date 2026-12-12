@@ -4,6 +4,7 @@ import {
   type Conversation,
   type Message,
   type Permission,
+  type ProjectId,
   type Thread,
   type ThreadActivity,
   type ThreadId,
@@ -16,6 +17,13 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+
+import { outcome } from "./Delegation.ts";
+
+export type Activity = {
+  projectId: ProjectId;
+  status: keyof ThreadActivity["projects"][ProjectId];
+};
 
 export type Prompt = {
   readonly prompt: string;
@@ -49,7 +57,7 @@ export function conversation(
   previousSession?: string,
   before: string | null = null,
   earlierUsage?: Conversation["earlierUsage"],
-  onActivity?: (status: ThreadActivity[ThreadId] | undefined) => void,
+  onActivity?: (activity: Activity | undefined) => void,
 ) {
   let sessionId = previousSession;
   let state: Conversation = {
@@ -64,8 +72,6 @@ export function conversation(
   const listeners = new Set<(state: Conversation) => void>();
   const update = (patch: Partial<Conversation>) => {
     state = { ...state, ...patch };
-    if ("running" in patch || "permission" in patch)
-      onActivity?.(state.permission ? "waiting" : state.running ? "working" : undefined);
     for (const publish of listeners) publish(state);
   };
   const publishMessage = (message: Omit<Message, "id">) => {
@@ -175,7 +181,12 @@ export function conversation(
       if (previous && submitted !== generation) Deferred.doneUnsafe(controller, Effect.void);
       const receiving = () => active === controller && !Deferred.isDoneUnsafe(controller);
       const offset = state.messages.length + 1;
-      update({
+      const updateTurn = (patch: Partial<Conversation>, idle?: "done") => {
+        update(patch);
+        const status = state.permission ? "waiting" : state.running ? "working" : idle;
+        onActivity?.(status && { projectId: thread.projectId, status });
+      };
+      updateTurn({
         running: true,
         messages: [...state.messages, promptMessage(promptId, input)],
       });
@@ -191,11 +202,11 @@ export function conversation(
           decide = (answer) => {
             signal?.removeEventListener("abort", cancel);
             decide = undefined;
-            update({ permission: null });
+            updateTurn({ permission: null });
             resolve(answer);
           };
           flush();
-          update({ permission: { ...request, id: randomUUID() } });
+          updateTurn({ permission: { ...request, id: randomUUID() } });
         });
       const execute = Effect.suspend(() =>
         receiving()
@@ -249,19 +260,23 @@ export function conversation(
               emit({ kind: "notice", text: "Turn stopped." });
             }
             const messages = state.messages.slice(offset);
-            yield* save(
+            const completed = yield* save(
               messages,
               sessionId,
               phase === "interrupted" && !messages.some((m) => m.kind === "error"),
             ).pipe(
-              Effect.catch((error) =>
-                Effect.sync(() => emit({ kind: "error", text: error.reason })),
-              ),
+              Effect.match({
+                onFailure: (error) => {
+                  emit({ kind: "error", text: error.reason });
+                  return false;
+                },
+                onSuccess: () => phase === "settled" && outcome(messages).status === "completed",
+              }),
             );
             active = undefined;
             if (tail === done) {
               tail = undefined;
-              update({ running: false });
+              updateTurn({ running: false }, completed ? "done" : undefined);
             }
             Deferred.doneUnsafe(done, Effect.void);
           }),

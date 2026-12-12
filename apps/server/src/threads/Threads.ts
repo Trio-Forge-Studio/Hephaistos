@@ -32,7 +32,7 @@ import * as Struct from "effect/Struct";
 
 import { Database } from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
-import { conversation, problem, promptMessage, type Run } from "./Conversation.ts";
+import { conversation, problem, promptMessage, type Activity, type Run } from "./Conversation.ts";
 import { completionPrompt, delegations, outcome, type Task } from "./Delegation.ts";
 
 type Restart = {
@@ -128,14 +128,28 @@ export const make = Effect.fn("Threads.make")(function* (
   }, Effect.mapError(storageError));
   const lifetime = yield* Effect.scope;
   const changes = yield* PubSub.unbounded<ProjectId>();
-  const activity: Map<ThreadId, ThreadActivity[ThreadId]> = new Map();
+  const activity = new Map<ThreadId, Activity>();
+  const activeStatus = (id: ThreadId) => {
+    const status = activity.get(id)?.status;
+    return status === "done" ? undefined : status;
+  };
   const updates = yield* PubSub.sliding<void>(1);
   const watchThreadActivity = Stream.unwrap(
     Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(updates);
       return Stream.fromSubscription(subscription).pipe(
         Stream.prepend([undefined]),
-        Stream.map(() => Object.fromEntries(activity)),
+        Stream.map((): ThreadActivity => {
+          const active: Record<ThreadId, ThreadActivity["threads"][ThreadId]> = {};
+          const counts = new Map<ProjectId, Record<Activity["status"], number>>();
+          for (const [id, { projectId, status }] of activity) {
+            if (status !== "done") active[id] = status;
+            const totals = counts.get(projectId) ?? { working: 0, done: 0, waiting: 0 };
+            totals[status]++;
+            counts.set(projectId, totals);
+          }
+          return { threads: active, projects: Object.fromEntries(counts) };
+        }),
       );
     }),
   );
@@ -255,8 +269,8 @@ export const make = Effect.fn("Threads.make")(function* (
       last?.session ?? undefined,
       before,
       before ? yield* earlierUsage(id, before) : undefined,
-      (status) => {
-        if (status) activity.set(id, status);
+      (entry) => {
+        if (entry) activity.set(id, entry);
         else activity.delete(id);
         PubSub.publishUnsafe(updates, undefined);
       },
@@ -298,7 +312,7 @@ export const make = Effect.fn("Threads.make")(function* (
     Effect.gen(function* () {
       if (!Exit.isSuccess(exit)) return;
       blockedAtShutdown = new Set(yield* pendingReviews);
-      for (const [id, status] of activity) {
+      for (const [id, { status }] of activity) {
         if (status === "waiting") blockedAtShutdown.add(id);
       }
     }),
@@ -688,7 +702,7 @@ export const make = Effect.fn("Threads.make")(function* (
       provider,
       parentThreadId: parentThreadId ?? null,
       initialModel: initialOptions?.model ?? null,
-      status: activity.get(id) ?? "idle",
+      status: activeStatus(id) ?? "idle",
     }));
   });
   const taskStatus = Effect.fn("Threads.taskStatus")(function* (
@@ -712,7 +726,7 @@ export const make = Effect.fn("Threads.make")(function* (
       .pipe(Effect.mapError(storageError));
     if (!task) return yield* problem("No delegated task with that ID belongs to this thread.");
     if (task.result === null || task.taskState === "waiting")
-      return { status: tasks.has(child) ? (activity.get(child) ?? "working") : "interrupted" };
+      return { status: tasks.has(child) ? (activeStatus(child) ?? "working") : "interrupted" };
     return outcome(yield* decodeTurn(task.result).pipe(Effect.mapError(storageError)));
   });
   const respond = ({

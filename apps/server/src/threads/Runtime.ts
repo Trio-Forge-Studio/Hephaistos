@@ -50,11 +50,12 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         Effect.succeed(
           provider === "claude" && model === "smoke-claude" ? "Counter updates" : "Project default",
         ),
-      run: ({ emit, thread, sessionId, onSession }) =>
+      run: ({ ask, emit, thread, sessionId, onSession }) =>
         Effect.gen(function* () {
           if (thread.provider === "claude") {
             if (smoke === "1") {
               onSession?.("smoke-session");
+              yield* Effect.promise(() => ask({ tool: "Read", description: "Read counter code" }));
               emit({ kind: "assistant", text: "Planning counter" });
               return yield* Effect.never;
             }

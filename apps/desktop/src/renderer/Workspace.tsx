@@ -268,7 +268,7 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
 
 function ThreadIcon({ thread }: { readonly thread: Thread }) {
   const status = useAtomValue(threadActivityAtom, (state) =>
-    AsyncResult.isSuccess(state) ? state.value[thread.id] : undefined,
+    AsyncResult.isSuccess(state) ? state.value.threads[thread.id] : undefined,
   );
   if (status === "waiting") return <CirclePause size={14} aria-label="Waiting for permission" />;
   if (status === "working")

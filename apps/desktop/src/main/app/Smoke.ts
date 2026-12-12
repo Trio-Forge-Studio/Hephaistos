@@ -72,6 +72,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   };
   const tabs = '[aria-label="Open projects"] [role="tab"]';
   const active = tabs + '[aria-selected="true"]';
+  const projectName = () => find(active + " .truncate")?.textContent;
+  const agentCount = label => find(active + ' [aria-label="1 agent ' + label + '"]')?.checkVisibility();
   const modal = '[role="dialog"]';
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
@@ -82,7 +84,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const firstMessage = "Show the player a counter when they join.";
   await waitFor(() => find(switcher));
   if (${reopen}) {
-    await waitFor(() => find(active)?.textContent === "Renamed Game" &&
+    await waitFor(() => projectName() === "Renamed Game" &&
       prompt()?.checkVisibility() && find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
       find('[role="log"]')?.textContent.includes("Counter ready"));
     await waitFor(() => find(artwork));
@@ -93,6 +95,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     find('button[title="Open parent thread · Project default"]').click();
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Project default" &&
       find('[role="log"]')?.textContent.includes("Plan complete") && !find('[aria-label="Stop"]'));
+    await waitFor(() => agentCount("done this session") && !agentCount("running"));
     const plan = find('[role="log"]').textContent;
     for (const text of ["Plan the counter.", "Planning counter", "Plan complete"]) {
       if (plan.split(text).length !== 2) throw new Error("Missing or repeated after restart: " + text);
@@ -302,7 +305,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const status = text => [...document.querySelectorAll('[role="status"]')].find(
       node => node.checkVisibility() && node.innerText.includes(text)
     );
-    const opened = () => find(active)?.textContent === "Smoke Game";
+    const opened = () => projectName() === "Smoke Game";
     const ready = () => status("Smoke Game is ready");
     form.requestSubmit();
     await waitForCreation(() => !find(modal) && (opened() || status("Preparing Smoke Game…")));
@@ -372,7 +375,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const chosen = ' svg.lucide-ferris-wheel[stroke="#40e2aa"]';
     await waitFor(() => find(preview + chosen));
     await saveIcon();
-    await waitFor(() => find(active + chosen) && find(active).textContent === "Renamed Game");
+    await waitFor(() => find(active + chosen) && projectName() === "Renamed Game");
     await openIcons();
     if (find(custom).value !== "#40e2aa") throw new Error("The custom color was not restored");
     buttonWithText("Emoji").click();
@@ -409,7 +412,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => find(modal + ' [aria-label="Default model"]').textContent.includes("smoke-claude"));
     await closeDialog();
   }
-  const game = find(active)?.textContent;
+  const game = projectName();
   if (game) {
     if (game !== "Renamed Game") throw new Error("The project name was not saved");
     await find(active + " img").decode();
@@ -483,7 +486,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (!find(option).textContent.includes(game)) throw new Error("Wrong name in project picker");
     await find(option + " img").decode();
     find(option).click();
-    await waitFor(() => !find(modal) && find(active)?.textContent === game && find('[role="tabpanel"]'));
+    await waitFor(() => !find(modal) && projectName() === game && find('[role="tabpanel"]'));
     if (document.querySelectorAll(tabs).length !== 1) throw new Error("Duplicate project tabs");
   } else {
     find(modal + ' button[aria-label="Close"]').click();
@@ -522,6 +525,13 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
         if (newline.defaultPrevented || prompt()?.value !== message || prompt().disabled || prompt().readOnly)
           throw new Error("Shift+Enter did not leave the draft editable");
         prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        if (running) {
+          const allow = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Allow once" && !b.disabled);
+          await waitFor(allow, 120000);
+          await waitFor(() => agentCount("waiting for permission") && !agentCount("running"));
+          allow().click();
+          await waitFor(() => agentCount("running") && !agentCount("waiting for permission"));
+        }
         await waitFor(() => find('[role="alert"]') ||
           (find('[role="log"]')?.textContent.includes(running ? "Planning counter" : "Counter ready") &&
           !!find('[aria-label="Stop"]') === running &&
@@ -594,6 +604,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       buttonWithText("Review only").click();
       await checkReviewSettings();
       await sendFirst(firstMessage, "Counter updates");
+      await waitFor(() => agentCount("running") && agentCount("done this session"));
     }
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates");
     const branch = find('[aria-label="Conversation"] .thread-branch');
