@@ -1,13 +1,14 @@
 import { FolderClosed, type icons } from "lucide-react";
-import { DynamicIcon, iconNames } from "lucide-react/dynamic";
+import { dynamicIconImports } from "lucide-react/dynamic";
+import { lazy, Suspense } from "react";
 
-const symbols = new Map(
-  iconNames.map((id) => [
+const symbols = Object.fromEntries(
+  Object.entries(dynamicIconImports).map(([id, load]) => [
     id
       .split("-")
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(""),
-    id,
+    lazy(load),
   ]),
 );
 const suggested = [
@@ -62,7 +63,7 @@ const suggested = [
   "WandSparkles",
   "Earth",
 ] satisfies (keyof typeof icons)[];
-const names = Array.from(new Set([...suggested, ...symbols.keys()]));
+const names = Array.from(new Set([...suggested, ...Object.keys(symbols)]));
 
 export function searchIcons(query: string) {
   const term = query.toLowerCase().replace(/[\s_-]/g, "");
@@ -82,7 +83,12 @@ export default function LucideMark({
   size: number;
   color: string;
 }) {
-  const id = symbols.get(name);
-  if (!id) return <FolderClosed aria-hidden size={size} color={color} />;
-  return <DynamicIcon key={id} name={id} aria-hidden size={size} color={color} />;
+  const Icon = symbols[name] ?? FolderClosed;
+  return (
+    <Suspense
+      fallback={<span aria-hidden className="shrink-0" style={{ width: size, height: size }} />}
+    >
+      <Icon aria-hidden size={size} color={color} />
+    </Suspense>
+  );
 }

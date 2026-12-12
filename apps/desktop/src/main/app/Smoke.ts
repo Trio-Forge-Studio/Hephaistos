@@ -187,14 +187,28 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await waitFor(() => !buttonWithText("Save icon"));
     };
     await openIcons();
+    const preview = modal + ' [aria-live="polite"]';
+    for (const symbol of ["Shield", "Rocket", "Shield"]) {
+      const tile = 'button[aria-label="' + symbol + '"]';
+      await waitFor(() => find(tile + " svg"));
+      find(tile).click();
+      await waitFor(() => find(preview)?.textContent === symbol);
+      if (!find(preview + ' svg.lucide-' + symbol.toLowerCase()))
+        throw new Error("Missing icon when the preview label changed to " + symbol);
+    }
     fill(find('[aria-label="Search all Lucide icons"]'), "ferris wheel");
     await waitFor(() => find('button[aria-label="FerrisWheel"] svg'));
     find('button[aria-label="Violet"]').click();
     find('button[aria-label="FerrisWheel"]').click();
+    await waitFor(() => find(preview + ' svg.lucide-ferris-wheel[stroke="#8b5cf6"]'));
+    const custom = 'input[aria-label="Custom color"]';
+    fill(find(custom), "#40e2aa");
+    const chosen = ' svg.lucide-ferris-wheel[stroke="#40e2aa"]';
+    await waitFor(() => find(preview + chosen));
     await saveIcon();
-    const violet = active + ' svg.lucide-ferris-wheel[stroke="#8b5cf6"]';
-    await waitFor(() => find(violet) && find(active).textContent === "Renamed Game");
+    await waitFor(() => find(active + chosen) && find(active).textContent === "Renamed Game");
     await openIcons();
+    if (find(custom).value !== "#40e2aa") throw new Error("The custom color was not restored");
     buttonWithText("Emoji").click();
     const paste = 'input[placeholder="Paste an emoji"]';
     await waitFor(() => find(paste));
@@ -204,7 +218,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     buttonWithText("🚀").click();
     buttonWithText("Cancel").click();
     await waitFor(() => !buttonWithText("Save icon"));
-    if (!find(violet)) throw new Error("Cancel changed the project icon");
+    if (!find(active + chosen)) throw new Error("Cancel changed the project icon");
     await openIcons();
     buttonWithText("Emoji").click();
     await waitFor(() => find(paste));

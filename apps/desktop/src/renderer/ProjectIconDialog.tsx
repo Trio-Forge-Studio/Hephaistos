@@ -74,8 +74,9 @@ export default function ProjectIconDialog({
   const [tab, setTab] = useState<"Icons" | "Emoji">(icon.kind === "emoji" ? "Emoji" : "Icons");
   const [name, setName] = useState(icon.kind === "lucide" ? icon.name : "FolderClosed");
   const [color, setColor] = useState(
-    icon.kind === "lucide" && icon.color ? icon.color : colors.Blue,
+    icon.kind === "lucide" && icon.color ? icon.color.toLowerCase() : colors.Blue,
   );
+  const customColor = !Object.values(colors).includes(color);
   const [emoji, setEmoji] = useState(icon.kind === "emoji" ? icon.value : "");
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
@@ -133,6 +134,27 @@ export default function ProjectIconDialog({
                     />
                   </button>
                 ))}
+                <label
+                  title={customColor ? "Custom color " + color : "Custom color"}
+                  className="relative grid size-[30px] place-items-center rounded-full focus-within:outline-2 focus-within:outline-ember"
+                >
+                  <span
+                    className={
+                      "size-4 rounded-full " +
+                      (customColor
+                        ? "outline outline-offset-[3px] outline-ink"
+                        : "bg-[conic-gradient(#f43f5e,#facc15,#4ade80,#22d3ee,#3b82f6,#d946ef,#f43f5e)]")
+                    }
+                    style={{ backgroundColor: customColor ? color : undefined }}
+                  />
+                  <input
+                    type="color"
+                    aria-label="Custom color"
+                    className="absolute inset-0 m-0 size-full cursor-pointer p-0 opacity-0"
+                    value={color}
+                    onChange={(event) => setColor(event.target.value)}
+                  />
+                </label>
               </div>
               <div className="relative my-3">
                 <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
