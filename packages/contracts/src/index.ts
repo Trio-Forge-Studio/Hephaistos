@@ -6,41 +6,18 @@ import { Rpc, RpcGroup } from "effect/rpc";
 export const ProjectId = Schema.String.pipe(Schema.brand("ProjectId"));
 export type ProjectId = typeof ProjectId.Type;
 
-export const projectSymbols = [
-  "Box",
-  "Gamepad2",
-  "Rocket",
-  "Castle",
-  "Crown",
-  "Trophy",
-  "Gem",
-  "Coins",
-  "Flame",
-  "Zap",
-  "Star",
-  "Heart",
-  "Leaf",
-  "Trees",
-  "Mountain",
-  "Moon",
-  "Sun",
-  "Snowflake",
-  "Cat",
-  "Fish",
-  "Bird",
-  "Ghost",
-  "Bot",
-  "Bug",
-  "Puzzle",
-  "Dice5",
-  "Car",
-  "Flag",
-  "Target",
-  "WandSparkles",
-] as const;
+export const ProjectEmoji = Schema.String.check(
+  Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
+);
+
 export const ProjectIcon = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("automatic") }),
-  Schema.Struct({ kind: Schema.Literal("lucide"), name: Schema.Literals(projectSymbols) }),
+  Schema.Struct({ kind: Schema.Literal("emoji"), value: ProjectEmoji }),
+  Schema.Struct({
+    kind: Schema.Literal("lucide"),
+    name: Schema.String.check(Schema.isPattern(/^[A-Z][A-Za-z0-9]{0,79}$/)),
+    color: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^#[a-fA-F0-9]{6}$/))),
+  }),
   Schema.Struct({
     kind: Schema.Literal("logo"),
     src: Schema.String.check(

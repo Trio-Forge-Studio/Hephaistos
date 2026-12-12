@@ -153,7 +153,7 @@ it.live("keeps the game folder and snapshots settings only for new threads", () 
     assert.strictEqual(first.defaultModel, null);
     const settings = {
       name: "Renamed",
-      icon: { kind: "lucide", name: "Rocket" },
+      icon: { kind: "lucide", name: "FerrisWheel", color: "#8b5cf6" },
       defaultModel: "sonnet",
     } as const;
     yield* client.updateProject({ projectId, settings: { name: settings.name } });
@@ -162,6 +162,9 @@ it.live("keeps the game folder and snapshots settings only for new threads", () 
     assert.deepStrictEqual(yield* client.listProjects(), [{ ...project, ...settings }]);
     const next = yield* client.createThread({ projectId, title: "Next" });
     assert.strictEqual(next.defaultModel, "sonnet");
+    const emoji = { kind: "emoji", value: "👩🏽‍💻" } as const;
+    yield* client.updateProject({ projectId, settings: { icon: emoji } });
+    assert.deepStrictEqual((yield* client.listProjects())[0]?.icon, emoji);
     const logo = {
       kind: "logo",
       src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAnSURBVHhe7cEBDQAAAMKg909tDjegAAAAAAAAAAAAAAAAAAAAgHcDQEAAAVkKewwAAAAASUVORK5CYII=",
@@ -192,7 +195,15 @@ it.live("keeps the game folder and snapshots settings only for new threads", () 
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 
-it("rejects invalid names, model IDs, unlisted symbols, external logos and oversized images", () => {
+it("accepts a single emoji including flags, skin tones and joined sequences", () => {
+  const valid = Schema.is(ProjectIcon);
+  for (const value of ["🚀", "🇧🇴", "☁️", "⚙", "👍🏾", "🧑‍🚀", "1️⃣", "👨‍👩‍👧‍👦"])
+    assert.isTrue(valid({ kind: "emoji", value }));
+  for (const value of ["", "A", "1", "🇧", "🚀✨", "hello 👋", "🐱‍🐶"])
+    assert.isFalse(valid({ kind: "emoji", value }));
+});
+
+it("rejects invalid names, model IDs, icon data, external logos and oversized images", () => {
   for (const settings of [
     { name: "" },
     { name: "   " },
@@ -202,7 +213,9 @@ it("rejects invalid names, model IDs, unlisted symbols, external logos and overs
   ])
     assert.isFalse(Schema.is(ProjectSettings)(settings));
   const valid = Schema.is(ProjectIcon);
-  assert.isFalse(valid({ kind: "lucide", name: "unknown" }));
+  assert.isTrue(valid({ kind: "lucide", name: "Rocket" }));
+  assert.isFalse(valid({ kind: "lucide", name: "../unknown" }));
+  assert.isFalse(valid({ kind: "lucide", name: "Box", color: "url(https://example.com)" }));
   for (const src of [
     "https://example.com/image.png",
     "data:image/svg+xml;base64,AAAA",

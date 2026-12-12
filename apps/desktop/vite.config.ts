@@ -32,6 +32,32 @@ export default defineConfig({
   base: "./",
   plugins: [react({ compiler: { logDiagnostics: true } }), tailwindcss(), contentSecurityPolicy()],
   server: { host: "127.0.0.1", port: 5183 },
-  build: { outDir: "dist", emptyOutDir: true },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "lucide-shared",
+              test: /lucide-react\/dist\/esm\/icons\//,
+              minShareCount: 2,
+              includeDependenciesRecursively: false,
+              priority: 1,
+            },
+            {
+              debugName: "lucide-catalog",
+              test: /lucide-react\/dist\/esm\/icons\//,
+              includeDependenciesRecursively: false,
+              name(id) {
+                return "lucide-" + id.split("/").at(-1)?.charAt(0);
+              },
+            },
+          ],
+        },
+      },
+    },
+  },
   pack,
 });

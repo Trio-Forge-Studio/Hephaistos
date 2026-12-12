@@ -1,109 +1,42 @@
 import type { Project } from "@hephaistos/contracts";
-import {
-  Box,
-  Gamepad2,
-  Rocket,
-  Castle,
-  Crown,
-  Trophy,
-  Gem,
-  Coins,
-  Flame,
-  Zap,
-  Star,
-  Heart,
-  Leaf,
-  Trees,
-  Mountain,
-  Moon,
-  Sun,
-  Snowflake,
-  Cat,
-  Fish,
-  Bird,
-  Ghost,
-  Bot,
-  Bug,
-  Puzzle,
-  Dice5,
-  Car,
-  Flag,
-  Target,
-  WandSparkles,
-} from "lucide-react";
+import { FolderClosed } from "lucide-react";
+import { lazy, Suspense } from "react";
 
-export const symbols = {
-  Box,
-  Gamepad2,
-  Rocket,
-  Castle,
-  Crown,
-  Trophy,
-  Gem,
-  Coins,
-  Flame,
-  Zap,
-  Star,
-  Heart,
-  Leaf,
-  Trees,
-  Mountain,
-  Moon,
-  Sun,
-  Snowflake,
-  Cat,
-  Fish,
-  Bird,
-  Ghost,
-  Bot,
-  Bug,
-  Puzzle,
-  Dice5,
-  Car,
-  Flag,
-  Target,
-  WandSparkles,
-};
-
-const colors = [
-  "#7c3aed",
-  "#be185d",
-  "#c2410c",
-  "#15803d",
-  "#0e7490",
-  "#2563eb",
-  "#a16207",
-  "#dc2626",
-];
+const LucideMark = lazy(() => import("./LucideMark.tsx"));
 
 export function ProjectMark({
-  project: { id, name, icon },
+  project: { icon },
   size = 16,
   active = false,
 }: {
-  project: Pick<Project, "id" | "name" | "icon">;
+  project: Pick<Project, "icon">;
   size?: number;
   active?: boolean;
 }) {
-  if (icon.kind === "lucide") {
-    const Icon = symbols[icon.name];
-    return <Icon aria-hidden size={size} className={active ? "text-ember" : undefined} />;
-  }
   if (icon.kind === "logo")
     return <img alt="" src={icon.src} width={size} height={size} className="shrink-0 rounded-sm" />;
-  const initial = name.match(/[\p{L}\p{N}]/u)?.[0] ?? Array.from(name.trim())[0] ?? "?";
+  if (icon.kind === "emoji")
+    return (
+      <span
+        aria-hidden
+        className="grid shrink-0 place-items-center leading-none"
+        style={{ width: size, height: size, fontSize: size }}
+      >
+        {icon.value}
+      </span>
+    );
+
+  const folder = (
+    <FolderClosed aria-hidden size={size} className={active ? "text-ember" : undefined} />
+  );
+  if (icon.kind === "automatic") return folder;
   return (
-    <span
-      aria-hidden
-      className="grid shrink-0 place-items-center rounded-[4px] font-semibold leading-none text-white"
-      style={{
-        width: size,
-        height: size,
-        fontSize: Math.round(size * 0.62),
-        backgroundColor: colors[id.charCodeAt(0) % colors.length],
-      }}
-    >
-      {initial.toLocaleUpperCase()}
-    </span>
+    <Suspense fallback={folder}>
+      <LucideMark
+        name={icon.name}
+        size={size}
+        color={icon.color ?? (active ? "var(--color-ember)" : "currentColor")}
+      />
+    </Suspense>
   );
 }

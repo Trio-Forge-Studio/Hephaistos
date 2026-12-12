@@ -1,22 +1,18 @@
-import { Popover } from "@base-ui/react/popover";
+import { Dialog } from "@base-ui/react/dialog";
 import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
-import {
-  ProjectIcon,
-  projectSymbols,
-  projectNameLimit,
-  type Project,
-  type ProjectId,
-} from "@hephaistos/contracts";
+import { ProjectIcon, projectNameLimit, type Project, type ProjectId } from "@hephaistos/contracts";
 
 import * as Schema from "effect/Schema";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
-import { useState, useRef } from "react";
+import { lazy, Suspense, useState, useRef } from "react";
 import { projectsAtom, projectUpdates } from "./atoms.ts";
 import { visibleModels } from "./modelPreferences.ts";
 import { usePreferences } from "./providers.ts";
-import { ProjectMark, symbols } from "./ProjectMark.tsx";
+import { ProjectMark } from "./ProjectMark.tsx";
 import { Select } from "./ui/select.tsx";
+
+const ProjectIconDialog = lazy(() => import("./ProjectIconDialog.tsx"));
 
 async function logo(file: File): Promise<ProjectIcon> {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024)
@@ -193,44 +189,26 @@ function IconPicker({
         <strong>Project icon</strong>
         <p>
           {icon.kind === "automatic"
-            ? "Automatic"
+            ? "Default folder"
             : icon.kind === "logo"
               ? "Imported logo"
-              : icon.name}
+              : icon.kind === "emoji"
+                ? "Emoji"
+                : icon.name}
         </p>
       </div>
       <div className="flex items-center gap-2">
         <ProjectMark project={project} size={24} active />
-        <Popover.Root open={open} onOpenChange={setOpen}>
-          <Popover.Trigger className="secondary" disabled={importing}>
+        <Dialog.Root open={open} onOpenChange={setOpen}>
+          <Dialog.Trigger className="secondary" disabled={importing}>
             Choose icon
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Positioner align="end" sideOffset={6} className="z-50">
-              <Popover.Popup className="grid w-72 grid-cols-6 gap-1 rounded-lg border border-edge bg-panel p-2 text-ink shadow-xl outline-none">
-                <Popover.Title className="sr-only">Project icon</Popover.Title>
-                {projectSymbols.map((symbol) => {
-                  const Mark = symbols[symbol];
-                  return (
-                    <button
-                      key={symbol}
-                      className="icon size-10 aria-pressed:bg-raised aria-pressed:text-ember"
-                      aria-label={symbol}
-                      title={symbol}
-                      aria-pressed={icon.kind === "lucide" && icon.name === symbol}
-                      onClick={() => {
-                        setOpen(false);
-                        void save({ kind: "lucide", name: symbol });
-                      }}
-                    >
-                      <Mark size={18} />
-                    </button>
-                  );
-                })}
-              </Popover.Popup>
-            </Popover.Positioner>
-          </Popover.Portal>
-        </Popover.Root>
+          </Dialog.Trigger>
+          {open && (
+            <Suspense fallback={null}>
+              <ProjectIconDialog icon={icon} save={save} close={() => setOpen(false)} />
+            </Suspense>
+          )}
+        </Dialog.Root>
         <button className="secondary" disabled={importing} onClick={() => file.current?.click()}>
           Choose file
         </button>
