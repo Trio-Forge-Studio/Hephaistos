@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
-import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   ModelId,
   ProviderError,
@@ -108,6 +108,8 @@ async function claude(
     Schema.fromJsonString(Schema.Struct({ loggedIn: Schema.Boolean })),
   )(auth.stdout);
   if (!status.loggedIn) return { ...base, version, status: "signedOut" };
+  const { query } = await import("@anthropic-ai/claude-agent-sdk");
+  signal.throwIfAborted();
   const controller = new AbortController();
   const stop = () => controller.abort();
   signal.addEventListener("abort", stop, { once: true });
