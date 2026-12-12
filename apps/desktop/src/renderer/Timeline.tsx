@@ -9,19 +9,18 @@ import type {
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  Check,
   ChevronDown,
   CircleAlert,
   CircleCheck,
-  Copy,
   FilePenLine,
   Files,
   Info,
   Wrench,
 } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { conversationAtom, readHistoryAtom } from "./atoms.ts";
+import { MarkdownReply } from "./MarkdownReply.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { activityTitle, messageRows, type StandaloneMessage } from "./threadRows.ts";
 import { usageLabel } from "./threadUsage.ts";
@@ -34,39 +33,6 @@ function Author({ provider, name }: AuthorProps) {
       <ProviderMark id={provider} size={16} />
       {name}
     </div>
-  );
-}
-
-function CopyReply({ text }: { readonly text: string }) {
-  const [status, setStatus] = useState<"copied" | "failed">();
-  useEffect(() => {
-    if (!status) return undefined;
-    const timer = window.setTimeout(() => setStatus(undefined), 2000);
-    return () => window.clearTimeout(timer);
-  }, [status]);
-  const label =
-    status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy response";
-  return (
-    <button
-      className="icon"
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={() =>
-        void navigator.clipboard.writeText(text).then(
-          () => setStatus("copied"),
-          () => setStatus("failed"),
-        )
-      }
-    >
-      {status === "copied" ? (
-        <Check size={14} />
-      ) : status === "failed" ? (
-        <CircleAlert size={14} />
-      ) : (
-        <Copy size={14} />
-      )}
-    </button>
   );
 }
 
@@ -115,26 +81,20 @@ function Activity({ events, ...author }: AuthorProps & { readonly events: readon
   );
 }
 
-function Reply({ text, ...author }: AuthorProps & { readonly text: string }) {
-  const parts = [];
-  let start = 0;
-  for (const match of text.matchAll(/```[\w.+#-]*\r?\n([\s\S]*?)```|`([^`\n]+)`/g)) {
-    parts.push(text.slice(start, match.index));
-    parts.push(
-      <code className={match[1] !== undefined ? "thread-code" : undefined} key={match.index}>
-        {match[1] ?? match[2]}
-      </code>,
-    );
-    start = match.index + match[0].length;
-  }
+function Reply({
+  text,
+  streaming = false,
+  animate = false,
+  ...author
+}: AuthorProps & {
+  readonly text: string;
+  readonly streaming?: boolean;
+  readonly animate?: boolean;
+}) {
   return (
-    <div data-message className="thread-reply">
+    <div data-message data-streaming={animate ? "" : undefined} className="thread-reply">
       <Author {...author} />
-      <p>
-        {parts}
-        {text.slice(start)}
-      </p>
-      <CopyReply text={text} />
+      <MarkdownReply text={text} streaming={streaming} />
     </div>
   );
 }
@@ -251,6 +211,7 @@ export function Timeline({
   const [failed, setFailed] = useState(false);
   const before = older ? older.before : conversation?.before;
   const latest = messages?.at(-1);
+  const [messageAtOpen] = useState(latest);
   const [start, setStart] = useState(() => Math.max(0, (messages?.length ?? 0) - historyPage));
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -337,7 +298,14 @@ export function Timeline({
               end={latest.kind === "assistant" ? messages.length - 1 : messages.length}
             />
             {latest.kind === "assistant" && (
-              <Reply provider={provider} name={name} key={latest.id} text={latest.text} />
+              <Reply
+                provider={provider}
+                name={name}
+                key={latest.id}
+                text={latest.text}
+                streaming={working}
+                animate={working && latest !== messageAtOpen}
+              />
             )}
           </>
         ) : (

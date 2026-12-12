@@ -11,6 +11,7 @@ import type {
   TurnInput,
 } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
+import { Diagnostics, log } from "@hephaistos/contracts/diagnostics";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -43,8 +44,10 @@ const makeClient = Effect.gen(function* () {
     try: () => window.hephaistos.bootstrap(),
     catch: (cause) => new BootstrapError({ cause }),
   }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(DesktopBootstrap)));
-  return { client: yield* connect(connection), desktop };
-});
+  const client = yield* connect(connection);
+  yield* log("session.ready");
+  return { client, desktop };
+}).pipe(Effect.withSpan("Session.bootstrap"));
 
 export class Session extends Context.Service<Session, Effect.Success<typeof makeClient>>()(
   "@hephaistos/desktop/renderer/Session",
@@ -52,7 +55,7 @@ export class Session extends Context.Service<Session, Effect.Success<typeof make
   static readonly layer = Layer.effect(Session, makeClient);
 }
 
-export const runtime = Atom.runtime(Session.layer);
+export const runtime = Atom.runtime(Session.layer.pipe(Layer.provideMerge(Diagnostics.layer)));
 
 export const appInfoAtom = runtime
   .atom(

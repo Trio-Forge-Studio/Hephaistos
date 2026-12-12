@@ -10,6 +10,7 @@ import {
   rpcUrl,
 } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
+import { Diagnostics } from "@hephaistos/contracts/diagnostics";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -79,6 +80,35 @@ const startAt = (directory?: string) =>
   });
 
 const start = startAt();
+
+it.live("records startup and correlates WebSocket RPC calls with service spans", () =>
+  Effect.gen(function* () {
+    const server = yield* Layer.build(Layer.fresh(Diagnostics.layer));
+    const connection = yield* start.pipe(Effect.provide(server));
+    const client = yield* connect(connection);
+    yield* client.listProjects();
+    const { snapshot } = yield* Diagnostics;
+    const renderer = yield* snapshot;
+    const { spans, logs } = yield* Diagnostics.use((service) => service.snapshot).pipe(
+      Effect.provide(server),
+    );
+    assert.notInclude(JSON.stringify({ spans, logs, renderer }), connection.token);
+    assert.isTrue(spans.some((span) => span.name === "migrate"));
+    const rpc = renderer.spans.find(
+      (span) => span.name === "listProjects" && span.kind === "client",
+    );
+    const handler = spans.find((span) => span.name === "listProjects" && span.kind === "server");
+    assert.isDefined(rpc);
+    assert.isDefined(handler);
+    assert.strictEqual(handler.parentSpanId, rpc.spanId);
+    assert.strictEqual(handler.traceId, rpc.traceId);
+    assert.isTrue(
+      spans.some(
+        (span) => span.name === "ProjectStore.list" && span.parentSpanId === handler.spanId,
+      ),
+    );
+  }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeFileSystem.layer, Diagnostics.layer))),
+);
 
 it.live("only the launcher credential can read the migrated database over WebSocket", () =>
   Effect.gen(function* () {
@@ -255,6 +285,14 @@ it.live(
             Stream.take(1),
             Stream.runDrain,
           );
+        const { snapshot } = yield* Diagnostics;
+        const { spans } = yield* snapshot;
+        for (const thread of pair) {
+          const turn = spans.find(
+            (span) => span.threadId === thread.id && span.name === `Agent.turn.${thread.provider}`,
+          );
+          assert.strictEqual(turn?.outcome, "success");
+        }
         return pair;
       }).pipe(Effect.scoped);
       const reopened = yield* connect(yield* startAt(home));
@@ -272,7 +310,7 @@ it.live(
         assert.isNull(state!.permission);
         assert.isFalse(state!.running);
       }
-    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.scoped, Effect.provide([NodeFileSystem.layer, Diagnostics.layer])),
 );
 
 it.live("persists a thread and isolates project memory through restart", () =>

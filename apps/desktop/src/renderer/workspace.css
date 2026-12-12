@@ -198,7 +198,6 @@
 }
 
 .thread-user,
-.thread-reply p,
 .thread-note {
   white-space: pre-wrap;
   text-wrap: pretty;
@@ -211,24 +210,6 @@
 .thread-reply {
   line-height: 1.625;
   padding-inline: 0.25rem;
-  & > button {
-    width: 26px;
-    height: 26px;
-    margin: 4px 0 0 -5px;
-  }
-  & code {
-    font: var(--code-size)/1.5 var(--font-mono);
-    color: var(--color-code);
-    background: color-mix(in srgb, var(--color-canvas), var(--color-code) 9%);
-    border-radius: 4px;
-    padding: 0.13em 0.35em;
-  }
-  & .thread-code {
-    display: block;
-    white-space: var(--code-wrap);
-    padding: 12px;
-    overflow: auto;
-  }
 }
 
 .thread-activity {

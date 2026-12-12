@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
+    "./diagnostics": "./src/diagnostics.ts",
     "./ipc": "./src/ipc.ts"
   },
   "dependencies": {

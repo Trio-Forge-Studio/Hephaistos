@@ -42,18 +42,13 @@ it.effect("the first prompt starts immediately and the title updates once during
     const prompt =
       "  Change\n the  counter to show how many shells each player has collected underwater. ";
     const context: string[][] = [];
-    const started = yield* Deferred.make<void>();
     const title = yield* Deferred.make<string>();
     const service = yield* make({
       ...services,
       run: ({ emit, model }) =>
         Effect.sync(() => {
           emit({ kind: "assistant", text: model ?? "default" });
-        }).pipe(
-          Effect.andThen(Deferred.succeed(started, undefined)),
-          Effect.andThen(Deferred.await(title)),
-          Effect.as("session"),
-        ),
+        }).pipe(Effect.andThen(Deferred.await(title)), Effect.as("session")),
       generateTitle: (provider, name, message) => {
         context.push([provider, name, message]);
         return Deferred.await(title);
@@ -74,7 +69,10 @@ it.effect("the first prompt starts immediately and the title updates once during
     );
     assert.deepStrictEqual(yield* Queue.take(snapshots), [first]);
     const watch = service.watchThread({ threadId });
-    yield* Deferred.await(started);
+    yield* watch.pipe(
+      Stream.filter((change) => change.messages.some((message) => message.kind === "assistant")),
+      Stream.runHead,
+    );
     const active = yield* snapshot(watch);
     assert.isTrue(active.running);
     assert.deepStrictEqual(

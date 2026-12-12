@@ -91,6 +91,74 @@
 }
 
 @layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-streaming] .reply-markdown > :not(button) {
+      transition: opacity 600ms ease-out;
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+
+  .reply-markdown {
+    @apply leading-relaxed wrap-anywhere;
+    & > :not(:first-child, button),
+    & :is(blockquote, li) > :not(:first-child) {
+      margin-top: 0.75em;
+    }
+    & :is(h1, h2, h3, h4, h5, h6) {
+      @apply leading-snug font-semibold;
+      &:not(:first-child) {
+        margin-top: 1.25em;
+      }
+    }
+    & h1 {
+      @apply text-xl;
+    }
+    & h2 {
+      @apply text-lg;
+    }
+    & h3 {
+      @apply text-base;
+    }
+    & :is(ul, ol) {
+      @apply list-disc pl-6;
+    }
+    & ol {
+      @apply list-decimal;
+    }
+    & li + li,
+    & li > :is(ul, ol) {
+      margin-top: 0.25em;
+    }
+    & li:has(> input[type="checkbox"]) {
+      @apply list-none -ml-5;
+    }
+    & blockquote {
+      @apply border-l-2 border-edge pl-4 text-muted;
+    }
+    & hr {
+      @apply border-line;
+    }
+    & :not(pre) > code {
+      @apply rounded bg-code/10 px-1 py-0.5 text-code;
+    }
+    & pre {
+      @apply overflow-x-auto p-3 leading-relaxed;
+      white-space: var(--code-wrap);
+      tab-size: 4;
+    }
+    & table {
+      @apply w-full border-collapse text-sm;
+    }
+    & :is(td, th) {
+      @apply min-w-24 border border-edge px-3 py-1.5 text-left;
+    }
+    & th {
+      @apply bg-raised font-semibold;
+    }
+  }
+
   .splash {
     @apply fixed inset-0 grid place-content-center justify-items-center gap-1 select-none;
     background: radial-gradient(
