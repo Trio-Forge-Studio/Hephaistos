@@ -1,11 +1,16 @@
 import { useSyncExternalStore } from "react";
-import { type Provider } from "@hephaistos/contracts";
+import type { Provider, TextModel } from "@hephaistos/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Effect from "effect/Effect";
 import type { ProviderInfo, UsageRow } from "@hephaistos/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Preference, defaults } from "./modelPreferences.ts";
+import {
+  type Preference,
+  ProviderSettings,
+  availableTextModel,
+  defaults,
+} from "./modelPreferences.ts";
 import * as Atom from "effect/reactivity/Atom";
 import { Session, runtime } from "./atoms.ts";
 
@@ -20,11 +25,12 @@ export function useProviderNames() {
   return { codex: displayName("codex", prefs.codex), claude: displayName("claude", prefs.claude) };
 }
 const key = "provider-settings-v1";
-const decode = Schema.decodeOption(
-  Schema.fromJsonString(Schema.Struct({ codex: Preference, claude: Preference })),
-);
+const decode = Schema.decodeOption(Schema.fromJsonString(ProviderSettings));
 const initial = decode(localStorage.getItem(key) ?? "");
-let prefs = Option.getOrElse(initial, () => ({ codex: defaults, claude: defaults }));
+let prefs: ProviderSettings = Option.getOrElse(initial, () => ({
+  codex: defaults,
+  claude: defaults,
+}));
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -32,11 +38,17 @@ function subscribe(listener: () => void) {
     listeners.delete(listener);
   };
 }
-export function change(id: Provider, patch: Partial<Preference>) {
-  const next = { ...prefs, [id]: { ...prefs[id], ...patch } };
+function save(settings: ProviderSettings) {
+  const next = { ...settings, textModel: availableTextModel(settings) };
   localStorage.setItem(key, JSON.stringify(next));
   prefs = next;
   for (const fn of listeners) fn();
+}
+export function change(id: Provider, patch: Partial<Preference>) {
+  save({ ...prefs, [id]: { ...prefs[id], ...patch } });
+}
+export function setTextModel(textModel: TextModel | undefined) {
+  save({ ...prefs, textModel });
 }
 export const usePreferences = () => useSyncExternalStore(subscribe, () => prefs);
 export const logoutAtom = Atom.family((provider: Provider) =>

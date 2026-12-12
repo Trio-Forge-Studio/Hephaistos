@@ -69,7 +69,9 @@ The desktop can create a game in a new folder, list saved projects and reopen th
 
 A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. **Auto** lets the provider choose the effort.
 
-The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the selected provider generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
+The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
+
+Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model from another provider, that provider receives the project name and first message for naming. The coding agent keeps its own model. Hiding or removing the selected model or disabling its provider restores **Automatic**.
 
 The first turn starts on a temporary branch such as `hephaistos/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `hephaistos/counter-updates`. If that name is taken, the server tries `hephaistos/counter-updates-2`, then `hephaistos/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
 

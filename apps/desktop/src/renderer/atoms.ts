@@ -7,7 +7,7 @@ import type {
   ProjectId,
   ProjectSettings,
   ThreadId,
-  Provider,
+  StartThreadInput,
   TurnInput,
 } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
@@ -105,7 +105,7 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
 );
 export const startThreadAtom = Atom.family((projectId: ProjectId) =>
   runtime
-    .fn((input: TurnInput & { provider: Provider }, { registry }) =>
+    .fn((input: StartThreadInput, { registry }) =>
       Effect.gen(function* () {
         registry.set(selectedThread(projectId), "draft");
         const { client } = yield* Session;

@@ -36,7 +36,7 @@ import {
 import { threadUsage, usageLabel } from "./threadUsage.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { visibleModels, threadModel } from "./modelPreferences.ts";
+import { availableTextModel, visibleModels, threadModel } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
   ArrowUp,
@@ -185,7 +185,9 @@ function NewThread({
             configure={(settings) => setSetup({ provider, settings })}
             onProviderChange={(id, settings) => setSetup({ provider: id, settings })}
             pending={busy}
-            onSend={(message) => start({ ...message, provider })}
+            onSend={(message) =>
+              start({ ...message, provider, textModel: availableTextModel(prefs) })
+            }
           />
           <div className="flex items-center gap-1 px-1 text-xs text-muted">
             <GitBranch size={14} />
