@@ -9,7 +9,7 @@ import {
   TargetId,
   ThreadId,
 } from "./ipc.ts";
-import { providerCalls, ModelId } from "./providers.ts";
+import { providerCalls, ModelId, Provider } from "./providers.ts";
 
 export {
   Connection,
@@ -49,16 +49,24 @@ export const Thread = Schema.Struct({
   id: ThreadId,
   projectId: ProjectId,
   title: Schema.NonEmptyString,
+  provider: Provider,
   folder: Schema.NonEmptyString,
   branch: Schema.NonEmptyString,
   baseCommit: Schema.NonEmptyString,
   createdAt: Schema.String,
 });
 export type Thread = typeof Thread.Type;
+export const TurnOptions = Schema.Struct({
+  model: Schema.optionalKey(ModelId),
+  effort: Schema.optionalKey(Schema.Literals(["low", "medium", "high"])),
+  fast: Schema.optionalKey(Schema.Boolean),
+});
+export type TurnOptions = typeof TurnOptions.Type;
 export const Message = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["user", "assistant", "tool", "file", "cost", "error", "notice"]),
   text: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
 });
 export type Message = typeof Message.Type;
 
@@ -95,15 +103,20 @@ export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError"
   }
 }
 
-export const StudioState = Schema.NullOr(
-  Schema.Struct({
-    threadId: ThreadId,
-    phase: Schema.Literals(["starting", "ready"]),
-    pid: Schema.optionalKey(Schema.Int),
-    port: Schema.optionalKey(Schema.Int),
-    version: Schema.optionalKey(Schema.String),
-  }),
-);
+export const StudioSession = Schema.Struct({
+  memoryBytes: Schema.optionalKey(Schema.Finite),
+  threadId: ThreadId,
+  phase: Schema.Literals(["starting", "ready"]),
+  pid: Schema.optionalKey(Schema.Int),
+  port: Schema.optionalKey(Schema.Int),
+  version: Schema.optionalKey(Schema.String),
+});
+export type StudioSession = typeof StudioSession.Type;
+export const StudioState = Schema.Struct({
+  sessions: Schema.Array(StudioSession),
+  availableBytes: Schema.Finite,
+  launchWarning: Schema.NullOr(Schema.String),
+});
 export type StudioState = typeof StudioState.Type;
 
 export const Review = Schema.Struct({
@@ -141,11 +154,14 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("requestReview", { payload: thread, success: Review, error: ThreadError }),
   Rpc.make("watchStudio", { stream: true, success: StudioState }),
-  Rpc.make("openStudio", { payload: thread, error: ThreadError }),
+  Rpc.make("openStudio", {
+    payload: { ...thread, confirmLowMemory: Schema.optionalKey(Schema.Boolean) },
+    error: ThreadError,
+  }),
   Rpc.make("closeStudio", { payload: thread, error: ThreadError }),
   Rpc.make("listThreads", { payload: project, success: Schema.Array(Thread), error: ThreadError }),
   Rpc.make("createThread", {
-    payload: { ...project, title: Schema.NonEmptyString },
+    payload: { ...project, title: Schema.NonEmptyString, provider: Schema.optionalKey(Provider) },
     success: Thread,
     error: ThreadError,
   }),
@@ -161,9 +177,10 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("sendMessage", {
-    payload: { ...thread, prompt: Schema.NonEmptyString, model: Schema.optionalKey(ModelId) },
+    payload: { ...thread, prompt: Schema.NonEmptyString, ...TurnOptions.fields },
     error: ThreadError,
   }),
+  Rpc.make("threadChanges", { payload: thread, success: Schema.String, error: ThreadError }),
   Rpc.make("interrupt", { payload: thread, error: ThreadError }),
   Rpc.make("respond", {
     payload: { ...thread, requestId: Schema.String, allow: Schema.Boolean },

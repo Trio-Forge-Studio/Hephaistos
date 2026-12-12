@@ -1,0 +1,34 @@
+# Bramble Bay
+
+Aim a berry at Pippin from the dock. Three catches unlock the nest. Carry an egg over the bridge and get home before time runs out. The [game guide](game/GAME.md) covers controls, rules and test probes.
+
+## Play and test Wave 1
+
+On Windows x64, run `vp install` once at the repository root, then `pnpm run benchmark`. Use the pinned pnpm runner for these scripts. The Windows job created by `vp run` prevents Forge from starting a detached Studio session.
+
+The app opens a separate local profile with Bramble Bay and two threads. Select a thread, click **Open Studio**, wait for the connection and use **Play** in Studio. The island is constructed when the server starts. An empty edit viewport before Play is expected.
+
+Every thread has its own Git branch, game files and Studio session. Try these two requests in their respective threads. Sending them uses your own provider accounts. Review each edit and tool request in the app.
+
+| Thread                     | Task                                                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Feeding and aim · Codex    | Change only `catchRadius` to 4.125 in `src/shared/config.ts`. Build, then read the synced config module in Studio. Leave the change uncommitted. |
+| Nest rewards · Claude Code | Change only `eggTrust` to 13 in `src/shared/config.ts`. Build, then read the synced config module in Studio. Leave the change uncommitted.       |
+
+Open **Thread changes** in each thread. Each diff should show only its own change. Check `ReplicatedStorage.TS.config` in the corresponding Studio and confirm the other value is unchanged. Stop one session and query the other again. On a low-memory machine, run the two Studio checks in sequence and record that parallel Studio operation remains untested.
+
+To test session recovery and live sync, restart the app, reopen each thread’s Studio and run a second round with both open. Change the radius from 4.125 to 4.25 and the reward from 13 to 14. Each agent should build again and query the synced source. Expect the Codex pair to be 4.25 and 6, and the Claude pair to be 3.65 and 14. Compare the hub’s Studio source SHA-256 with the corresponding compiled module in `out/shared/config.luau` using LF line endings.
+
+The launcher keeps your edits between runs. For a separate trial with clean threads, run `pnpm run benchmark --fresh`. Each trial gets a new profile and leaves the original alone. It prints the profile and a local Rojo place under `.hephaistos/bramble-bay/<source digest>/`. Changes to the game or pinned starter produce a different profile. The main development profile and the ordinary new-game template stay separate.
+
+## Repeatable checks
+
+The game uses the [locked starter](../../packages/game-template/template/) for its compiler, build configuration, packages and agent skills. The source in `game/` replaces the starter game and its scenarios. Edit the source here to change future benchmarks. Edits inside a generated worktree belong only to that thread.
+
+- `pnpm run benchmark:prepare` creates the playable project, lints, compiles, runs the rule tests, builds the place and seeds both worktrees. It reuses a completed profile on subsequent calls.
+- `pnpm run benchmark:verify` starts with a disposable project. It also runs the offline gameplay harness, applies the two changes above directly, builds and retests each worktree and checks compiled values, separate diffs and an unchanged project. This measures the game and hub without model latency or subscription costs.
+- `pnpm run benchmark:studio` adds a Forge-managed Studio check. It verifies both synced configs and runs their compiled rules. A throw four studs off target should land only in Codex. Banking an egg should pay 13 trust in Claude and six in Codex. It constructs each island in edit mode, checks named landmarks, captures the viewports and closes both Studios. When the hub has enough memory, it keeps both open, checks distinct processes and Rojo sessions, then checks the first thread again after closing the second. With both Studios open, it also compares simultaneous captures of the pier and the nest. The report records whether the run was parallel or sequential. To explicitly accept the memory warning for the second Studio, use `pnpm run benchmark:studio --confirm-low-memory`. Windows can slow down if memory runs low. This is separate from the gameplay simulation.
+
+The offline check needs Rokit and the pinned `ree` tool. Run `rokit install` in this directory for the optional headless tools. The launcher provisions pinned Bun and Rojo. First runs need network access to install the toolchain and game packages.
+
+Each verification run prints its own report path. Compare the source digest, tool versions, place size, place SHA-256 and phase times in `report.json`. The launcher warms a private toolchain cache before timing starts. Project creation includes installation from that cache. The worktree time covers both checkouts. Build times include dependency verification, lint and compilation. Keep local Studio captures out of Git. No command publishes a place.

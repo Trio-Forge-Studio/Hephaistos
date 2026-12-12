@@ -1,3 +1,4 @@
+import { Modal } from "./Dialogs.tsx";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { type Review, type Thread } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
@@ -29,13 +30,23 @@ export function ThreadTools({
   const open = useAtomSet(openStudioAtom, { mode: "promiseExit" });
   const close = useAtomSet(closeStudioAtom, { mode: "promiseExit" });
   const request = useAtomSet(requestReviewAtom, { mode: "promiseExit" });
+  const [warning, setWarning] = useState(false);
   const [dialog, setDialog] = useState<Review>();
   const [busy, setBusy] = useState(false);
   const decline = useAtomSet(declineReviewAtom, { mode: "promiseExit" });
-  const state = AsyncResult.isSuccess(studio) ? studio.value : null;
-  const mine = state?.threadId === thread.id;
-  const ready = mine && state.phase === "ready";
-  const starting = mine && state.phase === "starting";
+  const host = AsyncResult.isSuccess(studio) ? studio.value : null;
+  const state = host?.sessions.find((entry) => entry.threadId === thread.id);
+  const ready = state?.phase === "ready";
+  const starting = state?.phase === "starting";
+  const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1) + " GiB";
+  const memory = host
+    ? [
+        state?.memoryBytes ? gib(state.memoryBytes) + " used" : "",
+        gib(host.availableBytes) + " free",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
   const report = AsyncResult.isSuccess(review) ? review.value.pending : null;
   const published = AsyncResult.isSuccess(review) ? review.value.last : null;
   const action = async <A,>(task: Promise<Exit.Exit<A, unknown>>) => {
@@ -70,31 +81,41 @@ export function ThreadTools({
         <span
           className="text-xs text-success"
           title={
-            "Rojo port " + state.port + " · Companion " + state.version + " · PID " + state.pid
+            "Rojo port " +
+            state.port +
+            " · Companion " +
+            state.version +
+            " · PID " +
+            state.pid +
+            " · " +
+            memory
           }
         >
-          Rojo + companion ready
+          Studio ready{state.memoryBytes ? " · " + gib(state.memoryBytes) : ""}
         </span>
       )}
       <button
         className="secondary"
-        disabled={busy || starting || !!(state && !mine)}
-        onClick={() => void action(ready ? close(thread.id) : open(thread.id))}
+        disabled={busy || starting}
+        title={(!state && host?.launchWarning) || memory}
+        onClick={() => {
+          if (!ready && host?.launchWarning) {
+            setWarning(true);
+            return;
+          }
+          void action(
+            ready ? close(thread.id) : open({ threadId: thread.id, confirmLowMemory: false }),
+          );
+        }}
       >
         {starting ? (
           <LoaderCircle size={15} className="animate-spin" />
         ) : ready ? (
           <Square size={14} />
         ) : (
-          <Box size={15} />
+          <Box size={15} className={host?.launchWarning ? "text-warning" : ""} />
         )}
-        {ready
-          ? "Close Studio"
-          : starting
-            ? "Opening Studio…"
-            : state && !mine
-              ? "Studio in another thread"
-              : "Open Studio"}
+        {ready ? "Close Studio" : starting ? "Opening Studio…" : "Open Studio"}
       </button>
       <button
         className={report ? "primary" : "secondary"}
@@ -113,6 +134,29 @@ export function ThreadTools({
         <CloudUpload size={15} />
         {report ? "Review staging" : "Request review"}
       </button>
+      {warning && (
+        <Modal open title="Low memory" icon={<Box size={16} />} dismiss={() => setWarning(false)}>
+          <div className="space-y-4 p-5">
+            <p>
+              {memory}. Studio can use another 3 GiB. Opening it now could slow down your computer.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button className="secondary" onClick={() => setWarning(false)}>
+                Cancel
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  setWarning(false);
+                  void action(open({ threadId: thread.id, confirmLowMemory: true }));
+                }}
+              >
+                Open anyway
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {dialog && (
         <Suspense fallback={null}>
           <ReviewDialog

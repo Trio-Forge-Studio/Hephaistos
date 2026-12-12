@@ -1,5 +1,12 @@
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Project, Thread, ThreadId } from "@hephaistos/contracts";
+import type {
+  Project,
+  Thread,
+  ThreadId,
+  Provider,
+  ProviderInfo,
+  TurnOptions,
+} from "@hephaistos/contracts";
 import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -7,6 +14,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { memo, useRef, useState } from "react";
 
 import {
+  changesAtom,
+  studioAtom,
   conversationAtom,
   createThreadAtom,
   interruptAtom,
@@ -17,13 +26,18 @@ import {
 import { draftMessage } from "./drafts.ts";
 import { Select } from "./ui/select.tsx";
 import { allModels } from "./modelPreferences.ts";
-import { usePreferences } from "./providers.ts";
+import { ProviderMark } from "./ProviderControls.tsx";
+import { FileDiff, Zap, ArrowUp, Square, RefreshCw } from "lucide-react";
+import { Modal } from "./Dialogs.tsx";
+import { usePreferences, useProviderNames, ids, useProviderAtom } from "./providers.ts";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
 
+const noProfile = Atom.make(AsyncResult.initial<ProviderInfo>());
 const selectedThread = Atom.family(() =>
   Atom.make<ThreadId | undefined>(undefined).pipe(Atom.keepAlive),
 );
+const turnSettings = Atom.family(() => Atom.make<TurnOptions>({}).pipe(Atom.keepAlive));
 
 function describe(cause: Cause.Cause<unknown>) {
   const reason = Cause.squash(cause);
@@ -31,6 +45,12 @@ function describe(cause: Cause.Cause<unknown>) {
 }
 
 export function Workspace({ project }: { readonly project: Project }) {
+  const prefs = usePreferences();
+  const names = useProviderNames();
+  const host = useAtomValue(studioAtom);
+  const [choice, choose] = useState<Provider>("claude");
+  const enabled = ids.filter((id) => prefs[id].enabled);
+  const provider = prefs[choice].enabled ? choice : enabled[0];
   const list = threadsAtom(project.id);
   const threads = useAtomValue(list);
   const refresh = useAtomRefresh(list);
@@ -40,10 +60,6 @@ export function Workspace({ project }: { readonly project: Project }) {
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const chooseThread = (id: ThreadId) => {
-    select(id);
-    setCreating(false);
-  };
   if (AsyncResult.isFailure(threads))
     return (
       <p className="p-5 text-red-300" role="alert">
@@ -51,6 +67,10 @@ export function Workspace({ project }: { readonly project: Project }) {
       </p>
     );
   if (!AsyncResult.isSuccess(threads)) return <p className="p-5 text-muted">Loading threads…</p>;
+  const chooseThread = (id: ThreadId) => {
+    select(id);
+    setCreating(false);
+  };
   const current = threads.value.find((t) => t.id === selected) ?? threads.value.at(-1);
   return (
     <div className="flex min-h-0 flex-1">
@@ -73,10 +93,15 @@ export function Workspace({ project }: { readonly project: Project }) {
           <ThreadRow
             key={thread.id}
             thread={thread}
+            studio={
+              AsyncResult.isSuccess(host) &&
+              host.value.sessions.some((s) => s.threadId === thread.id)
+            }
             active={!creating && thread === current}
             onSelect={chooseThread}
           />
         ))}
+
         {!current && <p className="px-2 text-muted">No threads yet.</p>}
       </nav>
       {creating || !current ? (
@@ -85,10 +110,10 @@ export function Workspace({ project }: { readonly project: Project }) {
             className="w-full max-w-md space-y-4"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (busy || !title.trim()) return;
+              if (busy || !title.trim() || !provider) return;
               setBusy(true);
               setError("");
-              const result = await create({ projectId: project.id, title });
+              const result = await create({ projectId: project.id, title, provider });
               setBusy(false);
               if (Exit.isFailure(result)) {
                 setError(describe(result.cause));
@@ -104,8 +129,7 @@ export function Workspace({ project }: { readonly project: Project }) {
               {current ? "New thread" : "Start your first thread"}
             </h2>
             <p className="text-muted">
-              Claude Code will work in a separate Git worktree. Your main game folder stays
-              unchanged.
+              Each thread works in its own Git worktree. Your main game folder stays unchanged.
             </p>
             <label className="block">
               Thread name
@@ -118,12 +142,29 @@ export function Workspace({ project }: { readonly project: Project }) {
                 disabled={busy}
               />
             </label>
+            {provider ? (
+              <div className="flex items-center justify-between">
+                <span>Agent</span>
+                <div className="flex items-center gap-2">
+                  <ProviderMark id={provider} size={17} />
+                  <Select<Provider>
+                    label="Thread provider"
+                    value={provider}
+                    items={enabled.map((id) => ({ value: id, label: names[id] }))}
+                    onValueChange={choose}
+                    disabled={busy}
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="text-warning">Enable a provider in Settings to create a thread.</p>
+            )}
             {error && (
               <p role="alert" className="text-red-300">
                 {error}
               </p>
             )}
-            <button className="primary" type="submit" disabled={busy || !title.trim()}>
+            <button className="primary" type="submit" disabled={busy || !title.trim() || !provider}>
               {busy ? "Preparing worktree…" : "Create thread"}
             </button>
           </form>
@@ -138,31 +179,46 @@ export function Workspace({ project }: { readonly project: Project }) {
 const ThreadRow = memo(function ThreadRow({
   thread,
   active,
+  studio,
   onSelect,
 }: {
   readonly thread: Thread;
+  studio: boolean;
   readonly active: boolean;
   readonly onSelect: (id: ThreadId) => void;
 }) {
   return (
     <button
-      className="row"
+      className="row gap-2"
       title={thread.title}
       aria-current={active}
       onClick={() => onSelect(thread.id)}
     >
+      <ProviderMark id={thread.provider} size={15} />
       <span className="truncate">{thread.title}</span>
+      {studio && (
+        <span className="ml-auto size-1.5 shrink-0 rounded-full bg-success" title="Studio active" />
+      )}
     </button>
   );
 });
 
-function Prompt({ threadId }: { readonly threadId: ThreadId }) {
-  const [draft, setDraft] = useAtom(draftMessage(threadId));
+function Prompt({
+  threadId,
+  name,
+  initial,
+}: {
+  threadId: ThreadId;
+  name: string;
+  initial: string;
+}) {
+  const [value, setDraft] = useAtom(draftMessage(threadId));
+  const draft = value ?? initial;
   return (
     <textarea
-      className="min-h-20 resize-none"
+      className="block min-h-20 w-full resize-none border-0 bg-transparent px-1.5 focus:outline-none"
       name="prompt"
-      aria-label="Message Claude"
+      aria-label={"Message " + name}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
@@ -171,22 +227,72 @@ function Prompt({ threadId }: { readonly threadId: ThreadId }) {
           event.currentTarget.form?.requestSubmit();
         }
       }}
-      placeholder="Message Claude…"
+      placeholder={"Message " + name + "…"}
     />
+  );
+}
+function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
+  const changes = useAtomValue(changesAtom(thread.id));
+  const refresh = useAtomRefresh(changesAtom(thread.id));
+  return (
+    <Modal open wide dismiss={dismiss} title="Thread changes" icon={<FileDiff size={17} />}>
+      <div className="flex items-center justify-between gap-2 px-5 py-3 text-xs text-muted">
+        <span className="truncate">
+          {thread.title} · since {thread.baseCommit.slice(0, 8)}
+        </span>
+        <button className="icon" aria-label="Refresh changes" onClick={refresh}>
+          <RefreshCw size={14} />
+        </button>
+      </div>
+      <div className="max-h-[55vh] overflow-auto border-t border-line bg-canvas p-4 font-mono text-xs leading-5">
+        {AsyncResult.isSuccess(changes) ? (
+          changes.value ? (
+            <pre>
+              {Array.from(changes.value.matchAll(/^.+$/gm), ({ 0: line, index: offset }) => (
+                <div
+                  key={offset}
+                  className={
+                    line.startsWith("+")
+                      ? "bg-success/10 text-success"
+                      : line.startsWith("-")
+                        ? "bg-danger/10 text-danger"
+                        : line.startsWith("@@")
+                          ? "text-ember"
+                          : ""
+                  }
+                >
+                  {line || " "}
+                </div>
+              ))}
+            </pre>
+          ) : (
+            "No changes yet."
+          )
+        ) : AsyncResult.isFailure(changes) ? (
+          describe(changes.cause)
+        ) : (
+          "Reading changes…"
+        )}
+      </div>
+    </Modal>
   );
 }
 
 function Chat({ thread }: { readonly thread: Thread }) {
   const threadId = thread.id;
-  const { claude } = usePreferences();
-  const [chosen, selectModel] = useState<string>();
-  const options = [
-    { value: "", label: "Claude Code · Default" },
-    ...allModels(claude)
-      .filter((m) => !claude.hidden.includes(m.id))
-      .map((m) => ({ value: m.id, label: m.name })),
-  ];
-  const model = options.find((m) => m.value === (chosen ?? claude.preferred))?.value ?? "";
+  const pref = usePreferences()[thread.provider];
+  const name = useProviderNames()[thread.provider];
+  const [settings, configure] = useAtom(turnSettings(thread.id));
+  const [showChanges, setShowChanges] = useState(false);
+  const providerProfile = useProviderAtom(thread.provider, false);
+  const profile = useAtomValue(pref.enabled ? providerProfile : noProfile);
+  const info = AsyncResult.isSuccess(profile) ? profile.value : null;
+  const options = allModels(info?.models.length ? { ...pref, models: info.models } : pref).filter(
+    (m) => !pref.hidden.includes(m.id),
+  );
+  const selected = options.find((m) => m.id === (settings.model ?? pref.preferred));
+  const model = selected?.id ?? "";
+  const fast = !!selected?.fast && !!settings.fast;
   const source = conversationAtom(threadId);
   const state = useAtomValue(source, (result) =>
     AsyncResult.isSuccess(result) ? undefined : result,
@@ -198,11 +304,13 @@ function Chat({ thread }: { readonly thread: Thread }) {
   const permission = useAtomValue(source, (result) =>
     AsyncResult.isSuccess(result) ? result.value.permission : null,
   );
+
   const send = useAtomSet(sendMessageAtom, { mode: "promiseExit" });
   const respond = useAtomSet(respondAtom, { mode: "promiseExit" });
   const stop = useAtomSet(interruptAtom, { mode: "promiseExit" });
+  const initial = "";
   const draft = draftMessage(threadId);
-  const hasDraft = useAtomValue(draft, (value) => value.trim().length > 0);
+  const hasDraft = useAtomValue(draft, (value) => (value ?? initial).trim().length > 0);
   const setDraft = useAtomSet(draft);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -231,24 +339,53 @@ function Chat({ thread }: { readonly thread: Thread }) {
             {thread.branch.slice(0, 19)}
           </div>
         </div>
-        <ThreadTools thread={thread} onError={setError} />
+        <div className="flex items-center gap-2">
+          <button
+            className="icon"
+            title="Thread changes"
+            aria-label="Thread changes"
+            onClick={() => setShowChanges(true)}
+          >
+            <FileDiff size={16} />
+          </button>
+          <ThreadTools thread={thread} onError={setError} />
+        </div>
+        {showChanges && <Changes thread={thread} dismiss={() => setShowChanges(false)} />}
       </div>
-      <Timeline threadId={threadId} working={running && !permission} pinnedRef={pinned} />
+      <Timeline
+        threadId={threadId}
+        provider={thread.provider}
+        name={name}
+        working={running && !permission}
+        pinnedRef={pinned}
+      />
       <form
         className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-5"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!claude.enabled || !hasDraft || pending || running) return;
+          if (!pref.enabled || !hasDraft || pending || running) return;
           const prompt = new FormData(event.currentTarget).get("prompt");
           if (typeof prompt !== "string" || !prompt.trim()) return;
           pinned.current = true;
-          if (await handle(send({ threadId, prompt, ...(model ? { model } : {}) })))
-            setDraft((current) => (current === prompt ? "" : current));
+          if (
+            await handle(
+              send({
+                threadId,
+                prompt,
+                fast,
+                ...(settings.effort ? { effort: settings.effort } : {}),
+                ...(model ? { model } : {}),
+              }),
+            )
+          )
+            setDraft((current) => ((current ?? initial) === prompt ? "" : current));
         }}
       >
         {permission && (
           <div className="rounded-lg border border-ember/50 bg-panel p-4">
-            <h3 className="font-medium">Allow Claude to use {permission.tool}?</h3>
+            <h3 className="font-medium">
+              Allow {name} to use {permission.tool}?
+            </h3>
             <pre className="my-3 max-h-40 overflow-auto font-mono text-xs break-all whitespace-pre-wrap">
               {permission.description}
             </pre>
@@ -274,39 +411,78 @@ function Chat({ thread }: { readonly thread: Thread }) {
             {error}
           </p>
         )}
-        <Prompt threadId={threadId} />
-        <div className="flex items-center justify-between">
-          {claude.enabled ? (
-            <Select<string>
-              label="Claude Code model"
-              disabled={running || pending}
-              value={model}
-              onValueChange={selectModel}
-              items={options}
-            />
-          ) : (
-            <span className="text-xs text-muted">
-              Enable Claude Code in Settings to send a message.
-            </span>
-          )}
-          {running ? (
-            <button
-              type="button"
-              className="secondary"
-              disabled={pending}
-              onClick={() => void handle(stop(threadId))}
-            >
-              Stop
-            </button>
-          ) : (
-            <button
-              type="submit"
-              className="primary"
-              disabled={!claude.enabled || !hasDraft || pending}
-            >
-              Send
-            </button>
-          )}
+        <div className="rounded-2xl border border-edge bg-panel p-2.5 focus-within:border-ember/60">
+          <Prompt threadId={threadId} initial={initial} name={name} />{" "}
+          <div className="flex items-center justify-between">
+            {pref.enabled ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
+                <ProviderMark id={thread.provider} size={16} />
+                <Select
+                  variant="ghost"
+                  label={name + " model"}
+                  disabled={running || pending}
+                  value={model}
+                  onValueChange={(id) => configure({ ...settings, model: id, fast: false })}
+                  items={[
+                    { value: "", label: name + " · Default" },
+                    ...options.map((m) => ({ value: m.id, label: m.name })),
+                  ]}
+                />
+                <Select<"auto" | NonNullable<TurnOptions["effort"]>>
+                  variant="ghost"
+                  label="Reasoning effort"
+                  disabled={running || pending}
+                  value={settings.effort ?? "auto"}
+                  onValueChange={(effort) =>
+                    configure(effort === "auto" ? { model, fast } : { ...settings, effort })
+                  }
+                  items={[
+                    { value: "auto", label: "Auto effort" },
+                    { value: "low", label: "Low" },
+                    { value: "medium", label: "Medium" },
+                    { value: "high", label: "High" },
+                  ]}
+                />
+                {selected?.fast && (
+                  <button
+                    type="button"
+                    className={"icon " + (fast ? "text-ember" : "")}
+                    title="Fast mode"
+                    aria-label="Fast mode"
+                    aria-pressed={fast}
+                    disabled={running || pending}
+                    onClick={() => configure({ ...settings, fast: !fast })}
+                  >
+                    <Zap size={15} fill={fast ? "currentColor" : "none"} />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <span className="text-xs text-muted">
+                Enable {name} in Settings to send a message.
+              </span>
+            )}
+            {running ? (
+              <button
+                type="button"
+                className="secondary"
+                disabled={pending}
+                onClick={() => void handle(stop(threadId))}
+              >
+                <Square size={13} />
+                Stop
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="primary"
+                disabled={!pref.enabled || !hasDraft || pending}
+              >
+                <ArrowUp size={15} />
+                Send
+              </button>
+            )}
+          </div>
         </div>
       </form>
     </section>

@@ -5,6 +5,7 @@ import {
   type Message,
   type Permission,
   type Thread,
+  type TurnOptions,
   ThreadError,
 } from "@hephaistos/contracts";
 import * as Deferred from "effect/Deferred";
@@ -12,15 +13,15 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
-export type Run = (input: {
-  readonly thread: Thread;
-  readonly prompt: string;
-  readonly model?: string;
-  readonly sessionId: string | undefined;
-
-  readonly emit: (message: Omit<Message, "id">) => void;
-  readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
-}) => Effect.Effect<string | undefined, Error>;
+export type Run = (
+  input: TurnOptions & {
+    readonly thread: Thread;
+    readonly prompt: string;
+    readonly sessionId: string | undefined;
+    readonly emit: (message: Omit<Message, "id">) => void;
+    readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
+  },
+) => Effect.Effect<string | undefined, Error>;
 
 export const problem = (reason: string) => new ThreadError({ reason });
 

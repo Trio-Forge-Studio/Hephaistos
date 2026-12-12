@@ -2,10 +2,15 @@ import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
+import type { Provider } from "@hephaistos/contracts";
+import type { AgentRunner } from "../agents/Agent.ts";
+import * as Codex from "../agents/Codex.ts";
 import * as Claude from "../agents/Claude.ts";
 import * as Worktrees from "../worktrees/Worktrees.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 import type { Services } from "./Threads.ts";
+
+const runners: Record<Provider, AgentRunner> = { claude: Claude.run, codex: Codex.run };
 
 export const makeServices = Effect.fn("Threads.services")(function* (
   dataDirectory: string,
@@ -24,7 +29,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       Worktrees.verify({ dataDirectory, project, threadId: thread.id, worktree: thread }),
     discard: (project, threadId, worktree) =>
       Worktrees.cleanup({ dataDirectory, project, threadId, worktree }),
-    run: ({ thread, prompt, model, sessionId, emit, ask }) =>
+    run: ({ thread, prompt, sessionId, emit, ask, ...options }) =>
       Effect.gen(function* () {
         const signal = yield* Effect.abortSignal;
         const mcp = yield* Effect.acquireRelease(
@@ -58,10 +63,10 @@ export const makeServices = Effect.fn("Threads.services")(function* (
           (grant) => Effect.sync(grant.revoke),
         );
         let session = sessionId;
-        yield* Claude.run({
+        yield* runners[thread.provider]({
           folder: thread.folder,
           prompt,
-          ...(model ? { model } : {}),
+          ...options,
           signal,
           mcp,
           ask,
@@ -75,10 +80,19 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                 emit({ kind: "assistant", text: event.text });
                 break;
               case "tool":
-                emit({ kind: "tool", text: event.tool });
+                emit({
+                  kind: "tool",
+                  text: event.tool,
+                  ...(event.detail ? { detail: event.detail } : {}),
+                });
                 break;
               case "file":
-                emit({ kind: "file", text: Path.relative(thread.folder, event.path) });
+                emit({
+                  kind: "file",
+                  text: Path.isAbsolute(event.path)
+                    ? Path.relative(thread.folder, event.path)
+                    : event.path,
+                });
                 break;
               case "cost":
                 emit({ kind: "cost", text: "$" + event.usd.toFixed(4) });

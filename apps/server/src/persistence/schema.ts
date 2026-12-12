@@ -15,6 +15,9 @@ export const threads = sqliteTable(
       .notNull()
       .references(() => projects.id),
     title: text().notNull(),
+    provider: text({ enum: ["claude", "codex"] })
+      .notNull()
+      .default("claude"),
     folder: text().notNull().unique(),
     branch: text().notNull(),
     baseCommit: text().notNull(),

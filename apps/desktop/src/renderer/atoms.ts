@@ -1,4 +1,4 @@
-import type { NewProject, ProjectId, ThreadId } from "@hephaistos/contracts";
+import type { NewProject, ProjectId, ThreadId, Provider, TurnOptions } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -70,11 +70,12 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
     Session.use(({ client }) => client.readHistory({ threadId, ...input })),
   ),
 );
-export const createThreadAtom = runtime.fn((input: { projectId: ProjectId; title: string }) =>
-  Session.use(({ client }) => client.createThread(input)),
+export const createThreadAtom = runtime.fn(
+  (input: { projectId: ProjectId; title: string; provider: Provider }) =>
+    Session.use(({ client }) => client.createThread(input)),
 );
 export const sendMessageAtom = runtime.fn(
-  (input: { threadId: ThreadId; prompt: string; model?: string }) =>
+  (input: TurnOptions & { threadId: ThreadId; prompt: string }) =>
     Session.use(({ client }) => client.sendMessage(input)),
 );
 export const interruptAtom = runtime.fn((threadId: ThreadId) =>
@@ -88,8 +89,9 @@ export const respondAtom = runtime.fn(
 export const studioAtom = runtime.atom(
   Stream.unwrap(Session.useSync(({ client }) => client.watchStudio())),
 );
-export const openStudioAtom = runtime.fn((threadId: ThreadId) =>
-  Session.use(({ client }) => client.openStudio({ threadId })),
+export const openStudioAtom = runtime.fn(
+  (input: { threadId: ThreadId; confirmLowMemory: boolean }) =>
+    Session.use(({ client }) => client.openStudio(input)),
 );
 export const closeStudioAtom = runtime.fn((threadId: ThreadId) =>
   Session.use(({ client }) => client.closeStudio({ threadId })),
@@ -103,4 +105,8 @@ export const reviewAtom = Atom.family((threadId: ThreadId) =>
 
 export const declineReviewAtom = runtime.fn((input: { threadId: ThreadId; requestId: string }) =>
   Session.use(({ client }) => client.declineReview(input)),
+);
+
+export const changesAtom = Atom.family((threadId: ThreadId) =>
+  runtime.atom(Session.use(({ client }) => client.threadChanges({ threadId }))),
 );

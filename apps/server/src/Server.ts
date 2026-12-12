@@ -1,3 +1,4 @@
+import { changes } from "./threads/Changes.ts";
 import * as Crypto from "node:crypto";
 import * as Http from "node:http";
 import * as Path from "node:path";
@@ -48,10 +49,13 @@ export const layer = (
         declineReview: approvals.decline,
         watchReview: ({ threadId }) => approvals.watch(threadId),
         requestReview: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(approvals.request)),
+        threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),
         watchStudio: () => studio.watch,
-        openStudio: ({ threadId }) =>
+        openStudio: ({ threadId, confirmLowMemory }) =>
           verified(threadId).pipe(
-            Effect.flatMap((thread) => studio.acquire({ threadId, folder: thread.folder })),
+            Effect.flatMap((thread) =>
+              studio.acquire({ threadId, folder: thread.folder }, confirmLowMemory),
+            ),
             Effect.asVoid,
           ),
         closeStudio: ({ threadId }) => studio.close(threadId),

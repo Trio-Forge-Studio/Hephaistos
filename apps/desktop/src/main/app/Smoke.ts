@@ -191,7 +191,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const game = find(active)?.textContent;
   if (game && !parent) {
     const log = find('[role="log"]');
-    const rows = () => log.querySelectorAll("p");
+    const rows = () => log.querySelectorAll("[data-message]");
     const count = rows().length;
     if (!log.textContent.includes("Saved reply 119") || log.textContent.includes("First prompt") ||
         log.scrollHeight - log.clientHeight - log.scrollTop > 1)
@@ -231,6 +231,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   if (game) {
     if(parent) {
       await waitFor(()=>find('[name="threadName"]'));
+      const provider=find('[aria-label="Thread provider"]');
+      provider.click();
+      await waitFor(()=>providerOption("Codex"));
+      providerOption("Codex").click();
+      await waitFor(()=>provider.textContent.includes("Codex") && !find('[role="option"]'));
       const title=find('[name="threadName"]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(title,"Counter updates");
       title.dispatchEvent(new Event("input",{bubbles:true}));
@@ -239,6 +244,10 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(()=>find('[name="prompt"]')||find('[role="alert"]'),120000);
     if(!find('[name="prompt"]')||!document.body.innerText.includes("Counter updates")) throw new Error("Thread did not open: "+document.body.innerText.slice(0,400));
     if (!parent && find('[name="prompt"]').value !== "Unsent draft") throw new Error("Lost the thread draft");
+    if(!find('[aria-label="Codex model"]')||!find('[aria-label="Reasoning effort"]'))throw new Error("Missing Codex thread controls");
+    find('[aria-label="Thread changes"]').click();
+    await waitFor(()=>find(modal)?.innerText.includes("No changes yet."));
+    await closeDialog();
     const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
     if(!button)throw new Error("Missing staging review action");
     button.click();

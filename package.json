@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "benchmark": "vp run build && node apps/server/src/benchmarks/BrambleBay.ts --open",
+    "benchmark:prepare": "node apps/server/src/benchmarks/BrambleBay.ts",
+    "benchmark:studio": "node apps/server/src/benchmarks/BrambleBay.ts --verify --studio",
+    "benchmark:verify": "node apps/server/src/benchmarks/BrambleBay.ts --verify",
     "build": "vp run @hephaistos/server#build && vp run @hephaistos/desktop#build",
     "check": "effect-tsgo vp check",
     "dev": "vp run @hephaistos/desktop#dev",

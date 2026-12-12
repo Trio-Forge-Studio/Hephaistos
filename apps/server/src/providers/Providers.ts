@@ -1,7 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -15,38 +13,10 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { claudeEnvironment } from "../agents/Claude.ts";
+import { binary, environment } from "../agents/Binaries.ts";
 
 const execute = promisify(execFile);
 const cwd = homedir();
-function binary(provider: Provider) {
-  const local = createRequire(typeof __filename === "string" ? __filename : import.meta.url);
-  if (provider === "claude") {
-    const sdk = createRequire(local.resolve("@anthropic-ai/claude-agent-sdk"));
-    return sdk.resolve("@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe");
-  }
-  const resolveCodex = createRequire(local.resolve("@openai/codex/package.json"));
-  return join(
-    dirname(resolveCodex.resolve("@openai/codex-win32-x64/package.json")),
-    "vendor",
-    "x86_64-pc-windows-msvc",
-    "bin",
-    "codex.exe",
-  );
-}
-function environment(provider: Provider) {
-  const env = claudeEnvironment();
-  if (provider === "claude") return env;
-  return {
-    ...Object.fromEntries(
-      Object.entries(env).filter(
-        ([key]) => !key.startsWith("ANTHROPIC_") && !key.startsWith("CLAUDE_"),
-      ),
-    ),
-    CODEX_HOME: process.env.CODEX_HOME,
-    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-  };
-}
 
 export const login = (provider: Provider) =>
   Effect.tryPromise({

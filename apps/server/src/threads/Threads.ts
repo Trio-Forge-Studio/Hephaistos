@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   Message,
   Project,
+  type TurnOptions,
   type ProjectId,
   Thread,
   type ThreadError,
@@ -77,7 +78,9 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   const createThread = Effect.fn("Threads.create")(function* ({
     projectId,
     title,
+    provider = "claude",
   }: {
+    provider?: Thread["provider"];
     projectId: ProjectId;
     title: string;
   }) {
@@ -93,6 +96,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
           id,
           projectId,
           title: title.trim(),
+          provider,
           createdAt: new Date().toISOString(),
           ...tree,
         };
@@ -184,11 +188,10 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
   const sendMessage = Effect.fn("Threads.send")(function* ({
     threadId,
     prompt,
-    model,
-  }: {
+    ...options
+  }: TurnOptions & {
     threadId: ThreadId;
     prompt: string;
-    model?: string;
   }) {
     if (!prompt.trim()) return yield* problem("Enter a message.");
     const thread = yield* verified(threadId);
@@ -213,7 +216,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
         current.runTurn(
           thread,
           prompt,
-          (input) => services.run({ ...input, ...(model ? { model } : {}) }),
+          (input) => services.run({ ...input, ...options }),
           save,
           record,
         ),

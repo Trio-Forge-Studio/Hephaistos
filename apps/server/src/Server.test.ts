@@ -36,10 +36,16 @@ const start = Effect.gen(function* () {
               }),
             verify: () => Effect.void,
             discard: () => Effect.void,
-            run: ({ emit, ask, sessionId }) =>
+            run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
               Effect.promise(async () => {
                 emit({ kind: "tool", text: "Edit" });
-                emit({ kind: "assistant", text: sessionId ?? "First" });
+                emit({
+                  kind: "assistant",
+                  text:
+                    thread.provider === "codex"
+                      ? [thread.provider, model, effort, fast].join(" ")
+                      : (sessionId ?? "First"),
+                });
                 if (await ask({ tool: "Edit", description: "config.ts" })) {
                   emit({ kind: "assistant", text: " turn" });
                 }
@@ -102,8 +108,22 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       projectId: project.id,
       title: "Change config",
     });
-    const other = yield* client.createThread({ projectId: project.id, title: "Another task" });
-    assert.strictEqual((yield* client.listThreads({ projectId: project.id })).length, 2);
+    const other = yield* client.createThread({
+      projectId: project.id,
+      title: "Another task",
+      provider: "codex",
+    });
+    assert.deepEqual(
+      (yield* client.listThreads({ projectId: project.id })).map((t) => t.provider),
+      ["claude", "codex"],
+    );
+    const wait = (running: boolean, id = threadId) =>
+      client.watchThread({ threadId: id }).pipe(
+        Stream.filter((state) => (running ? !!state.permission : !state.running)),
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.map((rows) => rows[0]!),
+      );
     const updates = yield* Stream.toQueue(client.watchThread({ threadId }), { capacity: 1 });
     const pending = Queue.take(updates).pipe(
       Effect.repeat({ until: (state) => !!state.permission }),
@@ -130,6 +150,14 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
     assert.strictEqual((yield* idle).messages, waiting.messages);
     yield* client.sendMessage({ threadId, prompt: "Stop this" });
     yield* pending;
+    yield* client.sendMessage({
+      threadId: other.id,
+      prompt: "Update Codex",
+      model: "local-test",
+      effort: "high",
+      fast: true,
+    });
+    const second = yield* wait(true, other.id);
     yield* client.interrupt({ threadId });
     const stopped = yield* idle;
     assert.strictEqual(stopped.messages.at(-1)?.text, "Turn stopped.");
@@ -138,5 +166,10 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       .watchThread({ threadId })
       .pipe(Stream.take(1), Stream.runCollect);
     assert.deepStrictEqual(restored, stopped);
+    yield* client.respond({ threadId: other.id, requestId: second.permission!.id, allow: true });
+    assert.strictEqual(
+      (yield* wait(false, other.id)).messages.at(-1)?.text,
+      "codex local-test high true turn",
+    );
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );

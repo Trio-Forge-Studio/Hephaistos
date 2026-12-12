@@ -84,7 +84,8 @@ const result = await runServer((connection, checkExpired) =>
       console.log("Created game and verified a separate thread worktree.");
       if (studio) {
         yield* client.openStudio({ threadId });
-        const [status] = yield* client.watchStudio().pipe(Stream.take(1), Stream.runCollect);
+        const [state] = yield* client.watchStudio().pipe(Stream.take(1), Stream.runCollect);
+        const status = state?.sessions.find((s) => s.threadId === threadId);
         assert.equal(status?.threadId, threadId);
         assert.equal(status?.phase, "ready");
         console.log(

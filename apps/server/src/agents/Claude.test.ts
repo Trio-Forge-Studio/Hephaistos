@@ -2,7 +2,8 @@ import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 
-import { ClaudeError, run, type AgentEvent, type AgentInput } from "./Claude.ts";
+import { ClaudeError, run } from "./Claude.ts";
+import type { AgentEvent, AgentInput } from "./Agent.ts";
 
 const query = vi.hoisted(() => vi.fn<(params: { prompt: string; options: Options }) => unknown>());
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({ query }));
@@ -86,8 +87,8 @@ it("resumes in the worktree and reports successful edits once in result order", 
   expect(events).toEqual([
     { type: "session", sessionId: "session" },
     { type: "text", text: "editing [redacted]" },
-    { type: "tool", tool: "Write", id: "a" },
-    { type: "tool", tool: "Edit", id: "b" },
+    { type: "tool", tool: "Write", id: "a", detail: "a.ts" },
+    { type: "tool", tool: "Edit", id: "b", detail: "b.ts" },
     { type: "file", path: "b.ts", id: "b" },
     { type: "cost", usd: 0.125 },
   ]);
@@ -180,4 +181,32 @@ it.each([
   expect(failure.reason).toBe(reason);
   expect(JSON.stringify(failure)).not.toContain(token);
   expect(close).toHaveBeenCalledOnce();
+});
+
+it("streams a text block once and redacts a credential across chunks", async () => {
+  const { input, start, events } = fixture(async function* () {
+    for (const text of ["First " + token.slice(0, 5), token.slice(5) + " done"]) {
+      yield {
+        type: "stream_event",
+        event: { type: "content_block_delta", index: 1, delta: { type: "text_delta", text } },
+      };
+    }
+    yield { type: "stream_event", event: { type: "content_block_stop", index: 1 } };
+    yield {
+      type: "assistant",
+      message: { content: [{ type: "text", text: "First " + token + " done" }] },
+    };
+    yield result;
+  });
+  await Effect.runPromise(run({ ...input, effort: "high", fast: true }));
+  expect(start.mock.calls[0]?.[0].options).toMatchObject({
+    includePartialMessages: true,
+    effort: "high",
+    settings: { fastMode: true },
+  });
+  expect(events).toEqual([
+    { type: "text", text: "First " },
+    { type: "text", text: "[redacted] done" },
+    { type: "cost", usd: 0.125 },
+  ]);
 });

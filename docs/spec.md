@@ -1,12 +1,14 @@
 # Hephaistos: product spec
 
-M0 is in progress. The Windows build has completed a real Claude edit, build and source check in a paired Studio. Staging publication still needs a human to approve an upload to a real staging place.
+M1 Wave 1 is in progress. Threads support Claude Code and Codex, with a worktree and an on-demand Studio session per thread. On Windows, Claude Code and Codex resumed their Bramble Bay threads after a server restart, edited in parallel, built, and read matching source hashes from separate live Studios. The remaining M0 staging check needs a human to approve an upload to a real staging place.
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
 
 Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
 Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub removes the owned Studio session and companion before opening another Studio. It verifies source sync, edit-mode Luau, logs and a viewport capture.
+
+Use [Bramble Bay](../benchmarks/bramble-bay/README.md) to compare Wave 1 builds and exercise isolated worktrees on a playable game. `pnpm run benchmark` opens a separate desktop profile. `pnpm run benchmark:verify` tests a clean copy without sending any model prompts.
 
 ## What it is
 
@@ -61,7 +63,7 @@ The server owns product operations. UI requests and agent tools use the same ser
 
 ### Settings and usage
 
-Provider settings apply to all projects in the local profile. The desktop uses the pinned Codex app server and Claude Code CLI for local account status, sign-in and model discovery. Each provider owns its credentials. The provider panel saves display names, model visibility, favorites, ordering and custom IDs on this device. Favorites appear first. Fast mode labels reflect capabilities reported by the provider. Account changes and sign-out require confirmation because other apps can share the same CLI session. Claude Code uses the selected model on the next turn. Codex account and usage support precede its M1 thread runner.
+Provider settings apply to all projects in the local profile. The desktop uses the pinned Codex app server and Claude Code CLI for local account status, sign-in and model discovery. Each provider owns its credentials. The provider panel saves display names, model visibility, favorites, ordering and custom IDs on this device. Favorites appear first. Fast mode labels reflect capabilities reported by the provider. Account changes and sign-out require confirmation because other apps can share the same CLI session. Each new thread selects an enabled provider. The provider stays with its worktree and session across restarts. Existing threads use Claude Code. Model, reasoning effort and supported fast mode can change between turns. The changes preview compares tracked files against the thread’s base commit and lists untracked files.
 
 Ctrl+Shift+U opens Usage. Limits come from the connected accounts. Cost and Tokens summarize the selected providers’ local CLI sessions across projects. The server reads session files on demand and returns hourly token counts and model names. Conversation content stays out of these reports. Turning off usage access excludes that provider from new reports. The desktop shares account data between settings and limits, and shares each history period between cost and tokens. It keeps unused results for five minutes and refreshes results older than two minutes in the background on return. Refresh requests new data immediately.
 
@@ -82,10 +84,10 @@ The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on 
 
 Each agent sits behind one adapter with these operations: start a thread, send a message, stream events (text, tool calls, file edits, cost), answer a permission request, interrupt, resume, and fork.
 
-| Agent       | Library                                     | Notes                                                                               |
-| ----------- | ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Claude Code | `@anthropic-ai/claude-agent-sdk`            | Runs the Claude Code binary. Loads skills, memory and MCP servers like Claude Code. |
-| Codex       | Codex SDK (`@openai/codex-sdk`, to confirm) | Runs the Codex CLI.                                                                 |
+| Agent       | Library                           | Notes                                                                                                                                                                                    |
+| ----------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `@anthropic-ai/claude-agent-sdk`  | Runs the Claude Code binary. Loads skills, memory and MCP servers like Claude Code.                                                                                                      |
+| Codex       | Pinned `@openai/codex` app-server | Uses stdio. The server exposes dynamic tools through the thread’s MCP gateway. The adapter disables Codex plugins and checks that no other MCP server is active before sending a prompt. |
 
 - **Presets.** A preset holds the model, the effort, the permission mode, the skills and a starting prompt, such as "new feature", "fix a failing scenario" or "review".
 - **Permissions.** A tool call that needs approval shows in the hub, not in a terminal.
@@ -124,6 +126,7 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 
 - **Start Studio on demand.** The first Studio tool call starts a session for the calling thread. Each session has a worktree, a place file, a Forge session, a Rojo server and port, and a companion connection. Keep the session open until the thread ends or the user closes it.
 - **Give each thread its own mutable state.** The server records the owning thread and session before launch and routes tool calls by that record. Scope process handles, build output, pairing data, and tool state to the session. Stage map exports separately for each worktree. The server acts only on Studios it started.
+- **Session ownership.** The server serializes Studio launches. Ready Studios serve their own threads concurrently. Recovery checks one signed record per thread against the worktree and Forge session. It skips active threads and recognizes the earlier single-session record. The initial launch threshold is 4.5 GiB free, allowing 3 GiB for Studio and 1.5 GiB for Windows. Below that threshold, automatic launches pause. The user can confirm a manual launch. Existing sessions keep running.
 - **Show each Studio.** The window identifies its project and thread. The UI shows each Studio's memory and the memory left, and warns before another launch when memory runs low. Two Studios ran together on the 15 GB laptop. With the NVIDIA shader cache cleared, one Studio used 2.1 to 2.9 GB of working set. [Memory findings](lessons.md#memory)
 - **Track processes through launch and quit.** Run Forge as `bun x forge` at the pinned version, outside the Windows job object that prevented detachment in the first Hephaistos. Record launches in progress so the supervisor can handle an interrupted launch. Stop owned sessions when the server shuts down.
 - **Report Studio updates.** If the Roblox installer interrupts a launch, show the update state and wait for recovery. [Studio launch findings](lessons.md#the-studio-loop)
@@ -193,7 +196,7 @@ The hub is built on [Effect](https://effect.website) 4, in one pnpm monorepo. [t
 | Core            | Effect: services and layers, schemas, typed errors, config                                |
 | UI              | React, Tailwind CSS, and Effect atoms for state                                           |
 | Storage         | SQLite through `node:sqlite`, with Drizzle ORM on the Effect SQL client                   |
-| Agents          | The Claude Agent SDK, then the Codex SDK                                                  |
+| Agents          | The Claude Agent SDK and the Codex CLI app-server                                         |
 | Diagrams        | [Pele](https://github.com/obsidianmd/pele)                                                |
 | Code views      | [Pierre](https://github.com/pierrecomputer/pierre): highlights, diffs and trees           |
 
@@ -277,7 +280,6 @@ Selling the hub needs these settled first. None of them blocks personal use.
 
 ## Open decisions
 
-- Choose the Codex SDK or the CLI app-server protocol.
 - Choose a file format and conflict model for staged map edits and decide which lighting edits it supports.
 - Research terrain capture, storage, and conflict handling before choosing a format.
 - Choose whether a reviewed thread branch merges in the hub or reaches the main branch through a pull request.
