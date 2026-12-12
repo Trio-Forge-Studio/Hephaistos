@@ -10,24 +10,36 @@ import * as FileSystem from "effect/FileSystem";
 import * as AppPaths from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
 
-it.live("replaces a failed server once and releases the replacement on shutdown", () =>
+it.live("opens before readiness and releases the replacement server on shutdown", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
     const serverPath = Path.join(home, "child.cjs");
-    const paths = { ...AppPaths.make({ dataDirectory: home, bundleDirectory: home }), serverPath };
+    const paths = {
+      ...AppPaths.make({ dataDirectory: home, bundleDirectory: home }),
+      serverPath,
+    };
     yield* fs.writeFileString(
       serverPath,
       `
       const fs = require("node:fs");
       const path = require("node:path");
       process.on("disconnect", () => fs.writeFileSync(path.join(process.env.HEPHAISTOS_HOME, "stopped"), String(process.pid)));
-      process.send({ port: 1, token: require("node:crypto").randomBytes(32).toString("hex") });
+      const opened = path.join(process.env.HEPHAISTOS_HOME, String(process.pid));
+      const watcher = fs.watch(process.env.HEPHAISTOS_HOME, check);
+      function check() {
+        if (!fs.existsSync(opened)) return;
+        watcher.close();
+        process.send({ port: 1, token: require("node:crypto").randomBytes(32).toString("hex") });
+      }
+      check();
     `,
     );
     const starts: Array<string> = [];
-    const secondPid = yield* Backend.supervise((connection, pid) =>
+    const secondPid = yield* Backend.supervise((ready, pid) =>
       Effect.gen(function* () {
+        yield* fs.writeFileString(Path.join(home, String(pid)), "opened");
+        const connection = yield* ready;
         starts.push(connection.token);
         if (starts.length === 1) {
           process.kill(pid);
@@ -69,8 +81,9 @@ it.live("the parent sends staging approval only to its child and correlates the 
       requestId: randomUUID(),
       apiKey: "fixture",
     };
-    const result = yield* Backend.supervise((_connection, _pid, publish) =>
+    const result = yield* Backend.supervise((ready, _pid, publish) =>
       Effect.gen(function* () {
+        yield* ready;
         const reply = yield* publish(input);
         const lost = yield* publish({ ...input, placeId: "99" });
         assert.isFalse(lost.ok);

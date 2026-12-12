@@ -21,6 +21,23 @@ const PageReport = Schema.Struct({
   text: Schema.String,
 });
 
+const splashVisible = `[...document.querySelectorAll('[role="status"]')].some(
+  node => node.checkVisibility() && node.innerText.includes("Hephaistos")
+)`;
+
+export const checkSplash = Effect.fn("Smoke.checkSplash")(function* (
+  window: Electron.BrowserWindow,
+  directory: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const visible = yield* Effect.promise(() => window.webContents.executeJavaScript(splashVisible));
+  if (!visible) return yield* new SmokeError({ reason: "Missing startup splash" });
+  const image = yield* Effect.promise(() => window.webContents.capturePage());
+  yield* fs.makeDirectory(directory, { recursive: true });
+  return yield* fs.writeFile(path.join(directory, "splash.png"), image.toPNG());
+});
+
 const readPage = (parent: string | undefined) => `(async () => {
   const waitFor = async (condition, timeout = 20000) => {
     if (condition()) return;
@@ -42,6 +59,7 @@ const readPage = (parent: string | undefined) => `(async () => {
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
   await waitFor(() => find(switcher));
+  if (${splashVisible}) throw new Error("The splash stayed visible after the workspace opened");
   const windows = ${process.platform === "win32"};
   const checkCaption = (dialog) => {
     if (!windows) return;

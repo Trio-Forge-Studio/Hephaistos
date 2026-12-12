@@ -88,8 +88,7 @@ const launch = Effect.fn("Backend.launch")(function* () {
       }),
   );
 
-  const connection = yield* Deferred.await(ready).pipe(
-    Effect.raceFirst(failed),
+  const connection = Deferred.await(ready).pipe(
     Effect.timeoutOrElse({
       duration: "20 seconds",
       orElse: () => Effect.fail(new ServerError({ reason: "startup timed out" })),
@@ -104,7 +103,11 @@ const launch = Effect.fn("Backend.launch")(function* () {
 });
 
 export const supervise = <A, E, R>(
-  use: (connection: Connection, pid: number, publish: Publish) => Effect.Effect<A, E, R>,
+  use: (
+    connection: Effect.Effect<Connection, ServerError>,
+    pid: number,
+    publish: Publish,
+  ) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | ServerError, Exclude<R, Scope.Scope> | AppPaths> =>
   Effect.gen(function* () {
     const server = yield* launch();

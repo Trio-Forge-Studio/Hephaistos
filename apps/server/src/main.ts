@@ -25,11 +25,14 @@ const services = Layer.unwrap(
 const program = Effect.gen(function* () {
   const connection = yield* Server.listen;
   yield* Effect.callback<void>((resume) => {
-    if (!process.connected || !process.send) return resume(Effect.die("Missing launcher IPC"));
+    if (!process.send) return resume(Effect.die("Missing launcher IPC"));
     const stop = () => resume(Effect.void);
+    if (!process.connected) return stop();
     process.once("disconnect", stop);
     process.send(connection, (error) => {
-      if (error) resume(Effect.die(error));
+      if (!error) return;
+      if ("code" in error && error.code === "EPIPE") return stop();
+      resume(Effect.die(error));
     });
     return Effect.sync(() => process.removeListener("disconnect", stop));
   });

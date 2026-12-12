@@ -14,24 +14,19 @@ import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
 import * as Backend from "./Backend.ts";
 import * as Smoke from "./Smoke.ts";
 
-const run = Backend.supervise((connection, pid, publish) =>
+const run = Backend.supervise((ready, pid, publish) =>
   Effect.gen(function* () {
     const app = yield* ElectronApp;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
     const runWithContext = Effect.runPromiseWith(yield* Effect.context());
-    const bootstrap: DesktopBootstrap = {
-      connection,
-      appVersion: app.version,
-      electronVersion: app.versions.electron,
-      chromeVersion: app.versions.chrome,
-    };
+    const bootstrap = Promise.withResolvers<DesktopBootstrap>();
 
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
-          return bootstrap;
+          return bootstrap.promise;
         });
         Electron.ipcMain.handle(
           ACCEPT_STAGING,
@@ -120,8 +115,17 @@ const run = Backend.supervise((connection, pid, publish) =>
         }),
     );
 
-    const window = yield* mainWindow.open;
+    const [window, connection] = yield* Effect.all([mainWindow.open, ready], {
+      concurrency: "unbounded",
+    });
     const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
+    if (Option.isSome(smoke)) yield* Smoke.checkSplash(window, smoke.value);
+    bootstrap.resolve({
+      connection,
+      appVersion: app.version,
+      electronVersion: app.versions.electron,
+      chromeVersion: app.versions.chrome,
+    });
     if (Option.isSome(smoke)) {
       return yield* Smoke.run(window, smoke.value, pid);
     }
