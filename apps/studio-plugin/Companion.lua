@@ -192,12 +192,100 @@ local function post(route, token, body)
 	return nil
 end
 
-local function serve(sessionId)
-	local paired = post("/pair", secret, { version = "1.2.0", sessionId = sessionId })
-	if not paired then return end
+local version = "1.2.0"
+
+local function createWidget(session)
+	local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, true, 332, 180, 240, 160)
+	local widget = plugin:CreateDockWidgetPluginGuiAsync("HephaistosStatus", info)
+	widget.Name = "HephaistosStatus"
+	widget.Title = "Hephaistos"
+
+	local panel = Instance.new("Frame")
+	panel.BorderSizePixel = 0
+	panel.Size = UDim2.fromScale(1, 1)
+	panel.Parent = widget
+
+	local content = Instance.new("Frame")
+	content.BackgroundTransparency = 1
+	content.AnchorPoint = Vector2.new(0.5, 0.5)
+	content.Position = UDim2.fromScale(0.5, 0.5)
+	content.Size = UDim2.new(1, -32, 0, 112)
+	Instance.new("UISizeConstraint", content).MaxSize = Vector2.new(360, 112)
+	content.Parent = panel
+
+	local function label(text, font, size, x, y, height)
+		local item = Instance.new("TextLabel")
+		item.BackgroundTransparency = 1
+		item.BorderSizePixel = 0
+		item.Position = UDim2.fromOffset(x, y)
+		item.Size = UDim2.new(1, -x, 0, height)
+		item.TextXAlignment = Enum.TextXAlignment.Left
+		item.Font = font
+		item.TextSize = size
+		item.Text = text
+		item.Parent = content
+		return item
+	end
+
+	local mark = label("H", Enum.Font.BuilderSansExtraBold, 23, 0, 0, 32)
+	mark.Size = UDim2.fromOffset(32, 32)
+	mark.TextXAlignment = Enum.TextXAlignment.Center
+	mark.BackgroundTransparency = 0
+	mark.BackgroundColor3 = Color3.fromRGB(255, 139, 62)
+	mark.TextColor3 = Color3.fromRGB(39, 23, 16)
+	Instance.new("UICorner", mark).CornerRadius = UDim.new(0, 8)
+	local title = label("Hephaistos", Enum.Font.BuilderSansBold, 19, 42, 0, 32)
+	local release = label("v" .. version, Enum.Font.BuilderSans, 14, 0, 0, 32)
+	release.TextXAlignment = Enum.TextXAlignment.Right
+
+	local address = label(endpoint:gsub("^http://", ""), Enum.Font.RobotoMono, 15, 0, 46, 36)
+	address.BackgroundTransparency = 0
+	Instance.new("UICorner", address).CornerRadius = UDim.new(0, 6)
+	Instance.new("UIPadding", address).PaddingLeft = UDim.new(0, 12)
+	local border = Instance.new("UIStroke", address)
+	border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+	local dot = Instance.new("Frame")
+	dot.BorderSizePixel = 0
+	dot.Size = UDim2.fromOffset(8, 8)
+	dot.Position = UDim2.fromOffset(2, 98)
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+	dot.Parent = content
+	local status = label("", Enum.Font.BuilderSansMedium, 14, 18, 92, 20)
+
+	local studio = settings().Studio
+	local function refresh()
+		local theme = studio.Theme
+		local colors = Enum.StudioStyleGuideColor
+		panel.BackgroundColor3 = theme:GetColor(colors.MainBackground)
+		title.TextColor3 = theme:GetColor(colors.MainText)
+		release.TextColor3 = theme:GetColor(colors.DimmedText)
+		address.BackgroundColor3 = theme:GetColor(colors.InputFieldBackground)
+		border.Color = theme:GetColor(colors.InputFieldBorder)
+		address.TextColor3 = theme:GetColor(colors.MainText)
+		status.TextColor3 = theme:GetColor(colors.MainText)
+		status.Text = if session.connected then "Connected" else "Disconnected"
+		dot.BackgroundColor3 = if session.connected then Color3.fromRGB(37, 183, 118) else release.TextColor3
+	end
+	refresh()
+	session.refresh = refresh
+	studio.ThemeChanged:Connect(refresh)
+
+	local toolbar = plugin:CreateToolbar("Hephaistos")
+	local button = toolbar:CreateButton("HephaistosStatus", "Show Hephaistos connection status", "", "Hephaistos")
+	button.ClickableWhenViewportHidden = true
+	button.Click:Connect(function()
+		widget.Enabled = not widget.Enabled
+	end)
+	widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+		button:SetActive(widget.Enabled)
+	end)
+end
+
+local function poll(token)
 	local reply = {}
 	while true do
-		local request = post("/poll", paired.token, reply)
+		local request = post("/poll", token, reply)
 		if not request then return end
 		reply = {}
 		if request.kind then
@@ -206,6 +294,17 @@ local function serve(sessionId)
 			task.wait(0.25)
 		end
 	end
+end
+
+local function serve(sessionId)
+	local paired = post("/pair", secret, { version = version, sessionId = sessionId })
+	if not paired then return end
+	local session = { connected = true }
+	task.defer(createWidget, session)
+	local ok, err = pcall(poll, paired.token)
+	session.connected = false
+	if session.refresh then task.defer(session.refresh) end
+	if not ok then error(err, 0) end
 end
 
 local markerName = "ROJO_OPEN_" .. game:GetService("StudioService"):GetUserId()

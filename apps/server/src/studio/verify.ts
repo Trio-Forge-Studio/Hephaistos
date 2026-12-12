@@ -150,6 +150,30 @@ try {
     await delay(3000);
     assert.equal((await studio.run('return workspace:GetAttribute("Late")')).output, "nil");
     console.log("Recovered from errors, large output and cancelled yielding Luau");
+    await studio.run(`
+      local panel
+      for _, widget in game:GetService("PluginGuiService"):GetChildren() do
+        if widget:IsA("DockWidgetPluginGui") and widget.Title == "Hephaistos" then
+          assert(not panel, "Duplicate Hephaistos panels")
+          panel = widget
+        end
+      end
+      assert(panel and not panel.Enabled, "Expected a closed Hephaistos panel")
+      panel.Enabled = true
+      repeat task.wait() until panel.AbsoluteSize.X > 0
+      local labels = {}
+      for _, item in panel:GetDescendants() do
+        if item:IsA("TextLabel") and item.Visible then
+          assert(item.TextFits, "Clipped text in Hephaistos panel")
+          table.insert(labels, item.Text)
+        end
+      end
+      panel.Enabled = false
+      assert(table.find(labels, "Connected"), "Missing connection status")
+      assert(table.find(labels, "v${studio.companionVersion}"), "Incorrect companion version")
+      assert(table.concat(labels, " "):match("127%.0%.0%.1:%d+"), "Missing local address")
+    `);
+    console.log("Opened and closed the paired Hephaistos panel");
   } finally {
     await Promise.all([studio.close(), studio.close()]);
     await assert.rejects(
