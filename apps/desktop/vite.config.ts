@@ -30,7 +30,7 @@ const contentSecurityPolicy = (): Plugin => ({
 export default defineConfig({
   // The built page is loaded from a file URL, so asset paths must be relative.
   base: "./",
-  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
+  plugins: [react({ compiler: { logDiagnostics: true } }), tailwindcss(), contentSecurityPolicy()],
   server: { host: "127.0.0.1", port: 5183 },
   build: { outDir: "dist", emptyOutDir: true },
   pack,

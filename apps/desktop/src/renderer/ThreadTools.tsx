@@ -179,9 +179,8 @@ function ReviewDialog({
             else setError(result.message);
           } catch {
             setError("Could not confirm the upload. Check staging before retrying.");
-          } finally {
-            setBusy(false);
           }
+          setBusy(false);
         }}
       >
         <p className="font-mono text-xs break-all">{review.commit}</p>

@@ -90,14 +90,19 @@ export function accountChanged(id: Provider) {
   change(id, { models: [] });
 }
 const inactive = Atom.make(AsyncResult.success<Report | null>(null));
-export const providerAtom = (id: Provider, usage: boolean) =>
-  usage ? queries[id].limits : queries[id].profile;
-export const reportAtom = (
+function useSources(id: Provider) {
+  return useSyncExternalStore(subscribe, () => queries[id]);
+}
+export function useProviderAtom(id: Provider, usage: boolean) {
+  const query = useSources(id);
+  return usage ? query.limits : query.profile;
+}
+export const useReportAtom = (
   provider: Provider,
   filter: Filter,
   days: Days | 0,
 ): Atom.Atom<AsyncResult.AsyncResult<Report | null, unknown>> => {
+  const query = useSources(provider);
   if (filter !== "all" && filter !== provider) return inactive;
-  const query = queries[provider];
   return days === 0 ? query.windows : query.reports(days);
 };

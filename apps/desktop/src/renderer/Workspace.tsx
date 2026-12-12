@@ -4,7 +4,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
 import {
   conversationAtom,
@@ -166,32 +166,22 @@ const MessageRow = memo(function MessageRow({ message }: { readonly message: Mes
   );
 });
 
-const MessageList = memo(function MessageList({
-  messages,
-}: {
-  readonly messages: readonly Message[];
-}) {
+function MessageList({ messages }: { readonly messages: readonly Message[] }) {
   if (!messages.length)
     return <p className="text-muted">What should Claude change in this game?</p>;
   return messages.map((message) => <MessageRow key={message.id} message={message} />);
-});
-
-const MemoizedThreadTools = memo(ThreadTools);
-const ModelSelect = memo(Select<string>);
+}
 
 function Chat({ thread }: { readonly thread: Thread }) {
   const threadId = thread.id;
   const { claude } = usePreferences();
   const [chosen, selectModel] = useState<string>();
-  const options = useMemo(
-    () => [
-      { value: "", label: "Claude Code · Default" },
-      ...allModels(claude)
-        .filter((m) => !claude.hidden.includes(m.id))
-        .map((m) => ({ value: m.id, label: m.name })),
-    ],
-    [claude],
-  );
+  const options = [
+    { value: "", label: "Claude Code · Default" },
+    ...allModels(claude)
+      .filter((m) => !claude.hidden.includes(m.id))
+      .map((m) => ({ value: m.id, label: m.name })),
+  ];
   const model = options.find((m) => m.value === (chosen ?? claude.preferred))?.value ?? "";
   const conversation = useAtomValue(conversationAtom(threadId));
   const send = useAtomSet(sendMessageAtom, { mode: "promiseExit" });
@@ -232,7 +222,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
             {thread.branch.slice(0, 19)}
           </div>
         </div>
-        <MemoizedThreadTools thread={thread} onError={setError} />
+        <ThreadTools thread={thread} onError={setError} />
       </div>
       <div
         role="log"
@@ -306,7 +296,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
         />
         <div className="flex items-center justify-between">
           {claude.enabled ? (
-            <ModelSelect
+            <Select<string>
               label="Claude Code model"
               disabled={running || pending}
               value={model}

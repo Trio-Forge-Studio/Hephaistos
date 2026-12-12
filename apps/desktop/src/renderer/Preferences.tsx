@@ -28,7 +28,7 @@ import {
   ids,
   loginAtom,
   names,
-  providerAtom,
+  useProviderAtom,
   logoutAtom,
   usePreferences,
 } from "./providers.ts";
@@ -165,7 +165,7 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
 }
 function Status({ id }: { id: Provider }) {
   const pref = usePreferences()[id];
-  const result = useAtomValue(providerAtom(id, pref.usage));
+  const result = useAtomValue(useProviderAtom(id, pref.usage));
   const info = AsyncResult.isSuccess(result) ? result.value : null;
   useEffect(() => {
     if (info?.models.length && JSON.stringify(info.models) !== JSON.stringify(pref.models))
@@ -191,8 +191,9 @@ function Status({ id }: { id: Provider }) {
 }
 
 function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
-  const result = useAtomValue(providerAtom(id, pref.usage));
-  const refresh = useAtomRefresh(providerAtom(id, pref.usage));
+  const account = useProviderAtom(id, pref.usage);
+  const result = useAtomValue(account);
+  const refresh = useAtomRefresh(account);
   const login = useAtomSet(loginAtom(id), { mode: "promiseExit" });
   const logout = useAtomSet(logoutAtom(id), { mode: "promiseExit" });
   const filter = useRef<HTMLInputElement>(null);
