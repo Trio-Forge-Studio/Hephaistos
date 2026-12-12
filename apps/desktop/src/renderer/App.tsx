@@ -1,7 +1,9 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project, ProjectId } from "@hephaistos/contracts";
+import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { ChartNoAxesColumn, Settings, Box, ChevronDown, FolderClosed, Plus, X } from "lucide-react";
 import { lazy, Suspense, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
@@ -9,8 +11,8 @@ import { projectsAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
 
-const Workspace = lazy(() =>
-  import("./Workspace.tsx").then((module) => ({ default: module.Workspace })),
+const workspaceModuleAtom = Atom.make(Effect.promise(() => import("./Workspace.tsx"))).pipe(
+  Atom.keepAlive,
 );
 const Dialogs = lazy(() =>
   import("./Dialogs.tsx").then(({ ProjectDialogs }) => ({ default: ProjectDialogs })),
@@ -239,9 +241,7 @@ function ProjectShell({
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
           <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <Suspense fallback={<p className="p-5 text-muted">Opening workspace…</p>}>
-              <Workspace key={current.id} project={current} />
-            </Suspense>
+            <WorkspaceSlot key={current.id} project={current} />
           </Tabs.Panel>
         ) : !tabs.active ? (
           <Home
@@ -274,6 +274,20 @@ function ProjectShell({
         </Suspense>
       )}
     </Tabs.Root>
+  );
+}
+
+function WorkspaceSlot({ project }: { readonly project: Project }) {
+  const result = useAtomValue(workspaceModuleAtom);
+  if (AsyncResult.isSuccess(result)) return <result.value.Workspace project={project} />;
+  return AsyncResult.isFailure(result) ? (
+    <p className="p-5 text-muted" role="alert">
+      Could not load the workspace. Restart Hephaistos to try again.
+    </p>
+  ) : (
+    <p className="p-5 text-muted" role="status">
+      Opening workspace…
+    </p>
   );
 }
 
