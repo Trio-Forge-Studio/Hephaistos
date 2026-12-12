@@ -13,6 +13,7 @@ export interface AgentInput extends TurnOptions {
   sessionId?: string;
   mcp: { url: string; token: string };
   signal: AbortSignal;
+  onSettled?: () => void;
   onEvent: (event: AgentEvent) => void;
   ask: (request: { tool: string; description: string }, signal: AbortSignal) => Promise<boolean>;
 }

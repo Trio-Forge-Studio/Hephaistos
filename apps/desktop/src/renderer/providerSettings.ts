@@ -40,6 +40,9 @@ function save(settings: ProviderSettings) {
 export function change(id: Provider, patch: Partial<Preference>) {
   save({ ...prefs, [id]: { ...prefs[id], ...patch } });
 }
+export function setContinueAfterRestart(continueAfterRestart: boolean) {
+  save({ ...prefs, continueAfterRestart });
+}
 export function setTextModel(textModel: TextModel | undefined) {
   save({ ...prefs, textModel });
 }
@@ -54,7 +57,11 @@ export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
     (unsubscribe) => Effect.sync(unsubscribe),
   );
   const update = Effect.suspend(() =>
-    sync({ providers: access(prefs), textModel: availableTextModel(prefs) }),
+    sync({
+      continueAfterRestart: prefs.continueAfterRestart ?? true,
+      providers: access(prefs),
+      textModel: availableTextModel(prefs),
+    }),
   );
   yield* update;
   yield* Queue.take(changes).pipe(Effect.andThen(update), Effect.forever, Effect.forkScoped);

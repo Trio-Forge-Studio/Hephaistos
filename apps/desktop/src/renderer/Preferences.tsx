@@ -33,6 +33,7 @@ import {
   ids,
   loginAtom,
   names,
+  setContinueAfterRestart,
   setTextModel,
   useProviderAtom,
   logoutAtom,
@@ -186,6 +187,17 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
             }
           />
         </div>
+      </div>
+      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
+        <div>
+          <strong>Continue threads after restart</strong>
+          <p>Resume running agents when Hephaistos reopens. This can use model credits.</p>
+        </div>
+        <Toggle
+          label="Continue threads after restart"
+          checked={prefs.continueAfterRestart ?? true}
+          set={setContinueAfterRestart}
+        />
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(202px,32%)_minmax(0,1fr)] grid-rows-1 overflow-hidden rounded-xl border border-line bg-panel/40">
         <div className="overflow-y-auto border-r border-line">
