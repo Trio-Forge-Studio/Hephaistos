@@ -15,7 +15,7 @@ export {
 } from "./providerSettings.ts";
 export const ids = ["codex", "claude"] as const;
 export const names = { codex: "Codex", claude: "Claude Code" };
-export const colors = { codex: "var(--color-ink)", claude: "var(--color-mark)" };
+export const colors = { codex: "var(--color-ink)", claude: "#d97757" };
 export function displayName(id: Provider, pref: Preference) {
   return pref.displayName?.trim() || names[id];
 }
