@@ -93,6 +93,7 @@ export const make = Effect.fn("Threads.make")(function* (services: Services) {
           id,
           projectId,
           title: title.trim(),
+          defaultModel: project.defaultModel,
           createdAt: new Date().toISOString(),
           ...tree,
         };

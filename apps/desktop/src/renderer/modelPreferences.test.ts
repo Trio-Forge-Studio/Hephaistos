@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema";
 import {
   Preference,
   allModels,
+  visibleModels,
+  threadModel,
   defaults,
   modelGroups,
   moveModel,
@@ -63,4 +65,14 @@ it("clears a hidden default and cleans up custom model metadata", () => {
     order: ["a"],
     preferred: "",
   });
+});
+
+it("uses a visible thread model, allows explicit overrides and falls back to provider preferences", () => {
+  const models = visibleModels({ ...pref, hidden: ["c"], custom: ["custom"] });
+  expect(threadModel(models, "a", "b")).toBe("b");
+  expect(threadModel(models, "a", "b", "custom")).toBe("custom");
+  expect(threadModel(models, "a", "b", "")).toBe("");
+  expect(threadModel(models, "a", "c")).toBe("a");
+  expect(threadModel(models, "a", "removed")).toBe("a");
+  expect(threadModel(models, "c", null)).toBe("");
 });

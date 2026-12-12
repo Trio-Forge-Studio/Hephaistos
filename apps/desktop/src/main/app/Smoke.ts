@@ -50,12 +50,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       });
       const timer = setTimeout(() => {
         observer.disconnect();
-        reject(new Error("Window did not reach expected state: " + document.body.innerText.slice(0, 300)));
+        reject(new Error("Window did not reach expected state: " + condition + " " + document.body.innerText.slice(0, 300)));
       }, timeout);
       observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
     });
   };
   const find = (selector) => document.querySelector(selector);
+  const fill = (input, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   const tabs = '[aria-label="Open projects"] [role="tab"]';
   const active = tabs + '[aria-selected="true"]';
   const modal = '[role="dialog"]';
@@ -63,7 +67,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
   await waitFor(() => find(switcher));
   if (${reopen}) {
-    await waitFor(() => find(active)?.textContent === "Smoke Game" &&
+    await waitFor(() => find(active)?.textContent === "Renamed Game" &&
       find('[name="prompt"]')?.checkVisibility() && document.body.innerText.includes("Counter updates"));
   } else {
     await waitFor(() => find("h1")?.innerText === "Create your first game");
@@ -98,14 +102,15 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   await afterPaint();
   const settingsMs = Math.round(performance.now() - settingsStart);
   checkCaption(true);
-  buttonWithText("Add custom model").click();
-  await waitFor(()=>find('[aria-label="Model ID"]'));
-  const model=find('[aria-label="Model ID"]');
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(model,"smoke-custom");
-  model.dispatchEvent(new Event("input",{bubbles:true}));
-  await waitFor(()=>!buttonWithText("Add").disabled);
-  buttonWithText("Add").click();
-  await waitFor(()=>find('[aria-label="Remove smoke-custom"]'));
+  const addModel = async (id) => {
+    buttonWithText("Add custom model").click();
+    await waitFor(()=>find('[aria-label="Model ID"]'));
+    fill(find('[aria-label="Model ID"]'), id);
+    await waitFor(()=>!buttonWithText("Add").disabled);
+    buttonWithText("Add").click();
+    await waitFor(()=>find('[aria-label="Remove ' + id + '"]'));
+  };
+  await addModel("smoke-custom");
   find('[aria-label="Favorite smoke-custom"]').click();
   await waitFor(()=>find('[aria-label="Favorite smoke-custom"][aria-pressed="true"]'));
   const modelSwitch = () => find('[aria-label="Enable smoke-custom"]');
@@ -144,8 +149,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const filter = find(modal+' [aria-label="Filter by provider"]');
   filter.click();
   await waitFor(()=>find('[role="option"]'));
-  const providerOption = name => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent===name);
-  providerOption("Claude Code").click();
+  const optionNamed = name => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent===name);
+  optionNamed("Claude Code").click();
   await waitFor(()=>filter.textContent.includes("Claude Code") && !find('[role="option"]'));
   await closeDialog();
   const parent = ${JSON.stringify(parent)};
@@ -153,13 +158,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     document.querySelector('button[aria-label="New project"]').click();
     await waitFor(() => find(modal + " form"));
     const form = find(modal + " form");
-    const fill = (name, value) => {
-      const input = form.elements.namedItem(name);
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    };
-    fill("name", "Smoke Game");
-    fill("parentFolder", parent);
+    fill(form.elements.namedItem("name"), "Smoke Game");
+    fill(form.elements.namedItem("parentFolder"), parent);
     const waitForCreation = async (condition, timeout) => {
       await waitFor(() => find('[role="alert"]') || condition(), timeout);
       const error = find('[role="alert"]');
@@ -187,8 +187,91 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       open.click();
       await waitForCreation(opened);
     }
+
+    find('header button[aria-label="Settings"]').click();
+    await waitFor(() => buttonWithText("Add custom model"));
+    const claude = [...document.querySelectorAll(modal + " h3")].find(h => h.textContent === "Claude Code");
+    claude.closest("button").click();
+    await waitFor(() => find('[aria-label="Default model"]'));
+    await addModel("smoke-claude");
+    const projects = buttonWithText("Projects");
+    if (!projects) throw new Error("Missing Projects in Settings");
+    projects.click();
+    await waitFor(() => find(modal + ' input[type="file"]'));
+    const name = find("#project-name");
+    fill(name, "Renamed Game");
+    name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    const openIcons = async () => {
+      buttonWithText("Choose icon").click();
+      await waitFor(() => buttonWithText("Save icon"));
+    };
+    const saveIcon = async () => {
+      await waitFor(() => !buttonWithText("Save icon").disabled);
+      buttonWithText("Save icon").click();
+      await waitFor(() => !buttonWithText("Save icon"));
+    };
+    await openIcons();
+    const preview = modal + ' [aria-live="polite"]';
+    for (const symbol of ["Shield", "Rocket", "Shield"]) {
+      const tile = 'button[aria-label="' + symbol + '"]';
+      await waitFor(() => find(tile + " svg"));
+      find(tile).click();
+      await waitFor(() => find(preview)?.textContent === symbol);
+      if (!find(preview + ' svg.lucide-' + symbol.toLowerCase()))
+        throw new Error("Missing icon when the preview label changed to " + symbol);
+    }
+    fill(find('[aria-label="Search all Lucide icons"]'), "ferris wheel");
+    await waitFor(() => find('button[aria-label="FerrisWheel"] svg'));
+    find('button[aria-label="Violet"]').click();
+    find('button[aria-label="FerrisWheel"]').click();
+    await waitFor(() => find(preview + ' svg.lucide-ferris-wheel[stroke="#8b5cf6"]'));
+    const custom = 'input[aria-label="Custom color"]';
+    fill(find(custom), "#40e2aa");
+    const chosen = ' svg.lucide-ferris-wheel[stroke="#40e2aa"]';
+    await waitFor(() => find(preview + chosen));
+    await saveIcon();
+    await waitFor(() => find(active + chosen) && find(active).textContent === "Renamed Game");
+    await openIcons();
+    if (find(custom).value !== "#40e2aa") throw new Error("The custom color was not restored");
+    buttonWithText("Emoji").click();
+    const paste = 'input[placeholder="Paste an emoji"]';
+    await waitFor(() => find(paste));
+    fill(find(paste), "AB");
+    await waitFor(() => find(paste).getAttribute("aria-invalid") === "true");
+    if (!buttonWithText("Save icon").disabled) throw new Error("Accepted a monogram");
+    buttonWithText("🚀").click();
+    buttonWithText("Cancel").click();
+    await waitFor(() => !buttonWithText("Save icon"));
+    if (!find(active + chosen)) throw new Error("Cancel changed the project icon");
+    await openIcons();
+    buttonWithText("Emoji").click();
+    await waitFor(() => find(paste));
+    fill(find(paste), "👩🏽‍💻");
+    await saveIcon();
+    await waitFor(() => find(active).textContent.includes("👩🏽‍💻"));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#ff8a4c";
+    context.fillRect(0, 0, 32, 32);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "logo.png", { type: blob.type }));
+    const upload = find(modal + ' input[type="file"]');
+    upload.files = transfer.files;
+    upload.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => find(active + " img"));
+    find(modal + ' [aria-label="Default model"]').click();
+    await waitFor(() => optionNamed("smoke-claude"));
+    optionNamed("smoke-claude").click();
+    await waitFor(() => find(modal + ' [aria-label="Default model"]').textContent.includes("smoke-claude"));
+    await closeDialog();
   }
   const game = find(active)?.textContent;
+  if (game) {
+    if (game !== "Renamed Game") throw new Error("The project name was not saved");
+    await find(active + " img").decode();
+  }
   if (game && !parent) {
     const log = find('[role="log"]');
     const rows = () => log.querySelectorAll("p");
@@ -210,7 +293,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(draft,"Unsent draft");
     draft.dispatchEvent(new Event("input",{bubbles:true}));
     await afterPaint();
-    find('button[aria-label="Close Smoke Game"]').click();
+    find('button[aria-label="Close Renamed Game"]').click();
     await waitFor(() => !find(active));
   }
   const projectsStart = performance.now();
@@ -219,8 +302,10 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   await afterPaint();
   const projectsMs = Math.round(performance.now() - projectsStart);
   const projectCount = document.querySelectorAll(option).length;
-  if (projectCount && game !== "Smoke Game") throw new Error("Saved game did not open in a tab");
+  if (projectCount && !game) throw new Error("Saved game did not open in a tab");
   if (game) {
+    if (!find(option).textContent.includes(game)) throw new Error("Wrong name in project picker");
+    await find(option + " img").decode();
     find(option).click();
     await waitFor(() => !find(modal) && find(active)?.textContent === game && find('[role="tabpanel"]'));
     if (document.querySelectorAll(tabs).length !== 1) throw new Error("Duplicate project tabs");
@@ -232,12 +317,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if(parent) {
       await waitFor(()=>find('[name="threadName"]'));
       const title=find('[name="threadName"]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(title,"Counter updates");
-      title.dispatchEvent(new Event("input",{bubbles:true}));
+      fill(title, "Counter updates");
       title.form.requestSubmit();
     }
     await waitFor(()=>find('[name="prompt"]')||find('[role="alert"]'),120000);
     if(!find('[name="prompt"]')||!document.body.innerText.includes("Counter updates")) throw new Error("Thread did not open: "+document.body.innerText.slice(0,400));
+    if (!find('[aria-label="Claude Code model"]').innerText.includes("smoke-claude")) throw new Error("Thread did not retain the project model");
     if (!parent && find('[name="prompt"]').value !== "Unsent draft") throw new Error("Lost the thread draft");
     const button=[...document.querySelectorAll("button")].find(node=>node.textContent==="Request review");
     if(!button)throw new Error("Missing staging review action");

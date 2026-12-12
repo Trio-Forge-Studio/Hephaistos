@@ -5,7 +5,14 @@ import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 const a = ProjectId.make("a");
 const b = ProjectId.make("b");
 const c = ProjectId.make("c");
-const games = [a, b, c].map((id) => ({ id, name: "Game", folder: id, createdAt: "" }));
+const games = [a, b, c].map((id) => ({
+  id,
+  name: "Game",
+  folder: id,
+  icon: { kind: "automatic" as const },
+  defaultModel: null,
+  createdAt: "",
+}));
 
 it("opens once per project and restores tab order and selection", () => {
   const tabs = openTab(openTab(openTab(restoreTabs(games, null), c), b), c);

@@ -76,6 +76,10 @@ A project is one game. It has:
 - **A memory.** See [Memory](#memory).
 - **Threads.** Each thread is one agent conversation with its own git worktree. Threads on one project can edit in parallel.
 
+Open **Settings > Projects** to change a project's display name or icon. Renaming a project leaves its folder and thread worktrees in place. In **Choose icon**, search the Lucide catalog and select a preset color or use the last swatch for a custom color. You can also choose an emoji from the grid or paste one. **Save icon** applies the preview. **Choose file** imports a logo and saves a copy with the project record. **Reset** restores the folder icon.
+
+Each project can set a Claude Code model for new threads. A thread keeps the project default it started with, even after the project changes its default. If the project has no default or the model is unavailable, the composer uses the provider preference. You can choose a different model in the composer.
+
 The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on Windows.
 
 ### Agent runner

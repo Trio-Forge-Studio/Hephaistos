@@ -35,6 +35,20 @@ export function allModels(pref: Preference): Model[] {
   );
 }
 
+export function visibleModels(pref: Preference) {
+  return allModels(pref).filter((m) => !pref.hidden.includes(m.id));
+}
+
+export function threadModel(
+  options: readonly Model[],
+  preferred: string,
+  initial: string | null,
+  chosen?: string,
+) {
+  if (chosen === "") return "";
+  return [chosen, initial, preferred].find((id) => options.some((m) => m.id === id)) ?? "";
+}
+
 export function visibility(pref: Preference, ids: readonly string[], visible: boolean) {
   const hidden = new Set(pref.hidden);
   for (const id of ids) {

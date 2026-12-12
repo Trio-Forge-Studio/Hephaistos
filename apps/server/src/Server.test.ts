@@ -2,8 +2,9 @@ import * as Path from "node:path";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
-import { rpcUrl } from "@hephaistos/contracts";
+import { ProjectId, ProjectIcon, ProjectSettings, rpcUrl } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
+import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -140,3 +141,86 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
     assert.deepStrictEqual(restored, stopped);
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
+
+it.live("keeps the game folder and snapshots settings only for new threads", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(yield* start);
+    const { dataDirectory } = yield* client.serverInfo();
+    const project = yield* client.createProject({ name: "Original", parentFolder: dataDirectory });
+    const projectId = project.id;
+    assert.deepStrictEqual(project.icon, { kind: "automatic" });
+    const first = yield* client.createThread({ projectId, title: "First" });
+    assert.strictEqual(first.defaultModel, null);
+    const settings = {
+      name: "Renamed",
+      icon: { kind: "lucide", name: "FerrisWheel", color: "#8b5cf6" },
+      defaultModel: "sonnet",
+    } as const;
+    yield* client.updateProject({ projectId, settings: { name: settings.name } });
+    yield* client.updateProject({ projectId, settings: { icon: settings.icon } });
+    yield* client.updateProject({ projectId, settings: { defaultModel: settings.defaultModel } });
+    assert.deepStrictEqual(yield* client.listProjects(), [{ ...project, ...settings }]);
+    const next = yield* client.createThread({ projectId, title: "Next" });
+    assert.strictEqual(next.defaultModel, "sonnet");
+    const emoji = { kind: "emoji", value: "👩🏽‍💻" } as const;
+    yield* client.updateProject({ projectId, settings: { icon: emoji } });
+    assert.deepStrictEqual((yield* client.listProjects())[0]?.icon, emoji);
+    const logo = {
+      kind: "logo",
+      src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAnSURBVHhe7cEBDQAAAMKg909tDjegAAAAAAAAAAAAAAAAAAAAgHcDQEAAAVkKewwAAAAASUVORK5CYII=",
+    } as const;
+    yield* client.updateProject({ projectId, settings: { icon: logo } });
+    assert.deepStrictEqual((yield* client.listProjects())[0]?.icon, logo);
+    yield* client.updateProject({
+      projectId,
+      settings: {
+        name: project.name,
+        icon: project.icon,
+        defaultModel: null,
+      },
+    });
+    assert.deepStrictEqual(yield* client.listProjects(), [project]);
+    const threads = yield* client.listThreads({ projectId });
+    assert.deepStrictEqual(
+      threads.find((t) => t.id === first.id),
+      first,
+    );
+    assert.deepStrictEqual(
+      threads.find((t) => t.id === next.id),
+      next,
+    );
+    yield* Effect.flip(client.updateProject({ projectId, settings: {} }));
+    yield* Effect.flip(client.updateProject({ settings, projectId: ProjectId.make("missing") }));
+    assert.deepStrictEqual(yield* client.listProjects(), [project]);
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it("accepts a single emoji including flags, skin tones and joined sequences", () => {
+  const valid = Schema.is(ProjectIcon);
+  for (const value of ["🚀", "🇧🇴", "☁️", "⚙", "👍🏾", "🧑‍🚀", "1️⃣", "👨‍👩‍👧‍👦"])
+    assert.isTrue(valid({ kind: "emoji", value }));
+  for (const value of ["", "A", "1", "🇧", "🚀✨", "hello 👋", "🐱‍🐶"])
+    assert.isFalse(valid({ kind: "emoji", value }));
+});
+
+it("rejects invalid names, model IDs, icon data, external logos and oversized images", () => {
+  for (const settings of [
+    { name: "" },
+    { name: "   " },
+    { name: " Sky" },
+    { name: "x".repeat(256) },
+    { defaultModel: "bad model" },
+  ])
+    assert.isFalse(Schema.is(ProjectSettings)(settings));
+  const valid = Schema.is(ProjectIcon);
+  assert.isTrue(valid({ kind: "lucide", name: "Rocket" }));
+  assert.isFalse(valid({ kind: "lucide", name: "../unknown" }));
+  assert.isFalse(valid({ kind: "lucide", name: "Box", color: "url(https://example.com)" }));
+  for (const src of [
+    "https://example.com/image.png",
+    "data:image/svg+xml;base64,AAAA",
+    "data:image/png;base64,broken",
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABA" + "A".repeat(32768),
+  ])
+    assert.isFalse(valid({ kind: "logo", src }));
+});

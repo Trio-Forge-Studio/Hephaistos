@@ -9,7 +9,6 @@ import * as Atom from "effect/reactivity/Atom";
 import {
   ChartNoAxesColumn,
   Settings,
-  Box,
   ChevronDown,
   FolderClosed,
   Plus,
@@ -28,6 +27,7 @@ import {
   useState,
 } from "react";
 
+import { ProjectMark } from "./ProjectMark.tsx";
 import { createProjectAtom, projectsAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
@@ -245,7 +245,7 @@ function ProjectShell({
                       if (event.key === "Delete") close(id);
                     }}
                   >
-                    <Box size={15} className={active ? "text-ember" : ""} />
+                    <ProjectMark project={project} active={active} />
                     <span className="truncate">{project.name}</span>
                   </Tabs.Tab>
                   <button
@@ -360,7 +360,12 @@ function ProjectShell({
         {dialog &&
           dialog === deferredDialog &&
           (dialog === "usage" || dialog === "settings" ? (
-            <Preferences initial={dialog} dismiss={dismiss} />
+            <Preferences
+              projects={projects}
+              active={current?.id}
+              initial={dialog}
+              dismiss={dismiss}
+            />
           ) : (
             <Dialogs
               dialog={dialog}
@@ -422,7 +427,7 @@ function Home({
                   title={project.folder}
                   onClick={() => open(project.id)}
                 >
-                  <Box size={16} />
+                  <ProjectMark project={project} />
                   <span className="max-w-1/2 truncate font-medium text-ink">{project.name}</span>
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">
                     {project.folder}
