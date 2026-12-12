@@ -29,8 +29,8 @@ export function ProviderModels({
   filterRef: React.Ref<HTMLInputElement>;
 }) {
   const [filter, setFilter] = useState("");
-  const [custom, setCustom] = useState<string>();
-  const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
+
   // Individual switches update the picker immediately without moving the row under the pointer.
   const [hiddenGroup, setHiddenGroup] = useState(pref.hidden);
   const models = allModels(pref);
@@ -77,60 +77,25 @@ export function ProviderModels({
           {models.length - visible.length} hidden
         </span>
       </div>
-      {custom === undefined ? (
+      {adding ? (
+        <CustomModelForm
+          pref={pref}
+          onAdd={(key) => {
+            setHiddenGroup((ids) => ids.filter((modelId) => modelId !== key));
+            setFilter("");
+            setAdding(false);
+          }}
+          id={id}
+          onCancel={() => setAdding(false)}
+        />
+      ) : (
         <button
           className="mt-2 ml-auto flex items-center gap-1 py-1 text-xs text-muted hover:text-ink"
-          onClick={() => {
-            setCustom("");
-            setError("");
-          }}
+          onClick={() => setAdding(true)}
         >
           <Plus size={13} />
           Add custom model
         </button>
-      ) : (
-        <form
-          className="mt-2 flex flex-wrap items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const key = custom.trim();
-            if (!Schema.is(ModelId)(key)) {
-              setError("Enter a valid model ID without spaces.");
-              return;
-            }
-            if (models.some((m) => m.id === key)) {
-              setError("This model is already listed.");
-              return;
-            }
-            setHiddenGroup((ids) => ids.filter((modelId) => modelId !== key));
-            patch({ ...visibility(pref, [key], true), custom: [...pref.custom, key] });
-            setFilter("");
-            setCustom(undefined);
-          }}
-        >
-          <input
-            ref={focusModelInput}
-            className="h-8 min-w-32 px-2 text-[13px]"
-            placeholder="Model ID"
-            aria-label="Model ID"
-            value={custom}
-            onChange={(e) => {
-              setCustom(e.target.value);
-              setError("");
-            }}
-          />
-          <button className="secondary" disabled={!custom.trim()}>
-            Add
-          </button>
-          <button type="button" className="toolbar" onClick={() => setCustom(undefined)}>
-            Cancel
-          </button>
-          {error && (
-            <p role="alert" className="w-full text-xs text-danger">
-              {error}
-            </p>
-          )}
-        </form>
       )}
       <div className="mt-2">
         {!models.some(matches) && (
@@ -237,5 +202,63 @@ export function ProviderModels({
         </div>
       )}
     </section>
+  );
+}
+
+export function CustomModelForm({
+  pref,
+  id,
+  onAdd,
+  onCancel,
+}: {
+  pref: Preference;
+  id: Provider;
+  onAdd: (key: string) => void;
+  onCancel: () => void;
+}) {
+  const [custom, setCustom] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="mt-2 flex flex-wrap items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const key = custom.trim();
+        if (!Schema.is(ModelId)(key)) {
+          setError("Enter a valid model ID without spaces.");
+          return;
+        }
+        if (allModels(pref).some((m) => m.id === key)) {
+          setError("This model is already listed.");
+          return;
+        }
+        change(id, { ...visibility(pref, [key], true), custom: [...pref.custom, key] });
+        onAdd(key);
+      }}
+    >
+      <input
+        ref={focusModelInput}
+        className="h-8 min-w-32 px-2 text-[13px]"
+        placeholder="Model ID"
+        aria-label="Model ID"
+        value={custom}
+        onChange={(e) => {
+          setCustom(e.target.value);
+          setError("");
+        }}
+      />
+      <button className="secondary" aria-label="Add model" disabled={!custom.trim()}>
+        Add
+      </button>
+      <button type="button" className="toolbar" onClick={onCancel}>
+        Cancel
+      </button>
+      {error && (
+        <p role="alert" className="w-full text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
