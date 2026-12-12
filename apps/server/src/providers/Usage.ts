@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { opendir, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -7,6 +7,7 @@ import { ProviderError, type Provider, type UsageRow } from "@hephaistos/contrac
 import * as Effect from "effect/Effect";
 import prices from "./prices.json" with { type: "json" };
 
+const batchSize = 8;
 const hourMs = 3600000;
 type Counts = { input: number; cached: number; written: number; output: number };
 type Sample = Counts & { hour: number; model: string };
@@ -113,51 +114,66 @@ export function history() {
     const rows: UsageRow[] = [];
     let skipped = 0;
     let session = 0;
-    const visit = async (folder: string): Promise<void> => {
+    const read = async (path: string) => {
+      const { size, mtimeMs } = await stat(path);
       signal.throwIfAborted();
-      const entries = await opendir(folder).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") skipped++;
-        return undefined;
+      if (mtimeMs < cutoff) return undefined;
+      const cached = cache.get(path);
+      if (cached && cached.size === size && cached.mtime === mtimeMs) return cached.rows;
+      const stream = createReadStream(path, {
+        encoding: "utf8",
+        signal,
+        highWaterMark: 256 * 1024,
       });
-      if (!entries) return;
-      for await (const file of entries) {
-        signal.throwIfAborted();
-        const path = join(folder, file.name);
-        if (file.isDirectory()) {
-          await visit(path);
+      const samples = await collect(
+        createInterface({ input: stream, crlfDelay: Infinity }),
+        provider,
+      );
+      signal.throwIfAborted();
+      if (cache.size >= 4096) cache.delete(cache.keys().next().value ?? "");
+      cache.set(path, { size, mtime: mtimeMs, rows: samples });
+      return samples;
+    };
+    const batch: string[] = [];
+    const flush = async () => {
+      signal.throwIfAborted();
+      const results = await Promise.allSettled(batch.map(read));
+      signal.throwIfAborted();
+      batch.length = 0;
+      for (const result of results) {
+        if (result.status === "rejected") {
+          skipped++;
           continue;
         }
-        if (!file.isFile() || !file.name.endsWith(".jsonl")) continue;
-        try {
-          const { size, mtimeMs } = await stat(path);
-          if (mtimeMs < cutoff) continue;
-          let data = cache.get(path);
-          if (!data || data.size !== size || data.mtime !== mtimeMs) {
-            const stream = createReadStream(path, {
-              encoding: "utf8",
-              signal,
-              highWaterMark: 256 * 1024,
-            });
-            const samples = await collect(
-              createInterface({ input: stream, crlfDelay: Infinity }),
-              provider,
-            );
-            data = { size, mtime: mtimeMs, rows: samples };
-            if (cache.size >= 4096) cache.delete(cache.keys().next().value ?? "");
-            cache.set(path, data);
-          }
-          session++;
-          for (const sample of data.rows) {
-            if (sample.hour >= cutoff && sample.hour <= Date.now())
-              rows.push({ ...sample, session, cost: estimate(sample) });
-          }
-        } catch {
-          signal.throwIfAborted();
-          skipped++;
+        if (!result.value) continue;
+        session++;
+        for (const sample of result.value) {
+          if (sample.hour >= cutoff && sample.hour <= Date.now())
+            rows.push({ ...sample, session, cost: estimate(sample) });
         }
       }
     };
-    await visit(root(provider));
+    async function* paths(folder: string): AsyncGenerator<string> {
+      signal.throwIfAborted();
+      const entries = await readdir(folder, { withFileTypes: true }).catch(
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") skipped++;
+          return [];
+        },
+      );
+      entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      for (const file of entries) {
+        signal.throwIfAborted();
+        const path = join(folder, file.name);
+        if (file.isDirectory()) yield* paths(path);
+        else if (file.isFile() && file.name.endsWith(".jsonl")) yield path;
+      }
+    }
+    for await (const path of paths(root(provider))) {
+      batch.push(path);
+      if (batch.length === batchSize) await flush();
+    }
+    await flush();
     return { rows, skipped };
   };
 }
