@@ -12,6 +12,7 @@ import type {
   Provider,
   TurnInput,
 } from "@hephaistos/contracts";
+import { ThreadError } from "@hephaistos/contracts";
 import { connect } from "@hephaistos/contracts/client";
 import { Diagnostics, log } from "@hephaistos/contracts/diagnostics";
 import * as Context from "effect/Context";
@@ -123,6 +124,14 @@ export const sendMessageAtom = runtime.fn((input: TurnInput & { threadId: Thread
 export const interruptAtom = runtime.fn((threadId: ThreadId) =>
   Session.use(({ client }) => client.interrupt({ threadId })),
 );
+export const pauseThreadAtom = Atom.family((threadId: ThreadId) =>
+  runtime
+    .fn(() => Session.use(({ client }) => client.pauseThread({ threadId })))
+    .pipe(Atom.keepAlive),
+);
+export const resumeThreadAtom = runtime.fn((threadId: ThreadId) =>
+  Session.use(({ client }) => client.resumeThread({ threadId })),
+);
 export const respondAtom = runtime.fn(
   (input: { threadId: ThreadId; requestId: string; allow: boolean }) =>
     Session.use(({ client }) => client.respond(input)),
@@ -162,6 +171,23 @@ export const reviewCaptureAtom = (input: {
   round: string;
   name: string;
 }) => runtime.atom(Session.use(({ client }) => client.reviewCapture(input)));
+export const reviewFilmAtom = (input: { threadId: ThreadId; commit: string; round: string }) =>
+  runtime
+    .atom(
+      Session.use(({ client }) => client.reviewFilm(input)).pipe(
+        Effect.flatMap((data) =>
+          Effect.acquireRelease(
+            Effect.try({
+              try: () =>
+                URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], { type: "video/mp4" })),
+              catch: () => new ThreadError({ reason: "Could not open this Play film." }),
+            }),
+            (url) => Effect.sync(() => URL.revokeObjectURL(url)),
+          ),
+        ),
+      ),
+    )
+    .pipe(Atom.setIdleTTL(0));
 export const requestReviewAtom = runtime.fn(
   (input: { threadId: ThreadId; target: PublishTarget }) =>
     Session.use(({ client }) => client.requestReview(input)),

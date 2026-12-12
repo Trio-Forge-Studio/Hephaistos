@@ -53,7 +53,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
     ...worktrees,
     generateTitle: (provider, project, prompt) =>
       providers[provider].generateTitle(dataDirectory, project, prompt),
-    run: ({ thread, prompt, sessionId, emit, ask, ...options }) =>
+    run: ({ thread, prompt, sessionId, rememberSession, emit, ask, ...options }) =>
       Effect.gen(function* () {
         const review = options.mode === "review";
         const index = yield* memory.instructions(thread.projectId);
@@ -94,9 +94,19 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                 }
                 if (name === "build") emit({ kind: "notice", text: "Build passed." });
                 if (name === "playtest") {
-                  const { scenario, verdict } = result.structuredContent;
+                  const { scenario, device, players, film, verdict } = result.structuredContent;
                   if (typeof scenario === "string" && typeof verdict === "string")
-                    emit({ kind: "notice", text: "Playtest " + scenario + " · " + verdict });
+                    emit({
+                      kind: "notice",
+                      text:
+                        "Playtest " +
+                        scenario +
+                        (typeof device === "string" ? " · " + device : "") +
+                        (players === 2 ? " · 2 players" : "") +
+                        (film ? " · MP4 saved" : "") +
+                        " · " +
+                        verdict,
+                    });
                 }
                 if (name === "studio_query") {
                   const fields = result.structuredContent.properties;
@@ -133,6 +143,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
             switch (event.type) {
               case "session":
                 session = event.sessionId;
+                rememberSession?.(session);
                 break;
               case "text":
                 emit({ kind: "assistant", text: event.text });

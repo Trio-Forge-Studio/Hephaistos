@@ -9,6 +9,10 @@ export class StudioError extends Schema.TaggedError<StudioError>()("StudioError"
   message: Schema.String,
 }) {}
 
+export const unresponsiveMessage =
+  "Studio is not responding. Close and reopen this thread's Studio to reconnect.";
+export const timeoutMessage = "Studio request timed out. Check this thread's Studio in the hub.";
+
 export interface StudioQuery {
   readonly path: readonly string[];
   readonly properties?: readonly string[];
@@ -37,6 +41,7 @@ const consoleRead = Schema.Struct({
   entries: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 const running = Schema.Struct({ status: Schema.Literal("running"), round: Schema.String });
+const windowMarker = Schema.String.check(Schema.isPattern(/^[a-f0-9]{24}$/));
 const completed = Schema.Struct({
   status: Schema.Literal("done"),
   round: Schema.String,
@@ -52,13 +57,50 @@ const completed = Schema.Struct({
   ),
   server: consoleRead,
   client: consoleRead,
+  clients: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        slot: Schema.Int,
+        userId: Schema.Int,
+        console: consoleRead,
+      }),
+    ),
+  ),
+  filmDurationMs: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1000, maximum: 30_000 })),
+  ),
+  filmFrameCount: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 180 })),
+  ),
   arrangements: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   captureError: Schema.optionalKey(Schema.String),
+  windows: Schema.optionalKey(
+    Schema.Array(
+      Schema.Union([
+        Schema.Struct({ marker: windowMarker, name: Schema.NonEmptyString }),
+        Schema.Struct({ marker: windowMarker, player: Schema.Literals([1, 2]) }),
+      ]),
+    ),
+  ),
   images: Schema.Tuple([]),
 });
 export type PlayReport = typeof completed.Type;
 const playResult = Schema.Union([
   running,
+  Schema.Struct({
+    status: Schema.Literal("window"),
+    round: Schema.String,
+    marker: windowMarker,
+    width: Pixels.fields.width,
+    height: Pixels.fields.height,
+    durationMs: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 30_000 })),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("frame"),
+    round: Schema.String,
+    atMs: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 29_999 })),
+    image: Pixels,
+  }),
   Schema.Struct({
     status: Schema.Literal("image"),
     round: Schema.String,
@@ -85,7 +127,7 @@ const Logs = Schema.Array(
 type Command =
   | { kind: "fingerprint"; services: readonly string[] }
   | { kind: "play"; round: string; scenario: Scenario; services: readonly string[] }
-  | { kind: "playResult"; round: string }
+  | { kind: "playResult"; round: string; ack?: string }
   | { kind: "query"; path: readonly string[]; properties: readonly string[] }
   | { kind: "run"; code: string }
   | { kind: "logs"; limit: number }
@@ -93,7 +135,7 @@ type Command =
   | { kind: "confirmPart"; nonce: string; finish: boolean }
   | { kind: "screenshot" };
 
-export const companionVersion = "1.5.0";
+export const companionVersion = "1.6.0";
 
 interface Launch {
   sessionId: string;
@@ -162,6 +204,8 @@ export async function listenCompanion(
   let paired = false;
   let expired = false;
   let closed = false;
+  let stalled = false;
+  let watchdog: NodeJS.Timeout | undefined;
   const pending = new Map<
     string,
     {
@@ -173,14 +217,30 @@ export async function listenCompanion(
     }
   >();
 
+  function rejectPending(message: string) {
+    for (const job of pending.values()) job.reject(new StudioError({ message }));
+    pending.clear();
+  }
+
+  function heartbeat() {
+    stalled = false;
+    if (watchdog) watchdog.refresh();
+    else
+      watchdog = setTimeout(() => {
+        stalled = true;
+        rejectPending(unresponsiveMessage);
+      }, 16_000);
+  }
+
   async function call<A>(request: Command, valid: (value: unknown) => value is A) {
     if (!paired || closed) throw new StudioError({ message: "Companion is offline" });
+    if (stalled) throw new StudioError({ message: unresponsiveMessage });
     if (pending.size >= 32) throw new StudioError({ message: "Studio queue full" });
     const id = randomUUID();
     const job = Promise.withResolvers<unknown>();
     pending.set(id, { ...job, request, sent: false, expiresAt: Date.now() + timeout });
     const timer = setTimeout(
-      () => job.reject(new StudioError({ message: "Studio " + request.kind + " timed out" })),
+      () => job.reject(new StudioError({ message: timeoutMessage })),
       timeout,
     );
     try {
@@ -221,6 +281,7 @@ export async function listenCompanion(
       if (size <= maxBytes) chunks.push(chunk);
     });
     req.on("end", () => {
+      if (closed) return reject(403);
       if (size > maxBytes) return reject(413);
       let body: unknown;
       try {
@@ -233,22 +294,25 @@ export async function listenCompanion(
         if (expired || paired || closed || !pair(body) || body.sessionId !== launch.sessionId)
           return reject(403);
         paired = true;
+        heartbeat();
         ready.resolve(body.sessionId);
         return res.end(JSON.stringify({ proof: serverProof, isDev, openPanel }));
       }
       if (reply(body)) {
         const job = pending.get(body.id);
-        if (job?.sent && job.expiresAt > Date.now()) {
-          pending.delete(body.id);
-          if (!body.ok) {
-            job.reject(
-              new StudioError({
-                message: typeof body.result === "string" ? body.result : "Invalid companion result",
-              }),
-            );
-          } else job.resolve(body.result);
-        }
-      }
+        if (!job?.sent || job.expiresAt <= Date.now()) return res.end(acknowledge);
+        heartbeat();
+        pending.delete(body.id);
+        if (!body.ok) {
+          job.reject(
+            new StudioError({
+              message: typeof body.result === "string" ? body.result : "Invalid companion result",
+            }),
+          );
+        } else job.resolve(body.result);
+      } else if (typeof body === "object" && body !== null && Object.keys(body).length === 0)
+        heartbeat();
+      else return reject(400);
       for (const [id, job] of pending) {
         if (job.sent || job.expiresAt <= Date.now()) continue;
         job.sent = true;
@@ -268,6 +332,7 @@ export async function listenCompanion(
   const acknowledge = JSON.stringify({ proof: serverProof });
   return {
     endpoint: "http://127.0.0.1:" + port,
+    unresponsive: () => stalled,
     async wait() {
       const timer = setTimeout(() => {
         expired = true;
@@ -286,8 +351,11 @@ export async function listenCompanion(
       if (result.round !== round) throw new StudioError({ message: "Unexpected playtest round." });
       return result;
     },
-    playResult: async (round: string) => {
-      const result = await call({ kind: "playResult", round }, Schema.is(playResult));
+    playResult: async (round: string, ack?: string) => {
+      const result = await call(
+        { kind: "playResult", round, ...(ack ? { ack } : {}) },
+        Schema.is(playResult),
+      );
       if (result.round !== round) throw new StudioError({ message: "Unexpected playtest round." });
       return result;
     },
@@ -317,9 +385,9 @@ export async function listenCompanion(
     },
     close() {
       closed = true;
+      clearTimeout(watchdog);
       ready.resolve("");
-      for (const job of pending.values()) job.reject(new StudioError({ message: "Studio closed" }));
-      pending.clear();
+      rejectPending("Studio closed");
       server.close();
       server.closeAllConnections();
     },

@@ -1,4 +1,4 @@
-# Hephaistos game pack 1.1.0
+# Hephaistos game pack 1.2.0
 
 Work in this thread's Git worktree. Keep these instructions and the project skills at their committed version unless the user asks for an update. Keep credentials, private notes and Studio screenshots out of Git.
 
@@ -12,7 +12,13 @@ Use the hub tools when available. The hub alone starts and stops Studio. Use bui
 
 Call `playtest` with `{"scenario":"boot"}` to check a fresh join and `{"scenario":"loop"}` to check the counter button and the HUD against the server configuration. Both scenarios capture Play screenshots. Keep scenario files in `scenarios/`. Report unavailable checks and the reasons for any INCONCLUSIVE verdict.
 
-Run the relevant scenarios again on the clean commit intended for review. The hub attaches verdicts and screenshots only to the matching thread and commit.
+For device checks, run the same scenario with `"device":"phone"` and `"device":"tablet"` separately. Omit the device for the normal Studio viewport. Report each verdict and the confirmed preset. Use `studio_audit` for read-only Edit checks. Choose a `kind` of `map`, `rig`, `asset`, `ui` or `performance`. Narrow a truncated audit with a path such as `["Workspace","Map"]`. Performance samples describe Edit mode only.
+
+Run `duo` for two players in one server. In a scenario with `[settings]` and `players = 2`, select a client with `player = 1` (default) or `player = 2` on a step. Each screenshot step captures both players. Include at least one. Device presets are single-player only.
+
+Run `film` to record a camera move. Add one standalone `film = { seconds = 3 }` step to record a silent MP4 from the selected client. Choose 1 to 30 seconds. The hub samples the viewport up to five times per second. Keep all recordings and screenshots local and out of Git.
+
+Run the relevant scenarios again on the clean commit intended for review. The hub attaches verdicts, screenshots and films only to the matching thread, commit and device or player count.
 
 Only propose staging through `publish_request` when asked. A human approves staging and separately decides whether to promote the staged build to live. Never upload, publish live or handle keys.
 

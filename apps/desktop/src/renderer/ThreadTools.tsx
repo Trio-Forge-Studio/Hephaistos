@@ -1,9 +1,20 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { BranchReview, MapReview, Thread } from "@hephaistos/contracts";
+import type { BranchReview, MapReview, StudioState, Thread } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Box, CloudUpload, GitPullRequest, LoaderCircle, MapPinned, Square } from "lucide-react";
+import {
+  Box,
+  CloudUpload,
+  GitPullRequest,
+  LoaderCircle,
+  MapPinned,
+  Pause,
+  Play,
+  RefreshCw,
+  Square,
+  TriangleAlert,
+} from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import {
@@ -12,7 +23,6 @@ import {
   mapReviewAtom,
   openStudioAtom,
   reviewAtom,
-  studioAtom,
 } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 
@@ -22,12 +32,23 @@ const ReviewDialog = lazy(() => import("./ReviewDialog.tsx"));
 
 export function ThreadTools({
   thread,
+  host,
+  running,
+  pending,
+  cleanupFailed,
+  onPause,
+  onResume,
   onError,
 }: {
   readonly thread: Thread;
+  readonly host: StudioState | null;
+  readonly running: boolean | undefined;
+  readonly pending: boolean;
+  readonly cleanupFailed: boolean;
+  readonly onPause: () => void;
+  readonly onResume: () => void;
   readonly onError: (text: string) => void;
 }) {
-  const studio = useAtomValue(studioAtom);
   const review = useAtomValue(reviewAtom(thread.id));
   const open = useAtomSet(openStudioAtom, { mode: "promiseExit" });
   const close = useAtomSet(closeStudioAtom, { mode: "promiseExit" });
@@ -39,10 +60,18 @@ export function ThreadTools({
   const [branch, setBranch] = useState<BranchReview>();
   const [publishing, setPublishing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const host = AsyncResult.isSuccess(studio) ? studio.value : null;
+  const [confirmPause, setConfirmPause] = useState(false);
   const state = host?.sessions.find((entry) => entry.threadId === thread.id);
   const ready = state?.phase === "ready";
   const starting = state?.phase === "starting";
+  const frozen = state?.phase === "unresponsive";
+  const canClose = ready || frozen;
+  const blocked = busy || pending || thread.paused;
+  const askBeforePause = !host || running !== false || !!state;
+  const requestPause = () => {
+    if (askBeforePause) setConfirmPause(true);
+    else onPause();
+  };
   const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1) + " GiB";
   const memory = host
     ? [
@@ -55,7 +84,7 @@ export function ThreadTools({
   const status = AsyncResult.isSuccess(review) ? review.value : null;
   const published = status?.last;
   const reviewAction = status?.pending ? "Review " + status.pending.target : "Publish";
-  const studioAction = ready ? "Close Studio" : starting ? "Opening Studio…" : "Open Studio";
+  const studioAction = canClose ? "Close Studio" : starting ? "Opening Studio…" : "Open Studio";
   const action = async <A,>(task: Promise<Exit.Exit<A, unknown>>) => {
     setBusy(true);
     onError("");
@@ -71,33 +100,100 @@ export function ThreadTools({
   return (
     <div className="thread-tools flex shrink-0 items-center gap-1.5">
       <button
+        className={thread.paused ? "primary" : "toolbar"}
+        aria-label={thread.paused ? "Resume thread" : "Pause thread"}
+        title={thread.paused ? "Resume thread" : "Pause thread and release its Studio and compiler"}
+        disabled={busy || pending}
+        aria-haspopup={!thread.paused && askBeforePause ? "dialog" : undefined}
+        onClick={thread.paused ? onResume : requestPause}
+      >
+        {thread.paused ? (
+          <>
+            <Play size={14} />
+            <span>Resume</span>
+          </>
+        ) : (
+          <Pause size={15} />
+        )}
+      </button>
+      {thread.paused && cleanupFailed && (
+        <button
+          className="secondary"
+          aria-label="Retry cleanup"
+          title="Retry cleanup"
+          disabled={busy || pending}
+          aria-haspopup={askBeforePause ? "dialog" : undefined}
+          onClick={requestPause}
+        >
+          <RefreshCw size={14} />
+          <span>Retry cleanup</span>
+        </button>
+      )}
+      {confirmPause && (
+        <Modal
+          open
+          title={thread.paused ? "Retry cleanup?" : "Pause thread?"}
+          icon={<Pause size={16} />}
+          dismiss={() => setConfirmPause(false)}
+        >
+          <div className="space-y-4 p-5">
+            <p>
+              Pausing stops work in this thread and closes its Studio and compiler.
+              {(state || !host) && " Save any unsaved Studio edits first."}
+            </p>
+            <p className="text-muted">
+              Your conversation and worktree stay available. Resume to send the next message.
+              {running !== false && " An interrupted turn won’t replay."}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button className="secondary" onClick={() => setConfirmPause(false)}>
+                Cancel
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  setConfirmPause(false);
+                  onPause();
+                }}
+              >
+                {thread.paused ? "Retry cleanup" : "Pause thread"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      <button
         className="toolbar"
         aria-label={studioAction}
-        disabled={busy || starting}
+        disabled={blocked || starting || !host}
         title={
-          ready
-            ? "Rojo + companion ready · Rojo port " +
-              state.port +
-              " · Companion " +
-              state.version +
-              " · PID " +
-              state.pid +
-              " · " +
-              memory
-            : [studioAction, !state && host?.launchWarning, memory].filter(Boolean).join(" · ")
+          frozen
+            ? "Studio is not responding. Close it and reopen it to recover."
+            : ready
+              ? "Rojo + companion ready · Rojo port " +
+                state.port +
+                " · Companion " +
+                state.version +
+                " · PID " +
+                state.pid +
+                " · " +
+                memory
+              : [studioAction, !state && host?.launchWarning, memory].filter(Boolean).join(" · ")
         }
         onClick={() => {
-          if (!ready && host?.launchWarning) {
+          if (!canClose && host?.launchWarning) {
             setWarning(true);
             return;
           }
           void action(
-            ready ? close(thread.id) : open({ threadId: thread.id, confirmLowMemory: false }),
+            canClose ? close(thread.id) : open({ threadId: thread.id, confirmLowMemory: false }),
           );
         }}
       >
         {starting ? (
           <LoaderCircle size={15} className="animate-spin" />
+        ) : frozen ? (
+          <TriangleAlert size={15} className="text-warning" />
         ) : ready ? (
           <Square size={14} />
         ) : (
@@ -113,7 +209,7 @@ export function ThreadTools({
         className={map ? "primary" : "secondary"}
         title={map ? (map.diff ? "Review " : "Capture ") + map.name : "Map edits"}
         aria-label="Map edits"
-        disabled={busy}
+        disabled={blocked || frozen}
         onClick={async () => {
           const current = await action(
             mapReview({ threadId: thread.id, action: { type: "read" } }),
@@ -126,11 +222,12 @@ export function ThreadTools({
       >
         <MapPinned size={15} />
       </button>
-      {mapOpen && (
+      {mapOpen && !thread.paused && (
         <Suspense fallback={null}>
           <MapDialog
             threadId={thread.id}
             ready={ready}
+            frozen={frozen}
             review={map}
             setReview={setMap}
             dismiss={() => setMapOpen(false)}
@@ -173,7 +270,7 @@ export function ThreadTools({
           )}
         </span>
       </button>
-      {warning && (
+      {warning && !thread.paused && (
         <Modal open title="Low memory" icon={<Box size={16} />} dismiss={() => setWarning(false)}>
           <div className="space-y-4 p-5">
             <p>

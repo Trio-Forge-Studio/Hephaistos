@@ -26,7 +26,7 @@ import * as Database from "./persistence/Database.ts";
 import { create, type Starter } from "./projects/CreateProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
 import * as BranchReview from "./worktrees/BranchReview.ts";
-import { reviewCapture } from "./playtest/Evidence.ts";
+import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
 import { problem } from "./threads/Conversation.ts";
 
 const pluginAction = <A>(run: () => Promise<A>) =>
@@ -52,7 +52,8 @@ export const layer = (
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const sql = yield* SqliteClient.SqliteClient;
-      const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory));
+      const canLaunch = yield* Threads.launchGuard;
+      const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
       const maps = MapEdits.make(dataDirectory, studio.connected);
       const approvals = yield* Approvals.make(dataDirectory);
       const branches = yield* BranchReview.make(dataDirectory);
@@ -62,7 +63,7 @@ export const layer = (
         (yield* makeServices(dataDirectory, [...studio.tools, approvals.tool], memory).pipe(
           Effect.orDie,
         ));
-      const { verified, getProject, ...threads } = yield* Threads.make(services);
+      const { verified, getProject, ...threads } = yield* Threads.make(services, studio.release);
       yield* Approvals.listen(approvals, verified);
       return {
         ...threads,
@@ -99,6 +100,15 @@ export const layer = (
             const thread = yield* verified(input.threadId);
             yield* branches.merge(thread, yield* getProject(thread.projectId), input);
           }),
+        reviewFilm: ({ threadId, commit, round }) =>
+          verified(threadId).pipe(
+            Effect.flatMap((thread) =>
+              Effect.tryPromise({
+                try: () => reviewFilm(dataDirectory, thread, commit, round),
+                catch: () => problem("This film is no longer available for the reviewed commit."),
+              }),
+            ),
+          ),
         reviewCapture: ({ threadId, commit, round, name }) =>
           verified(threadId).pipe(
             Effect.flatMap((thread) =>
@@ -110,7 +120,13 @@ export const layer = (
             ),
           ),
         mapReview: ({ threadId, action }) =>
-          verified(threadId).pipe(Effect.flatMap((thread) => maps(thread, action))),
+          verified(threadId).pipe(
+            Effect.flatMap((thread) =>
+              thread.paused && action.type !== "read"
+                ? Effect.fail(problem("Resume this thread before editing the map."))
+                : maps(thread, action),
+            ),
+          ),
         threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),
         studioPlugin: () =>
           pluginAction(() => studioPlugin(dataDirectory, bundledPlugin(), process.env)),
@@ -128,7 +144,8 @@ export const layer = (
         setStudioPanel: ({ open }) => pluginAction(() => setOpenPanel(dataDirectory, open)),
         watchStudio: () => studio.watch,
         openStudio: ({ threadId, confirmLowMemory }) =>
-          verified(threadId).pipe(
+          canLaunch(threadId).pipe(
+            Effect.andThen(verified(threadId)),
             Effect.flatMap((thread) =>
               studio.acquire({ threadId, folder: thread.folder }, confirmLowMemory),
             ),

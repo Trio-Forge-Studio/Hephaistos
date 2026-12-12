@@ -24,6 +24,7 @@ it.each(["disk", "server"] as const)(
     let playing = false;
     const tool = playtestTool(home, () =>
       Effect.succeed({
+        run: () => Promise.reject(new Error("Unexpected device change")),
         buildStamp: async () => (playing && where === "disk" ? "second" : "first"),
         fingerprint: async () => ({ scripts }),
         play: async (round: string) => {

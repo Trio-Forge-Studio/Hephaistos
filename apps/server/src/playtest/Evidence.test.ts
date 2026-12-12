@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { ProjectId, ThreadId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 import { encodePng } from "../studio/Screenshot.ts";
-import { archive, reviewCapture, reviewCommit, reviewEvidence } from "./Evidence.ts";
+import { archive, reviewCapture, reviewCommit, reviewEvidence, reviewFilm } from "./Evidence.ts";
 import { playtestTool } from "./Playtest.ts";
 
 async function fixture() {
@@ -48,12 +48,22 @@ async function fixture() {
   const workspace = { folder, projectId: thread.projectId, threadId: thread.id };
   const image = await encodePng({ width: 1, height: 1, rgba: "AAAAAA==" });
   if (!image) throw new Error("Missing test PNG");
-  const record = async (start: string | null, verdict: "PASS" | "FAIL" = "PASS") => {
+  const record = async (
+    start: string | null,
+    verdict: "PASS" | "FAIL" = "PASS",
+    device?: "phone" | "tablet",
+  ) => {
     const round = randomUUID();
     const reasons = verdict === "PASS" ? [] : [{ code: "expectation-false", message: "Failed" }];
     await Effect.runPromise(
       archive(home, workspace, start, {
-        structuredContent: { scenario: "loop", round, verdict, reasons },
+        structuredContent: {
+          scenario: "loop",
+          round,
+          verdict,
+          reasons,
+          ...(device ? { device, profile: { name: "Preset", width: 800, height: 600 } } : {}),
+        },
         images: [{ name: "before", ...image }],
       }),
     );
@@ -61,6 +71,31 @@ async function fixture() {
   };
   return { home, thread, workspace, commit, image, record, script, save };
 }
+
+it(
+  "keeps the latest attempt and captures separately for each device",
+  { timeout: 30000 },
+  async () => {
+    const { home, thread, commit, record, image } = await fixture();
+    const desktop = await record(commit);
+    const phone = await record(commit, "PASS", "phone");
+    const tablet = await record(commit, "PASS", "tablet");
+    const failed = await record(commit, "FAIL", "phone");
+    const results = await reviewEvidence(home, thread, commit);
+    expect(results).toHaveLength(3);
+    expect(results.find((x) => x.device === "phone")).toMatchObject({
+      round: failed,
+      verdict: "FAIL",
+      profile: { name: "Preset", width: 800, height: 600 },
+    });
+    expect(results.find((x) => x.device === "tablet")?.round).toBe(tablet);
+    expect(results.find((x) => !x.device)?.round).toBe(desktop);
+    await expect(reviewCapture(home, thread, commit, phone, "before")).rejects.toThrow(
+      "unavailable",
+    );
+    expect(await reviewCapture(home, thread, commit, tablet, "before")).toBe(image.data);
+  },
+);
 
 it(
   "keeps the latest verdict per scenario and isolates captures by project, thread and commit",
@@ -131,6 +166,69 @@ it(
     );
     expect(await reviewEvidence(home, thread, commit)).toEqual([]);
     expect(await reviewEvidence(home, thread, next)).toEqual([]);
+  },
+);
+
+it(
+  "keeps multiplayer takes separate and only serves the latest matching film",
+  { timeout: 30000 },
+  async () => {
+    const { home, thread, workspace, commit, record } = await fixture();
+    const single = await record(commit);
+    const data = Buffer.from("0000ftypisom");
+    const save = async () => {
+      const round = randomUUID();
+      const folder = join(home, "playtests", round);
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, "take.mp4"), data);
+      await Effect.runPromise(
+        archive(home, workspace, commit, {
+          structuredContent: {
+            round,
+            scenario: "loop",
+            players: 2,
+            verdict: "PASS",
+            reasons: [],
+            film: {
+              player: 2,
+              frames: 10,
+              durationMs: 2000,
+              width: 64,
+              height: 64,
+              sha256: createHash("sha256").update(data).digest("hex"),
+            },
+          },
+        }),
+      );
+      return round;
+    };
+    const stale = await save();
+    const round = await save();
+    const entries = await reviewEvidence(home, thread, commit);
+    expect(entries).toHaveLength(2);
+    expect(entries.find((entry) => !entry.players)?.round).toBe(single);
+    expect(entries.find((entry) => entry.players === 2)).toMatchObject({
+      round,
+      film: { player: 2 },
+    });
+    expect(await reviewFilm(home, thread, commit, round)).toBe(data.toString("base64"));
+    await expect(reviewFilm(home, thread, commit, stale)).rejects.toThrow("unavailable");
+    await expect(
+      reviewFilm(home, { ...thread, id: ThreadId.make(randomUUID()) }, commit, round),
+    ).rejects.toThrow("unavailable");
+    const file = join(home, "playtests", round, "take.mp4");
+    await writeFile(file, Buffer.from("0000ftypfake"));
+    await expect(reviewFilm(home, thread, commit, round)).rejects.toThrow("unavailable");
+    await rm(file);
+    await expect(reviewFilm(home, thread, commit, round)).rejects.toThrow("unavailable");
+    const missing = (await reviewEvidence(home, thread, commit)).find(
+      (entry) => entry.round === round,
+    );
+    expect(missing).toMatchObject({
+      verdict: "INCONCLUSIVE",
+      reasons: [{ code: "missing-evidence" }],
+    });
+    expect(missing?.film).toBeUndefined();
   },
 );
 

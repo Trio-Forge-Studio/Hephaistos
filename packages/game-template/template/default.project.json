@@ -3,6 +3,10 @@
   "globIgnorePaths": ["**/package.json", "**/tsconfig.json"],
   "tree": {
     "$className": "DataModel",
+    "TextChatService": {
+      "$className": "TextChatService",
+      "$properties": { "ChatVersion": "TextChatService" }
+    },
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "TS": {

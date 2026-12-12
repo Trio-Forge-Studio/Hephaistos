@@ -62,9 +62,11 @@ const expectation = Schema.Union([
 ]);
 const wait = Schema.Union([expectation, Schema.Struct({ server: code, client: code })]);
 export type Check = typeof wait.Type;
-const actions = ["goto", "click", "press", "prompt", "arrange", "screenshot"] as const;
+const actions = ["goto", "click", "press", "prompt", "arrange", "screenshot", "film"] as const;
+const playerNumber = Schema.Union([Schema.Literal(1n), Schema.Literal(2n)]);
 const Step = Schema.Struct({
   id: slug,
+  player: Schema.optionalKey(playerNumber),
   timeout: Schema.optionalKey(duration),
   wait_for: Schema.optionalKey(
     Schema.Array(wait).check(Schema.isMinLength(1), Schema.isMaxLength(16)),
@@ -88,12 +90,17 @@ const Step = Schema.Struct({
   prompt: Schema.optionalKey(instancePath),
   arrange: Schema.optionalKey(side),
   screenshot: Schema.optionalKey(slug),
+  film: Schema.optionalKey(
+    Schema.Struct({
+      seconds: number.check(Schema.isBetween({ minimum: 1, maximum: 30 })),
+    }),
+  ),
 });
 const decode = Schema.decodeUnknownSync(
   Schema.Struct({
     format: Schema.Literal(1n),
     summary: line,
-    settings: Schema.optionalKey(Schema.Struct({ players: Schema.Literal(1n) })),
+    settings: Schema.optionalKey(Schema.Struct({ players: playerNumber })),
     luau: Schema.optionalKey(
       Schema.Struct({ server: Schema.optionalKey(code), client: Schema.optionalKey(code) }).check(
         Schema.isMinProperties(1),
@@ -120,14 +127,26 @@ function normalizePress(press: NonNullable<typeof Step.Type.press>, timeout: num
 }
 
 function normalize(step: typeof Step.Type) {
-  const { timeout = 10, wait_for = [], expect = [], press, ...rest } = step;
+  const {
+    timeout = step.film ? step.film.seconds + 10 : 10,
+    wait_for = [],
+    expect = [],
+    press,
+    player,
+    ...rest
+  } = step;
   const count = actions.filter((action) => step[action] !== undefined).length;
   if (count > 1)
     throw new InvalidScenario({ message: `Step ${step.id} must have at most one action.` });
   if (!count && !wait_for.length && !expect.length && !step.save)
     throw new InvalidScenario({ message: `Step ${step.id} has no action, check or save.` });
+  if (step.film && (wait_for.length || expect.length || step.save || timeout <= step.film.seconds))
+    throw new InvalidScenario({
+      message: `Step ${step.id} must film alone and finish before its timeout.`,
+    });
   return {
     ...rest,
+    ...(player === undefined ? {} : { player: player === 2n ? (2 as const) : (1 as const) }),
     timeout,
     wait_for,
     expect,
@@ -180,6 +199,15 @@ export async function readScenario(folder: string, name: string) {
   if (new Set(captures).size !== captures.length) {
     throw new InvalidScenario({ message: "Screenshot names must be unique." });
   }
+  const multiplayer = settings?.players === 2n;
+  if (multiplayer && (!captures.length || captures.some((capture) => !isSlug("p1-" + capture))))
+    throw new InvalidScenario({
+      message: "Two-player scenarios require screenshots with names up to 61 characters.",
+    });
+  if (!multiplayer && step.some((item) => item.player === 2n))
+    throw new InvalidScenario({ message: "Player 2 requires settings.players = 2." });
+  if (step.filter((item) => item.film).length > 1)
+    throw new InvalidScenario({ message: "Only one film step is allowed per scenario." });
   const steps = step.map(normalize);
   if (steps.reduce((seconds, item) => seconds + item.timeout, 0) > 300) {
     throw new InvalidScenario({ message: "Combined step timeouts exceed 300 seconds." });
@@ -187,7 +215,8 @@ export async function readScenario(folder: string, name: string) {
   return {
     format: 1 as const,
     summary,
-    ...(settings ? { settings: { players: 1 as const } } : {}),
+    ...(settings ? { settings: { players: multiplayer ? (2 as const) : (1 as const) } } : {}),
+    ...(multiplayer ? { players: 2 as const } : {}),
     ...(luau ? { luau } : {}),
     step: steps,
   };

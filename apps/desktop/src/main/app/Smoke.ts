@@ -80,6 +80,15 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const prompt = () => find('textarea[name="prompt"]');
   const typeMessage = text => fill(prompt(), text);
   const firstMessage = "Show the player a counter when they join.";
+  const checkPaused = async () => {
+    await waitFor(() => find('button[aria-label="Resume thread"]:enabled'));
+    if (!find('nav button[aria-current="true"] [aria-label="Paused"]') ||
+        !find('button[aria-label="Open Studio"]:disabled') ||
+        !find('button[aria-label="Map edits"]:disabled') ||
+        !find('button[aria-label="Send"]:disabled') ||
+        !find('[aria-label="Conversation"]')?.innerText.includes("Thread paused."))
+      throw new Error("Paused threads must show their state and prevent sending and Studio edits");
+  };
   await waitFor(() => find(switcher));
   if (${reopen}) {
     await waitFor(() => find(active)?.textContent === "Renamed Game" &&
@@ -430,6 +439,17 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (!log.textContent.includes("Turn · 45 tokens") || !log.textContent.includes("Turn · 65 tokens")) throw new Error("Missing turn usage");
     typeMessage("Unsent draft");
     await afterPaint();
+    await checkPaused();
+    prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await afterPaint();
+    if (prompt().value !== "Unsent draft" || find('[role="alert"]'))
+      throw new Error("Enter should preserve the draft while paused");
+    find('button[aria-label="Resume thread"]').click();
+    await waitFor(() => find('button[aria-label="Pause thread"]:enabled') &&
+      find('button[aria-label="Open Studio"]:enabled') && find('button[aria-label="Map edits"]:enabled') &&
+      find('button[aria-label="Send"]:enabled'));
+    if (prompt().value !== "Unsent draft" || rows().length !== 244)
+      throw new Error("Resuming should preserve the draft and history without replaying a turn");
     find('button[aria-label="Close Renamed Game"]').click();
     await waitFor(() => !find(active));
   }
@@ -586,6 +606,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     buttonWithText("Decline").click();
     await waitFor(()=>buttonWithText("Review staging") && buttonWithText("Promote to live")?.disabled);
     await closeDialog();
+    if (parent) {
+      const idlePause = 'button[aria-label="Pause thread"]:enabled:not([aria-haspopup])';
+      await waitFor(() => find(idlePause));
+      find(idlePause).click();
+      await checkPaused();
+    }
     find('button[aria-label="New thread"]').click();
     await checkDraft();
     if (!parent) {

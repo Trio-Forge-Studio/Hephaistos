@@ -1,7 +1,12 @@
 import { freemem } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { type StudioState, type StudioSession, ThreadId } from "@hephaistos/contracts";
+import {
+  type StudioState,
+  type StudioSession,
+  type ThreadError,
+  ThreadId,
+} from "@hephaistos/contracts";
 import { log } from "@hephaistos/contracts/diagnostics";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
@@ -10,9 +15,11 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { auditTool } from "../audits/Audit.ts";
 import { build } from "../mcp/Build.ts";
 import type { Tool, Workspace } from "../mcp/Gateway.ts";
 import { playtestTool } from "../playtest/Playtest.ts";
+import { timeoutMessage, unresponsiveMessage } from "../studio/Companion.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { bundledPlugin } from "../studio/Plugin.ts";
 import { createStudio, recoverStudio, startCompiler as createCompiler } from "../studio/Studio.ts";
@@ -57,14 +64,36 @@ export const make = Effect.fn("StudioHost.make")(function* (
   options: {
     available?: typeof freemem;
     sample?: typeof workingSets;
+    canLaunch?: (threadId: string) => Effect.Effect<void, ThreadError>;
     pluginSource?: string;
     desktop?: "user" | "hidden";
   } = {},
 ) {
   const { available = freemem, sample = workingSets } = options;
   const guard = yield* Semaphore.make(1);
+  let multiplayer: Session | undefined;
+  const authorizeMultiplayer = Effect.fn("StudioHost.multiplayer")(function* (session: Session) {
+    if (options.canLaunch) yield* options.canLaunch(session.threadId);
+    if (live.get(session.threadId)?.session !== session || session.exited() || unavailable(session))
+      return yield* problem("The multiplayer Studio is no longer available.");
+    if (multiplayer) return yield* problem("Another multiplayer test is running.");
+    if (available() < 4.5 * gib)
+      return yield* problem(
+        "Two-player Play requires 4.5 GiB free after opening Studio. Close another session first.",
+      );
+    multiplayer = session;
+    return yield* Effect.succeed(
+      Effect.sync(() => {
+        if (multiplayer === session) multiplayer = undefined;
+      }),
+    );
+  }, guard.withPermits(1));
   const active = yield* Latch.make();
   const live = new Map<string, { session: Session; folder: string }>();
+  const retiring = new WeakSet<Session>();
+  const unavailable = (session: Session) => retiring.has(session) || session.unresponsive();
+  const ready = (session: Session) =>
+    unavailable(session) ? Effect.fail(problem(unresponsiveMessage)) : Effect.succeed(session);
   const compilers = new Map<string, Awaited<ReturnType<typeof createCompiler>>>();
   const sessions = new Map<string, StudioSession>();
   function snapshot(): StudioState {
@@ -92,11 +121,18 @@ export const make = Effect.fn("StudioHost.make")(function* (
     Effect.forkScoped({ startImmediately: true }),
   );
   const retire = Effect.fnUntraced(function* (session: Session) {
+    retiring.add(session);
+    yield* io(session.close).pipe(
+      Effect.tapError(() => {
+        const entry = sessions.get(session.threadId);
+        if (entry) sessions.set(session.threadId, { ...entry, phase: "unresponsive" });
+        return publish();
+      }),
+    );
     live.delete(session.threadId);
     sessions.delete(session.threadId);
     if (!live.size) yield* active.close;
     yield* publish();
-    yield* io(session.close);
   });
   const inspect = Effect.gen(function* () {
     for (const { session } of live.values())
@@ -115,6 +151,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const startCompiler = Effect.fn("StudioHost.startCompiler")(
     function* (workspace: Workspace) {
       const { threadId } = workspace;
+      if (options.canLaunch) yield* options.canLaunch(threadId);
       if (live.has(threadId) || compilers.has(threadId))
         return yield* problem("This thread already owns a Forge session.");
       const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
@@ -142,14 +179,19 @@ export const make = Effect.fn("StudioHost.make")(function* (
       confirmLowMemory = false,
       prepared?: Effect.Success<ReturnType<typeof build>>,
     ) {
+      if (options.canLaunch) yield* options.canLaunch(workspace.threadId);
       yield* inspect;
       const existing = live.get(workspace.threadId);
       if (existing) {
         if (existing.folder !== workspace.folder)
           return yield* problem("This thread's worktree changed.");
-        return existing.session;
+        return yield* ready(existing.session);
       }
       const threadId = ThreadId.make(workspace.threadId);
+      if (multiplayer)
+        return yield* problem(
+          "Wait for the multiplayer test to finish before opening another Studio.",
+        );
       yield* recover.pipe(report);
       const warning = snapshot().launchWarning;
       if (warning && !confirmLowMemory) return yield* problem(warning);
@@ -188,9 +230,14 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const acquire = (workspace: Workspace, confirmLowMemory = false) =>
     Effect.suspend(() => {
       const existing = live.get(workspace.threadId);
-      return existing && existing.folder === workspace.folder && !existing.session.exited()
-        ? Effect.succeed(existing.session)
-        : launch(workspace, confirmLowMemory);
+      if (!existing || existing.folder !== workspace.folder || existing.session.exited())
+        return launch(workspace, confirmLowMemory);
+      return Effect.gen(function* () {
+        if (options.canLaunch) yield* options.canLaunch(workspace.threadId);
+        if (live.get(workspace.threadId) !== existing)
+          return yield* problem("This thread's Studio session changed.");
+        return yield* ready(existing.session);
+      });
     });
   const close = Effect.fn("StudioHost.close")(
     function* (threadId: string | undefined) {
@@ -212,6 +259,24 @@ export const make = Effect.fn("StudioHost.make")(function* (
   );
   yield* active.await.pipe(
     Effect.andThen(Effect.sleep("2 seconds")),
+    Effect.andThen(
+      Effect.gen(function* () {
+        let changed = false;
+        for (const [id, { session }] of live) {
+          const entry = sessions.get(id);
+          const phase = unavailable(session) ? "unresponsive" : "ready";
+          if (!entry || entry.phase === phase) continue;
+          sessions.set(id, { ...entry, phase });
+          changed = true;
+        }
+        if (changed) yield* publish();
+      }),
+    ),
+    Effect.forever,
+    Effect.forkScoped,
+  );
+  yield* active.await.pipe(
+    Effect.andThen(Effect.sleep("2 seconds")),
     Effect.andThen(inspect.pipe(Effect.uninterruptible, guard.withPermits(1), report)),
     Effect.forever,
     Effect.forkScoped,
@@ -230,7 +295,12 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const strings = Schema.Array(Schema.String);
   const query = { path: strings, properties: Schema.optionalKey(strings) };
   const tools: Tool[] = [
-    playtestTool(dataDirectory, (workspace, compiled) => launch(workspace, false, compiled)),
+    playtestTool(
+      dataDirectory,
+      (workspace, compiled) => launch(workspace, false, compiled),
+      authorizeMultiplayer,
+    ),
+    auditTool(acquire),
     {
       name: "studio_query",
       description:
@@ -293,15 +363,32 @@ export const make = Effect.fn("StudioHost.make")(function* (
   ];
   const connected = (threadId: string, folder: string) => {
     const entry = live.get(threadId);
-    return entry && entry.folder === folder && !entry.session.exited() ? entry.session : undefined;
+    return entry &&
+      entry.folder === folder &&
+      !entry.session.exited() &&
+      !unavailable(entry.session)
+      ? entry.session
+      : undefined;
   };
+  const notify = (tool: Tool): Tool => ({
+    ...tool,
+    run: (workspace, args) =>
+      tool.run(workspace, args).pipe(
+        Effect.catchIf(
+          (error) => error.message === unresponsiveMessage || error.message === timeoutMessage,
+          (error) =>
+            Effect.succeed({ isError: true, structuredContent: { message: error.message } }),
+        ),
+      ),
+  });
   return {
-    tools,
+    tools: tools.map(notify),
     acquire,
     close,
     connected,
     startCompiler,
     stopCompiler,
+    release: (id: string) => close(id).pipe(Effect.andThen(stopCompiler(id)), Effect.asVoid),
     watch: SubscriptionRef.changes(state),
   };
 });

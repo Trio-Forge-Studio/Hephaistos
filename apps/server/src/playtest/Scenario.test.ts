@@ -149,8 +149,44 @@ expect = [{server="false", equals=false}, {server="0", equals=0}, {server="'ok'"
   ]);
 });
 
+it("normalizes the selected players and a standalone film for Studio", async () => {
+  const duo = await load(`[settings]
+players = 2
+[[step]]
+id = "record"
+player = 2
+film = { seconds = 1.5 }
+[[step]]
+id = "both"
+player = 1
+screenshot = "${"a".repeat(61)}"`);
+  expect(duo).toMatchObject({
+    players: 2,
+    step: [
+      { player: 2, film: { seconds: 1.5 }, timeout: 11.5 },
+      { player: 1, screenshot: "a".repeat(61) },
+    ],
+  });
+  expect(JSON.parse(JSON.stringify(duo))).toEqual(duo);
+  const single = await load('[[step]]\nid="solo"\nfilm={ seconds=30 }');
+  expect(single.players).toBeUndefined();
+  expect(single.step[0]?.timeout).toBe(40);
+});
+
 it.each([
   "step = []",
+  "players = 2\n" + valid + 'screenshot="both"',
+  "[settings]\nplayers = 3\n" + valid + 'screenshot="both"',
+  "[settings]\nplayers = 2\n" + valid + `screenshot="${"a".repeat(62)}"`,
+  valid + "player=2",
+  valid + "player=1.0",
+  valid + "player=0",
+  valid + "film={seconds=2}",
+  '[[step]]\nid="solo"\nfilm={seconds=0.9}',
+  '[[step]]\nid="solo"\nfilm={seconds=31}',
+  '[[step]]\nid="solo"\nfilm={seconds=1}\ntimeout=1',
+  '[[step]]\nid="solo"\nfilm={seconds=1}\nscreenshot="both"',
+  '[[step]]\nid="a"\nfilm={seconds=1}\n[[step]]\nid="b"\nfilm={seconds=1}',
   "settings = { players = 2 }\n" + valid,
   "settings = { players = 1.0 }\n" + valid,
   "settings = { players = 1, device = 'phone' }\n" + valid,

@@ -5,13 +5,14 @@ import { ProjectId, ThreadError, ThreadId } from "@hephaistos/contracts";
 import { sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as Database from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
-import { make, type Services } from "./Threads.ts";
+import { launchGuard, make, type Services } from "./Threads.ts";
 
 const database = Database.layer({
   filename: ":memory:",
@@ -35,6 +36,110 @@ const services: Services = {
 };
 const snapshot = <A, E>(stream: Stream.Stream<A, E>) =>
   stream.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+
+it.effect(
+  "pause drains a turn and preserves its provider session across restart without replay",
+  () =>
+    Effect.gen(function* () {
+      yield* game;
+      const calls: string[] = [];
+      const stopped: string[] = [];
+      const canLaunch = yield* launchGuard;
+      const agent: Services = {
+        ...services,
+        run: ({ sessionId, prompt, emit, ask, rememberSession }) =>
+          Effect.gen(function* () {
+            calls.push(prompt);
+            if (prompt === "build") {
+              rememberSession?.("saved");
+              emit({ kind: "assistant", text: "started" });
+              yield* Effect.promise((signal) => ask({ tool: "Edit", description: "HUD" }, signal));
+              return yield* Effect.never;
+            }
+            emit({ kind: "assistant", text: sessionId ?? "different thread" });
+            return sessionId;
+          }),
+      };
+      const hub = yield* make(agent, (id) =>
+        Effect.sync(() => {
+          stopped.push(id);
+        }),
+      );
+      const { id: threadId } = yield* hub.createThread({
+        projectId,
+        title: "Changes",
+        provider: "codex",
+      });
+      const other = yield* hub.createThread({ projectId, title: "Untouched" });
+      const ref = { threadId };
+      yield* hub.sendMessage({ ...ref, prompt: "build" });
+      const permission = yield* snapshot(
+        hub.watchThread(ref).pipe(Stream.filter((s) => !!s.permission)),
+      );
+      assert.isOk(permission.permission);
+      yield* hub.pauseThread(ref);
+      assert.deepEqual(stopped, [threadId]);
+      yield* Effect.flip(hub.respond({ ...ref, requestId: permission.permission.id, allow: true }));
+      assert.include((yield* Effect.flip(canLaunch(threadId))).message, "paused");
+      yield* canLaunch(other.id);
+      const next = yield* make(agent);
+      const rows = yield* snapshot(next.watchThreads({ projectId }));
+      assert.isTrue(rows.find((t) => t.id === threadId)?.paused);
+      assert.isFalse(rows.find((t) => t.id === other.id)?.paused);
+      const saved = yield* snapshot(next.watchThread(ref));
+      assert.isNull(saved.permission);
+      assert.isFalse(saved.running);
+      assert.deepEqual(
+        saved.messages.map((m) => m.text),
+        ["build", "started", "Turn stopped."],
+      );
+      assert.include(
+        (yield* Effect.flip(next.sendMessage({ ...ref, prompt: "blocked" }))).message,
+        "paused",
+      );
+      yield* next.resumeThread(ref);
+      yield* next.resumeThread(ref);
+      yield* canLaunch(threadId);
+      assert.deepEqual(calls, ["build"]);
+      yield* next.sendMessage({ ...ref, prompt: "continue" });
+      const done = yield* snapshot(next.watchThread(ref).pipe(Stream.filter((s) => !s.running)));
+      assert.equal(done.messages.at(-1)?.text, "saved");
+      assert.deepEqual(calls, ["build", "continue"]);
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "a pause can retry failed cleanup and serialize resume without blocking other threads",
+  () =>
+    Effect.gen(function* () {
+      yield* game;
+      const entered = yield* Deferred.make<void>();
+      const proceed = yield* Deferred.make<void>();
+      let attempts = 0;
+      const hub = yield* make(services, () =>
+        Effect.gen(function* () {
+          if (++attempts === 1) return yield* new ThreadError({ reason: "close failed" });
+          yield* Deferred.succeed(entered, undefined);
+          return yield* Deferred.await(proceed);
+        }),
+      );
+      const { id: threadId } = yield* hub.createThread({ projectId, title: "Paused" });
+      const other = yield* hub.createThread({ projectId, title: "Other" });
+      const ref = { threadId };
+      const guard = yield* launchGuard;
+      assert.equal((yield* Effect.flip(hub.pauseThread(ref))).message, "close failed");
+      yield* Effect.flip(guard(threadId));
+      yield* Effect.forkScoped(hub.pauseThread(ref));
+      yield* Deferred.await(entered);
+      const resume = yield* Effect.forkScoped(hub.resumeThread(ref));
+      yield* hub.resumeThread({ threadId: other.id });
+      yield* Effect.flip(guard(threadId));
+      yield* Deferred.succeed(proceed, undefined);
+      yield* Fiber.join(resume);
+      yield* guard(threadId);
+      assert.equal(attempts, 2);
+    }).pipe(Effect.provide(database)),
+);
 
 it.effect("the first prompt starts immediately and the title updates once during the turn", () =>
   Effect.gen(function* () {

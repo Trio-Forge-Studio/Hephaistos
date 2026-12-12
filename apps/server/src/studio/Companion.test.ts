@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { companionVersion, listenCompanion, readLaunch } from "./Companion.ts";
 
 async function setup({ timeout = 10000, isDev = false, openPanel = false } = {}) {
@@ -224,18 +224,84 @@ test("each operation validates its own reply and rejects calls after close", asy
   await expect(bridge.screenshot()).rejects.toThrow("offline");
 });
 
-test("a late run reply cannot answer the next command", async ({ onTestFinished }) => {
-  const { bridge, pair, post } = await setup({ timeout: 150 });
-  onTestFinished(() => bridge.close());
+test("a late reply leaves the next command queued until a fresh heartbeat", async ({
+  onTestFinished,
+}) => {
+  const { bridge, pair, post, serverProof } = await setup();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  onTestFinished(() => {
+    bridge.close();
+    vi.useRealTimers();
+  });
   const token = await pair();
-  const timeout = expect(bridge.run("task.wait(1)")).rejects.toThrow("timed out");
+  const timeout = expect(bridge.run("task.wait(12)")).rejects.toThrow("timed out");
   const stale = await (await post("/poll", token, {})).json();
+  vi.advanceTimersByTime(10_050);
   await timeout;
-  const fresh = bridge.run("return 2");
-  const current = await (
+  const fresh = expect(bridge.run("return 2")).resolves.toEqual({ output: "2" });
+  const ack = await (
     await post("/poll", token, { id: stale.id, ok: true, result: { output: "1" } })
   ).json();
+  expect(ack).toEqual({ proof: serverProof });
+  vi.advanceTimersByTime(250);
+  const current = await (await post("/poll", token, {})).json();
+  expect(current.code).toBe("return 2");
   expect(current.id).not.toBe(stale.id);
+  vi.advanceTimersByTime(9000);
+  expect(bridge.unresponsive()).toBe(false);
   await post("/poll", token, { id: current.id, ok: true, result: { output: "2" } });
-  expect(await fresh).toEqual({ output: "2" });
+  await fresh;
+});
+
+test("a silent companion expires pending work and requires fresh authenticated traffic", async ({
+  onTestFinished,
+}) => {
+  const { bridge, pair, post } = await setup({ timeout: 60_000 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  onTestFinished(() => {
+    bridge.close();
+    vi.useRealTimers();
+  });
+  const token = await pair();
+  const pending = expect(bridge.run("return 1")).rejects.toThrow("not responding");
+  const sent = await (await post("/poll", token, {})).json();
+  vi.advanceTimersByTime(15_000);
+  expect(bridge.unresponsive()).toBe(false);
+  expect((await post("/poll", "foreign", {})).status).toBe(403);
+  expect((await post("/poll", token, { unknown: true })).status).toBe(400);
+  vi.advanceTimersByTime(1_000);
+  await pending;
+  expect(bridge.unresponsive()).toBe(true);
+  await expect(bridge.logs()).rejects.toThrow("not responding");
+  await post("/poll", token, { id: sent.id, ok: true, result: { output: "1" } });
+  expect(bridge.unresponsive()).toBe(true);
+  await post("/poll", token, []);
+  expect(bridge.unresponsive()).toBe(false);
+  vi.advanceTimersByTime(16_000);
+  expect(bridge.unresponsive()).toBe(true);
+});
+
+test("long Play sessions stay responsive while the companion polls", async ({ onTestFinished }) => {
+  const { bridge, pair, post } = await setup();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  onTestFinished(() => {
+    bridge.close();
+    vi.useRealTimers();
+  });
+  const token = await pair();
+  const running = async () => {
+    const reply = bridge.playResult("long");
+    const sent = await (await post("/poll", token, {})).json();
+    vi.advanceTimersByTime(9000);
+    await post("/poll", token, {
+      id: sent.id,
+      ok: true,
+      result: { status: "running", round: "long" },
+    });
+    expect(await reply).toEqual({ status: "running", round: "long" });
+    vi.advanceTimersByTime(9000);
+    expect(bridge.unresponsive()).toBe(false);
+  };
+  await running();
+  await running();
 });

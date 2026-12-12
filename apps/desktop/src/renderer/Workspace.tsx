@@ -5,6 +5,7 @@ import type {
   TurnInput,
   Thread,
   ThreadId,
+  StudioSession,
   Provider,
   ProviderInfo,
   TurnOptions,
@@ -21,6 +22,8 @@ import {
   conversationAtom,
   startThreadAtom,
   interruptAtom,
+  pauseThreadAtom,
+  resumeThreadAtom,
   respondAtom,
   sendMessageAtom,
   threadsAtom,
@@ -44,6 +47,7 @@ import {
   CirclePause,
   GitBranch,
   LoaderCircle,
+  Pause,
   FileDiff,
   RefreshCw,
   Search,
@@ -51,6 +55,7 @@ import {
   ShieldQuestionMark,
   Square,
   SquarePen,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { Modal } from "./Dialogs.tsx";
@@ -264,6 +269,16 @@ function ActiveThreadIcon({ thread }: { readonly thread: Thread }) {
   return <ProviderMark id={thread.provider} size={14} />;
 }
 
+function StudioIndicator({ session }: { readonly session: StudioSession }) {
+  if (session.phase === "unresponsive")
+    return <TriangleAlert className="shrink-0" size={14} aria-label="Studio is not responding" />;
+  if (session.phase === "starting")
+    return (
+      <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label="Opening Studio" />
+    );
+  return <span className="studio-ready shrink-0" title="Studio active" />;
+}
+
 function focusSearch(node: HTMLInputElement | null) {
   node?.focus();
 }
@@ -343,31 +358,35 @@ function ThreadList({
         {Array.from(days, ([day, group]) => (
           <div key={day}>
             <h3>{day}</h3>
-            {group.map((thread) => (
-              <button
-                key={thread.id}
-                title={thread.title}
-                aria-current={thread === current}
-                onClick={() => onSelect(thread)}
-              >
-                {thread === current ? (
-                  <ActiveThreadIcon thread={thread} />
-                ) : (
-                  <ProviderMark id={thread.provider} size={14} />
-                )}
-                <span className="truncate">{thread.title}</span>
-                {AsyncResult.isSuccess(host) &&
-                  host.value.sessions.some((s) => s.threadId === thread.id) && (
-                    <span className="studio-ready shrink-0" title="Studio active" />
-                  )}
-                <time
-                  dateTime={thread.createdAt}
-                  title={new Date(thread.createdAt).toLocaleString()}
+            {group.map((thread) => {
+              const session =
+                AsyncResult.isSuccess(host) &&
+                host.value.sessions.find((entry) => entry.threadId === thread.id);
+              return (
+                <button
+                  key={thread.id}
+                  title={thread.title}
+                  aria-current={thread === current}
+                  onClick={() => onSelect(thread)}
                 >
-                  {threadAge(thread.createdAt, now)}
-                </time>
-              </button>
-            ))}
+                  {thread.paused ? (
+                    <Pause size={14} aria-label="Paused" />
+                  ) : thread === current ? (
+                    <ActiveThreadIcon thread={thread} />
+                  ) : (
+                    <ProviderMark id={thread.provider} size={14} />
+                  )}
+                  <span className="truncate">{thread.title}</span>
+                  {session && <StudioIndicator session={session} />}
+                  <time
+                    dateTime={thread.createdAt}
+                    title={new Date(thread.createdAt).toLocaleString()}
+                  >
+                    {threadAge(thread.createdAt, now)}
+                  </time>
+                </button>
+              );
+            })}
           </div>
         ))}
         {!days.size && <p>{threads.length ? "No matching threads" : "No threads yet."}</p>}
@@ -461,6 +480,7 @@ function Composer({
   settings,
   configure,
   pending,
+  paused = false,
   onProviderChange,
   onSend,
   onStop,
@@ -473,6 +493,7 @@ function Composer({
   settings: TurnOptions;
   configure: (options: TurnOptions) => void;
   pending: boolean;
+  paused?: boolean;
   onSend: (input: TurnInput) => void;
   onStop?: (() => void) | undefined;
   promptRef?: RefObject<HTMLTextAreaElement | null>;
@@ -496,7 +517,7 @@ function Composer({
 
   const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
   const composer = useRef<HTMLDivElement>(null);
-  const canSend = pref.enabled && !unavailable && !pending && !running && hasDraft;
+  const canSend = pref.enabled && !unavailable && !pending && !running && !paused && hasDraft;
   return (
     <form
       className="flex flex-col gap-3"
@@ -562,7 +583,7 @@ function Composer({
               className="thread-send"
               aria-label="Send"
               aria-keyshortcuts="Enter"
-              title="Send (Enter)"
+              title={paused ? "Resume the thread to send" : "Send (Enter)"}
               disabled={!canSend}
             >
               <ArrowUp size={19} strokeWidth={2.25} />
@@ -596,10 +617,19 @@ function Chat({ thread }: { readonly thread: Thread }) {
   const send = useAtomSet(sendMessageAtom, { mode: "promiseExit" });
   const respond = useAtomSet(respondAtom, { mode: "promiseExit" });
   const stop = useAtomSet(interruptAtom, { mode: "promiseExit" });
+  const [pauseRequest, pause] = useAtom(pauseThreadAtom(threadId));
+  const pauseFailed = AsyncResult.isFailure(pauseRequest) && !pauseRequest.waiting;
+  const resume = useAtomSet(resumeThreadAtom, { mode: "promiseExit" });
+  const studio = useAtomValue(studioAtom);
+  const host = AsyncResult.isSuccess(studio) ? studio.value : null;
+  const frozen = host?.sessions.some(
+    (session) => session.threadId === threadId && session.phase === "unresponsive",
+  );
   const draft = draftMessage(threadId);
   const setDraft = useAtomSet(draft);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
+  const [sending, setPending] = useState(false);
+  const pending = sending || pauseRequest.waiting;
   const pinned = useRef(true);
   const handle = async (action: Promise<Exit.Exit<void, unknown>>) => {
     setPending(true);
@@ -633,7 +663,21 @@ function Chat({ thread }: { readonly thread: Thread }) {
           >
             <FileDiff size={16} />
           </button>
-          <ThreadTools thread={thread} onError={setError} />
+          <ThreadTools
+            thread={thread}
+            host={host}
+            running={state ? undefined : running}
+            pending={pending}
+            cleanupFailed={pauseFailed}
+            onPause={() => {
+              setError("");
+              pause(undefined);
+            }}
+            onResume={async () => {
+              if (await handle(resume(threadId))) pause(Atom.Reset);
+            }}
+            onError={setError}
+          />
         </div>
         {showChanges && <Changes thread={thread} dismiss={() => setShowChanges(false)} />}
       </div>
@@ -650,13 +694,28 @@ function Chat({ thread }: { readonly thread: Thread }) {
           threadId={threadId}
           provider={thread.provider}
           name={name}
-          working={running && !permission}
+          working={running && !permission && !thread.paused}
           pinnedRef={pinned}
           mode={mode}
         />
       )}
       <div className="thread-dock">
-        {permission && (
+        {thread.paused ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted">
+            <Pause size={15} className="shrink-0" />
+            {pauseFailed
+              ? "Thread paused. Retry cleanup to release its resources."
+              : "Thread paused. Resume to send a message or open Studio."}
+          </p>
+        ) : (
+          frozen && (
+            <p role="alert" className="flex items-center gap-2 text-sm text-warning">
+              <TriangleAlert size={15} className="shrink-0" />
+              Studio is not responding. Choose Close Studio, then Open Studio to reconnect.
+            </p>
+          )
+        )}
+        {permission && !thread.paused && (
           <div className="thread-permission">
             <h3 className="flex items-center gap-2 font-medium">
               <ShieldQuestionMark size={17} className="text-ember" />
@@ -680,6 +739,11 @@ function Chat({ thread }: { readonly thread: Thread }) {
             </div>
           </div>
         )}
+        {pauseFailed && (
+          <p className="text-danger" role="alert">
+            {describe(pauseRequest.cause)}
+          </p>
+        )}
         {error && (
           <p className="text-danger" role="alert">
             {error}
@@ -692,7 +756,8 @@ function Chat({ thread }: { readonly thread: Thread }) {
           settings={settings}
           configure={configure}
           pending={pending || !!state}
-          onStop={running ? () => void handle(stop(threadId)) : undefined}
+          paused={!!thread.paused}
+          onStop={running && !thread.paused ? () => void handle(stop(threadId)) : undefined}
           onSend={async (message) => {
             pinned.current = true;
             if (await handle(send({ threadId, ...message })))

@@ -128,6 +128,7 @@ export const TurnOptions = Schema.Struct({
 export type TurnOptions = typeof TurnOptions.Type;
 export const Thread = Schema.Struct({
   id: ThreadId,
+  paused: Schema.optionalKey(Schema.Boolean),
   projectId: ProjectId,
   title: Schema.NonEmptyString,
   provider: Provider,
@@ -205,7 +206,7 @@ export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError"
 export const StudioSession = Schema.Struct({
   memoryBytes: Schema.optionalKey(Schema.Finite),
   threadId: ThreadId,
-  phase: Schema.Literals(["starting", "ready"]),
+  phase: Schema.Literals(["starting", "ready", "unresponsive"]),
   pid: Schema.optionalKey(Schema.Int),
   port: Schema.optionalKey(Schema.Int),
   version: Schema.optionalKey(Schema.String),
@@ -235,6 +236,25 @@ export class PluginError extends Schema.TaggedError<PluginError>()("PluginError"
 export const ReviewEvidence = Schema.Struct({
   round: Schema.String,
   scenario: Schema.String,
+  players: Schema.optionalKey(Schema.Literal(2)),
+  film: Schema.optionalKey(
+    Schema.Struct({
+      durationMs: Schema.Int,
+      frames: Schema.Int,
+      width: Schema.Int,
+      height: Schema.Int,
+      player: Schema.Int,
+      sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+    }),
+  ),
+  device: Schema.optionalKey(Schema.Literals(["phone", "tablet"])),
+  profile: Schema.optionalKey(
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      width: Schema.Int,
+      height: Schema.Int,
+    }),
+  ),
   verdict: Schema.Literals(["PASS", "FAIL", "INCONCLUSIVE"]),
   reasons: Schema.Array(Schema.Struct({ code: Schema.String, message: Schema.String })),
   screenshots: Schema.Array(Schema.String),
@@ -336,6 +356,11 @@ export const Hub = RpcGroup.make(
     success: Schema.String,
     error: ThreadError,
   }),
+  Rpc.make("reviewFilm", {
+    payload: { ...thread, commit: publicationRequest.commit, round: Schema.String },
+    success: Schema.String,
+    error: ThreadError,
+  }),
   Rpc.make("watchStudio", { stream: true, success: StudioState }),
   Rpc.make("studioPlugin", { success: StudioPlugin, error: PluginError }),
   Rpc.make("installStudioPlugin", { error: PluginError }),
@@ -404,6 +429,8 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("threadChanges", { payload: thread, success: Schema.String, error: ThreadError }),
   Rpc.make("interrupt", { payload: thread, error: ThreadError }),
+  Rpc.make("pauseThread", { payload: thread, error: ThreadError }),
+  Rpc.make("resumeThread", { payload: thread, error: ThreadError }),
   Rpc.make("respond", {
     payload: { ...thread, requestId: Schema.String, allow: Schema.Boolean },
     error: ThreadError,

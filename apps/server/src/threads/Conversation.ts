@@ -19,6 +19,7 @@ export type Run = (
     readonly thread: Thread;
     readonly prompt: string;
     readonly sessionId: string | undefined;
+    readonly rememberSession?: (id: string) => void;
     readonly emit: (message: Omit<Message, "id">) => void;
     readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
   },
@@ -167,6 +168,9 @@ export function conversation(
         thread,
         prompt,
         sessionId,
+        rememberSession: (id) => {
+          if (receiving() && id) sessionId = id;
+        },
         emit: (message) => {
           if (receiving()) emit(message);
         },

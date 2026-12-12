@@ -101,3 +101,56 @@ it("requires a requested screenshot even when the checks pass", () => {
     }),
   ).toEqual([]);
 });
+
+function multiplayer() {
+  const duo: Scenario = {
+    ...scenario,
+    players: 2,
+    step: [{ ...scenario.step[0]!, player: 2, screenshot: "both" }],
+  };
+  const first = { slot: 1, userId: -1, console: { ...report.client, marker: "client1@current" } };
+  const second = { slot: 2, userId: -2, console: { ...report.client, marker: "client2@current" } };
+  const images = ["p1-both", "p2-both"].map((name) => ({
+    name,
+    width: 1,
+    height: 1,
+    data: "AAAAAA==",
+    mimeType: "image/png" as const,
+  }));
+  const proof = { ...report, client: first.console, clients: [first, second], images };
+  return { duo, first, second, images, proof };
+}
+
+it("requires a fresh console and screenshot for each distinct player in slot order", () => {
+  const { duo, first, second, images, proof } = multiplayer();
+  expect(evidence(duo, "current", proof)).toEqual([]);
+  for (const change of [
+    { images: images.slice(1) },
+    { images: images.slice(0, 1) },
+    { client: report.client },
+    { clients: [] },
+    { clients: [first] },
+    { clients: [second, first] },
+    { clients: [first, { ...second, userId: -1 }] },
+    { clients: [first, { ...second, console: { ...second.console, entries: 0 } }] },
+    { clients: [first, { ...second, console: { ...second.console, marker: "client2@old" } }] },
+  ])
+    expect(decide(evidence(duo, "current", { ...proof, ...change }))).toBe("INCONCLUSIVE");
+
+  const client = { ...first.console, errors: ["one"] };
+  const errors = evidence(duo, "current", {
+    ...proof,
+    server: { ...report.server, errors: ["server"] },
+    client,
+    clients: [
+      { ...first, console: client },
+      { ...second, console: { ...second.console, errors: ["two"] } },
+    ],
+  });
+  expect(errors.map((reason) => reason.message)).toEqual([
+    "server: server",
+    "client1: one",
+    "client2: two",
+  ]);
+  expect(decide(errors)).toBe("FAIL");
+});

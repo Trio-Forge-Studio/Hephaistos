@@ -1,0 +1,29 @@
+format = 1
+summary = "Record a short camera move around the player after joining."
+
+[[step]]
+id = "ready"
+timeout = 25
+wait_for = [
+  { text = "Count 0", at = "PlayerGui.Counter.Panel.Count" },
+  { client = 'game.Players.LocalPlayer.Character and game.Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")' },
+]
+
+[[step]]
+id = "move-camera"
+arrange = { client = '''
+local camera = workspace.CurrentCamera
+local center = game.Players.LocalPlayer.Character:GetPivot().Position
+camera.CameraType = Enum.CameraType.Scriptable
+camera.CFrame = CFrame.lookAt(center + Vector3.new(10, 4, 8), center)
+local finish = CFrame.lookAt(center + Vector3.new(-8, 3, 10), center)
+game:GetService("TweenService"):Create(camera, TweenInfo.new(3, Enum.EasingStyle.Linear), {CFrame = finish}):Play()
+''' }
+
+[[step]]
+id = "take"
+film = { seconds = 3 }
+
+[[step]]
+id = "final-view"
+screenshot = "end"

@@ -38,7 +38,7 @@ try {
   ]);
   run("git", ["worktree", "add", "--detach", "thread"]);
   assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
-  assert.match(read("thread/AGENTS.md"), /^# Hephaistos game pack 1\.1\.0\r?\n/);
+  assert.match(read("thread/AGENTS.md"), /^# Hephaistos game pack 1\.2\.0\r?\n/);
   const skills = [
     "game-engineering",
     "game-verification",
@@ -118,10 +118,16 @@ try {
     ["before", "after"],
   );
   assert.ok(!place.includes("press-once"));
+  const duo = Bun.TOML.parse(read("thread/scenarios/duo.toml"));
+  assert.equal(duo.settings.players, 2);
+  assert.ok(duo.step.some((step) => step.player === 2 && step.expect));
+  assert.equal(duo.step.at(-1).screenshot, "counters");
+  assert.equal(scenario("film").find((step) => step.film)?.film.seconds, 3);
+  assert.ok(!place.includes("SharedRound") && !place.includes("move-camera"));
   writeFileSync(join(cwd, "src/client/raw.tsx"), 'export const raw = <textlabel Text="Bad" />;');
   assert.match(run("bun", ["run", "lint"], 1), /no-raw-text/);
   console.log(
-    "PASS: receipt replay, locked toolchain, lint, compile, place contents, boot and loop scenarios and raw text rejection",
+    "PASS: receipt replay, locked toolchain, lint, compile, place contents, boot, loop, duo and film scenarios and raw text rejection",
   );
 } finally {
   rmSync(cwd, { recursive: true, force: true });
