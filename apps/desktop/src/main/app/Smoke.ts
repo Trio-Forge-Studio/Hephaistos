@@ -74,8 +74,24 @@ const readPage = (parent: string | undefined) => `(async () => {
   await waitFor(()=>find('[aria-label="Remove smoke-custom"]'));
   find('[aria-label="Favorite smoke-custom"]').click();
   await waitFor(()=>find('[aria-label="Favorite smoke-custom"][aria-pressed="true"]'));
-  find('[aria-label="Enable smoke-custom"]').click();
-  await waitFor(()=>find('[aria-label="Enable smoke-custom"][aria-checked="false"]') && find(modal).innerText.includes("Hidden from picker"));
+  const modelSwitch = () => find('[aria-label="Enable smoke-custom"]');
+  const checkSwitch = async (checked) => {
+    const control = modelSwitch();
+    const y = control.getBoundingClientRect().y;
+    control.click();
+    await waitFor(()=>modelSwitch()?.getAttribute("aria-checked")===String(checked));
+    if (modelSwitch()!==control || Math.abs(control.getBoundingClientRect().y-y)>1)
+      throw new Error("Toggling a model moved its switch");
+  };
+  await checkSwitch(false);
+  await checkSwitch(true);
+  await checkSwitch(false);
+  buttonWithText("About").click();
+  await waitFor(()=>find(modal+" dl"));
+  buttonWithText("Providers").click();
+  await waitFor(()=>modelSwitch()?.getAttribute("aria-checked")==="false" && find(modal).innerText.includes("Hidden from picker"));
+  await checkSwitch(true);
+  await checkSwitch(false);
   find('[aria-label="Remove smoke-custom"]').click();
   await waitFor(()=>!find('[aria-label="Remove smoke-custom"]'));
   buttonWithText("About").click();

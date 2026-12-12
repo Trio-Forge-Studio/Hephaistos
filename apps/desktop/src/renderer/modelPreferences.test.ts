@@ -4,6 +4,7 @@ import {
   Preference,
   allModels,
   defaults,
+  modelGroups,
   moveModel,
   removeCustom,
   toggleFavorite,
@@ -28,15 +29,27 @@ it("retains existing provider settings and places favorites first", () => {
 });
 it("moves within a group, skipping hidden models, and appends newly discovered models", () => {
   const p = { ...pref, hidden: ["b"], favorites: ["d"] };
-  const moved = { ...p, ...moveModel(p, "c", -1) };
+  const models = allModels(p);
+  const [, regular] = modelGroups(models, p.hidden, p.favorites);
+  const moved = { ...p, ...moveModel(models, regular.rows, 1, -1) };
   expect(visible(moved)).toEqual(["d", "c", "a"]);
-  expect(moveModel(moved, "c", -1)).toEqual({});
+  expect(moveModel(models, regular.rows, 0, -1)).toEqual({});
   expect(visible({ ...moved, models: [...p.models, { id: "e", name: "e" }] })).toEqual([
     "d",
     "c",
     "a",
     "e",
   ]);
+});
+it("keeps toggled rows in place until the groups refresh", () => {
+  const initial = { ...pref, hidden: ["a", "c"] };
+  const next = { ...initial, ...visibility(initial, ["a"], true) };
+  const models = allModels(next);
+  const held = modelGroups(models, initial.hidden);
+  expect(visible(next)).toEqual(["a", "b", "d"]);
+  expect(held[2].rows.map((m) => m.id)).toEqual(["a", "c"]);
+  expect(modelGroups(models, next.hidden)[2].rows.map((m) => m.id)).toEqual(["c"]);
+  expect(moveModel(models, held[2].rows, 0, 1).order).toEqual(["c", "b", "a", "d"]);
 });
 it("clears a hidden default and cleans up custom model metadata", () => {
   const p = { ...pref, custom: ["custom"], order: ["custom", "a"], favorites: ["custom"] };
