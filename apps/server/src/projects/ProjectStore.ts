@@ -78,7 +78,11 @@ export class ProjectStore extends Context.Service<
 
       const getArtwork = Effect.fn("ProjectStore.getArtwork")(function* (id: ProjectId) {
         const [row] = yield* database
-          .select({ kind: projectArtwork.kind, image: projectArtwork.image })
+          .select({
+            kind: projectArtwork.kind,
+            image: projectArtwork.image,
+            hidden: projectArtwork.hidden,
+          })
           .from(projects)
           .leftJoin(projectArtwork, eq(projects.id, projectArtwork.projectId))
           .where(eq(projects.id, id))
@@ -89,6 +93,7 @@ export class ProjectStore extends Context.Service<
         return yield* Schema.decodeUnknownEffect(ProjectArtwork)({
           kind: row.kind ?? "none",
           image: row.image,
+          hidden: row.hidden ?? false,
         }).pipe(
           Effect.mapError(() => new ProjectError({ reason: "The saved artwork is invalid." })),
         );

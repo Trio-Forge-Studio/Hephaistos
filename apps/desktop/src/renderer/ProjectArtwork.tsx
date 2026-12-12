@@ -6,7 +6,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ImageOff, Pencil, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { updateAppearance, useAppearance } from "./appearance.ts";
 import { imageTypes, projectImage } from "./artworkImage.ts";
 import peaks from "./assets/art-peaks.svg";
 import { SkyCastle } from "./assets/art-sky.tsx";
@@ -14,7 +13,7 @@ import { artworkAtom, updateArtworkAtom } from "./atoms.ts";
 import { Toggle } from "./ProviderControls.tsx";
 import "./artwork.css";
 
-export const artworkNames = {
+const artworkNames = {
   none: "None",
   sky: "Sky castle",
   peaks: "Alpine lake",
@@ -36,9 +35,9 @@ export function ProjectArtwork({
   projectId: ProjectId;
   onEdit?: () => void;
 }) {
-  const { art } = useAppearance();
   const result = useAtomValue(artworkAtom(projectId));
-  if (!art || !AsyncResult.isSuccess(result) || result.value.kind === "none") return null;
+  if (!AsyncResult.isSuccess(result) || result.value.hidden || result.value.kind === "none")
+    return null;
   return (
     <div className="project-artwork">
       {onEdit ? (
@@ -56,7 +55,6 @@ export function ProjectArtwork({
 }
 
 export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
-  const { art } = useAppearance();
   const source = artworkAtom(projectId);
   const result = useAtomValue(source);
   const refresh = useAtomRefresh(source);
@@ -77,13 +75,13 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
   if (!AsyncResult.isSuccess(result))
     return <p className="pref-line text-muted">Loading artwork…</p>;
 
-  const { kind, image } = result.value;
+  const { kind, image, hidden } = result.value;
   const choices: Artwork[] = [
-    { kind: "none", image },
-    { kind: "sky", image },
-    { kind: "peaks", image },
+    { kind: "none", image, hidden: false },
+    { kind: "sky", image, hidden: false },
+    { kind: "peaks", image, hidden: false },
   ];
-  if (image) choices.push({ kind: "image", image });
+  if (image) choices.push({ kind: "image", image, hidden: false });
   const busy = saving || result.waiting;
 
   const save = async (choice: Artwork | File) => {
@@ -95,6 +93,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
           ? Schema.decodeSync(Artwork)({
               kind: "image",
               image: await projectImage(choice, "artwork"),
+              hidden: false,
             })
           : choice;
       const saved = await update(artwork);
@@ -134,7 +133,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
             aria-pressed={kind === choice.kind}
             disabled={busy}
             onClick={() => {
-              if (kind !== choice.kind) void save(choice);
+              if (kind !== choice.kind || hidden) void save(choice);
             }}
           >
             <span>
@@ -149,24 +148,20 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
           {error}
         </p>
       )}
-      <p className="mx-4 mt-3 mb-5 text-[13px] text-muted">
-        {!art
-          ? "Artwork is hidden for all projects. You can still change this project’s image."
-          : kind === "none"
-            ? "No artwork will appear in this project."
-            : "The image fades into the sidebar below your threads."}
-      </p>
-      <div className="pref-line rounded-xl border border-line bg-panel/40">
-        <div>
-          <strong>Show sidebar artwork</strong>
-          <p>Applies to all projects with an image.</p>
+      {kind !== "none" && (
+        <div className="pref-line mt-3 rounded-xl border border-line bg-panel/40">
+          <div>
+            <strong>Show sidebar artwork</strong>
+            <p>Turning this off keeps the selected image for this project.</p>
+          </div>
+          <Toggle
+            label="Show sidebar artwork"
+            checked={!hidden}
+            disabled={busy}
+            set={(visible) => void save({ ...result.value, hidden: !visible })}
+          />
         </div>
-        <Toggle
-          label="Show sidebar artwork"
-          checked={art}
-          set={(enabled) => updateAppearance({ art: enabled })}
-        />
-      </div>
+      )}
     </section>
   );
 }

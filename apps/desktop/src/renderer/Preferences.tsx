@@ -21,8 +21,6 @@ import {
   RefreshCw,
   Settings2,
   Palette,
-  SlidersHorizontal,
-  Type,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { appInfoAtom } from "./atoms.ts";
@@ -42,13 +40,10 @@ import { Usage } from "./Usage.tsx";
 
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
-import { InterfaceSettings, TypographySettings } from "./DisplaySettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 
 const sections = [
   ["Appearance", Palette],
-  ["Interface", SlidersHorizontal],
-  ["Typography", Type],
   ["Providers", Boxes],
   ["Projects", FolderClosed],
   ["About", Info],
@@ -131,14 +126,7 @@ export function Preferences({
                 )}
                 <div className="min-h-0 flex-1 overflow-y-auto" key={page}>
                   {page === "Appearance" ? (
-                    <AppearanceSettings
-                      project={projects.find((p) => p.id === active) ?? projects.at(-1)}
-                      navigate={setPage}
-                    />
-                  ) : page === "Interface" ? (
-                    <InterfaceSettings />
-                  ) : page === "Typography" ? (
-                    <TypographySettings />
+                    <AppearanceSettings />
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (

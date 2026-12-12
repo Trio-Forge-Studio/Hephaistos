@@ -11,16 +11,18 @@
   --font-sans: Inter, "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, monospace;
   --color-canvas: light-dark(#fff, #000);
-  --color-panel: light-dark(#fafafa, #141414);
-  --color-raised: light-dark(#ebebeb, #252525);
-  --color-line: light-dark(#e1e1e1, #292929);
-  --color-edge: light-dark(#ccc, #414141);
-  --color-ink: light-dark(#181818, #f6f6f6);
-  --color-muted: light-dark(#555, #aaa);
-  --color-ember: #ff8a4c;
+  --color-panel: light-dark(#fafafa, #111);
+  --color-raised: light-dark(#ebebeb, #111);
+  --color-line: light-dark(#e1e1e1, #191919);
+  --color-edge: light-dark(#ccc, #1e1e1e);
+  --color-input: light-dark(#fff, #1e1e1e);
+  --color-ink: light-dark(#181818, #f5f5f5);
+  --color-muted: light-dark(#555, #818181);
+  --color-brand: #ff8a4c;
+  --color-ember: light-dark(#ff8a4c, #346bf1);
   --color-on-ember: #131313;
   --color-mark: #ff8a4c;
-  --color-sidebar: light-dark(#f5f5f5, #111);
+  --color-sidebar: light-dark(#f5f5f5, #000);
   --color-sidebar-ink: var(--color-ink);
   --color-sidebar-muted: var(--color-muted);
   --color-sidebar-line: var(--color-line);
@@ -176,7 +178,7 @@
   }
   input,
   textarea {
-    @apply min-w-0 flex-1 rounded-md border border-edge bg-canvas px-3 py-2 text-ink placeholder:text-muted;
+    @apply min-w-0 flex-1 rounded-md border border-edge bg-input px-3 py-2 text-ink placeholder:text-muted;
   }
   label input {
     @apply mt-2 block w-full;

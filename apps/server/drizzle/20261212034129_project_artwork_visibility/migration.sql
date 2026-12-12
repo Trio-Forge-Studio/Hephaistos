@@ -1,0 +1,1 @@
+ALTER TABLE `project_artwork` ADD `hidden` integer DEFAULT false NOT NULL;

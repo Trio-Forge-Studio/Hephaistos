@@ -26,6 +26,40 @@ it("starts on the system scheme with a neutral canvas and allows independent cho
   expect(themeFor({ ...prefs, light: "removed" }, "light")).toBe(builtins[0]);
 });
 
+it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", () => {
+  const dark = builtins[0].dark;
+  const colors = paletteColors(dark, 100, 100);
+  expect(colors).toMatchObject({
+    canvas: "#000000",
+    chrome: "#000000",
+    sidebar: "#000000",
+    panel: "#111111",
+    raised: "#111111",
+    selection: "#111111",
+    bubble: "#1E1E1E",
+    line: "#191919",
+    input: "#1E1E1E",
+    ink: "#F5F5F5",
+    muted: "#818181",
+    "sidebar-ink": "#F1F3F7",
+    "sidebar-muted": "#A3A3A3",
+    "sidebar-control": "#0A0A0A",
+    "sidebar-line": "#141414",
+    "sidebar-hover": "#131313",
+    ember: "#346BF1",
+    "on-ember": "#FFFFFF",
+  });
+  const stronger = paletteColors(dark, 145, 100);
+  expect(luminance(stronger.line)).toBeGreaterThan(luminance(colors.line));
+  expect(luminance(stronger.muted)).toBeGreaterThan(luminance(colors.muted));
+  expect(readTheme(themeFile(builtins[0]))?.dark).toEqual(dark);
+});
+
+it("retains saved theme choices when reading a profile with the retired artwork switch", () => {
+  const profile = { ...defaults, scheme: "light", dark: "indigo" };
+  expect(readAppearance(JSON.stringify({ ...profile, art: false }))).toEqual(profile);
+});
+
 it("round-trips both palettes without exporting local IDs or accepting CSS", () => {
   const { light, dark } = builtins[2];
   const theme = { name: "Print", light, dark };

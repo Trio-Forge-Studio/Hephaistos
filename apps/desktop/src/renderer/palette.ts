@@ -40,14 +40,14 @@ function readable(background: string, preferred: string, others: readonly string
 }
 
 export function paletteColors(palette: Palette, contrast: number, opacity: number) {
-  const { canvas, sidebar, panel, selection, bubble, text, accent } = palette;
+  const { canvas, sidebar, panel, selection, bubble, text, accent, tones } = palette;
   const scale = contrast / 100;
   const light = luminance(canvas) > 0.18;
   const localInk = (color: string) =>
-    readable(color, luminance(color) > 0.18 ? "#131313" : "#fafafa");
-  const sidebarInk = localInk(sidebar);
+    readable(color, tones ? text : luminance(color) > 0.18 ? "#131313" : "#fafafa");
+  const sidebarInk = tones ? readable(sidebar, tones.sidebarText) : localInk(sidebar);
   const panelInk = localInk(panel);
-  const raised = mix(panel, panelInk, light ? 0.06 : 0.08);
+  const raised = tones ? panel : mix(panel, panelInk, light ? 0.06 : 0.08);
   const chrome =
     light && luminance(sidebar) < 0.18
       ? mix(canvas, sidebar, 0.08)
@@ -57,35 +57,55 @@ export function paletteColors(palette: Palette, contrast: number, opacity: numbe
   const surfaces = [panel, raised, chrome, glassBase];
   const sharedInk = (color: string) => readable(canvas, color, surfaces);
   const ink = sharedInk(text);
-  const muted = (base: string, foreground: string, amount: number) =>
-    readable(base, mix(base, foreground, Math.min(0.95, amount * scale)));
+  const adjust = (base: string, target: string, foreground: string) =>
+    scale === 1
+      ? target
+      : scale < 1
+        ? mix(base, target, scale)
+        : mix(target, foreground, (scale - 1) * 0.4);
+  const muted = (base: string, foreground: string, amount: number, target?: string) =>
+    target
+      ? adjust(base, target, foreground)
+      : mix(base, foreground, Math.min(0.95, amount * scale));
 
   return {
     canvas,
     panel,
     raised,
     chrome,
-    line: mix(canvas, ink, (light ? 0.13 : 0.17) * scale),
-    edge: mix(canvas, ink, (light ? 0.21 : 0.26) * scale),
+    line: tones
+      ? adjust(canvas, tones.border, ink)
+      : mix(canvas, ink, (light ? 0.13 : 0.17) * scale),
+    edge: tones
+      ? adjust(canvas, tones.input, ink)
+      : mix(canvas, ink, (light ? 0.21 : 0.26) * scale),
+    input: tones?.input ?? canvas,
     ink,
-    muted: sharedInk(mix(canvas, ink, Math.min(0.95, (light ? 0.71 : 0.69) * scale))),
+    muted: sharedInk(muted(canvas, ink, light ? 0.71 : 0.69, tones?.muted)),
     ember: accent,
-    "on-ember": localInk(accent),
+    "on-ember": readable(accent, luminance(accent) > 0.18 ? "#131313" : "#FFFFFF"),
     mark: sharedInk(accent),
     success: sharedInk(palette.success),
-    warning: sharedInk(light ? "#935107" : "#FFCC7B"),
+    warning: sharedInk(tones?.warning ?? (light ? "#935107" : "#FFCC7B")),
     danger: sharedInk(palette.danger),
     code: sharedInk(palette.code),
     sidebar,
     "sidebar-ink": sidebarInk,
-    "sidebar-muted": muted(sidebar, sidebarInk, luminance(sidebar) > 0.18 ? 0.68 : 0.62),
-    "sidebar-line": mix(sidebar, sidebarInk, 0.14 * scale),
+    "sidebar-muted": readable(
+      sidebar,
+      muted(sidebar, sidebarInk, luminance(sidebar) > 0.18 ? 0.68 : 0.62, tones?.sidebarMuted),
+    ),
+    "sidebar-line": tones
+      ? adjust(sidebar, tones.sidebarBorder, sidebarInk)
+      : mix(sidebar, sidebarInk, 0.14 * scale),
+    "sidebar-control": tones?.sidebarControl ?? mix(sidebar, sidebarInk, 0.06),
+    "sidebar-hover": tones?.sidebarHover ?? mix(sidebar, sidebarInk, 0.1),
     selection,
     "selection-ink": localInk(selection),
     bubble,
     "bubble-ink": localInk(bubble),
     "panel-ink": panelInk,
-    "panel-muted": muted(panel, panelInk, 0.69),
+    "panel-muted": readable(panel, muted(panel, panelInk, 0.69, tones?.muted)),
     "raised-ink": readable(raised, panelInk),
     "chrome-ink": readable(chrome, ink),
     glass: panel + alpha.toString(16).padStart(2, "0"),

@@ -1,5 +1,4 @@
 .thread-sidebar {
-  --hover: color-mix(in srgb, var(--color-sidebar-ink) 6%, transparent);
   display: flex;
   flex: 0 0 var(--sidebar-width);
   flex-direction: column;
@@ -19,7 +18,7 @@
     line-height: 1.35;
 
     &:hover {
-      background: var(--hover);
+      background: var(--color-sidebar-hover);
     }
   }
 }
@@ -38,7 +37,7 @@
 .thread-search {
   height: 36px;
   padding-inline: 10px;
-  background: var(--hover);
+  background: var(--color-sidebar-control);
   box-shadow: inset 0 0 0 1px var(--color-sidebar-line);
   border-radius: 7px;
   font-weight: 530;
@@ -50,7 +49,7 @@
   gap: 8px;
 
   &:hover {
-    background: color-mix(in srgb, var(--color-sidebar-ink) 10%, transparent);
+    background: var(--color-sidebar-hover);
   }
 }
 
@@ -374,8 +373,8 @@
     0 4px 16px #0000000c,
     0 1px 2px #0000000c;
   &:focus-within {
-    border-color: var(--color-code);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-code) 12%, transparent);
+    border-color: var(--color-ember);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ember) 12%, transparent);
   }
   & textarea {
     display: block;
@@ -390,7 +389,7 @@
     background: transparent;
     line-height: 1.5;
     &::placeholder {
-      color: color-mix(in srgb, currentColor 70%, transparent);
+      color: var(--color-panel-muted);
     }
   }
   & [data-slot="select-trigger"] {

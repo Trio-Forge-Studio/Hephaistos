@@ -109,7 +109,7 @@
       background: radial-gradient(circle at 34% 25%, white, #f2f2f2 53%, #c9c9c9);
     }
     [data-palette="default"][data-mode="dark"] {
-      background: radial-gradient(circle at 34% 25%, #414141, #131313 53%, black);
+      background: radial-gradient(circle at 30% 82%, #346bf1, #142954 46%, black 92%);
     }
     [data-palette="indigo"][data-mode="light"] {
       background: radial-gradient(circle at 34% 25%, white, #dfdffd 53%, #a9a1f4);
@@ -159,6 +159,15 @@
       color-mix(in srgb, var(--color-ember) 25%, transparent),
       transparent 72%
     );
+  }
+  .appearance-range {
+    @apply h-7 w-36 cursor-pointer appearance-none rounded-full border-0 bg-edge px-0 py-[11px];
+    background-image: linear-gradient(var(--color-ember), var(--color-ember));
+    background-clip: content-box;
+    background-repeat: no-repeat;
+    &::-webkit-slider-thumb {
+      @apply size-4 appearance-none rounded-full border-2 border-ember bg-canvas;
+    }
   }
   .type-sample {
     @apply overflow-x-auto py-2 leading-6;

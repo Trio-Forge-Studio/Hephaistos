@@ -28,6 +28,7 @@ export const projectArtwork = sqliteTable("project_artwork", {
     .references(() => projects.id, { onDelete: "cascade" }),
   kind: text().notNull(),
   image: text(),
+  hidden: integer({ mode: "boolean" }).notNull().default(false),
 });
 
 export const threads = sqliteTable(

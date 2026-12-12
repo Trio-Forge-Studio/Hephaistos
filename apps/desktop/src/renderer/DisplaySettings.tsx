@@ -16,7 +16,7 @@ function Heading({ title, reset }: { title: string; reset: () => void }) {
   return (
     <div className="appearance-heading">
       <h2>{title}</h2>
-      <button className="secondary" onClick={reset}>
+      <button className="secondary" aria-label={"Reset " + title.toLowerCase()} onClick={reset}>
         <RotateCcw size={14} />
         Reset
       </button>
@@ -49,7 +49,8 @@ function Range({
         </output>
         <input
           type="range"
-          className="w-36 cursor-pointer p-0 accent-ember"
+          className="appearance-range"
+          style={{ backgroundSize: ((value - min) / (max - min)) * 100 + "% 100%" }}
           aria-label={label}
           min={min}
           max={max}
@@ -66,7 +67,7 @@ function choices<T extends string>(labels: readonly T[]) {
 export function InterfaceSettings() {
   const prefs = useAppearance();
   return (
-    <div className="pref-content">
+    <section className="mt-7" aria-label="Interface">
       <Heading title="Interface" reset={() => updateAppearance(layoutDefaults)} />
       <div className="setting-group">
         <Range
@@ -119,8 +120,7 @@ export function InterfaceSettings() {
           />
         </div>
       </div>
-      <h2 className="mt-7 mb-3">Preview</h2>
-      <div className="interface-sample">
+      <div className="interface-sample mt-3" aria-label="Chat preview">
         <div
           className="mx-auto"
           style={{
@@ -135,7 +135,7 @@ export function InterfaceSettings() {
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 function FontSize({
@@ -168,7 +168,7 @@ function FontSize({
 export function TypographySettings() {
   const prefs = useAppearance();
   return (
-    <div className="pref-content">
+    <section className="mt-7" aria-label="Typography">
       <Heading title="Typography" reset={() => updateAppearance(typeDefaults)} />
       <div className="setting-group">
         <div>
@@ -251,6 +251,6 @@ export function TypographySettings() {
           />
         </div>
       </div>
-    </div>
+    </section>
   );
 }

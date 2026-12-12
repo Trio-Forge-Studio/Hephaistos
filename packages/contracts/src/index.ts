@@ -55,8 +55,9 @@ export const ProjectArtwork = Schema.Union([
   Schema.Struct({
     kind: Schema.Literals(["none", "sky", "peaks"]),
     image: Schema.NullOr(artworkImage),
+    hidden: Schema.Boolean,
   }),
-  Schema.Struct({ kind: Schema.Literal("image"), image: artworkImage }),
+  Schema.Struct({ kind: Schema.Literal("image"), image: artworkImage, hidden: Schema.Boolean }),
 ]);
 export type ProjectArtwork = typeof ProjectArtwork.Type;
 

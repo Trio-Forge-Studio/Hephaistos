@@ -107,13 +107,20 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   await afterPaint();
   const settingsMs = Math.round(performance.now() - settingsStart);
   checkCaption(true);
+  if (!find(modal+' [aria-label="Chat width"]') || !find(modal+' [aria-label="Interface font"]') ||
+      buttonWithText("Interface") || buttonWithText("Typography") || find('[aria-label="Show sidebar artwork"]'))
+    throw new Error("Appearance should contain interface and typography controls but no project artwork settings");
   if (${reopen}) {
     if (!find('[aria-label="Edit Smoke theme"]')) throw new Error("Missing custom theme after restart");
-    const toggle=find('[aria-label="Show sidebar artwork"]');
-    toggle.click();
-    await waitFor(()=>!find(artwork));
-    toggle.click();
-    await waitFor(()=>find(artwork));
+    buttonWithText("Projects").click();
+    const visibility=()=>find('[aria-label="Show sidebar artwork"]');
+    await waitFor(()=>visibility()?.getAttribute("aria-checked")==="true");
+    visibility().click();
+    await waitFor(()=>!find(artwork) && visibility()?.getAttribute("aria-checked")==="false" && !visibility().hasAttribute("data-disabled"));
+    if (buttonWithText("Sky castle").getAttribute("aria-pressed") !== "true")
+      throw new Error("Hiding artwork should preserve the selected image");
+    visibility().click();
+    await waitFor(()=>find(artwork) && visibility()?.getAttribute("aria-checked")==="true");
   } else {
     if (buttonWithText("System").getAttribute("aria-pressed") !== "true")
       throw new Error("A new profile should follow the system");
@@ -122,6 +129,14 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await afterPaint();
       if (getComputedStyle(document.body).backgroundColor !== expected)
         throw new Error("Incorrect canvas for "+label);
+      if(label==="Dark") {
+        const selected=find(modal+' [aria-current="page"]');
+        await Promise.all(selected.getAnimations().map(animation=>animation.finished));
+        if (getComputedStyle(find("header")).backgroundColor!==expected ||
+          getComputedStyle(find(modal+" aside")).backgroundColor!==expected ||
+          getComputedStyle(selected).backgroundColor!=="rgb(17, 17, 17)")
+          throw new Error("Default dark should have black chrome and a near-black selection");
+      }
     }
     buttonWithText("Create theme").click();
     await waitFor(()=>buttonWithText("Save theme"));

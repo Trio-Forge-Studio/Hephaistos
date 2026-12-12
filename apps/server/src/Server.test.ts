@@ -417,16 +417,24 @@ it.live("keeps artwork per project across restarts without changing project list
       assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), {
         kind: "none",
         image: null,
+        hidden: false,
       });
-      yield* client.updateProjectArtwork({ projectId, artwork: { kind: "sky", image: null } });
+      yield* client.updateProjectArtwork({
+        projectId,
+        artwork: { kind: "sky", image: null, hidden: false },
+      });
       assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), {
         kind: "sky",
         image: null,
+        hidden: false,
       });
-      yield* client.updateProjectArtwork({ projectId, artwork: { kind: "image", image } });
+      yield* client.updateProjectArtwork({
+        projectId,
+        artwork: { kind: "image", image, hidden: true },
+      });
       yield* client.updateProjectArtwork({
         projectId: lake.id,
-        artwork: { kind: "peaks", image: null },
+        artwork: { kind: "peaks", image: null, hidden: false },
       });
       return [castle, lake] as const;
     }).pipe(Effect.scoped);
@@ -435,25 +443,37 @@ it.live("keeps artwork per project across restarts without changing project list
     assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), {
       kind: "image",
       image,
+      hidden: true,
     });
     assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId: second.id }), {
       kind: "peaks",
       image: null,
+      hidden: false,
     });
-    yield* client.updateProjectArtwork({ projectId, artwork: { kind: "none", image } });
-    assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), { kind: "none", image });
+    yield* client.updateProjectArtwork({
+      projectId,
+      artwork: { kind: "none", image, hidden: false },
+    });
+    assert.deepStrictEqual(yield* client.getProjectArtwork({ projectId }), {
+      kind: "none",
+      image,
+      hidden: false,
+    });
     assert.sameDeepMembers([...(yield* client.listProjects())], [first, second]);
     const missing = ProjectId.make("missing");
     yield* Effect.flip(client.getProjectArtwork({ projectId: missing }));
     yield* Effect.flip(
-      client.updateProjectArtwork({ projectId: missing, artwork: { kind: "sky", image: null } }),
+      client.updateProjectArtwork({
+        projectId: missing,
+        artwork: { kind: "sky", image: null, hidden: false },
+      }),
     );
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 
 it("rejects unknown artwork, missing images, external sources and oversized or unscaled images", () => {
   const valid = Schema.is(ProjectArtwork);
-  assert.isFalse(valid({ kind: "other", image: null }));
+  assert.isFalse(valid({ kind: "other", image: null, hidden: false }));
   for (const image of [
     null,
     "https://example.com/image.png",
@@ -461,7 +481,7 @@ it("rejects unknown artwork, missing images, external sources and oversized or u
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABA",
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAFw" + "A".repeat(1024 * 1024),
   ])
-    assert.isFalse(valid({ kind: "image", image }));
+    assert.isFalse(valid({ kind: "image", image, hidden: false }));
 });
 
 it("rejects invalid names, model IDs, icon data, external logos and oversized images", () => {

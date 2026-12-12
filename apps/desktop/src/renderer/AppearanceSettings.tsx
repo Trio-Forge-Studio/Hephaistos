@@ -1,23 +1,6 @@
-import { useAtomValue } from "@effect/atom-react";
-import type { Project } from "@hephaistos/contracts";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  ChevronRight,
-  Copy,
-  Images,
-  Monitor,
-  Moon,
-  Pencil,
-  Plus,
-  SlidersHorizontal,
-  Sun,
-  Type,
-  Upload,
-} from "lucide-react";
+import { Copy, Monitor, Moon, Pencil, Plus, Sun, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { artworkAtom } from "./atoms.ts";
-import { artworkNames } from "./ProjectArtwork.tsx";
-import { Toggle } from "./ProviderControls.tsx";
+import { InterfaceSettings, TypographySettings } from "./DisplaySettings.tsx";
 import { updateAppearance, useAppearance } from "./appearance.ts";
 import {
   builtins,
@@ -147,27 +130,7 @@ function ThemeCard({
   );
 }
 
-function ProjectChoice({ project }: { project: Project }) {
-  const result = useAtomValue(artworkAtom(project.id));
-  return (
-    <p className="truncate">
-      {project.name} ·{" "}
-      {AsyncResult.isSuccess(result)
-        ? artworkNames[result.value.kind]
-        : AsyncResult.isFailure(result)
-          ? "Unavailable"
-          : "Loading…"}
-    </p>
-  );
-}
-
-export function AppearanceSettings({
-  project,
-  navigate,
-}: {
-  project: Project | undefined;
-  navigate: (page: "Projects" | "Interface" | "Typography") => void;
-}) {
+export function AppearanceSettings() {
   const prefs = useAppearance();
   const [draft, edit] = useState<Theme | SavedTheme>();
   const [error, setError] = useState("");
@@ -236,46 +199,8 @@ export function AppearanceSettings({
       <p className="mt-2 text-xs text-muted">
         Choose a card for both modes or a swatch for light or dark only.
       </p>
-      <h2 className="mt-6">Artwork</h2>
-      <div className="setting-group">
-        <div className="pref-line">
-          <div>
-            <strong>Sidebar artwork</strong>
-            <p>Show each project’s image in the sidebar.</p>
-          </div>
-          <Toggle
-            label="Show sidebar artwork"
-            checked={prefs.art}
-            set={(art) => updateAppearance({ art })}
-          />
-        </div>
-        {project && (
-          <div className="pref-line">
-            <div className="min-w-0">
-              <strong>Project artwork</strong>
-              <ProjectChoice project={project} />
-            </div>
-            <button className="secondary" onClick={() => navigate("Projects")}>
-              <Images size={15} />
-              Customize
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="mt-4 flex gap-3">
-        {(
-          [
-            ["Interface", SlidersHorizontal],
-            ["Typography", Type],
-          ] as const
-        ).map(([name, Icon]) => (
-          <button key={name} className="secondary flex-1" onClick={() => navigate(name)}>
-            <Icon size={15} />
-            {name}
-            <ChevronRight size={14} className="ml-auto" />
-          </button>
-        ))}
-      </div>
+      <InterfaceSettings />
+      <TypographySettings />
     </div>
   );
 }

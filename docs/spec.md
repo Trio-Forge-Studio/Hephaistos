@@ -63,9 +63,9 @@ The server owns product operations. UI requests and agent tools use the same ser
 
 ### Settings and usage
 
-**Settings > Appearance** follows the system light or dark mode by default. Default uses a white or black transcript with a separate neutral sidebar. Indigo and Paper include a light and a dark palette too. Select a theme card for both modes or a single swatch for one mode. Create or duplicate a theme to change its colors. Import and export use JSON containing the name and both palettes. The desktop stores appearance preferences and custom themes on this device.
+**Settings > Appearance** follows the system light or dark mode by default. The Default theme pairs a white transcript and orange controls in light mode with a black workspace and blue controls in dark mode. Indigo and Paper include a light and a dark palette too. Select a theme card for both modes or a single swatch for one mode. Create or duplicate a theme to change its colors. Import and export use JSON containing the name and both palettes. The desktop stores appearance preferences and custom themes on this device.
 
-**Interface** controls contrast, glass opacity, chat width, sidebar row spacing and branch visibility. **Typography** controls the interface and monospace fonts, sizes and code wrapping. Each page has a live preview and a reset button.
+Scroll down in **Appearance** to **Interface** for contrast, glass opacity, chat width, sidebar row spacing and branch visibility. **Typography** controls the interface and monospace fonts, sizes and code wrapping. Each section has its own live preview and reset button.
 
 Provider settings apply to all projects in the local profile. The desktop uses the pinned Codex app server and Claude Code CLI for local account status, sign-in and model discovery. Each provider owns its credentials. The provider panel saves display names, model visibility, favorites, ordering and custom IDs on this device. Favorites appear first. Fast mode labels reflect capabilities reported by the provider. Account changes and sign-out require confirmation because other apps can share the same CLI session. Each new thread selects an enabled provider. The provider stays with its worktree and session across restarts. Existing threads use Claude Code. Model, reasoning effort and supported fast mode can change between turns. The changes preview compares tracked files against the thread’s base commit and lists untracked files.
 
@@ -84,7 +84,7 @@ A project is one game. It has:
 
 Open **Settings > Projects** to change a project's display name or icon. Renaming a project leaves its folder and thread worktrees in place. In **Choose icon**, search the Lucide catalog and select a preset color or use the last swatch for a custom color. You can also choose an emoji from the grid or paste one. **Save icon** applies the preview. **Choose file** imports a logo and saves a copy with the project record. **Reset** restores the folder icon.
 
-Sidebar artwork starts off for each project. Pick Sky castle, Alpine lake or a PNG, JPEG or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. The Appearance switch hides artwork across all projects without clearing their choices.
+Sidebar artwork starts off for each project. In **Settings > Projects**, pick Sky castle, Alpine lake or a PNG, JPEG or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. Turn off **Show sidebar artwork** to hide the selected image for that project. The hub remembers the selection and leaves other projects unchanged.
 
 Each project can set a model for new Claude Code threads. Codex threads ignore this setting. An explicit preset model takes priority over the project default. A thread keeps the project default it started with, even after the project changes its default. If the project has no default or the model is unavailable, the composer uses the provider preference. You can choose a different model in the composer.
 
