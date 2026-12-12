@@ -186,10 +186,7 @@ export function conversation(
             resolve(false);
             return;
           }
-          const cancel = () => {
-            phase = "settled";
-            decide?.(false);
-          };
+          const cancel = () => decide?.(false);
           signal?.addEventListener("abort", cancel, { once: true });
           decide = (answer) => {
             signal?.removeEventListener("abort", cancel);

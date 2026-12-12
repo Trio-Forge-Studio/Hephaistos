@@ -16,6 +16,7 @@ import {
   type TurnInput,
   TurnOptions,
 } from "@hephaistos/contracts";
+import { log } from "@hephaistos/contracts/diagnostics";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -38,6 +39,7 @@ type Restart = {
   id: string;
   sessionId: string;
   kind: NonNullable<typeof turns.$inferSelect.restart>;
+  ready: Effect.Effect<void>;
 };
 const restartPrompt =
   "Continue the interrupted task where you left off. Before repeating any action that changes state, check whether it already took effect or is still running. If you cannot tell, report the uncertainty instead of repeating it. Do not assume previous approvals still apply.";
@@ -290,11 +292,15 @@ export const make = Effect.fn("Threads.make")(function* (
     (action, threadId, _projectId?: ProjectId) => withBranch(threadId, action),
   );
   const runs = yield* Scope.fork(lifetime, "parallel");
-  let reviewsAtShutdown: ReadonlySet<string> | undefined;
+  let blockedAtShutdown: Set<string> | undefined;
   let continueAfterRestart = true;
   yield* Scope.addFinalizerExit(lifetime, (exit) =>
     Effect.gen(function* () {
-      if (Exit.isSuccess(exit)) reviewsAtShutdown = yield* pendingReviews;
+      if (!Exit.isSuccess(exit)) return;
+      blockedAtShutdown = new Set(yield* pendingReviews);
+      for (const [id, status] of activity) {
+        if (status === "waiting") blockedAtShutdown.add(id);
+      }
     }),
   );
   const pending = isNotNull(turns.restart);
@@ -343,11 +349,10 @@ export const make = Effect.fn("Threads.make")(function* (
     ) =>
       Effect.gen(function* () {
         const resume =
-          reviewsAtShutdown !== undefined &&
-          !reviewsAtShutdown.has(threadId) &&
+          blockedAtShutdown !== undefined &&
+          !blockedAtShutdown.has(threadId) &&
           continueAfterRestart &&
           resumable &&
-          !wake &&
           (!task || task.notify);
         const result = task && outcome(messages);
         const taskState =
@@ -431,12 +436,16 @@ export const make = Effect.fn("Threads.make")(function* (
             const started = Deferred.doneUnsafe(accepted, Effect.succeed("started"));
             if (wake && (!wake.notify || task?.remaining === 0))
               return Effect.fail(problem("The parent was stopped."));
-            if (!permitted()) return Effect.fail(disabled());
             const ready =
               started && !wake ? Effect.succeed(thread) : verified(threadId, thread.projectId);
             return ready.pipe(
-              Effect.flatMap((recipient) => {
+              Effect.tap(() => {
                 if (task) tasks.enter(threadId, task);
+                return restart?.ready ?? Effect.void;
+              }),
+              Effect.flatMap((recipient) => {
+                if (!permitted() || (restart && !continueAfterRestart))
+                  return Effect.fail(disabled());
                 return services.run({
                   ...input,
                   thread: recipient,
@@ -506,32 +515,44 @@ export const make = Effect.fn("Threads.make")(function* (
           createdAt: turns.createdAt,
         })
         .from(turns)
+        .innerJoin(threads, eq(turns.threadId, threads.id))
         .where(pending)
+        .orderBy(threads.createdAt, sql`threads.rowid`)
         .pipe(Effect.mapError(storageError));
-      for (const row of rows) {
-        yield* Effect.gen(function* () {
-          if (!enabled || !row.sessionId || !row.kind || (yield* restartLimitReached(row))) return;
-          const threadId = yield* Schema.decodeEffect(ThreadId)(row.threadId);
-          const options = yield* Schema.decodeUnknownEffect(TurnOptions)(row.options);
-          const recipient = yield* verified(threadId);
-          yield* submit(
-            recipient,
-            { ...options, prompt: restartPrompt },
-            { restart: { id: row.id, sessionId: row.sessionId, kind: row.kind } },
+      const admitted = yield* Deferred.make<void>();
+      const ready = Deferred.await(admitted);
+      yield* Effect.forEach(
+        rows,
+        (row) => {
+          const resume = Effect.gen(function* () {
+            if (!enabled) return "restart.disabled" as const;
+            if (!row.sessionId || !row.kind) return "restart.failed" as const;
+            if (yield* restartLimitReached(row)) return "restart.limited" as const;
+            const threadId = yield* Schema.decodeEffect(ThreadId)(row.threadId);
+            const options = yield* Schema.decodeUnknownEffect(TurnOptions)(row.options);
+            const recipient = yield* verified(threadId);
+            yield* submit(
+              recipient,
+              { ...options, prompt: restartPrompt },
+              { restart: { id: row.id, sessionId: row.sessionId, kind: row.kind, ready } },
+            );
+            return "restart.started" as const;
+          });
+          return Effect.gen(function* () {
+            const event = yield* resume.pipe(Effect.orElseSucceed(() => "restart.failed" as const));
+            if (event !== "restart.started") {
+              yield* database.update(turns).set({ restart: null }).where(eq(turns.id, row.id));
+            }
+            yield* log(event);
+          }).pipe(
+            Effect.catch(() => log("restart.failed")),
+            Effect.withSpan("Threads.restart", { attributes: { threadId: row.threadId } }),
           );
-        }).pipe(
-          Effect.catch(() => Effect.logWarning("Could not continue interrupted turn.")),
-          Effect.ensuring(
-            database
-              .update(turns)
-              .set({ restart: null })
-              .where(eq(turns.id, row.id))
-              .pipe(Effect.orDie),
-          ),
-        );
-      }
+        },
+        { discard: true },
+      ).pipe(Effect.ensuring(Deferred.succeed(admitted, undefined)));
     },
-    Effect.catch(() => Effect.logWarning("Could not read interrupted turns.")),
+    Effect.catch(() => log("restart.failed")),
   );
 
   const sendMessage = Effect.fn("Threads.send")(function* ({

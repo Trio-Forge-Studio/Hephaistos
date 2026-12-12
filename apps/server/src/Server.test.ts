@@ -12,6 +12,7 @@ import {
 import { connect } from "@hephaistos/contracts/client";
 import { Diagnostics } from "@hephaistos/contracts/diagnostics";
 import * as Schema from "effect/Schema";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -20,7 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 
 import * as Server from "./Server.ts";
 
-const startAt = (directory?: string) =>
+const startAt = (directory?: string, verify: Effect.Effect<void> = Effect.void) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = directory ?? (yield* fs.makeTempDirectoryScoped());
@@ -45,7 +46,7 @@ const startAt = (directory?: string) =>
                     baseCommit: "test",
                   }),
                 rename: (_, _thread, title, save) => save(title),
-                verify: () => Effect.void,
+                verify: () => verify,
                 discard: () => Effect.void,
                 generateTitle: (provider, name, prompt, model) =>
                   Effect.succeed([provider, model, name, prompt].filter(Boolean).join(" ")),
@@ -111,7 +112,8 @@ it.live(
         );
         return id;
       }).pipe(Effect.scoped);
-      const client = yield* connect(yield* startAt(home));
+      const verified = yield* Deferred.make<void>();
+      const client = yield* connect(yield* startAt(home, Deferred.await(verified)));
       const read = client.watchThread({ threadId }).pipe(
         Stream.take(1),
         Stream.runCollect,
@@ -120,7 +122,13 @@ it.live(
       assert.isFalse((yield* read).running);
       yield* client.setAgentModels(settings);
       yield* client.setAgentModels(settings);
-      const pending = yield* read.pipe(Effect.repeat({ until: (s) => !!s.permission }));
+      yield* Deferred.succeed(verified, undefined);
+      const [pending] = yield* client.watchThread({ threadId }).pipe(
+        Stream.filter((s) => !!s.permission),
+        Stream.take(1),
+        Stream.runCollect,
+      );
+      assert.isDefined(pending);
       assert.deepStrictEqual(
         pending.messages.map((m) => m.text),
         [

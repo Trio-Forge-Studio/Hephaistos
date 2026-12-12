@@ -268,6 +268,91 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
+it.effect(
+  "continues an accepted parent notification without sending the child's report twice",
+  () =>
+    Effect.gen(function* () {
+      yield* game;
+      const parent = yield* Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const hub = yield* make({
+          ...services,
+          generateTitle: () => Effect.succeed("Child"),
+          run: (input) => {
+            if (input.thread.parentThreadId) {
+              input.emit({ kind: "assistant", text: "Child result" });
+              return Effect.succeed("child");
+            }
+            input.onSession?.("reading-report");
+            return Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never));
+          },
+        });
+        const owner = yield* hub.createThread({ projectId, title: "Parent" });
+        yield* hub.agents.launch(
+          { projectId, prompt: "Task", provider: "claude" },
+          { senderThreadId: owner.id, parentThreadId: owner.id },
+        );
+        yield* Deferred.await(started);
+        return owner;
+      }).pipe(Effect.scoped);
+      const hub = yield* make({
+        ...services,
+        run: ({ emit, sessionId }) => {
+          emit({ kind: "assistant", text: "Resumed " + sessionId });
+          return Effect.succeed(sessionId);
+        },
+      });
+      yield* hub.syncRestarts(true);
+      const watch = hub.watchThread({ threadId: parent.id });
+      yield* snapshot(watch.pipe(Stream.filter((s) => !s.running)));
+      const chat = yield* snapshot(watch);
+      assert.lengthOf(
+        chat.messages.filter((m) => m.text.includes("Child result")),
+        1,
+      );
+      assert.strictEqual(chat.messages.at(-1)?.text, "Resumed reading-report");
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect("a resumed parent sees its active child before it can send more work", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const { parentId, childId } = yield* Effect.gen(function* () {
+      const started = yield* Queue.unbounded<string>();
+      const hub = yield* make({
+        ...services,
+        generateTitle: () => Effect.succeed("Child"),
+        run: ({ onSession, thread }) => {
+          onSession?.(thread.id);
+          return Queue.offer(started, thread.id).pipe(Effect.andThen(Effect.never));
+        },
+      });
+      const parent = yield* hub.createThread({ projectId, title: "Parent" });
+      yield* hub.sendMessage({ threadId: parent.id, prompt: "Coordinate" });
+      assert.strictEqual(yield* Queue.take(started), parent.id);
+      const child = yield* hub.agents.launch(
+        { projectId, prompt: "Task", provider: "codex" },
+        { senderThreadId: parent.id, parentThreadId: parent.id },
+      );
+      assert.strictEqual(yield* Queue.take(started), child.id);
+      return { parentId: parent.id, childId: child.id };
+    }).pipe(Effect.scoped);
+    const delivery = yield* Deferred.make<string>();
+    const hub: Effect.Success<ReturnType<typeof make>> = yield* make({
+      ...services,
+      run: ({ thread }) =>
+        thread.id === parentId
+          ? hub.agents.sendFromThread(projectId, parentId, childId, "Next step").pipe(
+              Effect.flatMap((status) => Deferred.succeed(delivery, status)),
+              Effect.andThen(Effect.never),
+            )
+          : Effect.never,
+    });
+    yield* hub.syncRestarts(true);
+    assert.strictEqual(yield* Deferred.await(delivery), "queued");
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect("an opt-out, failed verification or disabled model consumes the pending restart", () =>
   Effect.gen(function* () {
     const db = yield* game;

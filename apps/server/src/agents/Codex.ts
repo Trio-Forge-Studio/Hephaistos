@@ -154,9 +154,10 @@ export async function exchange(
             serviceTier: input.fast ? "priority" : null,
           },
         });
-      } else if (id === 3 && threadId) {
+      } else if (id === 3) {
         const turn = record(response.turn).id;
-        if (typeof turn !== "string" || !turn) throw failure("Codex did not start a turn.");
+        if (!threadId || typeof turn !== "string" || !turn)
+          throw failure("Codex did not start a turn.");
         turnId = turn;
         emit({ type: "session", sessionId: threadId });
       }
