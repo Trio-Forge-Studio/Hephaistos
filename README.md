@@ -12,7 +12,9 @@ Install Git for project work. Install Roblox Studio and sign in before opening a
 
 If your version has no update controls in **Settings > About**, run the latest installer once under the same Windows account. Leave your existing installation in place.
 
-Hephaistos checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. To use a downloaded version now, finish any agent turns and staging uploads, then select **Restart to update** in the title bar. Open **Settings > About** to check manually or retry a failed download.
+Hephaistos checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
+
+Select **Restart to update** in the title bar even while agents are working. Finish any staging uploads first. By default, eligible threads continue when Hephaistos reopens. Turns waiting for approval or without a confirmed provider session won't resume. You can turn off **Continue threads after restart** in **Settings > Providers**.
 
 These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
 

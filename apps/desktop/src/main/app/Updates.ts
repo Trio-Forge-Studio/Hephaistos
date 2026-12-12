@@ -1,4 +1,3 @@
-import type { ThreadActivity } from "@hephaistos/contracts";
 import type { UpdateState } from "../../shared/updates.ts";
 
 type Driver = {
@@ -48,7 +47,7 @@ export function startUpdates(driver: Driver | undefined, notify: (state: UpdateS
   };
   check();
   const timer = driver && setInterval(check, 4 * 60 * 60 * 1000);
-  let restart: "idle" | "checking" | "requested" = "idle";
+  let restartRequested = false;
   return {
     snapshot: () => state,
     check,
@@ -58,22 +57,14 @@ export function startUpdates(driver: Driver | undefined, notify: (state: UpdateS
         set({ ...state, percent: whole });
     },
     stop: () => clearInterval(timer),
-    requestRestart: (activity: () => Promise<ThreadActivity | undefined>, close: () => boolean) => {
-      if (state.status !== "ready" || restart !== "idle") return undefined;
-      restart = "checking";
-      return activity()
-        .then((threads) => {
-          const canRestart = threads !== undefined && Object.keys(threads).length === 0;
-          restart = canRestart && close() ? "requested" : "idle";
-          return restart === "requested";
-        })
-        .catch(() => {
-          restart = "idle";
-          return false;
-        });
+    requestRestart: (uploads: number) => {
+      if (state.status !== "ready" || restartRequested) return undefined;
+      if (uploads > 0) return "uploading";
+      restartRequested = true;
+      return "restart";
     },
     afterShutdown: () => {
-      if (restart === "requested") driver?.quitAndInstall(true, true);
+      if (restartRequested) driver?.quitAndInstall(true, true);
     },
   };
 }

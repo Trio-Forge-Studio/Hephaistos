@@ -1,4 +1,3 @@
-import { ThreadId } from "@hephaistos/contracts";
 import { afterEach, expect, it, vi } from "vitest";
 import { startUpdates, updatesEnabled } from "./Updates.ts";
 
@@ -75,7 +74,7 @@ it("retries failed downloads and preserves a ready update across later checks an
   expect(quitAndInstall).not.toHaveBeenCalled();
 });
 
-it("requires a ready update, idle agents and an allowed close before relaunch after shutdown", async () => {
+it("allows restart once the update is ready and staging uploads finish, then installs after shutdown", async () => {
   vi.useFakeTimers();
   const quitAndInstall = vi.fn();
   const updates = startUpdates(
@@ -85,25 +84,11 @@ it("requires a ready update, idle agents and an allowed close before relaunch af
     },
     vi.fn(),
   );
-  const close = vi.fn(() => true);
-  const idle = () => Promise.resolve({});
-  expect(updates.requestRestart(idle, close)).toBeUndefined();
+  expect(updates.requestRestart(0)).toBeUndefined();
   await vi.advanceTimersByTimeAsync(0);
-  const otherProject = ThreadId.make("64144421-6a5d-4c09-9eb3-40331e713230");
-  const busy = (status: "waiting" | "working") =>
-    updates.requestRestart(() => Promise.resolve({ [otherProject]: status }), close);
-  expect(await busy("working")).toBe(false);
-  expect(await busy("waiting")).toBe(false);
-  expect(await updates.requestRestart(() => Promise.resolve(undefined), close)).toBe(false);
-  expect(await updates.requestRestart(() => Promise.reject(new Error("disconnected")), close)).toBe(
-    false,
-  );
-  expect(close).not.toHaveBeenCalled();
-  expect(await updates.requestRestart(idle, () => false)).toBe(false);
-  const request = updates.requestRestart(idle, close);
-  expect(updates.requestRestart(idle, close)).toBeUndefined();
-  expect(await request).toBe(true);
-  expect(close).toHaveBeenCalledTimes(1);
+  expect(updates.requestRestart(1)).toBe("uploading");
+  expect(updates.requestRestart(0)).toBe("restart");
+  expect(updates.requestRestart(0)).toBeUndefined();
   expect(quitAndInstall).not.toHaveBeenCalled();
   updates.afterShutdown();
   expect(quitAndInstall).toHaveBeenCalledWith(true, true);

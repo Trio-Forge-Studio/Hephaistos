@@ -55,7 +55,9 @@ The sandboxed preload exposes bootstrap, a native folder picker, the staging con
 
 If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. The server stops its agent processes and saves eligible turns for the next launch.
 
-The packaged Windows app uses electron-updater with the public GitHub release feed and the per-user NSIS installer. Main checks at startup and every four hours. It owns the download across window reloads and server recovery. Development and smoke runs skip updates. Only the trusted main frame can request a check or restart. Restart checks activity across every project, including agents waiting for approval, and waits for the user to retry if work or a staging upload blocks it. A normal quit installs a ready update silently. An explicit restart relaunches the app after the server shuts down and setup finishes.
+The packaged Windows app uses electron-updater with the public GitHub release feed and the per-user NSIS installer. The main process checks at startup and every four hours. It owns the download across window reloads and server recovery. Development and smoke runs skip updates. Only the trusted main frame can request a check or restart. A normal quit installs a ready update silently.
+
+**Restart to update** works during agent turns. A staging upload blocks the restart until the user retries after the upload finishes. The desktop waits for the server to save eligible turns and exit before it starts setup. The new version opens automatically and follows the usual [thread recovery rules](#agent-orchestration).
 
 ### Internal diagnostics
 

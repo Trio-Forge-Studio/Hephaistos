@@ -1,11 +1,9 @@
-import { connect } from "@hephaistos/contracts/client";
 import { StagingInput, type StagingResult } from "@hephaistos/contracts/ipc";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Electron from "electron";
 
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
@@ -39,15 +37,6 @@ const run = Backend.supervise((ready) =>
     const runWithContext = Effect.runPromiseWith(yield* Effect.context());
     const updates = yield* DesktopUpdates;
     let uploads = 0;
-    const activity = Effect.gen(function* () {
-      const { connection } = yield* ready;
-      const client = yield* connect(connection);
-      return Option.getOrUndefined(yield* Stream.runHead(client.watchThreadActivity()));
-    }).pipe(
-      Effect.scoped,
-      Effect.timeout("5 seconds"),
-      Effect.orElseSucceed(() => undefined),
-    );
     const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
       appVersion: app.version,
@@ -67,19 +56,13 @@ const run = Backend.supervise((ready) =>
           if (!mainWindow.isTrustedSender(event)) return;
           const owner = Electron.BrowserWindow.fromWebContents(event.sender);
           if (!owner) return;
-          const restarted = await updates.requestRestart(
-            () => runWithContext(activity),
-            () => {
-              if (uploads || !mainWindow.isTrustedSender(event)) return false;
-              owner.close();
-              return true;
-            },
-          );
-          if (restarted === false && !owner.isDestroyed()) {
+          const action = updates.requestRestart(uploads);
+          if (action === "restart") owner.close();
+          if (action === "uploading") {
             await Electron.dialog.showMessageBox(owner, {
               type: "info",
               message: "Hephaistos can't restart yet.",
-              detail: "Wait for all agents and staging uploads to finish, then try again.",
+              detail: "Wait for the staging upload to finish, then try again.",
             });
           }
         });
