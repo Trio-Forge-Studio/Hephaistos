@@ -56,6 +56,17 @@ export function conversation(history: ReadonlyArray<Message>, previousSession?: 
         (publish) => Effect.sync(() => listeners.delete(publish)),
       ),
     { bufferSize: 1, strategy: "sliding" },
+  ).pipe(
+    Stream.mapAccum(
+      (): ReadonlyArray<Message> => [],
+      (previous, current) => {
+        const last = previous.length - 1;
+        const offset =
+          last >= 0 && previous[last] !== current.messages[last] ? last : previous.length;
+        const messages = offset === 0 ? current.messages : current.messages.slice(offset);
+        return [current.messages, [{ ...current, offset, messages }]];
+      },
+    ),
   );
 
   const respond = (id: string, allow: boolean) =>

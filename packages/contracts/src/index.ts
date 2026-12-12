@@ -68,6 +68,11 @@ export const Conversation = Schema.Struct({
 });
 export type Conversation = typeof Conversation.Type;
 
+const ConversationUpdate = Schema.Struct({
+  ...Conversation.fields,
+  offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+
 export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError", {
   reason: Schema.String,
 }) {
@@ -162,7 +167,7 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("watchThread", {
     payload: thread,
-    success: Conversation,
+    success: ConversationUpdate,
     stream: true,
     error: ThreadError,
   }),
