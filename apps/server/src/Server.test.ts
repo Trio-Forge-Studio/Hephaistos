@@ -14,6 +14,7 @@ import {
 import { connect } from "@hephaistos/contracts/client";
 import { Diagnostics } from "@hephaistos/contracts/diagnostics";
 import * as Schema from "effect/Schema";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -25,7 +26,7 @@ import * as Worktrees from "./worktrees/Worktrees.ts";
 import { archive } from "./playtest/Evidence.ts";
 import { encodePng } from "./studio/Screenshot.ts";
 
-const startAt = (directory?: string, git = false) =>
+const startAt = (directory?: string, git = false, verify: Effect.Effect<void> = Effect.void) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = directory ?? (yield* fs.makeTempDirectoryScoped());
@@ -43,10 +44,11 @@ const startAt = (directory?: string, git = false) =>
             },
             {
               threads: {
-                create: (project, id) =>
+                create: (project, id, title) =>
                   git
                     ? Worktrees.create({
                         project,
+                        title,
                         dataDirectory: home,
                         threadId: id,
                         prepare: () => Effect.void,
@@ -64,12 +66,18 @@ const startAt = (directory?: string, git = false) =>
                         threadId: thread.id,
                         worktree: thread,
                       })
-                    : Effect.void,
+                    : verify,
+                rename: (_, _thread, title, save) => save(title),
                 discard: () => Effect.void,
-                generateTitle: (provider, name, prompt) =>
-                  Effect.succeed([provider, name, prompt].join(" ")),
-                run: ({ emit, ask, sessionId, thread, model, effort, fast }) =>
+                generateTitle: (provider, name, prompt, model) =>
+                  Effect.succeed([provider, model, name, prompt].filter(Boolean).join(" ")),
+                run: ({ emit, ask, sessionId, thread, model, effort, fast, onSession, prompt }) =>
                   Effect.promise(async () => {
+                    if (prompt === "Interrupt this") {
+                      onSession?.("accepted-session");
+                      emit({ kind: "tool", text: "Started" });
+                      return new Promise<never>(() => {});
+                    }
                     emit({ kind: "tool", text: "Edit" });
                     emit({
                       kind: "assistant",
@@ -197,6 +205,64 @@ it.live(
   60_000,
 );
 
+it.live(
+  "a clean server restart waits for model sync and resumes Claude with a fresh approval",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const enabled = { enabled: true, hidden: [], custom: [] };
+      const settings = { providers: { claude: enabled, codex: enabled } };
+      const threadId = yield* Effect.gen(function* () {
+        const client = yield* connect(yield* startAt(home));
+        yield* client.setAgentModels(settings);
+        const project = yield* client.createProject({ name: "Restart", parentFolder: home });
+        const { id } = yield* client.startThread({
+          projectId: project.id,
+          provider: "claude",
+          model: "fixture",
+          prompt: "Interrupt this",
+        });
+        yield* client.watchThread({ threadId: id }).pipe(
+          Stream.filter((s) => s.messages.some((m) => m.text === "Started")),
+          Stream.runHead,
+        );
+        return id;
+      }).pipe(Effect.scoped);
+      const verified = yield* Deferred.make<void>();
+      const client = yield* connect(yield* startAt(home, false, Deferred.await(verified)));
+      const read = client.watchThread({ threadId }).pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.map((rows) => rows[0]!),
+      );
+      assert.isFalse((yield* read).running);
+      yield* client.setAgentModels(settings);
+      yield* client.setAgentModels(settings);
+      yield* Deferred.succeed(verified, undefined);
+      const [pending] = yield* client.watchThread({ threadId }).pipe(
+        Stream.filter((s) => !!s.permission),
+        Stream.take(1),
+        Stream.runCollect,
+      );
+      assert.isDefined(pending);
+      assert.deepStrictEqual(
+        pending.messages.map((m) => m.text),
+        [
+          "Interrupt this",
+          "Started",
+          "Turn stopped.",
+          "Continuing after the server restarted.",
+          "Edit",
+          "accepted-session",
+        ],
+      );
+      yield* client.respond({ threadId, requestId: pending.permission!.id, allow: true });
+      const done = yield* read.pipe(Effect.repeat({ until: (s) => !s.running }));
+      assert.isTrue(done.messages.some((m) => m.text === "accepted-session turn"));
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
 it.live("records startup and correlates WebSocket RPC calls with service spans", () =>
   Effect.gen(function* () {
     const server = yield* Layer.build(Layer.fresh(Diagnostics.layer));
@@ -289,13 +355,22 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       projectId: project.id,
       provider: "codex",
       prompt: "Update Codex",
+      textModel: { provider: "claude", model: "title-model" },
       model: "local-test",
       effort: "high",
       fast: true,
     });
     const both = yield* Queue.take(threads).pipe(
-      Effect.repeat({ until: (items) => items[1]?.title === "codex Conversation Update Codex" }),
+      Effect.repeat({
+        until: (items) => items[1]?.title === "claude title-model Conversation Update Codex",
+      }),
     );
+    assert.strictEqual(both[1]?.branch, "claude title-model Conversation Update Codex");
+    assert.deepStrictEqual(both[1]?.initialOptions, {
+      model: "local-test",
+      effort: "high",
+      fast: true,
+    });
     assert.deepStrictEqual(
       both.map((item) => item.id),
       [threadId, other.id],
@@ -385,6 +460,13 @@ it.live(
             }),
           { concurrency: "unbounded" },
         );
+        const [activity] = yield* client
+          .watchThreadActivity()
+          .pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(
+          activity!.threads,
+          Object.fromEntries(pair.map((thread) => [thread.id, "waiting"])),
+        );
         for (const request of pending) {
           const other = pending.find((p) => p.threadId !== request.threadId)!;
           const denied = yield* Effect.flip(
@@ -401,6 +483,11 @@ it.live(
             Stream.take(1),
             Stream.runDrain,
           );
+        const [done] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(done, {
+          threads: {},
+          projects: { [project.id]: { working: 0, done: 2, waiting: 0 } },
+        });
         const { snapshot } = yield* Diagnostics;
         const { spans } = yield* snapshot;
         for (const thread of pair) {
@@ -412,6 +499,8 @@ it.live(
         return pair;
       }).pipe(Effect.scoped);
       const reopened = yield* connect(yield* startAt(home));
+      const [fresh] = yield* reopened.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
+      assert.deepEqual(fresh, { threads: {}, projects: {} });
       for (const thread of threads) {
         const [state] = yield* reopened
           .watchThread({ threadId: thread.id })

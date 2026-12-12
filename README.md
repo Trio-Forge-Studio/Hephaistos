@@ -1,12 +1,20 @@
 # Hephaistos
 
-Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Give Claude Code or Codex a task in a separate Git worktree, check the build in a Forge-managed Studio and review the commit before publishing.
+Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Give Claude Code or Codex a task in a separate Git worktree, check the build in a Forge-managed Studio and review the commit before publishing.
 
 ## Install on Windows x64
 
 Download `Hephaistos-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.com/Trio-Forge-Studio/Hephaistos/releases). The installer and app are unsigned, so Windows may show an unknown publisher warning. Setup installs Hephaistos for your Windows account.
 
 Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Hephaistos keeps your projects and the profile in `%APPDATA%\Hephaistos`.
+
+If your version has no update controls in **Settings > About**, run the latest installer once under the same Windows account. Leave your existing installation in place.
+
+Hephaistos checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
+
+Select **Restart to update** in the title bar even while agents are working. Finish any staging uploads first. By default, eligible threads continue when Hephaistos reopens. Turns waiting for approval or without a confirmed provider session won't resume. You can turn off **Continue threads after restart** in **Settings > Providers**.
+
+These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
 
 ## Run from source
 
@@ -18,6 +26,10 @@ vp run dev
 ```
 
 Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned game tools on first use.
+
+Ask an agent to start an independent thread, delegate a task to a subagent, or message another thread in the same game. For example, try "Launch a Codex thread to plan the lobby. Delegate a review of the spawn rules to Claude and ask it to send its findings to the lobby thread." Each agent gets a separate worktree. The sidebar shows which threads need approval. Open a subagent and click **Subagent of** to return to its parent.
+
+When a subagent finishes, its result automatically starts a new turn in the parent thread. If the parent is busy, the result waits in its queue. **Stop** on the parent prevents outstanding subagents from waking it again.
 
 | Shortcut                  | Action                  |
 | ------------------------- | ----------------------- |
@@ -56,7 +68,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Hephaistos. It publishes the tested installer to GitHub Releases after the installed app passes its smoke test.
+The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Hephaistos. After the installed app passes its smoke test, the workflow uploads the tested installer, its `.blockmap` and `latest.yml` to the same GitHub release. Keep all three files together so installed copies can find the release and download changed blocks.
 
 ## Contributing
 

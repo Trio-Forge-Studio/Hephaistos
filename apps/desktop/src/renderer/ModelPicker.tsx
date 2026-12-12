@@ -309,7 +309,7 @@ export function ModelPicker({
                     const active = item.provider === provider && item.id === model;
                     const unavailable = active && !!model && !selected;
                     return (
-                      <div key={item.provider + ":" + item.id} className="model-row">
+                      <div key={item.provider + ":" + item.id} className="model-picker-row">
                         <button
                           type="button"
                           className="model-choice"

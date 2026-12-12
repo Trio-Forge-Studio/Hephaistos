@@ -23,7 +23,12 @@ const levels = {
   "server.disconnected": "Info",
   "studio.maintenanceFailed": "Error",
   "worktree.cleanupFailed": "Warn",
+  "worktree.renameRollbackFailed": "Warn",
   "agent.failed": "Error",
+  "restart.disabled": "Info",
+  "restart.limited": "Warn",
+  "restart.started": "Info",
+  "restart.failed": "Warn",
   "tool.failed": "Warn",
 } as const;
 

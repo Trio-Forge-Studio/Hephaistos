@@ -23,6 +23,7 @@ import {
   interruptAtom,
   respondAtom,
   sendMessageAtom,
+  threadActivityAtom,
   threadsAtom,
 } from "./atoms.ts";
 import {
@@ -36,12 +37,13 @@ import {
 import { threadUsage, usageLabel } from "./threadUsage.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { visibleModels, threadModel } from "./modelPreferences.ts";
+import { availableTextModel, visibleModels, threadModel } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
   ArrowUp,
   ChartNoAxesColumn,
   CirclePause,
+  CornerDownRight,
   GitBranch,
   LoaderCircle,
   FileDiff,
@@ -60,7 +62,7 @@ import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
 
 import { ProjectArtwork } from "./ProjectArtwork.tsx";
-import { threadAge, threadDays } from "./threadRows.ts";
+import { branchLabel, threadAge, threadDays } from "./threadRows.ts";
 import "./workspace.css";
 
 const noProfile = Atom.make(AsyncResult.initial<ProviderInfo>());
@@ -86,6 +88,12 @@ export function Workspace({
   const threads = useAtomValue(list);
   const refresh = useAtomRefresh(list);
   const [selected, select] = useAtom(selectedThread(project.id));
+  useLayoutEffect(() => {
+    if (selected === undefined && AsyncResult.isSuccess(threads)) {
+      const latest = threads.value.at(-1);
+      if (latest) select(latest);
+    }
+  }, [selected, threads, select]);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const starting = useAtomValue(startThreadAtom(project.id), (request) => request.waiting);
   const drafted = useAtomValue(draftMessage(`draft:${project.id}`), (text) => !!text?.trim());
@@ -143,7 +151,12 @@ export function Workspace({
         </nav>
       )}
       {current ? (
-        <Chat key={current.id} thread={current} />
+        <Chat
+          key={current.id}
+          thread={current}
+          parent={threads.value.find((t) => t.id === current.parentThreadId)}
+          onSelect={select}
+        />
       ) : (
         <NewThread project={project} promptRef={prompt} />
       )}
@@ -186,7 +199,9 @@ function NewThread({
             configure={(settings) => setSetup({ provider, settings })}
             onProviderChange={(id, settings) => setSetup({ provider: id, settings })}
             pending={busy}
-            onSend={(message) => start({ ...message, provider })}
+            onSend={(message) =>
+              start({ ...message, provider, textModel: availableTextModel(prefs) })
+            }
           />
           <div className="flex items-center gap-1 px-1 text-xs text-muted">
             <GitBranch size={14} />
@@ -252,12 +267,10 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
   );
 }
 
-function ActiveThreadIcon({ thread }: { readonly thread: Thread }) {
-  const status = useAtomValue(conversationAtom(thread.id), (state) => {
-    if (!AsyncResult.isSuccess(state)) return "idle";
-    if (state.value.permission) return "waiting";
-    return state.value.running ? "working" : "idle";
-  });
+function ThreadIcon({ thread }: { readonly thread: Thread }) {
+  const status = useAtomValue(threadActivityAtom, (state) =>
+    AsyncResult.isSuccess(state) ? state.value.threads[thread.id] : undefined,
+  );
   if (status === "waiting") return <CirclePause size={14} aria-label="Waiting for permission" />;
   if (status === "working")
     return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label="Working" />;
@@ -350,11 +363,10 @@ function ThreadList({
                 aria-current={thread === current}
                 onClick={() => onSelect(thread)}
               >
-                {thread === current ? (
-                  <ActiveThreadIcon thread={thread} />
-                ) : (
-                  <ProviderMark id={thread.provider} size={14} />
+                {thread.parentThreadId && (
+                  <CornerDownRight className="shrink-0" size={13} aria-label="Subagent" />
                 )}
+                <ThreadIcon thread={thread} />
                 <span className="truncate">{thread.title}</span>
                 {AsyncResult.isSuccess(host) &&
                   host.value.sessions.some((s) => s.threadId === thread.id) && (
@@ -574,7 +586,15 @@ function Composer({
   );
 }
 
-function Chat({ thread }: { readonly thread: Thread }) {
+function Chat({
+  thread,
+  parent,
+  onSelect,
+}: {
+  readonly thread: Thread;
+  readonly parent: Thread | undefined;
+  readonly onSelect: (thread: Thread) => void;
+}) {
   const threadId = thread.id;
   const name = useProviderNames()[thread.provider];
   const [configured, configure] = useAtom(turnSettings(thread.id));
@@ -617,9 +637,19 @@ function Chat({ thread }: { readonly thread: Thread }) {
             {thread.title}
           </h2>
           <div className="flex items-center gap-3 text-xs text-muted">
+            {parent && (
+              <button
+                type="button"
+                className="max-w-64 truncate hover:text-ink hover:underline"
+                title={"Open parent thread · " + parent.title}
+                onClick={() => onSelect(parent)}
+              >
+                Subagent of {parent.title}
+              </button>
+            )}
             <div className="thread-branch min-w-0" title={thread.branch + "\n" + thread.folder}>
               <GitBranch size={13} />
-              <span className="truncate">{thread.branch}</span>
+              <span className="truncate">{branchLabel(thread)}</span>
             </div>
             <ThreadUsage threadId={threadId} />
           </div>
@@ -648,6 +678,7 @@ function Chat({ thread }: { readonly thread: Thread }) {
       ) : (
         <Timeline
           threadId={threadId}
+          projectId={thread.projectId}
           provider={thread.provider}
           name={name}
           working={running && !permission}

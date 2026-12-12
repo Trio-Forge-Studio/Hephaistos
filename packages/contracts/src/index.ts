@@ -10,7 +10,7 @@ import {
   TargetId,
   ThreadId,
 } from "./ipc.ts";
-import { providerCalls, ModelId, Provider } from "./providers.ts";
+import { providerCalls, ModelId, Provider, TextModel } from "./providers.ts";
 
 export {
   Connection,
@@ -24,6 +24,7 @@ export {
   ThreadId,
 } from "./ipc.ts";
 export * from "./providers.ts";
+export { worktreeSlug } from "./worktreeSlug.ts";
 
 export const ProjectEmoji = Schema.String.check(
   Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
@@ -128,6 +129,7 @@ export const TurnOptions = Schema.Struct({
 export type TurnOptions = typeof TurnOptions.Type;
 export const Thread = Schema.Struct({
   id: ThreadId,
+  parentThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
   projectId: ProjectId,
   title: Schema.NonEmptyString,
   provider: Provider,
@@ -144,6 +146,13 @@ export const TurnInput = Schema.Struct({
   ...TurnOptions.fields,
 });
 export type TurnInput = typeof TurnInput.Type;
+
+export const StartThreadInput = Schema.Struct({
+  ...TurnInput.fields,
+  provider: Provider,
+  textModel: Schema.optional(TextModel),
+});
+export type StartThreadInput = typeof StartThreadInput.Type;
 const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const TurnUsage = Schema.Struct({
   input: tokens,
@@ -155,6 +164,7 @@ export const TurnUsage = Schema.Struct({
 export type TurnUsage = typeof TurnUsage.Type;
 export const Message = Schema.Struct({
   id: Schema.String,
+  senderThreadId: Schema.optionalKey(ThreadId),
   kind: Schema.Literals(["user", "assistant", "tool", "file", "cost", "usage", "error", "notice"]),
   text: Schema.String,
   detail: Schema.optionalKey(Schema.String),
@@ -188,6 +198,14 @@ export const Conversation = Schema.Struct({
   permission: Schema.NullOr(Permission),
 });
 export type Conversation = typeof Conversation.Type;
+export const ThreadActivity = Schema.Struct({
+  threads: Schema.Record(ThreadId, Schema.Literals(["working", "waiting"])),
+  projects: Schema.Record(
+    ProjectId,
+    Schema.Struct({ working: Schema.Int, done: Schema.Int, waiting: Schema.Int }),
+  ),
+});
+export type ThreadActivity = typeof ThreadActivity.Type;
 
 const ConversationUpdate = Schema.Struct({
   ...Conversation.fields,
@@ -373,12 +391,9 @@ export const Hub = RpcGroup.make(
     stream: true,
     error: ThreadError,
   }),
+  Rpc.make("watchThreadActivity", { stream: true, success: ThreadActivity }),
   Rpc.make("startThread", {
-    payload: {
-      ...project,
-      provider: Provider,
-      ...TurnInput.fields,
-    },
+    payload: { ...project, ...StartThreadInput.fields },
     success: Thread,
     error: ThreadError,
   }),
