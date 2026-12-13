@@ -3,6 +3,7 @@ import { type AssetMime, AssetName } from "@hephaistos/contracts";
 import { TargetId } from "@hephaistos/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
+import { assetBlob } from "./AssetBlob.ts";
 
 const assetsApi = "https://apis.roblox.com/assets/v1";
 const maxBytes = 20_000_000;
@@ -108,7 +109,7 @@ export async function uploadRobloxAsset(
       },
     }),
   );
-  body.set("fileContent", new Blob([Uint8Array.from(bytes)], { type: mime }), format.filename);
+  body.set("fileContent", assetBlob(bytes, mime), format.filename);
 
   const initial = await request("assets", body);
   const poll = async (): Promise<typeof initial> => {
