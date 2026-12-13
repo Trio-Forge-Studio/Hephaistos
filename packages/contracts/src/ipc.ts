@@ -31,6 +31,16 @@ export const ApiKeySettings = Schema.Struct({
   ),
 });
 export type ApiKeySettings = typeof ApiKeySettings.Type;
+export const ElevenLabsConnection = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("connect"),
+    id: Schema.String.check(Schema.isUUID()),
+    projectId: Schema.NullOr(keyProject),
+  }),
+  Schema.Struct({ action: Schema.Literal("cancel"), id: Schema.String.check(Schema.isUUID()) }),
+]);
+export type ElevenLabsConnection = typeof ElevenLabsConnection.Type;
+export type ConnectionResult = { ok: true } | { ok: false; message: string };
 export type KeySource = "default" | "override" | "missing";
 export type ApiKeyStatus =
   | { ok: true; sources: Record<GenerationProvider, KeySource> }

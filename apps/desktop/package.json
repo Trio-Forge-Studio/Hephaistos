@@ -47,5 +47,8 @@
     "vite-plus": "catalog:",
     "vitest": "catalog:"
   },
+  "optionalDependencies": {
+    "@elevenlabs/cli-win32-x64": "catalog:"
+  },
   "productName": "Hephaistos"
 }

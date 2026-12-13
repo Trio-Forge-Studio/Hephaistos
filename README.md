@@ -66,6 +66,8 @@ For **GPT Image · ChatGPT plan**, sign in to Codex with ChatGPT under **Setting
 
 For **GPT Image · API key**, ElevenLabs or Meshy, open **Settings → API keys** and save a default for each provider you use. In **Settings → Projects**, select a project and choose **Override** under **Asset API keys** to use a different key for that provider. Remove the override to resume using the default. The creator shows which key will be used. Online generators receive the prompt and any selected reference. API providers can charge per result.
 
+For ElevenLabs, choose **Connect with ElevenLabs → Continue in browser** in either location. Keep Settings open and approve a new key in the browser. The [ElevenLabs CLI](https://elevenlabs.io/docs/eleven-api/quickstart) uses the clipboard and a temporary file during sign-in. Hephaistos removes the file and encrypts the verified key in the selected profile. Manual key entry remains available. Removing a key from Hephaistos leaves it active in ElevenLabs.
+
 The hub encrypts these keys on this device. Changes take effect on the next request. If you previously used environment variables for asset generation, enter the keys in Settings once. The hub no longer reads or imports those variables for generation.
 
 Agents can list revisions and propose local assets for human review. Start a new Codex thread if an older session does not list the asset tools.

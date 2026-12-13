@@ -37,6 +37,9 @@ declare global {
       readonly apiKeySettings: (
         input: import("@hephaistos/contracts/ipc").ApiKeySettings,
       ) => Promise<import("@hephaistos/contracts/ipc").ApiKeyStatus>;
+      readonly connectElevenLabs: (
+        input: import("@hephaistos/contracts/ipc").ElevenLabsConnection,
+      ) => Promise<import("@hephaistos/contracts/ipc").ConnectionResult>;
       readonly acceptPublication: (
         input: import("@hephaistos/contracts").PublishInput,
       ) => Promise<unknown>;

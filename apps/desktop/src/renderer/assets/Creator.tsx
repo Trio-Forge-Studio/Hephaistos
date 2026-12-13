@@ -27,6 +27,7 @@ import {
 import { type KeyboardEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { formats, generatorLabels, kindIcons, kindLabels } from "./catalogModel.ts";
 import { useApiKeyStatus } from "../ApiKeys.tsx";
+import { Select } from "../ui/select.tsx";
 import {
   type CreationSession,
   type CreatorStart,
@@ -344,6 +345,11 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
 
   function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
     if (!active || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest('[role="listbox"], [role="combobox"]')
+    )
+      return;
     if (event.key === "Escape") {
       event.preventDefault();
       if (board) {
@@ -633,45 +639,33 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 </button>
               )}
               <div className="creator-grow" />
-              <select
-                aria-label="Generator"
+              <Select<AssetGenerator>
+                label="Generator"
                 disabled={!!pending}
-                className="creator-select"
                 value={session.generator}
-                onChange={(event) => {
-                  const choices: readonly AssetGenerator[] = generators[kind];
-                  const generator = choices.find((value) => value === event.target.value);
-                  if (generator)
-                    edit({
-                      generator,
-                      reference: null,
-                      count: online(generator) ? 1 : 4,
-                      error: "",
-                    });
-                }}
-              >
-                {generators[kind].map((generator) => (
-                  <option value={generator} key={generator}>
-                    {labels[generator]}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Batch size"
+                items={generators[kind].map((value) => ({ value, label: labels[value] }))}
+                onValueChange={(generator) =>
+                  edit({
+                    generator,
+                    reference: null,
+                    count: online(generator) ? 1 : 4,
+                    error: "",
+                  })
+                }
+              />
+              <Select
+                label="Batch size"
                 disabled={!!pending}
-                className="creator-select"
-                value={session.count}
-                onChange={(event) => {
-                  const count = batchSizes.find((value) => String(value) === event.target.value);
+                value={String(session.count)}
+                items={batchSizes.map((count) => ({
+                  value: String(count),
+                  label: count + (count === 1 ? " result" : " results"),
+                }))}
+                onValueChange={(next) => {
+                  const count = batchSizes.find((value) => String(value) === next);
                   if (count) edit({ count });
                 }}
-              >
-                {batchSizes.map((count) => (
-                  <option value={count} key={count}>
-                    {count} {count === 1 ? "result" : "results"}
-                  </option>
-                ))}
-              </select>
+              />
               <button
                 type="submit"
                 className="creator-primary"

@@ -5,8 +5,8 @@ import {
   type KeySource,
   type ProjectId,
 } from "@hephaistos/contracts/ipc";
-import { Check, KeyRound, LoaderCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Check, KeyRound, LoaderCircle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const providers = {
   openai: ["OpenAI", "Thumbnails, icons and images"],
@@ -51,10 +51,17 @@ function KeyRow({
   source: KeySource;
 }) {
   const [name, description] = providers[provider];
-  const [mode, setMode] = useState<"edit" | "remove" | "idle">("idle");
+  const [mode, setMode] = useState<"edit" | "remove" | "connect" | "idle">("idle");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const connection = useRef<string | null>(null);
+  const cancelConnection = useCallback(() => {
+    const id = connection.current;
+    if (id)
+      void window.hephaistos.connectElevenLabs({ action: "cancel", id }).catch(() => undefined);
+  }, []);
+  useEffect(() => cancelConnection, [cancelConnection]);
   const saved = source === (projectId ? "override" : "default");
   const action = saved ? "Replace" : projectId ? "Override" : "Add key";
   const label =
@@ -69,6 +76,27 @@ function KeyRow({
     setMode("idle");
     setError("");
   };
+  async function connect() {
+    if (connection.current) return;
+    const id = crypto.randomUUID();
+    connection.current = id;
+    setSaving(true);
+    setError("");
+    const result = await window.hephaistos
+      .connectElevenLabs({ action: "connect", id, projectId })
+      .catch(() => ({
+        ok: false as const,
+        message: "ElevenLabs could not connect. Try again or enter a key manually.",
+      }));
+    connection.current = null;
+    setSaving(false);
+    if (result.ok) {
+      changes.dispatchEvent(new Event("change"));
+      close();
+    } else {
+      setError(result.message);
+    }
+  }
   async function save(apiKey: string | null) {
     if (saving) return;
     if (apiKey !== null && !/^[!-~]{1,4096}$/.test(apiKey)) {
@@ -104,7 +132,7 @@ function KeyRow({
           {label}
         </span>
         {mode === "idle" && (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {saved && (
               <button
                 className="toolbar"
@@ -121,10 +149,51 @@ function KeyRow({
             >
               {action}
             </button>
+            {provider === "elevenlabs" && (
+              <button type="button" className="secondary" onClick={() => setMode("connect")}>
+                <span>Connect with ElevenLabs</span>
+                <ArrowUpRight size={14} />
+              </button>
+            )}
           </div>
         )}
       </div>
-      {mode !== "idle" && (
+      {mode === "connect" && (
+        <div className="mt-3 space-y-3">
+          <p className="text-sm text-muted" role="status">
+            {saving ? (
+              "Complete sign-in in your browser. Keep this page open while ElevenLabs verifies your key."
+            ) : (
+              <>
+                Approve a new {projectId ? "project" : "default"} key in your browser.
+                {saved && " This will replace your saved key after approval."} The ElevenLabs CLI
+                uses your clipboard and a temporary file. Hephaistos removes the file and saves the
+                key encrypted on this device.
+              </>
+            )}
+          </p>
+          {error && (
+            <p role="alert" className="text-xs text-danger">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" className="toolbar" onClick={saving ? cancelConnection : close}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={saving}
+              onClick={() => void connect()}
+            >
+              {saving && <LoaderCircle className="animate-spin" size={14} />}
+              {saving ? "Waiting for approval…" : "Continue in browser"}
+            </button>
+          </div>
+        </div>
+      )}
+      {(mode === "edit" || mode === "remove") && (
         <form
           className="mt-3 flex flex-wrap items-center gap-2"
           onSubmit={(event) => {

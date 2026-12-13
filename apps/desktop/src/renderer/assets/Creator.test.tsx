@@ -87,8 +87,9 @@ it("offers the offline and optional generators on an empty board without preload
   const html = render();
   expect(html).toContain("Your first batch will appear here");
   expect(html).toContain("Local preset");
-  expect(html).toContain("GPT Image · ChatGPT plan");
-  expect(html).toContain("GPT Image · API key");
+  expect(html.match(/data-slot="select-trigger"/g)).toHaveLength(2);
+  expect(html).toContain("4 results");
+  expect(html).not.toContain("<select");
   expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>/);
   expect(html).not.toContain("<img");
   expect(api.file).not.toHaveBeenCalled();
@@ -116,7 +117,7 @@ it("keeps a project's batch, selection and shortlist after returning to the pane
   expect(render()).toContain("Batch 1");
   const music = startCreation(registry.get(atom), { kind: "music", nonce: 1 });
   registry.set(atom, music);
-  expect(render()).toContain("ElevenLabs");
+  expect(render()).toContain("Describe the music, tempo and mood");
   expect(render()).not.toContain(thumbnail.preview);
   registry.set(atom, startCreation(music, { kind: "thumbnail", nonce: 2 }));
   const reopened = render();

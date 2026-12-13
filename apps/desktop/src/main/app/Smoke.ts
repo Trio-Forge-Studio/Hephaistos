@@ -216,6 +216,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="false" && !autoPanel().disabled);
   }
   const keyStatus = () => find(modal + ' [aria-label="OpenAI key status"]')?.textContent;
+  const checkConnect = async (scope) => {
+    const connect = buttonWithText("Connect with ElevenLabs");
+    if (!connect) throw new Error("Missing ElevenLabs sign-in");
+    connect.click();
+    await waitFor(() => buttonWithText("Continue in browser"));
+    if (!find(modal).innerText.includes("Approve a new " + scope + " key"))
+      throw new Error("Incorrect ElevenLabs key scope");
+    buttonWithText("Continue in browser").parentElement.querySelector("button").click();
+    await waitFor(() => buttonWithText("Connect with ElevenLabs"));
+  };
   const setKey = async (action, expected) => {
     find(modal + ' [aria-label="' + action + ' for OpenAI"]').click();
     await waitFor(() => buttonWithText("Save key"));
@@ -228,6 +238,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   if (windows) {
     buttonWithText("API keys").click();
     await waitFor(() => keyStatus() === (${reopen} ? "Default saved" : "No key"));
+    await checkConnect("default");
     if (!${reopen}) await setKey("Add key", "Default saved");
   }
   buttonWithText("Providers").click();
@@ -448,6 +459,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (windows) {
       if (parent) {
         await waitFor(() => keyStatus() === "Using default");
+        await checkConnect("project");
         await setKey("Override", "Project key");
       } else {
         await waitFor(() => keyStatus() === "Project key");
@@ -554,18 +566,15 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       const field = () => find('[aria-label="Generation prompt"]');
       await waitFor(() => field()?.checkVisibility());
       const generator = find('[aria-label="Generator"]');
-      if (generator.value !== "local") throw new Error("Expected offline generation");
+      if (generator.innerText !== "Local preset") throw new Error("Expected offline generation");
       if (windows) {
-        generator.value = "openai";
-        generator.dispatchEvent(new Event("change", { bubbles: true }));
+        await choose("Generator", "GPT Image · ChatGPT plan");
+        await waitFor(() => document.body.innerText.includes("Uses your ChatGPT plan through Codex"));
+        await choose("Generator", "GPT Image · API key");
         await waitFor(() => document.body.innerText.includes("Using the project API key"));
-        generator.value = "local";
-        generator.dispatchEvent(new Event("change", { bubbles: true }));
-        await waitFor(() => !document.body.innerText.includes("Using the project API key") && generator.value === "local");
+        await choose("Generator", "Local preset");
       }
-      const count = find('[aria-label="Batch size"]');
-      count.value = "2";
-      count.dispatchEvent(new Event("change", { bubbles: true }));
+      await choose("Batch size", "2 results");
       fill(field(), text);
       await waitFor(() => action("Generate"));
       action("Generate").click();

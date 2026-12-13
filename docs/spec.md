@@ -409,6 +409,8 @@ For images, icons and thumbnails the creator chooses a local preset, the signed-
 
 **Settings → API keys** manages encrypted device defaults for OpenAI Images, ElevenLabs and Meshy. **Settings → Projects** can override each provider independently. Only a missing override inherits the default. A decryption failure or provider rejection stops generation. The desktop returns only key status to the renderer. The server requests the effective key over private parent-child IPC for each API generation. Asset generation ignores provider environment variables. The encrypted Roblox key stays per project.
 
+**Connect with ElevenLabs** runs the bundled Windows x64 CLI 1.17.1 in a fresh temporary directory. The browser approval creates a key. The CLI verifies the clipboard handoff and writes a temporary environment file. Desktop main removes the directory before saving the verified key in the selected scope. Failed or cancelled sign-in leaves the previous key in place. Sign-in requires no audio generation.
+
 Track live provider generation and a real Roblox creator upload separately from automated coverage. They require credentials and explicit authorization for charges or external writes.
 
 ### M4 acceptance checks

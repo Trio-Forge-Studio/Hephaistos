@@ -1,6 +1,7 @@
 import {
   AssetUploadInput,
   ApiKeySettings,
+  ElevenLabsConnection,
   PublishInput,
   type AssetUploadResult,
   type PublishResult,
@@ -28,6 +29,7 @@ import {
   ACCEPT_PUBLICATION,
   ACCEPT_ASSET_UPLOAD,
   API_KEY_SETTINGS,
+  CONNECT_ELEVENLABS,
   SET_CAPTION_COLOR,
 } from "../../shared/channels.ts";
 import { DesktopUpdates } from "../electron/DesktopUpdates.ts";
@@ -36,6 +38,7 @@ import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
 import { AppPaths } from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
 import { settings as apiKeySettings } from "./GenerationKeys.ts";
+import { makeConnection } from "./ElevenLabs.ts";
 import * as Smoke from "./Smoke.ts";
 
 const run = Backend.supervise((ready) =>
@@ -43,6 +46,10 @@ const run = Backend.supervise((ready) =>
     const app = yield* ElectronApp;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
+    const elevenLabs = yield* Effect.acquireRelease(
+      Effect.sync(() => makeConnection(paths.dataDirectory)),
+      (connection) => Effect.promise(connection.cancel),
+    );
     const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
     const splash = yield* Effect.acquireRelease(
       Latch.make(Option.isNone(smoke)),
@@ -171,7 +178,13 @@ const run = Backend.supervise((ready) =>
         Electron.ipcMain.handle(API_KEY_SETTINGS, (event, input: unknown) => {
           if (!mainWindow.isTrustedSender(event) || !Schema.is(ApiKeySettings)(input))
             return { ok: false };
+          if (input.change?.provider === "elevenlabs" && elevenLabs.busy()) return { ok: false };
           return runWithContext(apiKeySettings(paths.dataDirectory, input));
+        });
+        Electron.ipcMain.handle(CONNECT_ELEVENLABS, (event, input: unknown) => {
+          if (!mainWindow.isTrustedSender(event) || !Schema.is(ElevenLabsConnection)(input))
+            return { ok: false, message: "Invalid ElevenLabs connection request." };
+          return elevenLabs.handle(input);
         });
         Electron.ipcMain.handle(SET_CAPTION_COLOR, (event, color: unknown) => {
           if (
@@ -205,6 +218,7 @@ const run = Backend.supervise((ready) =>
           Electron.ipcMain.removeHandler(ACCEPT_PUBLICATION);
           Electron.ipcMain.removeHandler(ACCEPT_ASSET_UPLOAD);
           Electron.ipcMain.removeHandler(API_KEY_SETTINGS);
+          Electron.ipcMain.removeHandler(CONNECT_ELEVENLABS);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),
