@@ -81,7 +81,8 @@ it("shows the project library without requesting the map", () => {
 it("shows the empty project map separately from the library", () => {
   const html = renderToStaticMarkup(<ProjectMap project={project} />);
   expect(state.gameMap).toHaveBeenCalledWith({ projectId: project.id });
-  expect(html).toContain("No game map tags in this checkout");
+  expect(html).toContain("No systems or dependencies found.");
+  expect(html).not.toContain("Source tags");
   expect(html).not.toContain("Project assets");
 });
 

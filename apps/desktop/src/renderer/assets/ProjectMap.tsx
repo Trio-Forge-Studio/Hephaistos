@@ -42,7 +42,7 @@ function GameMapDetails({ map }: { map: GameMap }) {
         </p>
       )}
       {map.systems.length === 0 && map.dependencies.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-muted">No game map tags in this checkout.</p>
+        <p className="px-4 py-3 text-sm text-muted">No systems or dependencies found.</p>
       ) : (
         <div className="grid gap-3 p-4 lg:grid-cols-2">
           <div className="min-w-0 rounded-md border border-line bg-canvas p-3">
@@ -60,7 +60,7 @@ function GameMapDetails({ map }: { map: GameMap }) {
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-sm text-muted">No system declarations.</p>
+              <p className="mt-2 text-sm text-muted">No systems found.</p>
             )}
           </div>
           <div className="min-w-0 rounded-md border border-line bg-canvas p-3">
@@ -80,7 +80,7 @@ function GameMapDetails({ map }: { map: GameMap }) {
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-sm text-muted">No dependency tags.</p>
+              <p className="mt-2 text-sm text-muted">No dependencies found.</p>
             )}
           </div>
         </div>
@@ -156,16 +156,6 @@ export function ProjectMap({ project }: { project: Project }) {
             Reading game source…
           </p>
         )}
-        <details className="border-t border-line px-4 py-3 text-xs text-muted">
-          <summary className="cursor-pointer font-medium">Source tags</summary>
-          <p className="mt-2">
-            Add these tags in single-line comments at the top of a file under <code>src/</code>. Use{" "}
-            <code>{"//"}</code> in TypeScript and <code>--</code> in Lua or Luau.
-          </p>
-          <pre className="mt-2 overflow-auto rounded-md border border-line bg-canvas p-2 select-text">
-            {"// @game-system inventory Inventory\n// @game-depends inventory -> player-saves"}
-          </pre>
-        </details>
       </section>
     </div>
   );

@@ -78,7 +78,7 @@ Agents can list revisions and propose local assets for human review. Start a new
 
 **Accept** approves just the current revision locally. **Upload to Roblox** uses the same encrypted project key as publishing. Grant that key Assets Read and Write for the intended creator. Confirm the user or group, file and version in the desktop dialog. The hub accepts PNG, MP3 and FBX up to 20 MB for upload. GLB results are available for download. If an upload cannot be confirmed, check Creator Dashboard before trying again. Uploading an image leaves the game page unchanged.
 
-Open **Map** to see systems and dependencies in the project or a thread. Declare them in file header comments under `src/`. For example, put `// @game-system inventory Inventory` and `// @game-depends inventory -> player-saves` on separate lines. Use `--` in Lua and Luau.
+Open **Map** to see the game's systems and how they depend on each other. Choose the project or a thread to see its map.
 
 **My Game** shows releases, review evidence, and the number of saved assets.
 
