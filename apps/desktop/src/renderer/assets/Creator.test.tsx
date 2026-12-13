@@ -87,7 +87,8 @@ it("offers the offline and optional generators on an empty board without preload
   const html = render();
   expect(html).toContain("Your first batch will appear here");
   expect(html).toContain("Local preset");
-  expect(html).toContain("OpenAI Images");
+  expect(html).toContain("GPT Image · ChatGPT plan");
+  expect(html).toContain("GPT Image · API key");
   expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>/);
   expect(html).not.toContain("<img");
   expect(api.file).not.toHaveBeenCalled();
@@ -165,6 +166,30 @@ it("sends a pinned local image reference and trims the prompt for the selected b
   expect(makeRequest("thumbnail", { ...session, generator: "openai" }).reference).toBe(ref.id);
   expect(makeRequest("music", session)).not.toHaveProperty("reference");
 });
+
+it.each(["thumbnail", "image", "icon"] as const)(
+  "keeps the ChatGPT choice when revising a %s and stops at plan limits",
+  async (kind) => {
+    const { registry, atom, render } = setup();
+    const source = sample({ kind, generator: "chatgpt" });
+    const state = startCreation(registry.get(atom), { kind, nonce: 1, asset: asset(source, 1) });
+    registry.set(atom, state);
+    expect(render()).toContain("Uses your ChatGPT plan through Codex");
+    const session = sessionFor(state);
+    expect(session).toMatchObject({ generator: "chatgpt", count: 1, reference: null });
+    const request = makeRequest(kind, { ...session, reference: source, count: 4 });
+    const generate = vi.fn().mockRejectedValue(new Error("Plan limit reached"));
+    const batch = await generateBatch(request, generate);
+    expect(generate).toHaveBeenCalledExactlyOnceWith({
+      kind,
+      generator: "chatgpt",
+      prompt: source.prompt,
+      reference: source.id,
+      count: 1,
+    });
+    expect(batch.error).toBe("Plan limit reached");
+  },
+);
 
 it("keeps successful paid results and stops at the first provider error", async () => {
   const first = sample({ generator: "openai" });

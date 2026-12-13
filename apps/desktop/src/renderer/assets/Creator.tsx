@@ -25,7 +25,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { type KeyboardEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
-import { formats, kindIcons, kindLabels } from "./catalogModel.ts";
+import { formats, generatorLabels, kindIcons, kindLabels } from "./catalogModel.ts";
 import {
   type CreationSession,
   type CreatorStart,
@@ -56,11 +56,8 @@ type Props = {
 };
 
 const labels = {
-  local: "Local preset",
-  openai: "OpenAI Images",
+  ...generatorLabels,
   blender: "Blender presets",
-  meshy: "Meshy",
-  elevenlabs: "ElevenLabs",
 } satisfies Record<AssetGenerator, string>;
 
 const examplePrompts = {
@@ -677,9 +674,14 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
             </div>
             {online(session.generator) && (
               <p className="creator-subtle mt-2">
-                {labels[session.generator]} will receive your prompt
-                {reference ? " and selected reference" : ""}. Charges may apply for {session.count}{" "}
-                {session.count === 1 ? "result" : "results"}.
+                {session.generator === "openai" || session.generator === "chatgpt"
+                  ? "OpenAI"
+                  : labels[session.generator]}{" "}
+                will receive your prompt
+                {reference ? " and selected reference" : ""}.{" "}
+                {session.generator === "chatgpt"
+                  ? "Uses your ChatGPT plan through Codex. Plan limits apply. No API key fallback."
+                  : `Charges may apply for ${session.count} ${session.count === 1 ? "result" : "results"}.`}
               </p>
             )}
             {session.error && (

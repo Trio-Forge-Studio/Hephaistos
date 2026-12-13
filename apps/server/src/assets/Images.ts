@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 
 import { problem } from "../threads/Conversation.ts";
+import { codexImage } from "./CodexImage.ts";
 import type { Input, Output } from "./Generate.ts";
 import { drawImage } from "./ImageArt.ts";
 import { decodePng, encodePng, imagePreview, maxImageBytes, type Raster } from "./ImagePng.ts";
@@ -55,6 +56,41 @@ export async function localImage(input: Input, signal?: AbortSignal): Promise<Ou
   await setImmediate();
   checkCancelled(signal);
   return output(input, "hephaistos-procedural-image-v1", encodePng(raster), raster);
+}
+
+export async function chatGPTImage(input: Input, signal: AbortSignal): Promise<Output> {
+  const kind = imageKind(input.kind);
+  checkCancelled(signal);
+  if (input.reference) referenceImage(input.reference);
+  const brief = [
+    composition[kind],
+    input.reference ? "Use the attached image as a visual reference." : "",
+    input.prompt,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const bytes = await codexImage(brief, input.reference?.bytes, signal);
+  checkCancelled(signal);
+  const raster = decodePng(bytes);
+  if (!raster) throw problem("Codex did not return a supported PNG.");
+  const model = "codex-image-generation";
+  // Codex selects the resolution. Crop around the center without stretching the image.
+  const [x, y] = kind === "thumbnail" ? ([16, 9] as const) : ([1, 1] as const);
+  const units = Math.floor(Math.min(raster.width / x, raster.height / y));
+  if (!units) throw problem("The generated image is too small.");
+  const width = units * x;
+  const height = units * y;
+  if (width === raster.width && height === raster.height)
+    return output(input, model, bytes, raster);
+  const left = Math.floor((raster.width - width) / 2);
+  const top = Math.floor((raster.height - height) / 2);
+  const pixels = new Uint8Array(width * height * 4);
+  for (let row = 0; row < height; row++) {
+    const offset = ((top + row) * raster.width + left) * 4;
+    pixels.set(raster.pixels.subarray(offset, offset + width * 4), row * width * 4);
+  }
+  const cropped = { width, height, pixels };
+  return output(input, model, encodePng(cropped), cropped);
 }
 
 async function readEncodedImage(response: Response) {

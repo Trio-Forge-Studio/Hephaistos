@@ -16,9 +16,9 @@ export type CreatorStart = { nonce: number; kind: AssetKind; asset?: Asset };
 export const batchSizes = [1, 2, 4, 8] as const;
 export const maxKept = 64;
 export const generators = {
-  thumbnail: ["local", "openai"],
-  icon: ["local", "openai"],
-  image: ["local", "openai"],
+  thumbnail: ["local", "chatgpt", "openai"],
+  icon: ["local", "chatgpt", "openai"],
+  image: ["local", "chatgpt", "openai"],
   model: ["blender", "meshy"],
   sound: ["local", "elevenlabs"],
   music: ["local", "elevenlabs"],
@@ -64,7 +64,7 @@ export const creatorState = Atom.family((_id: ProjectId) =>
 export function canReference(kind: AssetKind, generator: AssetGenerator) {
   if (kind === "model") return false;
   if (kind === "sound" || kind === "music") return generator === "local";
-  return generator === "local" || generator === "openai";
+  return generator === "local" || generator === "chatgpt" || generator === "openai";
 }
 
 export function online(generator: AssetGenerator) {

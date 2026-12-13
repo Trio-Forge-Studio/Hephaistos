@@ -72,7 +72,8 @@ export const formats = {
 
 export const generatorLabels = {
   local: "Local preset",
-  openai: "OpenAI",
+  chatgpt: "GPT Image · ChatGPT plan",
+  openai: "GPT Image · API key",
   blender: "Blender",
   meshy: "Meshy",
   elevenlabs: "ElevenLabs",

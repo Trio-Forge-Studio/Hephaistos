@@ -5,6 +5,7 @@ export const AssetKind = Schema.Literals(["thumbnail", "icon", "image", "model",
 export type AssetKind = typeof AssetKind.Type;
 export const AssetGenerator = Schema.Literals([
   "local",
+  "chatgpt",
   "openai",
   "blender",
   "meshy",
