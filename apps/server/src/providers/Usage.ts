@@ -1,5 +1,4 @@
-import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ProviderError, Provider, type UsageRow } from "@hephaistos/contracts";
@@ -40,6 +39,23 @@ function tokens(raw: unknown, codex: boolean): Counts {
   };
 }
 
+async function* readChunks(path: string, size: number, signal: AbortSignal) {
+  const file = await open(path, "r");
+  try {
+    const buffer = Buffer.allocUnsafe(Math.min(size, 256 * 1024) || 64 * 1024);
+    while (true) {
+      signal.throwIfAborted();
+      // eslint-disable-next-line no-await-in-loop -- Each read overwrites the preceding chunk.
+      const { bytesRead } = await file.read(buffer);
+      signal.throwIfAborted();
+      if (!bytesRead) return;
+      yield buffer.subarray(0, bytesRead);
+    }
+  } finally {
+    await file.close();
+  }
+}
+
 const lineFeed = 10;
 const carriageReturn = 13;
 const otherSeparators = /[\r\u2028\u2029]/;
@@ -72,7 +88,7 @@ async function readUsageLines(
       } else consume(line);
       start = end + 1;
     }
-    if (start < chunk.length) fragments.push(chunk.subarray(start));
+    if (start < chunk.length) fragments.push(Buffer.from(chunk.subarray(start)));
   }
   if (fragments.length) consume(Buffer.concat(fragments));
 }
@@ -155,11 +171,7 @@ export function history(capacity = 4096) {
         cached.lastSeen = generation;
         return cached.rows;
       }
-      const stream = createReadStream(path, {
-        signal,
-        highWaterMark: Math.min(size, 256 * 1024) || undefined,
-      });
-      const samples = await collect(stream, provider);
+      const samples = await collect(readChunks(path, size, signal), provider);
       signal.throwIfAborted();
       if (cache.size < capacity || cache.has(path)) {
         cache.set(path, { size, mtime: mtimeMs, rows: samples, lastSeen: generation });

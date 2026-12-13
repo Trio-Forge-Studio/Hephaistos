@@ -1,20 +1,14 @@
 import { it, expect, vi, onTestFinished } from "vitest";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import {
-  createReadStream,
-  mkdirSync,
-  mkdtempSync,
-  writeFileSync,
-  rmSync,
-  appendFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, appendFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { collect, history } from "./Usage.ts";
 import { readLimits } from "./Providers.ts";
 
-vi.mock(import("node:fs"), async (original) => {
+vi.mock(import("node:fs/promises"), async (original) => {
   const fs = await original();
-  return { ...fs, createReadStream: vi.fn(fs.createReadStream) };
+  return { ...fs, open: vi.fn(fs.open) };
 });
 
 const timestamp = "2026-03-01T12:15:00Z";
@@ -99,6 +93,17 @@ function projects() {
   });
   return join(root, "projects");
 }
+it("counts the first Claude usage when a UTF-8 message ID spans file reads", async () => {
+  const dir = projects();
+  mkdirSync(dir);
+  const event = { ...message("🌒"), timestamp: new Date().toISOString() };
+  const first = JSON.stringify(event);
+  const padding = " ".repeat(256 * 1024 - first.indexOf("🌒") - 2);
+  event.message.usage.input_tokens = 30;
+  writeFileSync(join(dir, "session.jsonl"), padding + first + "\n" + JSON.stringify(event));
+  const report = await history()("claude", 7, new AbortController().signal);
+  expect(report).toMatchObject({ skipped: 0, rows: [{ input: 10, output: 5 }] });
+});
 it("keeps sessions in folder order across batches and cache hits", async () => {
   const root = projects();
   const now = new Date().toISOString();
@@ -133,7 +138,7 @@ it("reopens only the overflow on repeated scans larger than the cache", async ()
   vi.stubEnv("CODEX_HOME", dir);
   const event = JSON.stringify({ ...message("one"), timestamp: new Date().toISOString() });
   for (let i = 0; i < 24; i++) writeFileSync(join(dir, `${i}.jsonl`), event);
-  const opens = vi.mocked(createReadStream).mockClear();
+  const opens = vi.mocked(open).mockClear();
   const scan = history(16);
   const signal = new AbortController().signal;
   const report = await scan("claude", 7, signal);
@@ -165,7 +170,7 @@ it("replaces changed entries in a full cache and reuses space after a deletion",
   writeFileSync(second, event("b"));
   await read();
   appendFileSync(second, "\n" + event("c"));
-  const opens = vi.mocked(createReadStream).mockClear();
+  const opens = vi.mocked(open).mockClear();
   expect((await read()).rows).toMatchObject([{ input: 10 }, { input: 20 }]);
   await read();
   expect(opens).toHaveBeenCalledTimes(1);
