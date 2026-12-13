@@ -17,9 +17,6 @@ vi.mock("./useAssets.ts", () => ({ useAssets: vi.fn() }));
 vi.mock("../Dialogs.tsx", () => ({
   Modal: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("./Creator.tsx", () => ({
-  Creator: ({ active }: { active: boolean }) => <div data-creator-active={active} />,
-}));
 
 const project: Project = {
   id: ProjectId.make(crypto.randomUUID()),
@@ -96,7 +93,7 @@ it("combines case-insensitive search, the audio group, and filters against curre
   expect(filterAssets(data, { ...filters, status: "favorites" })).toEqual([music]);
 });
 
-it("renders the project tabs across views and keeps the inactive creator mounted", () => {
+it("renders the project tabs without a generation prompt before the first creation", () => {
   const data = asset(revision({ status: "review" }));
   vi.mocked(useAssets).mockReturnValue(api([data]));
   const props = { project, onView: vi.fn(), onCreateThread: vi.fn(), onThread: vi.fn() };
@@ -107,8 +104,7 @@ it("renders the project tabs across views and keeps the inactive creator mounted
     expect(html).toContain('role="tablist"');
     expect(html).toMatch(/Threads.*Map.*Assets.*My Game/s);
     expect(html).toContain("1 asset needs review");
-    expect(html).toContain('style="display:none"');
-    expect(html).toContain('data-creator-active="false"');
+    expect(html).not.toContain('aria-label="Generation prompt"');
   }
   expect(map).not.toContain('aria-label="New thread"');
   expect(map).not.toContain('aria-label="Create asset"');
