@@ -12,6 +12,7 @@ export {
   setContinueAfterRestart,
   setSuggestNextPrompt,
   setTextModel,
+  setScriptModel,
   usePreferences,
 } from "./providerSettings.ts";
 export const ids = ["codex", "claude"] as const;
@@ -76,7 +77,11 @@ export function accountChanged(id: Provider) {
 }
 const inactive = Atom.make(AsyncResult.success<Report | null>(null));
 function useSources(id: Provider) {
-  return useSyncExternalStore(subscribe, () => queries[id]);
+  return useSyncExternalStore(
+    subscribe,
+    () => queries[id],
+    () => queries[id],
+  );
 }
 export function useProviderAtom(id: Provider, usage: boolean) {
   const query = useSources(id);

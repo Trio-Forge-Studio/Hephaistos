@@ -28,6 +28,9 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { formats, generatorLabels, kindIcons, kindLabels } from "./catalogModel.ts";
+import { ModelSetting } from "../ModelSetting.tsx";
+import { availableScriptModel } from "../modelPreferences.ts";
+import { setScriptModel, usePreferences } from "../providers.ts";
 import { useApiKeyStatus } from "../ApiKeys.tsx";
 import { Select } from "../ui/select.tsx";
 import {
@@ -63,7 +66,6 @@ type Props = {
 
 const labels = {
   ...generatorLabels,
-  agent: "Blender AI",
   blender: "Blender presets",
 } satisfies Record<AssetGenerator, string>;
 
@@ -171,6 +173,9 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
   const expanded = !!start && expandedFor === start;
   const key = sessionKey(state);
   const session = sessionFor(state);
+  const scriptModel = availableScriptModel(usePreferences());
+  const agent = session.generator === "agent";
+  const needsModel = agent && !scriptModel;
   const provider =
     session.generator === "openai" || session.generator === "elevenlabs" ? session.generator : null;
   const keys = useApiKeyStatus(project.id, !!provider && active);
@@ -260,8 +265,8 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
     const current = registry.get(atom);
     if (sessionKey(current) !== key) return;
     const from = sessionFor(current);
-    const request = makeRequest(current.kind, from);
-    if (!request.prompt || from.pending || needsKey) return;
+    const request = makeRequest(current.kind, from, scriptModel);
+    if (!request.prompt || from.pending || needsKey || needsModel) return;
     writeSession(key, (old) => ({ ...old, pending: "generate", error: "" }));
     const { results: samples, error } = await generateBatch(request, api.generate);
     const first = samples[0];
@@ -810,7 +815,9 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
             <textarea
               ref={field}
               aria-label="Generation prompt"
-              placeholder={examplePrompts[kind]}
+              placeholder={
+                agent ? "Describe the object, shape, materials and style…" : examplePrompts[kind]
+              }
               value={prompt}
               rows={2}
               maxLength={2000}
@@ -866,6 +873,14 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                   })
                 }
               />
+              {agent && (
+                <ModelSetting
+                  scope="script"
+                  value={scriptModel}
+                  onChange={setScriptModel}
+                  disabled={!!pending}
+                />
+              )}
               <Select
                 label="Batch size"
                 disabled={!!pending}
@@ -884,7 +899,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 className="creator-primary"
                 title="Generate (Ctrl+Enter)"
                 aria-keyshortcuts="Control+Enter Meta+Enter"
-                disabled={!!pending || !prompt.trim() || needsKey}
+                disabled={!!pending || !prompt.trim() || needsKey || needsModel}
               >
                 {pending === "generate" ? (
                   <LoaderCircle className="animate-spin" size={15} />
@@ -894,7 +909,13 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 {pending === "generate" ? "Generating…" : "Generate"}
               </button>
             </div>
-            {needsKey ? (
+            {agent ? (
+              <p className="creator-subtle mt-2" role="status">
+                {needsModel
+                  ? "Choose a 3D model to generate, or switch to Blender presets."
+                  : "This model is the default for threads. It receives your prompt and writes a script that Blender runs locally. Plan limits apply."}
+              </p>
+            ) : needsKey ? (
               <p className="creator-subtle mt-2" role="status">
                 {!keys
                   ? "Checking API keys…"

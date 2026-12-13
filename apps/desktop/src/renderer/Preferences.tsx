@@ -5,7 +5,7 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
 import { type Project, type ProjectId, type Provider } from "@hephaistos/contracts";
-import { type Preference, availableTextModel } from "./modelPreferences.ts";
+import { type Preference, availableScriptModel, availableTextModel } from "./modelPreferences.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -39,6 +39,7 @@ import {
   setContinueAfterRestart,
   setSuggestNextPrompt,
   setTextModel,
+  setScriptModel,
   useProviderAtom,
   logoutAtom,
   usePreferences,
@@ -172,6 +173,20 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
           <p>Names threads and worktrees across projects.</p>
         </div>
         <ModelSetting scope="text" value={availableTextModel(prefs)} onChange={setTextModel} />
+      </div>
+      <div className="pref-line mb-3 flex-wrap rounded-xl border border-line bg-panel/40">
+        <div className="min-w-0 flex-1 basis-52">
+          <strong>3D model</strong>
+          <p>
+            Threads use this model unless they specify one. Leave it unset for offline Blender
+            presets.
+          </p>
+        </div>
+        <ModelSetting
+          scope="script"
+          value={availableScriptModel(prefs)}
+          onChange={setScriptModel}
+        />
       </div>
       <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
         <div>

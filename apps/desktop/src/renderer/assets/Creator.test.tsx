@@ -344,3 +344,26 @@ it("reserves the interactive model viewer for the focused variation", () => {
   expect(render()).not.toContain("<canvas");
   expect(api.file).not.toHaveBeenCalled();
 });
+
+it("offers one AI result, requires a model and sends it only for agent generation", () => {
+  const { atom, registry, render } = setup();
+  const source = sample({ kind: "model", generator: "agent", mime: "model/fbx" });
+  const state = startCreation(registry.get(atom), {
+    kind: "model",
+    nonce: 1,
+    asset: asset(source, 1),
+  });
+  const session = sessionFor(state);
+  expect(session.count).toBe(1);
+  registry.set(atom, state);
+  const html = render();
+  expect(html).toContain("Choose a 3D model");
+  expect(html).toContain('aria-label="3D model"');
+  expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>/);
+  expect(html).not.toContain("Describe a crate");
+  const model = { provider: "claude", model: "custom", effort: "high" } as const;
+  expect(makeRequest("model", session, model)).toMatchObject({ model, generator: "agent" });
+  expect(makeRequest("model", { ...session, generator: "blender" }, model)).not.toHaveProperty(
+    "model",
+  );
+});

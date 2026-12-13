@@ -13,14 +13,12 @@ it("syncs a separate 3D default and clears it when hidden", async () => {
           const updates = yield* Queue.unbounded<AgentModelSettings>();
           yield* syncAgentModels((input) => Queue.offer(updates, input).pipe(Effect.asVoid));
           expect((yield* Queue.take(updates)).scriptModel).toBeUndefined();
-          change("codex", { custom: ["custom"] });
-          yield* Queue.take(updates);
-          const model = { provider: "codex", model: "custom" } as const;
-          setScriptModel(model);
+          const model = { provider: "codex", model: "discovered" } as const;
+          setScriptModel(model, [{ id: model.model, name: "Discovered" }]);
           const selected = yield* Queue.take(updates);
           expect(selected.scriptModel).toEqual(model);
           expect(selected.textModel).toBeUndefined();
-          change("codex", { hidden: ["custom"] });
+          change("codex", { hidden: [model.model] });
           expect((yield* Queue.take(updates)).scriptModel).toBeUndefined();
         }),
       ),

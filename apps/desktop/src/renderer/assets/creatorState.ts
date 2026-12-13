@@ -8,6 +8,7 @@ import type {
   AssetSample,
   AssetSave,
   ProjectId,
+  TextModel,
 } from "@hephaistos/contracts";
 import * as Atom from "effect/reactivity/Atom";
 
@@ -19,7 +20,7 @@ export const generators = {
   thumbnail: ["local", "chatgpt", "openai"],
   icon: ["local", "chatgpt", "openai"],
   image: ["local", "chatgpt", "openai"],
-  model: ["blender"],
+  model: ["blender", "agent"],
   sound: ["elevenlabs"],
   music: ["elevenlabs"],
 } as const satisfies Record<AssetKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
@@ -137,10 +138,16 @@ export function startCreation(state: Creation, start: CreatorStart): Creation {
   };
 }
 
-export function makeRequest(kind: AssetKind, session: CreationSession): AssetRequest {
+export function makeRequest(
+  kind: AssetKind,
+  session: CreationSession,
+  model?: TextModel,
+): AssetRequest {
   const { generator } = session;
   const selection =
-    generator === "agent" ? { kind: "model" as const, generator } : { kind, generator };
+    generator === "agent"
+      ? { kind: "model" as const, generator, ...(model && { model }) }
+      : { kind, generator };
   return {
     ...selection,
     prompt: session.prompt.trim(),

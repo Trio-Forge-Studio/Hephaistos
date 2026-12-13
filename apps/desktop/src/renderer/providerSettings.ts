@@ -3,6 +3,7 @@ import {
   AgentModels,
   type AgentModelSettings,
   type Provider,
+  type Model,
   type TextModel,
 } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
@@ -54,10 +55,20 @@ export function setContinueAfterRestart(continueAfterRestart: boolean) {
 export function setTextModel(textModel: TextModel | undefined) {
   save({ ...prefs, textModel });
 }
-export function setScriptModel(scriptModel: TextModel | undefined) {
-  save({ ...prefs, scriptModel });
+export function setScriptModel(scriptModel: TextModel | undefined, models?: readonly Model[]) {
+  const provider = scriptModel?.provider;
+  save({
+    ...prefs,
+    ...(provider && models && { [provider]: { ...prefs[provider], models } }),
+    scriptModel,
+  });
 }
-export const usePreferences = () => useSyncExternalStore(subscribe, () => prefs);
+export const usePreferences = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => prefs,
+    () => prefs,
+  );
 
 export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
   sync: (input: AgentModelSettings) => Effect.Effect<void, Error>,
