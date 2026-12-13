@@ -178,26 +178,24 @@ export function ProviderModels({
           );
         })}
       </div>
-      {id === "claude" && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-          <strong>Default model</strong>
-          <ModelSetting
-            scope="claude"
-            value={
-              visible.some((m) => m.id === pref.preferred)
-                ? {
-                    provider: id,
-                    model: pref.preferred,
-                    ...(pref.preferredEffort && { effort: pref.preferredEffort }),
-                  }
-                : undefined
-            }
-            onChange={(choice) =>
-              patch({ preferred: choice?.model ?? "", preferredEffort: choice?.effort })
-            }
-          />
-        </div>
-      )}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+        <strong>Default model</strong>
+        <ModelSetting
+          scope={id}
+          value={
+            visible.some((m) => m.id === pref.preferred)
+              ? {
+                  provider: id,
+                  model: pref.preferred,
+                  ...(pref.preferredEffort && { effort: pref.preferredEffort }),
+                }
+              : undefined
+          }
+          onChange={(choice) =>
+            patch({ preferred: choice?.model ?? "", preferredEffort: choice?.effort })
+          }
+        />
+      </div>
     </section>
   );
 }

@@ -7,6 +7,8 @@ import {
   type AgentModelSettings,
   availableModels,
   ModelId,
+  ReasoningEffort,
+  modelEffort,
   ProviderError,
   type Provider,
   type ProviderInfo,
@@ -81,6 +83,13 @@ export const logout = (provider: Provider) =>
 type Account = Omit<ProviderInfo, "runtimePath" | "version">;
 const base = { models: [], limits: [], plan: "" };
 const modelValid = Schema.is(ModelId);
+const isEffort = Schema.is(ReasoningEffort);
+function reasoningOptions(levels: readonly string[], preferred?: string) {
+  const efforts = [...new Set(levels.filter(isEffort))];
+  const defaultEffort = modelEffort({ efforts }, isEffort(preferred) ? preferred : undefined);
+  return { efforts, defaultEffort };
+}
+
 async function claude(exe: string, limits: boolean, signal: AbortSignal): Promise<Account> {
   const auth = await execute(exe, ["auth", "status", "--json"], {
     cwd,
@@ -160,11 +169,18 @@ async function claude(exe: string, limits: boolean, signal: AbortSignal): Promis
       limits: windows,
       models: models
         .filter((m) => m.value !== "default" && modelValid(m.resolvedModel ?? m.value))
-        .map((m) => ({
-          id: m.resolvedModel ?? m.value,
-          name: m.displayName,
-          fast: m.supportsFastMode === true,
-        })),
+        .map((m) => {
+          const { efforts, defaultEffort } = reasoningOptions(
+            m.supportsEffort === false ? [] : (m.supportedEffortLevels ?? []),
+          );
+          return {
+            id: m.resolvedModel ?? m.value,
+            name: m.displayName,
+            fast: m.supportsFastMode === true,
+            efforts,
+            defaultEffort,
+          };
+        }),
     };
   } finally {
     signal.removeEventListener("abort", stop);
@@ -188,10 +204,32 @@ const codexModels = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       displayName: Schema.String,
+      supportedReasoningEfforts: Schema.optional(
+        Schema.NullOr(Schema.Array(Schema.Struct({ reasoningEffort: Schema.String }))),
+      ),
+      defaultReasoningEffort: Schema.optional(Schema.NullOr(Schema.String)),
       additionalSpeedTiers: Schema.optional(Schema.Array(Schema.String)),
     }),
   ),
 });
+export function codexPage(result: unknown) {
+  const page = Schema.decodeUnknownOption(codexModels)(result);
+  if (Option.isNone(page)) return undefined;
+  const models: ProviderInfo["models"][number][] = [];
+  for (const model of page.value.data) {
+    if (!modelValid(model.id)) continue;
+    models.push({
+      id: model.id,
+      name: model.displayName,
+      fast: model.additionalSpeedTiers?.includes("fast") ?? false,
+      ...reasoningOptions(
+        model.supportedReasoningEfforts?.map((item) => item.reasoningEffort) ?? [],
+        model.defaultReasoningEffort ?? undefined,
+      ),
+    });
+  }
+  return { models, nextCursor: page.value.nextCursor };
+}
 const windowSchema = Schema.optional(
   Schema.NullOr(
     Schema.Struct({
@@ -265,20 +303,11 @@ async function codex(exe: string, limits: boolean, signal: AbortSignal): Promise
         continue;
       }
       if (message.id === 3) {
-        const page = Schema.decodeUnknownOption(codexModels)(message.result);
-        if (Option.isSome(page)) {
-          for (const model of page.value.data) {
-            if (modelValid(model.id))
-              models.push({
-                id: model.id,
-                name: model.displayName,
-                fast: model.additionalSpeedTiers?.includes("fast") ?? false,
-              });
-          }
-          if (page.value.nextCursor) {
-            send("model/list", 3, { cursor: page.value.nextCursor });
-            continue;
-          }
+        const page = codexPage(message.result);
+        if (page) models.push(...page.models);
+        if (page?.nextCursor) {
+          send("model/list", 3, { cursor: page.nextCursor });
+          continue;
         }
       }
       responses.set(message.id, message.result);
@@ -327,8 +356,25 @@ export const info = (provider: Provider, limits: boolean) =>
         (provider === "codex" ? codex : claude)(runtimePath, limits, signal),
       ]);
       if (binaryInfo.status === "rejected") return { ...unavailable, runtimePath };
+      const profile = account.status === "fulfilled" ? account.value : unavailable;
+      const smoke = process.env.HEPHAISTOS_SMOKE_CREATE;
+      const fixture = "smoke-" + provider;
       return {
-        ...(account.status === "fulfilled" ? account.value : unavailable),
+        ...profile,
+        ...((smoke === "1" || smoke === "reopen") &&
+          process.env.HEPHAISTOS_SMOKE_DIR && {
+            models: [
+              {
+                id: fixture,
+                name: fixture,
+                ...reasoningOptions(
+                  provider === "codex"
+                    ? ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+                    : ["low", "medium", "high"],
+                ),
+              },
+            ],
+          }),
         version: binaryInfo.value.stdout.match(/\d+\.\d+\.\d+/)?.[0] ?? "",
         runtimePath,
       };

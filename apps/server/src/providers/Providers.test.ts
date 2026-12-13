@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { agentCatalog } from "./Providers.ts";
+import { agentCatalog, codexPage } from "./Providers.ts";
 
 it.effect(
   "agents see connected models and custom IDs allowed by the current desktop settings",
@@ -36,3 +36,30 @@ it.effect(
       assert.deepStrictEqual(yield* catalog.models("claude"), []);
     }),
 );
+
+it("reads each model's advertised order, default and pagination without inventing custom levels", () => {
+  const levels = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"] as const;
+  const entry = (id: string, efforts: string[], defaultReasoningEffort: string) => ({
+    id,
+    displayName: id,
+    defaultReasoningEffort,
+    supportedReasoningEfforts: efforts.map((reasoningEffort) => ({ reasoningEffort })),
+  });
+  const result = codexPage({
+    nextCursor: "more",
+    data: [
+      entry("astra", [...levels, "auto", "unknown", "low"], "max"),
+      entry("sol", levels.slice(0, -1), "persistent"),
+      { id: "other", displayName: "Other" },
+    ],
+  });
+  assert.strictEqual(result?.nextCursor, "more");
+  assert.deepStrictEqual(
+    result?.models.map((m) => [m.id, m.efforts, m.defaultEffort]),
+    [
+      ["astra", levels, "max"],
+      ["sol", levels.slice(0, -1), "medium"],
+      ["other", [], undefined],
+    ],
+  );
+});

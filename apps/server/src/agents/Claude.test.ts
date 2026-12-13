@@ -385,3 +385,17 @@ it("gives a Claude reviewer read access to memory and assets and refuses mutatio
   expect(params.prompt).not.toContain("User request:");
   expect(params.prompt).toContain("Inspect the score.");
 });
+
+it("filters Codex-only effort on Claude turns and title requests", async () => {
+  const { input, start } = fixture(async function* () {
+    yield { ...result, result: "Title" };
+  });
+  await Effect.runPromise(run({ ...input, effort: "ultra" }));
+  await Effect.runPromise(generateTitle("home", "Game", "Task", "custom", "persistent"));
+  await Effect.runPromise(generateTitle("home", "Game", "Task", "custom", "xhigh"));
+  expect(start.mock.calls.map(([request]) => request.options.effort)).toEqual([
+    undefined,
+    undefined,
+    "xhigh",
+  ]);
+});

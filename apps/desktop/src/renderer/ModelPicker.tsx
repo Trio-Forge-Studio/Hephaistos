@@ -1,5 +1,11 @@
 import { Popover } from "@base-ui/react/popover";
-import type { Model, PermissionMode, Provider, TurnOptions } from "@hephaistos/contracts";
+import {
+  modelEffort,
+  type Model,
+  type PermissionMode,
+  type Provider,
+  type TurnOptions,
+} from "@hephaistos/contracts";
 import { ChevronUp, Eye, Lock, Zap } from "lucide-react";
 import type { RefObject } from "react";
 import { EffortMeter, EffortSlider, type Effort } from "./Effort.tsx";
@@ -98,14 +104,18 @@ export function ModelPicker({
   configure,
 }: Props) {
   const names = useProviderNames();
-  const { model, mode, fast, effort = "auto" } = settings;
+  const { model, mode, fast, effort } = settings;
   const name = selected?.name ?? (model ? model + " · Unavailable" : names[provider]);
-  function choose(id: Provider, key: string, next: Effort = effort) {
+  function choose(id: Provider, key: string, next?: Effort) {
+    const level = modelEffort(
+      catalogs[id].models.find((item) => item.id === key),
+      next ?? (id === provider && key === model ? effort : undefined),
+    );
     configure(id, {
       mode,
       model: key,
       fast: fast && id === provider && key === model,
-      ...(next === "auto" ? {} : { effort: next }),
+      ...(level && { effort: level }),
     });
   }
   const setEffort = (value: Effort) => choose(provider, model, value);
@@ -131,13 +141,15 @@ export function ModelPicker({
           effort,
           footer: (
             <>
-              <div className="model-effort">
-                <div className="mb-1.5 flex h-4 items-center gap-1.5">
-                  <ProviderMark id={provider} size={14} />
-                  <span className="truncate">{name}</span>
+              {effort && (selected?.efforts?.length ?? 0) > 1 && (
+                <div className="model-effort">
+                  <div className="mb-1.5 flex h-4 items-center gap-1.5">
+                    <ProviderMark id={provider} size={14} />
+                    <span className="truncate">{name}</span>
+                  </div>
+                  <EffortSlider model={selected} value={effort} onChange={setEffort} />
                 </div>
-                <EffortSlider value={effort} onChange={setEffort} />
-              </div>
+              )}
               <div className="model-tools">
                 <button
                   type="button"
@@ -162,7 +174,9 @@ export function ModelPicker({
             <span className="truncate">{name}</span>
           </Popover.Trigger>
           <EffortMeter
+            key={provider + ":" + model}
             label="Composer effort"
+            model={selected}
             value={effort}
             onChange={setEffort}
             compact

@@ -1,17 +1,22 @@
 import { useState, type PointerEvent } from "react";
-import type { TurnOptions } from "@hephaistos/contracts";
-export const efforts = [
-  { value: "auto", label: "Auto" },
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-] satisfies { value: "auto" | NonNullable<TurnOptions["effort"]>; label: string }[];
+import { modelEffort, type Model, type ReasoningEffort } from "@hephaistos/contracts";
 
-export type Effort = (typeof efforts)[number]["value"];
-type Control = { value: Effort; onChange: (value: Effort) => void };
-const last = efforts.length - 1;
+export type Effort = ReasoningEffort;
+type Control = {
+  model: Model | undefined;
+  value: Effort | undefined;
+  onChange: (value: Effort) => void;
+};
+
+export function effortItems(model: Model | undefined) {
+  return (model?.efforts ?? []).map((value) => ({
+    value,
+    label: value === "xhigh" ? "Extra High" : value.charAt(0).toUpperCase() + value.slice(1),
+  }));
+}
 
 export function EffortMeter({
+  model,
   value,
   onChange,
   label,
@@ -23,8 +28,12 @@ export function EffortMeter({
   disabled?: boolean;
 }) {
   const [preview, setPreview] = useState<number>();
-  const current = efforts.findIndex((item) => item.value === value);
-  const index = preview ?? current;
+  const efforts = effortItems(model);
+  const last = efforts.length - 1;
+  if (last < 1) return null;
+  const selected = modelEffort(model, value);
+  const current = efforts.findIndex((item) => item.value === selected);
+  const index = preview !== undefined && preview <= last ? preview : current;
 
   function point(event: PointerEvent<HTMLSpanElement>) {
     if (disabled || !event.isPrimary) return;
@@ -93,10 +102,13 @@ export function EffortMeter({
   );
 }
 
-export function EffortSlider({ value, onChange }: Control) {
+export function EffortSlider({ model, value, onChange }: Control) {
+  const efforts = effortItems(model);
+  const last = efforts.length - 1;
+  if (last < 1) return null;
   const index = efforts.findIndex((item) => item.value === value);
   return (
-    <div className="effort-slider">
+    <div className="effort-slider" data-long={last >= 4}>
       <div className="effort-track">
         <div
           className="effort-progress"

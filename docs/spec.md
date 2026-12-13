@@ -89,7 +89,7 @@ Arithmetic and RBX to USD work offline. For other currencies the server requests
 
 Each project tab counts agents that are running, waiting for permission, or done. Each thread counts once, including subagents. A successful turn counts as done until the next turn starts or the server restarts. Failed and stopped turns leave the counts.
 
-A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. **Auto** lets the provider choose the effort.
+A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. Each model offers its own effort levels. The picker starts at the reported default, then Medium or the first available level if the provider supplies no default. Models without a choice of levels have no effort control.
 
 The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
 
@@ -130,7 +130,7 @@ Open **Settings > Projects** to change a project's display name or icon. Renamin
 
 New projects have no thread history artwork. In **Settings > Projects**, click **Choose artwork** to pick Sky castle, Alpine lake, or a PNG, JPEG, or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. Turn off **Show thread history artwork** to hide the image without losing the selection. Choose **None** to clear the selection.
 
-Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows an effort picker beside the model. **Auto** lets the provider choose the effort. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
+Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows its available effort levels. The same choices apply to provider defaults and title settings. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
 
 The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on Windows.
 

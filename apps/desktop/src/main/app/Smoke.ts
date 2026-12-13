@@ -158,7 +158,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   if (${reopen}) {
     await waitFor(() => projectName() === "Renamed Game" && prompt()?.checkVisibility() && composerEffort());
     const restore = inPanel('button[aria-label="Restore panels"]');
-    if (!restore || prompt().value !== visibleDraft || !effortIs("High") ||
+    if (!restore || prompt().value !== visibleDraft || !effortIs("Persistent") ||
         !inPanel('[aria-label="Provider and model"]')?.textContent.includes("smoke-codex"))
       throw new Error("Restart lost the focused draft, its exact text or its composer settings");
     restore.click();
@@ -417,7 +417,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   };
   await addModel("smoke-custom");
   await pickModel("Text model", "smoke-custom");
-  await choose("Text model effort", "High");
+  if (find('[aria-label="Text model effort"]')) throw new Error("Custom model invented effort levels");
   find('[aria-label="Favorite smoke-custom"]').click();
   await waitFor(()=>find('[aria-label="Favorite smoke-custom"][aria-pressed="true"]'));
   const modelSwitch = () => find('[aria-label="Enable smoke-custom"]');
@@ -540,7 +540,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const claude = [...document.querySelectorAll(modal + " h3")].find(h => h.textContent === "Claude Code");
     claude.closest("button").click();
     await waitFor(() => find('[aria-label="Default model"]'));
-    await addModel("smoke-claude");
+    await waitFor(() => find('[aria-label="Enable smoke-claude"]'));
     await pickModel("Default model", "smoke-claude");
     await choose("Default model effort", "Low");
     const projects = buttonWithText("Projects");
@@ -841,7 +841,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Expected 14 px prompt text in the default 736 px chat column");
     const checkReviewSettings = () => waitFor(() =>
       inPanel('[aria-label="Permission mode"]')?.textContent.includes("Review only") &&
-      effortIs("High"));
+      effortIs("Persistent"));
     if(parent) {
       const sendFirst = async (message, title, running = false) => {
         typeMessage(message);
@@ -923,10 +923,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       if (buttonWithText("Codex · Default")) throw new Error("Unexpected default model row");
       find('button[aria-label="Add a custom model"]').click();
       await waitFor(() => find('[aria-label="Model ID"]'));
-      fill(find('[aria-label="Model ID"]'), "smoke-codex");
+      fill(find('[aria-label="Model ID"]'), "custom-codex");
       await waitFor(() => !find('[aria-label="Add model"]').disabled);
       find('[aria-label="Add model"]').click();
-      await waitFor(() => model().innerText.includes("smoke-codex") && !find('[aria-label="Model ID"]'));
+      await waitFor(() => model().innerText.includes("custom-codex") && !find('[aria-label="Model ID"]'));
+      if (composerEffort()) throw new Error("Custom model should have no effort meter");
       fill(search(), "smoke-claude");
       const rowEffort = () => find('[aria-label="smoke-claude effort"]');
       await waitFor(rowEffort);
@@ -941,19 +942,22 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await waitFor(() => buttonWithText("smoke-codex"));
       buttonWithText("smoke-codex").click();
       await waitFor(() => model().innerText.includes("smoke-codex"));
+      const levels = [...document.querySelectorAll(".effort-labels button")].map(b => b.textContent);
+      if (levels.join() !== "Low,Medium,High,Extra High,Max,Ultra,Persistent" || !effortIs("Medium"))
+        throw new Error("Wrong Codex levels or default: " + levels.join());
       model().click();
       await waitFor(() => !search());
       press(composerEffort(), "Home");
-      await waitFor(() => effortIs("Auto"));
+      await waitFor(() => effortIs("Low"));
       const meter = composerEffort().getBoundingClientRect();
       composerEffort().dispatchEvent(new PointerEvent("pointermove", {
         bubbles: true, isPrimary: true, clientX: meter.right - 1, clientY: meter.top + meter.height / 2
       }));
       await afterPaint();
-      if (!effortIs("Auto") || !prompt().form.innerText.includes("High"))
-        throw new Error("Hover should preview High while leaving Auto selected");
+      if (!effortIs("Low") || !prompt().form.innerText.includes("Persistent"))
+        throw new Error("Hover should preview Persistent while leaving Low selected");
       press(composerEffort(), "End");
-      await waitFor(() => effortIs("High"));
+      await waitFor(() => effortIs("Persistent"));
       if (search() || prompt().value) throw new Error("Changing composer effort opened the picker or edited the draft");
       inPanel('[aria-label="Permission mode"]').click();
       await waitFor(() => buttonWithText("Review only"));
@@ -1030,7 +1034,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
         await afterPaint();
       };
       await press(composerEffort(), "End");
-      await waitFor(() => effortIs("High"));
+      await waitFor(() => effortIs("Persistent"));
       const vertical = find('[role="separator"][aria-orientation="vertical"]');
       await press(vertical, "ArrowLeft");
       await press(vertical, "ArrowLeft");

@@ -1,4 +1,4 @@
-import type { TurnOptions } from "@hephaistos/contracts";
+import type { ReasoningEffort, TurnOptions } from "@hephaistos/contracts";
 import { isNotNull } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
@@ -16,7 +16,7 @@ export const projects = sqliteTable("projects", {
   icon: text({ mode: "json" }).notNull().default({ kind: "automatic" }),
   defaultModel: text(),
   defaultProvider: text({ enum: ["claude", "codex"] }),
-  defaultEffort: text({ enum: ["low", "medium", "high"] }),
+  defaultEffort: text().$type<ReasoningEffort>(),
   folder: text().notNull().unique(),
   createdAt: text().notNull(),
 });

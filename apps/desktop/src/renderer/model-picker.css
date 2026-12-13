@@ -249,6 +249,7 @@
     color: var(--subtle);
   }
   & .model-favorite {
+    grid-column: -2;
     width: 24px;
     height: 24px;
     margin-left: 3px;
@@ -334,6 +335,13 @@
   position: relative;
   margin: 3px var(--inset) 0;
   height: 20px;
+}
+.effort-slider[data-long="true"] {
+  margin-inline: 13px;
+  & .effort-labels button {
+    font-size: min(0.75rem, 11px);
+    padding-inline: 0;
+  }
 }
 .effort-labels button {
   position: absolute;

@@ -24,6 +24,9 @@ const credentials = () => [
   process.env.CLAUDE_CODE_OAUTH_TOKEN,
 ];
 
+const supportsEffort = Schema.is(Schema.Literals(["low", "medium", "high", "xhigh", "max"]));
+const reasoning = (effort?: ReasoningEffort) => (supportsEffort(effort) ? { effort } : {});
+
 export const generateTitle = (
   cwd: string,
   project: string,
@@ -44,7 +47,7 @@ export const generateTitle = (
           env: claudeEnvironment(),
           abortController,
           model,
-          ...(effort && { effort }),
+          ...reasoning(effort),
           maxTurns: 1,
           persistSession: false,
           permissionMode: "dontAsk",
@@ -232,7 +235,7 @@ export const run = (input: AgentInput) =>
             ...(input.sessionId === undefined ? {} : { resume: input.sessionId }),
             abortController,
             includePartialMessages: true,
-            ...(input.effort ? { effort: input.effort } : {}),
+            ...reasoning(input.effort),
             permissionMode: "default",
             canUseTool: permissions(input, abortController.signal, clean),
             settingSources: [],
