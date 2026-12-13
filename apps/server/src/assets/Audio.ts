@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { encodePng } from "../studio/Screenshot.ts";
+import { encodeRgbaPng } from "../Png.ts";
 import { problem } from "../threads/Conversation.ts";
 import { sampleRate, synthesize } from "./AudioSynthesis.ts";
 import type { Input, Output } from "./Generate.ts";
@@ -96,8 +96,8 @@ async function waveform(pcm: Buffer) {
     const bottom = center - Math.round((min * (center - 3)) / 32768);
     for (let y = top; y <= bottom; y++) rgba.writeUInt32BE(0x43b98bff, (y * width + x) * 4);
   }
-  const png = await encodePng({ width, height, rgba: rgba.toString("base64") });
-  return png ? `data:image/png;base64,${png.data}` : "";
+  const png = await encodeRgbaPng(width, height, rgba);
+  return `data:image/png;base64,${png.toString("base64")}`;
 }
 
 export async function localAudio(input: Input, signal?: AbortSignal): Promise<Output> {
