@@ -3,9 +3,10 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { copyFile, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { AssetPrompt, StudioMemoryThresholdGiB } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { StudioMemoryThresholdGiB } from "@hephaistos/contracts";
+import { blenderModel } from "../assets/Models.ts";
 import { prepare, provision } from "../toolchain/Toolchain.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { createStudio, recoverStudio } from "../studio/Studio.ts";
@@ -17,6 +18,10 @@ import { WslError } from "./Setup.ts";
 
 type Session = Awaited<ReturnType<typeof createStudio>>;
 const failure = (message: string) => new WslError({ message });
+const blenderInput = Schema.decodeUnknownSync(
+  Schema.Struct({ prompt: AssetPrompt, seed: Schema.Int }),
+  { onExcessProperty: "error" },
+);
 
 export async function windowsHost(home: string, root: string, desktopHome: string) {
   const pluginSource = join(root, "apps/studio-plugin/Companion.lua");
@@ -30,6 +35,11 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
   }
   async function handle({ method, thread, session, args }: HostRequest) {
     switch (method) {
+      case "blender": {
+        const { prompt, seed } = blenderInput(args[0]);
+        const output = await blenderModel({ kind: "model", prompt, seed });
+        return { ...output, bytes: output.bytes.toString("base64") };
+      }
       case "plugin":
         return studioPlugin(home, pluginSource, process.env);
       case "repair":

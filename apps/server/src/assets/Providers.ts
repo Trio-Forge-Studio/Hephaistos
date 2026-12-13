@@ -1,6 +1,8 @@
 import type { AssetGenerator, ProjectId } from "@hephaistos/contracts";
 import { generationKey } from "./GenerationKeys.ts";
 import { problem } from "../threads/Conversation.ts";
+import { inLinuxEngine } from "../wsl/Channel.ts";
+import { linuxBlender } from "../wsl/LinuxBlender.ts";
 import { elevenLabsAudio } from "./Audio.ts";
 import { chatGPTImage, localImage, openAIImage } from "./Images.ts";
 import { blenderModel } from "./Models.ts";
@@ -13,7 +15,8 @@ export async function generate(
 ): Promise<Output> {
   const { kind } = input;
   if (kind === "model") {
-    if (generator === "blender") return blenderModel(input, signal);
+    if (generator === "blender")
+      return inLinuxEngine ? linuxBlender(input, signal) : blenderModel(input, signal);
   } else if (kind === "sound" || kind === "music") {
     if (generator === "elevenlabs")
       return elevenLabsAudio(await generationKey(projectId, generator, signal), input, signal);

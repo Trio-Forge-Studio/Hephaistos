@@ -8,6 +8,7 @@ export const HostRequest = Schema.Struct({
   type: Schema.Literal("host"),
   id: uuid,
   method: Schema.Literals([
+    "blender",
     "open",
     "close",
     "sync",
