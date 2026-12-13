@@ -1,5 +1,6 @@
 import { ArrowUp, FileCode, RotateCcw } from "lucide-react";
 import { updateAppearance, useAppearance } from "./appearance.ts";
+import { FileChip } from "./FileChip.tsx";
 import { chatWidths, fonts, layoutDefaults, monoFonts, rowSizes, typeDefaults } from "./themes.ts";
 import { Toggle } from "./ProviderControls.tsx";
 import { Select } from "./ui/select.tsx";
@@ -154,8 +155,8 @@ export function TypographySettings() {
             </div>
           </div>
           <p className="mx-5 mb-5 rounded-lg border border-line bg-canvas p-4 leading-relaxed">
-            I changed <code className="text-code">RespawnService.ts</code> so players keep their
-            coins when they fall off the island.
+            I changed <FileChip>RespawnService.ts</FileChip> so players keep their coins when they
+            fall off the island.
           </p>
         </div>
         <div>

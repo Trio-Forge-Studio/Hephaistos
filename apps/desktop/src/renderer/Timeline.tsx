@@ -25,6 +25,7 @@ import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
+import { MessageText } from "./FileChip.tsx";
 import { modes } from "./permissionModes.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
@@ -175,7 +176,7 @@ const MessageRow = memo(function MessageRow({
           ) : (
             <span className="sr-only">You </span>
           )}
-          {text}
+          <MessageText text={text} />
         </p>
       );
     case "assistant":

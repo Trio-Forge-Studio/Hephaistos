@@ -4,6 +4,7 @@ import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
 import { Check, Copy } from "lucide-react";
 import {
+  Children,
   createContext,
   Fragment,
   lazy,
@@ -16,6 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
+import { InlineCode, MessageText } from "./FileChip.tsx";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
 const Streaming = createContext(false);
@@ -167,6 +169,14 @@ function MermaidDiagram({ code }: { code: string }) {
 }
 
 const components: Partial<Components> = {
+  code: ({ children }) => <InlineCode>{children}</InlineCode>,
+  p: ({ children }) => (
+    <p>
+      {Children.map(children, (child) =>
+        typeof child === "string" ? <MessageText text={child} /> : child,
+      )}
+    </p>
+  ),
   svg: ({ children, style, width, height, viewBox, fontFamily, "aria-label": tex }) => {
     const display = style?.display === "block";
     return (
@@ -243,7 +253,9 @@ function blocks(html: string, offset: number) {
   if (paragraph) {
     return [
       <Fragment key={offset}>
-        <p>{paragraph[1]}</p>
+        <p>
+          <MessageText text={paragraph[1] ?? ""} />
+        </p>
       </Fragment>,
       <Fragment key={offset + html.length - 1}>
         <>{"\n"}</>

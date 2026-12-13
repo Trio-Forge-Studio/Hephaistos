@@ -118,8 +118,23 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   };
   const activePanel = () => find('.mosaic-panel[data-active="true"]');
   const inPanel = selector => activePanel()?.querySelector(selector);
-  const prompt = () => inPanel('textarea[name="prompt"]');
-  const typeMessage = text => fill(prompt(), text);
+  const prompt = () => inPanel('.thread-composer [role="textbox"]');
+  const promptValue = (field = prompt()) => field?.closest("form").elements.namedItem("prompt").value;
+  const editorKey = (key, options = {}) => prompt().dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options })
+  );
+  const typeMessage = text => {
+    const field = prompt();
+    field.focus();
+    editorKey("a", { ctrlKey: true });
+    if (!text) {
+      editorKey("Backspace");
+      return;
+    }
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    field.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  };
   const firstMessage = "Show the player a counter when they join.";
   const visibleDraft = "  Keep these spaces\\nAnd the second line.  ";
   const hiddenDraft = "Save the pier idea for later";
@@ -158,7 +173,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const hidden = [...document.querySelectorAll(historyNav + " button")].find(button => button.textContent.includes(text));
     if (!hidden) throw new Error("Hidden draft missing from thread history");
     hidden.click();
-    await waitFor(() => !find(historyNav) && prompt()?.value === text);
+    await waitFor(() => !find(historyNav) && promptValue() === text);
   };
   const selectCounter = async () => {
     await openHistory();
@@ -184,7 +199,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   if (${reopen}) {
     await waitFor(() => projectName() === "Renamed Game" && prompt()?.checkVisibility() && composerEffort());
     const restore = inPanel('button[aria-label="Restore panels"]');
-    if (!restore || prompt().value !== visibleDraft || !effortIs("Persistent") ||
+    if (!restore || promptValue() !== visibleDraft || !effortIs("Persistent") ||
         !inPanel('[aria-label="Provider and model"]')?.textContent.includes("smoke-codex"))
       throw new Error("Restart lost the focused draft, its exact text or its composer settings");
     restore.click();
@@ -203,7 +218,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     typeMessage("");
     await hidePanel();
     await selectCounter();
-    if (prompt().value !== replyDraft) throw new Error("Restart lost the unsent reply");
+    if (promptValue() !== replyDraft) throw new Error("Restart lost the unsent reply");
     await openHistory();
     await waitFor(() => find(artwork));
     if (!find('nav button[aria-current="true"] [aria-label="Subagent"]'))
@@ -237,7 +252,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       const visible = logs();
       if (visible.length !== 2 || !visible.some(log => log.innerText.includes("Planning counter")) ||
           !visible.some(log => log.innerText.includes("Counter ready")) ||
-          visible.some(log => !log.closest(".mosaic-panel").querySelector('textarea[name="prompt"]')?.checkVisibility()))
+          visible.some(log => !log.closest(".mosaic-panel").querySelector('.thread-composer [role="textbox"]')?.checkVisibility()))
         throw new Error("Expected both conversations and their own composers in Mosaic");
       for (const log of visible) {
         if (/Claude|Codex|smoke-claude|smoke-codex/.test(log.innerText))
@@ -523,11 +538,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const checkDraft = async () => {
     await waitFor(() => prompt()?.checkVisibility() && inPanel('[aria-label="New thread"]'));
     await afterPaint();
-    if (document.activeElement !== prompt() || prompt().value || inPanel('[role="log"]'))
+    if (document.activeElement !== prompt() || promptValue() || inPanel('[role="log"]'))
       throw new Error("Expected a focused, empty composer with no thread selected");
-    if (!prompt().form.querySelector('[aria-label="Provider and model"]') || find('[aria-label="Thread provider"]'))
+    if (!prompt().closest("form").querySelector('[aria-label="Provider and model"]') || find('[aria-label="Thread provider"]'))
       throw new Error("Expected one provider and model picker in the composer");
-    if (!prompt().form.querySelector('button[type="submit"][aria-label="Send"]')?.disabled)
+    if (!prompt().closest("form").querySelector('button[type="submit"][aria-label="Send"]')?.disabled)
       throw new Error("Send is enabled on an empty draft");
   };
   if (parent) {
@@ -699,6 +714,21 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
         throw new Error("The timeline should run behind the composer and keep the latest message above it");
     };
     checkClearance();
+    const sample = "Compare src/main.ts with config.json and src/main.ts";
+    typeMessage(sample);
+    await afterPaint();
+    const icons = [...prompt().querySelectorAll("svg use")];
+    if (promptValue() !== sample || prompt().textContent !== sample || icons.length !== 3 ||
+        icons.some(icon => !icon.getBBox().width) || icons[0].getAttribute("href") === icons[1].getAttribute("href"))
+      throw new Error("Inline file icons did not preserve the draft");
+    editorKey("Backspace");
+    await afterPaint();
+    if (promptValue() !== sample.slice(0, -1) || prompt().querySelectorAll("svg use").length !== 2)
+      throw new Error("Editing a filename should update its icon");
+    editorKey("z", { ctrlKey: true });
+    await afterPaint();
+    if (promptValue() !== sample || prompt().querySelectorAll("svg use").length !== 3)
+      throw new Error("Undo did not restore the inline filename");
     typeMessage("A longer draft\\n".repeat(6));
     await afterPaint();
     checkClearance();
@@ -748,13 +778,13 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await checkPaused();
     prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await afterPaint();
-    if (prompt().value !== "Unsent draft" || find('[role="alert"]'))
+    if (promptValue() !== "Unsent draft" || find('[role="alert"]'))
       throw new Error("Enter should preserve the draft while paused");
     await clickTool("Resume thread");
     await waitFor(() => inPanel('button[aria-label="Pause thread"]:enabled') &&
       inPanel('button[aria-label="Open Studio"]:enabled') && inPanel('button[aria-label="Map edits"]:enabled') &&
       inPanel('button[aria-label="Send"]:enabled'));
-    if (prompt().value !== "Unsent draft" || rows().length !== 244)
+    if (promptValue() !== "Unsent draft" || rows().length !== 244)
       throw new Error("Resuming should preserve the draft and history without replaying a turn");
     find('button[aria-label="Close Renamed Game"]').click();
     await waitFor(() => !find(active));
@@ -895,7 +925,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await closeDialog();
     await waitFor(() => prompt()?.checkVisibility());
     if (getComputedStyle(prompt()).fontSize !== "14px" ||
-        (parent ? prompt().form.offsetWidth !== 736 : prompt().form.offsetWidth > activePanel().offsetWidth))
+        (parent ? prompt().closest("form").offsetWidth !== 736 : prompt().closest("form").offsetWidth > activePanel().offsetWidth))
       throw new Error("Expected 14 px prompt text in the default 736 px chat column");
     const checkReviewSettings = () => waitFor(() =>
       inPanel('[aria-label="Permission mode"]')?.textContent.includes("Review only") &&
@@ -904,11 +934,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       const sendFirst = async (message, title, running = false) => {
         typeMessage(message);
         await afterPaint();
-        const newline = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true });
-        prompt().dispatchEvent(newline);
+        editorKey("Enter", { shiftKey: true });
         await afterPaint();
-        if (newline.defaultPrevented || prompt()?.value !== message || prompt().disabled || prompt().readOnly)
-          throw new Error("Shift+Enter did not leave the draft editable");
+        if (promptValue() !== message + "\\n" || !prompt().isContentEditable)
+          throw new Error("Shift+Enter did not insert a newline");
+        editorKey("Backspace");
+        await afterPaint();
         prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         if (running) {
           const allow = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Allow once" && !b.disabled);
@@ -949,7 +980,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
           if (group.open || group.innerText.includes("counter.ts")) throw new Error("The tool group did not fold");
         }
         if (find('[role="alert"]') || log?.querySelectorAll("[data-message]").length !== (running ? 4 : 2) ||
-            !log.textContent.includes(message) || prompt()?.value !== "" || inPanel('[aria-label="Provider and model"]'))
+            !log.textContent.includes(message) || promptValue() !== "" || inPanel('[aria-label="Provider and model"]'))
           throw new Error("First send failed: " + document.body.innerText.slice(0,400));
       };
       await waitFor(()=>inPanel('[aria-label="Provider and model"]')?.innerText.includes("smoke-claude") && effortIs("Medium"));
@@ -974,7 +1005,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await afterPaint();
       const pickerLeft = find('[aria-label="Model picker"]').getBoundingClientRect().left;
       checkGlass(find('[aria-label="Model picker"]'));
-      if (Math.abs(pickerLeft - prompt().form.getBoundingClientRect().left) > 1)
+      if (Math.abs(pickerLeft - prompt().closest("form").getBoundingClientRect().left) > 1)
         throw new Error("The model picker and composer should share a left edge");
       find('[aria-label="Codex"]').click();
       await waitFor(() => find('[aria-label="Codex"][aria-pressed="true"]'));
@@ -1012,11 +1043,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
         bubbles: true, isPrimary: true, clientX: meter.right - 1, clientY: meter.top + meter.height / 2
       }));
       await afterPaint();
-      if (!effortIs("Low") || !prompt().form.innerText.includes("Persistent"))
+      if (!effortIs("Low") || !prompt().closest("form").innerText.includes("Persistent"))
         throw new Error("Hover should preview Persistent while leaving Low selected");
       press(composerEffort(), "End");
       await waitFor(() => effortIs("Persistent"));
-      if (search() || prompt().value) throw new Error("Changing composer effort opened the picker or edited the draft");
+      if (search() || promptValue()) throw new Error("Changing composer effort opened the picker or edited the draft");
       inPanel('[aria-label="Permission mode"]').click();
       const permission = label => find('[aria-label="Permissions"] button[aria-label="' + label + '"]');
       await waitFor(() => permission("Supervised")?.getAttribute("aria-pressed") === "true");
@@ -1032,28 +1063,28 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await sendFirst(firstMessage, "Counter updates");
       const hint = "Test the counter.";
       const useHint = () => inPanel('[aria-label="Use suggested prompt"]');
-      const offered = () => prompt().placeholder === hint && useHint()?.innerText === "Tab";
+      const offered = () => prompt().getAttribute("aria-placeholder") === hint && useHint()?.innerText === "Tab";
       await waitFor(offered);
       typeMessage(" ");
-      await waitFor(() => !useHint() && prompt().placeholder !== hint);
-      if (!press(prompt(), "Tab") || prompt().value !== " ") throw new Error("Tab replaced a draft");
+      await waitFor(() => !useHint() && prompt().getAttribute("aria-placeholder") !== hint);
+      if (!press(prompt(), "Tab") || promptValue() !== " ") throw new Error("Tab replaced a draft");
       typeMessage("");
       await waitFor(offered);
-      if (prompt().value || press(prompt(), "Tab")) throw new Error("Tab did not accept the hint");
-      await waitFor(() => prompt().value === hint && !offered());
+      if (promptValue() || press(prompt(), "Tab")) throw new Error("Tab did not accept the hint");
+      await waitFor(() => promptValue() === hint && !offered());
       typeMessage("My own draft");
       await afterPaint();
-      if (!press(prompt(), "Tab") || prompt().value !== "My own draft" || prompt().readOnly ||
+      if (!press(prompt(), "Tab") || promptValue() !== "My own draft" || !prompt().isContentEditable ||
           inPanel('[role="log"]').textContent.includes(hint))
         throw new Error("The hint was sent or overwrote the draft");
       typeMessage("");
       await waitFor(offered);
       useHint().click();
-      await waitFor(() => prompt().value === hint && document.activeElement === prompt());
+      await waitFor(() => promptValue() === hint && document.activeElement === prompt());
       typeMessage("");
       await waitFor(offered);
       if (press(prompt(), "Escape")) throw new Error("Escape did not dismiss the hint");
-      await waitFor(() => !offered() && !prompt().value);
+      await waitFor(() => !offered() && !promptValue());
       if (!press(prompt(), "Tab")) throw new Error("Dismissed hint captured Tab");
       await waitFor(() => agentCount("running") && agentCount("done this session"));
       await checkMosaic();
@@ -1063,7 +1094,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (!branch?.checkVisibility() || branch.innerText !== "hephaistos/counter-updates")
       throw new Error("Expected a branch from the generated title, got " + branch?.innerText);
     if (inPanel('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
-    if (!parent && prompt().value !== "Unsent draft") throw new Error("Lost the thread draft");
+    if (!parent && promptValue() !== "Unsent draft") throw new Error("Lost the thread draft");
     if(!inPanel('[aria-label="Codex model"]')||!composerEffort())throw new Error("Missing Codex thread controls");
     await checkReviewSettings();
     if (!parent) {
@@ -1146,27 +1177,27 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       projectView("Threads").click();
       await waitFor(() => prompt()?.checkVisibility());
       await afterPaint();
-      const drafts = [...document.querySelectorAll('.mosaic-panel [aria-label="New thread"] textarea')];
-      const idea = drafts.find(field => field.value === "New idea");
-      if (drafts.length !== 2 || !idea?.checkVisibility() || prompt().value !== "Another idea")
+      const drafts = [...document.querySelectorAll('.mosaic-panel [aria-label="New thread"] .thread-composer [role="textbox"]')];
+      const idea = drafts.find(field => promptValue(field) === "New idea");
+      if (drafts.length !== 2 || !idea?.checkVisibility() || promptValue() !== "Another idea")
         throw new Error("Switching project views mixed up the two unsent drafts");
       await hidePanel();
       if (document.querySelectorAll(".mosaic-panel").length !== 3) throw new Error("Hide removed the wrong panels");
       await selectCounter();
-      if (prompt().value !== "Unsent draft") throw new Error("Draft leaked between threads");
+      if (promptValue() !== "Unsent draft") throw new Error("Draft leaked between threads");
       idea.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
       idea.focus();
       await waitFor(() => prompt() === idea);
-      if (prompt().value !== "New idea") throw new Error("Lost the new thread draft");
+      if (promptValue() !== "New idea") throw new Error("Lost the new thread draft");
       find('button[aria-label="Close Renamed Game"]').click();
       await waitFor(() => !find(active));
       [...document.querySelectorAll("main button")].find(button => button.textContent.includes(game)).click();
       await waitFor(() => prompt()?.checkVisibility());
       await afterPaint();
-      if (document.activeElement !== prompt() || prompt().value !== "New idea")
+      if (document.activeElement !== prompt() || promptValue() !== "New idea")
         throw new Error("Reopening a project did not focus its saved draft");
       await selectCounter();
-      if (prompt().value !== "Unsent draft") throw new Error("Reopening lost the conversation draft");
+      if (promptValue() !== "Unsent draft") throw new Error("Reopening lost the conversation draft");
       await openHiddenDraft("Another idea");
       await selectCounter();
     }
