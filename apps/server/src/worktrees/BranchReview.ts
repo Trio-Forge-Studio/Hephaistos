@@ -3,13 +3,18 @@ import { isDeepStrictEqual, promisify } from "node:util";
 
 import type { BranchReview, Project, Thread } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import { snapshot } from "../playtest/Evidence.ts";
 import { problem } from "../threads/Conversation.ts";
 
+class GitStdoutLimit extends Schema.TaggedError<GitStdoutLimit>()("GitStdoutLimit", {}) {}
+
 const execute = promisify(execFile);
-const git = (cwd: string, ...args: string[]) =>
+const gitProblem = () =>
+  problem("Git could not review this branch. Check the checkout and diff size.");
+const runGit = (cwd: string, ...args: string[]) =>
   Effect.tryPromise({
     try: (signal) =>
       execute(
@@ -34,24 +39,54 @@ const git = (cwd: string, ...args: string[]) =>
           ),
         },
       ).then(({ stdout }) => stdout.trimEnd()),
-    catch: () => problem("Git could not review this branch. Check the checkout and diff size."),
+    catch: (cause) =>
+      cause instanceof Error &&
+      "code" in cause &&
+      cause.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" &&
+      cause.message.startsWith("stdout ")
+        ? new GitStdoutLimit()
+        : gitProblem(),
   });
+const git = (cwd: string, ...args: string[]) =>
+  runGit(cwd, ...args).pipe(Effect.catchTag("GitStdoutLimit", gitProblem));
+
+const checkout = Effect.fnUntraced(function* (folder: string) {
+  const options = ["--untracked-files=normal", "--ignore-submodules=none"];
+  const output = yield* runGit(
+    folder,
+    "status",
+    "--porcelain=v2",
+    "--branch",
+    "--no-ahead-behind",
+    ...options,
+  ).pipe(Effect.catchTag("GitStdoutLimit", () => Effect.succeed(null)));
+  if (output === null) {
+    const [branch, commit, status] = yield* Effect.all(
+      [
+        git(folder, "branch", "--show-current"),
+        git(folder, "rev-parse", "HEAD"),
+        git(folder, "status", "--porcelain", ...options),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) return yield* gitProblem();
+    return { branch, commit, dirty: status !== "" };
+  }
+  const commit = /^# branch\.oid ([a-f0-9]{40}|[a-f0-9]{64})$/m.exec(output)?.[1];
+  const name = /^# branch\.head ([^\r\n]+)$/m.exec(output)?.[1];
+  if (!commit || !name) return yield* gitProblem();
+  const branch = name === "(detached)" ? yield* git(folder, "branch", "--show-current") : name;
+  return { branch, commit, dirty: /(?:^|\n)[^#\r\n]/.test(output) };
+});
 
 type Approval = Pick<BranchReview, "threadId" | "commit" | "baseCommit" | "baseBranch">;
 const inspect = Effect.fnUntraced(function* (thread: Thread, project: Project) {
-  const clean = (folder: string) =>
-    git(folder, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none");
-  const [baseBranch, baseCommit, branch, commit, local, edits] = yield* Effect.all(
-    [
-      git(project.folder, "branch", "--show-current"),
-      git(project.folder, "rev-parse", "HEAD"),
-      git(thread.folder, "branch", "--show-current"),
-      git(thread.folder, "rev-parse", "HEAD"),
-      clean(project.folder),
-      clean(thread.folder),
-    ],
-    { concurrency: "unbounded" },
-  );
+  const [
+    { branch: baseBranch, commit: baseCommit, dirty: local },
+    { branch, commit, dirty: edits },
+  ] = yield* Effect.all([checkout(project.folder), checkout(thread.folder)], {
+    concurrency: "unbounded",
+  });
   if (!baseBranch) return yield* problem("Check out a branch in the project folder before review.");
   if (thread.branch !== branch || thread.projectId !== project.id || branch === baseBranch)
     return yield* problem("The thread branch changed. Reopen this thread.");
