@@ -15,6 +15,20 @@ async function highlighted(node: ReactNode) {
   return new Response(stream).text();
 }
 
+it("keeps plain paragraphs intact as a reply grows into formatted text", () => {
+  const render = createReplyRenderer();
+  const stream = (text: string) => renderToStaticMarkup(render(text, true));
+  expect(stream("First")).toBe("<p>First</p>\n");
+  expect(stream("First\n\nCafé ☕")).toBe("<p>First</p>\n<p>Café ☕</p>\n");
+  const start = "First\n\nCafé ☕\n\nUse";
+  expect(stream(start)).toBe("<p>First</p>\n<p>Café ☕</p>\n<p>Use</p>\n");
+  const comparison = start + " A & B";
+  expect(stream(comparison)).toBe("<p>First</p>\n<p>Café ☕</p>\n<p>Use A &amp; B</p>\n");
+  expect(stream(comparison + " **together**")).toBe(
+    "<p>First</p>\n<p>Café ☕</p>\n<p>Use A &amp; B <strong>together</strong></p>\n",
+  );
+});
+
 it("renders split emphasis, a growing fence and later text in the same reply", async () => {
   const render = createReplyRenderer();
   const stream = (text: string) => highlighted(render(text, true));

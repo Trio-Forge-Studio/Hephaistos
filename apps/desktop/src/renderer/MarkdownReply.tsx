@@ -239,6 +239,17 @@ const components: Partial<Components> = {
 };
 
 function blocks(html: string, offset: number) {
+  const paragraph = /^<p>([^<&\0\r]+)<\/p>\n$/.exec(html);
+  if (paragraph) {
+    return [
+      <Fragment key={offset}>
+        <p>{paragraph[1]}</p>
+      </Fragment>,
+      <Fragment key={offset + html.length - 1}>
+        <>{"\n"}</>
+      </Fragment>,
+    ];
+  }
   const tree = sanitize(fromHtml(html, { fragment: true }), {
     tagNames,
     attributes: {
