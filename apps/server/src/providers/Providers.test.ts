@@ -49,17 +49,17 @@ it("reads each model's advertised order, default and pagination without inventin
     nextCursor: "more",
     data: [
       entry("astra", [...levels, "auto", "unknown", "low"], "max"),
-      entry("sol", levels.slice(0, -1), "persistent"),
+      { ...entry("sol", levels.slice(0, -1), "persistent"), isDefault: true },
       { id: "other", displayName: "Other" },
     ],
   });
   assert.strictEqual(result?.nextCursor, "more");
   assert.deepStrictEqual(
-    result?.models.map((m) => [m.id, m.efforts, m.defaultEffort]),
+    result?.models.map((m) => [m.id, m.efforts, m.defaultEffort, m.default]),
     [
-      ["astra", levels, "max"],
-      ["sol", levels.slice(0, -1), "medium"],
-      ["other", [], undefined],
+      ["astra", levels, "max", false],
+      ["sol", levels.slice(0, -1), "medium", true],
+      ["other", [], undefined, false],
     ],
   );
 });
