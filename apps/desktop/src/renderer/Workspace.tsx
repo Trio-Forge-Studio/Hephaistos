@@ -417,10 +417,6 @@ function NewThread({
                 })
               }
             />
-            <div className="flex items-center gap-1 px-1 text-xs text-muted">
-              <GitBranch size={14} />
-              New Git worktree
-            </div>
             {AsyncResult.isFailure(request) && !request.waiting ? (
               <p role="alert" className="px-3 text-danger wrap-anywhere">
                 {describe(request.cause)}
