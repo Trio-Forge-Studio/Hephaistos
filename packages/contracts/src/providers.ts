@@ -6,7 +6,17 @@ export type Provider = typeof Provider.Type;
 export const ModelId = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._:/+[\]-]{0,127}$/),
 );
-export const ReasoningEffort = Schema.Literals(["low", "medium", "high"]);
+export const ReasoningEffort = Schema.Literals([
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+  "persistent",
+]);
 export type ReasoningEffort = typeof ReasoningEffort.Type;
 export const TextModel = Schema.Struct({
   provider: Provider,
@@ -18,8 +28,22 @@ export const Model = Schema.Struct({
   id: ModelId,
   name: Schema.String,
   fast: Schema.optional(Schema.Boolean),
+  autoMode: Schema.optional(Schema.Boolean),
+  efforts: Schema.optional(Schema.Array(ReasoningEffort)),
+  defaultEffort: Schema.optional(ReasoningEffort),
 });
 export type Model = typeof Model.Type;
+export function modelEffort(
+  model: Pick<Model, "efforts" | "defaultEffort"> | undefined,
+  requested?: ReasoningEffort,
+) {
+  const levels = model?.efforts;
+  if (!levels?.length) return undefined;
+  if (requested && levels.includes(requested)) return requested;
+  if (model?.defaultEffort && levels.includes(model.defaultEffort)) return model.defaultEffort;
+  return levels.includes("medium") ? "medium" : levels[0];
+}
+
 export const ModelAccess = Schema.Struct({
   enabled: Schema.Boolean,
   hidden: Schema.Array(ModelId),

@@ -1,72 +1,87 @@
 import { Popover } from "@base-ui/react/popover";
-import type { Model, PermissionMode, Provider, TurnOptions } from "@hephaistos/contracts";
-import { ChevronUp, Eye, Lock, Zap } from "lucide-react";
-import type { RefObject } from "react";
+import {
+  modelEffort,
+  type Model,
+  PermissionMode,
+  type Provider,
+  type TurnOptions,
+} from "@hephaistos/contracts";
+import { ChevronUp, Zap } from "lucide-react";
+import { useRef, useState, type RefObject } from "react";
 import { EffortMeter, EffortSlider, type Effort } from "./Effort.tsx";
 import { ModelPopover, type ModelCatalogs } from "./ModelPopover.tsx";
+import { modes } from "./permissionModes.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { useProviderNames } from "./providers.ts";
 
-const modes = [
-  { value: "ask", label: "Ask first" },
-  { value: "review", label: "Review only" },
-] satisfies { value: PermissionMode; label: string }[];
-
 function Permissions({
   mode,
+  autoMode,
   onChange,
   disabled = false,
 }: {
   mode: PermissionMode;
+  autoMode: boolean | undefined;
   onChange: (value: PermissionMode) => void;
   disabled?: boolean;
 }) {
+  const [preview, setPreview] = useState<PermissionMode>();
+  const active = useRef<HTMLButtonElement>(null);
+  const selected = modes[mode];
+  const describe = (value: PermissionMode) =>
+    value === "auto" && autoMode === false
+      ? "This model runs supervised because it does not support Auto."
+      : modes[value].description;
+  const shown = modes[preview ?? mode];
   return (
-    <Popover.Root>
+    <Popover.Root onOpenChange={() => setPreview(undefined)}>
       <Popover.Trigger
         className="permission-trigger"
         disabled={disabled}
         aria-label="Permission mode"
-        title="Permission mode"
+        title={selected.label}
+        aria-description={describe(mode)}
       >
-        {mode === "ask" ? <Lock size={16} /> : <Eye size={16} />}
-        <span>{modes.find((item) => item.value === mode)?.label}</span>
+        <selected.icon size={16} />
+        <span>{selected.label}</span>
         <ChevronUp size={13} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" sideOffset={6} className="z-50">
-          <Popover.Popup className="model-bubble dropdown-glass" aria-label="Permissions">
-            <strong>Permissions</strong>
-            <div
-              className="permission-switch"
-              onPointerMove={(event) => {
-                if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                const { left, width } = event.currentTarget.getBoundingClientRect();
-                onChange(event.clientX < left + width / 2 ? "ask" : "review");
-              }}
-              onPointerDown={(event) => {
-                if (event.button !== 0) return;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                const { left, width } = event.currentTarget.getBoundingClientRect();
-                onChange(event.clientX < left + width / 2 ? "ask" : "review");
-              }}
-            >
-              {modes.map(({ label, value }) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-pressed={mode === value}
-                  onClick={() => onChange(value)}
-                >
-                  {label}
-                </button>
-              ))}
+          <Popover.Popup
+            initialFocus={active}
+            className="model-bubble dropdown-glass"
+            aria-label="Permissions"
+          >
+            <strong className="text-panel-muted">Permissions</strong>
+            <div className="permission-switch" onPointerLeave={() => setPreview(undefined)}>
+              {PermissionMode.literals.map((value) => {
+                const { icon: Icon, label } = modes[value];
+                return (
+                  <button
+                    type="button"
+                    key={value}
+                    ref={mode === value ? active : undefined}
+                    aria-label={label}
+                    aria-description={describe(value)}
+                    aria-pressed={mode === value}
+                    onPointerEnter={() => setPreview(value)}
+                    onFocus={() => setPreview(value)}
+                    onBlur={() => setPreview(undefined)}
+                    onClick={() => {
+                      setPreview(value);
+                      onChange(value);
+                    }}
+                  >
+                    <Icon size={16} />
+                  </button>
+                );
+              })}
             </div>
-            <p className="mt-2 text-xs text-panel-muted">
-              {mode === "ask"
-                ? "Ask before editing files, running commands or using Studio tools."
-                : "Inspect code and read memory. Edits, commands and Studio tools are blocked."}
-            </p>
+            <div className="permission-preview mt-2 min-h-14" aria-live="polite">
+              <strong>{shown.label}</strong>
+              <p className="mt-0.5 text-xs text-panel-muted">{describe(preview ?? mode)}</p>
+            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -98,20 +113,25 @@ export function ModelPicker({
   configure,
 }: Props) {
   const names = useProviderNames();
-  const { model, mode, fast, effort = "auto" } = settings;
+  const { model, mode, fast, effort } = settings;
   const name = selected?.name ?? (model ? model + " · Unavailable" : names[provider]);
-  function choose(id: Provider, key: string, next: Effort = effort) {
+  function choose(id: Provider, key: string, next?: Effort) {
+    const level = modelEffort(
+      catalogs[id].models.find((item) => item.id === key),
+      next ?? (id === provider && key === model ? effort : undefined),
+    );
     configure(id, {
       mode,
       model: key,
       fast: fast && id === provider && key === model,
-      ...(next === "auto" ? {} : { effort: next }),
+      ...(level && { effort: level }),
     });
   }
   const setEffort = (value: Effort) => choose(provider, model, value);
   const permissions = (
     <Permissions
       mode={mode}
+      autoMode={selected?.autoMode}
       disabled={disabled}
       onChange={(next) => configure(provider, { ...settings, mode: next })}
     />
@@ -131,13 +151,15 @@ export function ModelPicker({
           effort,
           footer: (
             <>
-              <div className="model-effort">
-                <div className="mb-1.5 flex h-4 items-center gap-1.5">
-                  <ProviderMark id={provider} size={14} />
-                  <span className="truncate">{name}</span>
+              {effort && (selected?.efforts?.length ?? 0) > 1 && (
+                <div className="model-effort">
+                  <div className="mb-1.5 flex h-4 items-center gap-1.5">
+                    <ProviderMark id={provider} size={14} />
+                    <span className="truncate">{name}</span>
+                  </div>
+                  <EffortSlider model={selected} value={effort} onChange={setEffort} />
                 </div>
-                <EffortSlider value={effort} onChange={setEffort} />
-              </div>
+              )}
               <div className="model-tools">
                 <button
                   type="button"
@@ -162,7 +184,9 @@ export function ModelPicker({
             <span className="truncate">{name}</span>
           </Popover.Trigger>
           <EffortMeter
+            key={provider + ":" + model}
             label="Composer effort"
+            model={selected}
             value={effort}
             onChange={setEffort}
             compact

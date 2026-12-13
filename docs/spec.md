@@ -2,7 +2,7 @@
 
 **M1 is complete.** Claude Code and Codex can work on one game in parallel. Each thread has a worktree, an on-demand Studio session, review permissions and usage totals. Both agents share project memory. The remaining M0 check needs a human to approve an upload to a real staging place.
 
-The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. The hub asks for permission before an edit, shell command or MCP tool call.
+The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. By default the hub asks for permission before an edit, shell command or MCP tool call.
 
 Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
@@ -89,7 +89,7 @@ Arithmetic and RBX to USD work offline. For other currencies the server requests
 
 Each project tab counts agents that are running, waiting for permission, or done. Each thread counts once, including subagents. A successful turn counts as done until the next turn starts or the server restarts. Failed and stopped turns leave the counts.
 
-A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. **Auto** lets the provider choose the effort.
+A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. Each model offers its own effort levels. The picker starts at the reported default, then Medium or the first available level if the provider supplies no default. Models without a choice of levels have no effort control.
 
 The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
 
@@ -130,7 +130,7 @@ Open **Settings > Projects** to change a project's display name or icon. Renamin
 
 New projects have no thread history artwork. In **Settings > Projects**, click **Choose artwork** to pick Sky castle, Alpine lake, or a PNG, JPEG, or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. Turn off **Show thread history artwork** to hide the image without losing the selection. Choose **None** to clear the selection.
 
-Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows an effort picker beside the model. **Auto** lets the provider choose the effort. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
+Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows its available effort levels. The same choices apply to provider defaults and title settings. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
 
 The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on Windows.
 
@@ -143,7 +143,12 @@ Each agent sits behind one adapter with these operations: start a thread, send a
 | Claude Code | `@anthropic-ai/claude-agent-sdk`  | Runs the Claude Code binary. Loads skills, memory and MCP servers like Claude Code.                                                                                                      |
 | Codex       | Pinned `@openai/codex` app-server | Uses stdio. The server exposes dynamic tools through the thread’s MCP gateway. The adapter disables Codex plugins and checks that no other MCP server is active before sending a prompt. |
 
-- **Permissions.** Ask first is the default. Approvals belong to a single turn and expire when it stops. Review only denies edits, shell approval requests, builds, Studio tools, memory writes and publish requests. The gateway also rejects these tools for a review credential. Reviewers can inspect code and request memory reads. Change modes between turns. These controls govern agent tools and approvals. The hub still runs on the host.
+- **Permissions.** Hover over a permission icon or focus it to preview the mode. Click or press Enter to select it between turns. Approvals expire when the turn stops.
+  - **Supervised** is the default. The hub asks before file edits, commands that need approval, and Hephaistos tool calls.
+  - **Auto-accept edits** allows worktree edits. Commands and tools still require approval. If Codex can only open a read-only sandbox, the hub asks before edits too.
+  - **Auto** uses Claude's classifier or the Codex automatic reviewer. The hub asks when automatic review is unavailable. Codex still asks before Hephaistos tool calls.
+  - **Full access** allows commands, edits, and tools without routine prompts. Commands can affect files outside the worktree. Publishing still requires human approval.
+  - **Review only** lets agents inspect code and request memory reads. It blocks edits, shell approval requests, builds, Studio tools, memory writes, and publish requests. The gateway also rejects these tools for a review credential.
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
 
@@ -157,7 +162,7 @@ Call `orchestrator_capabilities` to discover available provider and model IDs. T
 
 Use `thread_launch` for independent work and `delegate_task` for a subagent. Both take `provider`, `model` and `task`. Each starts a new conversation in a separate Git worktree at the project repository's current commit. Include the context the recipient needs in the task. Uncommitted edits and the caller's conversation stay in the original thread.
 
-Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `message`. An idle recipient starts a new turn. A busy recipient handles messages in order after its current turn. Each turn uses the recipient's own session and permissions. Open a thread with a pause icon to answer its permission request.
+Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `message`. An idle recipient starts a new turn. A busy recipient handles messages in order after its current turn. Each turn uses the recipient's own session and last saved permissions. A message to a thread with Full access can run commands and edit files without another prompt. Open a thread with a pause icon to answer its permission request.
 
 The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. The hub never replays queued messages on restart.
 

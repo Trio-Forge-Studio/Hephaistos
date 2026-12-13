@@ -1,29 +1,19 @@
 import { Popover } from "@base-ui/react/popover";
-import type { TextModel } from "@hephaistos/contracts";
+import { modelEffort, type Provider, type TextModel } from "@hephaistos/contracts";
 import { ChevronDown, Gauge } from "lucide-react";
-import { efforts } from "./Effort.tsx";
+import { effortItems } from "./Effort.tsx";
 import { ModelPopover } from "./ModelPopover.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { ids, useProviderNames } from "./providers.ts";
 import { Select } from "./ui/select.tsx";
 import { useModelCatalog } from "./useModelCatalog.ts";
 
-const effortItems = efforts.map(({ value, label }) => ({
-  value,
-  label: (
-    <span className="flex items-center gap-1.5" title="Reasoning effort">
-      <Gauge size={15} />
-      {label}
-    </span>
-  ),
-}));
-
 export function ModelSetting({
   scope,
   value,
   onChange,
 }: {
-  scope: "text" | "project" | "claude";
+  scope: "text" | "project" | Provider;
   value: TextModel | undefined;
   onChange: (choice: TextModel | undefined) => void;
 }) {
@@ -33,7 +23,7 @@ export function ModelSetting({
   };
   const names = useProviderNames();
   const providers = ids.filter((id) =>
-    scope === "claude" ? id === "claude" : catalogs[id].preference.enabled,
+    scope === "project" || scope === "text" ? catalogs[id].preference.enabled : id === scope,
   );
   const label = scope === "text" ? "Text model" : "Default model";
   const resetLabel = scope === "text" ? "Automatic" : "Provider default";
@@ -43,6 +33,17 @@ export function ModelSetting({
     ? catalogs[provider].models.find((item) => item.id === value?.model)
     : undefined;
   const name = value ? (selected?.name ?? value.model + " · Unavailable") : resetLabel;
+  const selectedEffort = modelEffort(selected, value?.effort);
+  const items = effortItems(selected).map((item) => ({
+    value: item.value,
+    label: (
+      <span className="flex items-center gap-1.5" title="Reasoning effort">
+        <Gauge size={15} />
+        {item.label}
+      </span>
+    ),
+  }));
+
   const title = value ? names[provider] + " · " + name : name;
 
   return (
@@ -53,7 +54,13 @@ export function ModelSetting({
         provider={provider}
         model={value?.model ?? ""}
         controls={{ kind: "settings", resetLabel, reset: () => onChange(undefined) }}
-        onChoose={(id, model) => onChange({ ...value, provider: id, model })}
+        onChoose={(id, model) => {
+          const effort = modelEffort(
+            catalogs[id].models.find((item) => item.id === model),
+            id === provider && model === value?.model ? value.effort : undefined,
+          );
+          onChange({ provider: id, model, ...(effort && { effort }) });
+        }}
       >
         <Popover.Trigger
           aria-label={label}
@@ -71,16 +78,16 @@ export function ModelSetting({
           New threads will use the provider default.
         </p>
       )}
-      {value && selected && (
+      {value && selectedEffort && items.length > 1 && (
         <Select
           label={label + " effort"}
-          value={value.effort ?? "auto"}
-          items={effortItems}
+          value={selectedEffort}
+          items={items}
           onValueChange={(effort) =>
             onChange({
               provider,
               model: value.model,
-              ...(effort === "auto" ? {} : { effort }),
+              effort,
             })
           }
         />

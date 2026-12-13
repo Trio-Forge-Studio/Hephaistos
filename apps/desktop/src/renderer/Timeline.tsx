@@ -25,6 +25,7 @@ import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
+import { modes } from "./permissionModes.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
   describeActivity,
@@ -367,9 +368,7 @@ export function Timeline({
           <div className="thread-reply">
             <p>What should we work on?</p>
             <p className="text-xs text-muted">
-              {mode === "review"
-                ? "Review only · Edits and elevated commands are blocked."
-                : "Changes stay in this thread’s worktree."}
+              {modes[mode].label} · {modes[mode].description}
             </p>
           </div>
         )}

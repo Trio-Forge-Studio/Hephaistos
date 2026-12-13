@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
+import type { PermissionMode } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type AgentInput, output, validGateway } from "./Agent.ts";
@@ -60,6 +61,24 @@ async function gateway(input: AgentInput, signal: AbortSignal, method: string, p
   return record(decode(await response.text()).result);
 }
 
+const supervised = {
+  approvalPolicy: "untrusted",
+  approvalsReviewer: "user",
+  sandbox: "read-only",
+} as const;
+const policies = {
+  ask: supervised,
+  review: supervised,
+  acceptEdits: { ...supervised, sandbox: "workspace-write" },
+  auto: { ...supervised, approvalsReviewer: "auto_review" },
+  full: { approvalPolicy: "never", approvalsReviewer: "user", sandbox: "danger-full-access" },
+} as const satisfies Record<PermissionMode, unknown>;
+const sandboxTypes = {
+  "read-only": "readOnly",
+  "workspace-write": "workspaceWrite",
+  "danger-full-access": "dangerFullAccess",
+};
+
 export async function exchange(
   input: AgentInput,
   signal: AbortSignal,
@@ -70,12 +89,34 @@ export async function exchange(
   const catalog = tools((await gateway(input, signal, "tools/list")).tools);
   const { clean, text, flush } = output(input, [process.env.OPENAI_API_KEY]);
   const streamed = new Set<string>();
+  const full = input.mode === "full";
+  let policy = policies[input.mode ?? "ask"];
   let threadId: string | undefined;
   let turnId: string | undefined;
   const usage = { input: 0, cached: 0, written: 0, output: 0 };
   let lastTotal = 0;
   const changes = new Map<string, string>();
   const emit = input.onEvent;
+  let servers: string[] = [];
+  function openSession() {
+    send({
+      id: 2,
+      method: input.sessionId ? "thread/resume" : "thread/start",
+      params: {
+        cwd: input.folder,
+        config: Object.fromEntries(
+          servers.map((name) => ["mcp_servers." + name + ".enabled", false]),
+        ),
+        model: input.model,
+        ...policy,
+        developerInstructions:
+          "Read AGENTS.md. Use the provided build and studio tools to verify game changes. Request staging publication only when explicitly asked.",
+        ...(input.sessionId
+          ? { threadId: input.sessionId }
+          : { dynamicTools: catalog.map((tool) => ({ ...tool, type: "function" })) }),
+      },
+    });
+  }
   send({
     id: 1,
     method: "initialize",
@@ -90,6 +131,11 @@ export async function exchange(
     const p = record(params);
     const response = record(result);
     if (!method) {
+      if (error && id === 2 && policy === policies.auto) {
+        policy = supervised;
+        openSession();
+        continue;
+      }
       if (error)
         throw failure(
           id === 2
@@ -100,26 +146,8 @@ export async function exchange(
         send({ method: "initialized" });
         send({ id: 4, method: "config/read", params: { cwd: input.folder } });
       } else if (id === 4) {
-        const servers = Object.keys(record(record(response.config).mcp_servers));
-        send({
-          id: 2,
-          method: input.sessionId ? "thread/resume" : "thread/start",
-          params: {
-            cwd: input.folder,
-            config: Object.fromEntries(
-              servers.map((name) => ["mcp_servers." + name + ".enabled", false]),
-            ),
-            model: input.model,
-            approvalPolicy: "untrusted",
-            approvalsReviewer: "user",
-            sandbox: "read-only",
-            developerInstructions:
-              "Read AGENTS.md. Use the provided build and studio tools to verify game changes. Request staging publication only when explicitly asked.",
-            ...(input.sessionId
-              ? { threadId: input.sessionId }
-              : { dynamicTools: catalog.map((tool) => ({ ...tool, type: "function" })) }),
-          },
-        });
+        servers = Object.keys(record(record(response.config).mcp_servers));
+        openSession();
       } else if (id === 2) {
         const session = record(response.thread).id;
         if (
@@ -128,11 +156,12 @@ export async function exchange(
           (input.sessionId && session !== input.sessionId)
         )
           throw failure("Codex returned an unexpected session.");
-        if (
-          response.approvalPolicy !== "untrusted" ||
-          response.approvalsReviewer !== "user" ||
-          record(response.sandbox).type !== "readOnly"
-        )
+        const sandbox = record(response.sandbox).type;
+        const applied = (expected: typeof policy) =>
+          response.approvalPolicy === expected.approvalPolicy &&
+          response.approvalsReviewer === expected.approvalsReviewer &&
+          sandbox === sandboxTypes[expected.sandbox];
+        if (!applied(policy) && (full || !applied(supervised)))
           throw failure("Codex did not apply the requested permissions.");
         threadId = session;
         send({ id: 5, method: "mcpServerStatus/list", params: { threadId } });
@@ -178,10 +207,11 @@ export async function exchange(
         const allowed =
           typeof name === "string" &&
           catalog.some((t) => t.name === name) &&
-          (await input.ask(
-            { tool: name, description: clean(JSON.stringify(p.arguments ?? {}, null, 2)) },
-            signal,
-          ));
+          (full ||
+            (await input.ask(
+              { tool: name, description: clean(JSON.stringify(p.arguments ?? {}, null, 2)) },
+              signal,
+            )));
         signal.throwIfAborted();
         if (!allowed) {
           send({
@@ -226,10 +256,12 @@ export async function exchange(
         const allow =
           typeof description === "string" &&
           !!description &&
-          (await input.ask(
-            { tool: command ? "Run command" : "Apply changes", description: clean(description) },
-            signal,
-          ));
+          input.mode !== "review" &&
+          (full ||
+            (await input.ask(
+              { tool: command ? "Run command" : "Apply changes", description: clean(description) },
+              signal,
+            )));
         signal.throwIfAborted();
         send({ id, result: { decision: allow ? "accept" : "decline" } });
       } else send({ id, error: { code: -32601, message: "Unsupported permission request" } });

@@ -1,5 +1,6 @@
 import {
   availableModels,
+  modelEffort,
   Model,
   ModelAccess,
   ModelId,
@@ -58,9 +59,10 @@ export function availableTextModel(settings: ProviderSettings) {
   const choice = settings.textModel;
   if (!choice) return undefined;
   const pref = settings[choice.provider];
-  return pref.enabled && visibleModels(pref).some(({ id }) => id === choice.model)
-    ? choice
-    : undefined;
+  const model = visibleModels(pref).find(({ id }) => id === choice.model);
+  if (!pref.enabled || !model) return undefined;
+  const effort = modelEffort(model, choice.effort);
+  return { provider: choice.provider, model: choice.model, ...(effort && { effort }) };
 }
 
 export function threadModel(
@@ -69,12 +71,19 @@ export function threadModel(
   initial: TurnOptions | undefined,
   chosen: TurnOptions,
 ) {
-  if (chosen.model !== undefined) return { model: chosen.model, effort: chosen.effort };
-  if (initial?.model && options.some((m) => m.id === initial.model))
-    return { model: initial.model, effort: chosen.effort ?? initial.effort };
-  if (options.some((m) => m.id === pref.preferred))
-    return { model: pref.preferred, effort: chosen.effort ?? pref.preferredEffort };
-  return { model: "", effort: chosen.effort };
+  const project = options.find((m) => m.id === initial?.model);
+  const preferred = options.find((m) => m.id === pref.preferred);
+  const model = chosen.model ?? project?.id ?? preferred?.id ?? "";
+  const requested =
+    chosen.effort ??
+    (chosen.model !== undefined ? undefined : project ? initial?.effort : pref.preferredEffort);
+  return {
+    model,
+    effort: modelEffort(
+      options.find((m) => m.id === model),
+      requested,
+    ),
+  };
 }
 
 export function visibility(pref: Preference, ids: readonly string[], visible: boolean) {

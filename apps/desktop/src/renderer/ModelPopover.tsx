@@ -15,7 +15,7 @@ type Controls =
   | {
       kind: "composer";
       anchor: RefObject<HTMLDivElement | null>;
-      effort: Effort;
+      effort: Effort | undefined;
       footer: ReactNode;
     }
   | { kind: "settings"; resetLabel: string; reset: () => void };
@@ -70,6 +70,7 @@ export function ModelPopover({
       return options.map((item) => ({
         id: item.id,
         name: item.name,
+        model: item,
         provider: id,
         favorite: !!preference.favorites?.includes(item.id),
       }));
@@ -249,7 +250,8 @@ export function ModelPopover({
                       {!disabledChoice && controls.kind === "composer" && (
                         <EffortMeter
                           label={item.name + " effort"}
-                          value={controls.effort}
+                          model={item.model}
+                          value={active ? controls.effort : undefined}
                           onChange={(value) => choose(item.provider, item.id, value)}
                         />
                       )}

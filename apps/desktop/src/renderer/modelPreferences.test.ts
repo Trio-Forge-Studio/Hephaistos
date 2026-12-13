@@ -17,7 +17,11 @@ import {
 
 const pref = {
   ...defaults,
-  models: ["a", "b", "c", "d"].map((id) => ({ id, name: id })),
+  models: ["a", "b", "c", "d"].map((id) => ({
+    id,
+    name: id,
+    efforts: ["low", "medium", "high"] as const,
+  })),
   preferred: "a",
 };
 const visible = (p: Preference) =>
@@ -40,7 +44,7 @@ it("keeps the text model separate from provider defaults and ignores unavailable
   const textModel = { provider: "claude", model: "custom", effort: "low" } as const;
   const claude = { ...defaults, custom: ["custom"] };
   const selected = { ...settings, claude, textModel };
-  expect(availableTextModel(selected)).toEqual(textModel);
+  expect(availableTextModel(selected)).toEqual({ provider: "claude", model: "custom" });
   expect(
     availableTextModel({ ...selected, claude: { ...claude, enabled: false } }),
   ).toBeUndefined();
@@ -107,7 +111,7 @@ it("keeps effort with its model when overriding or falling back to provider defa
   expect(threadModel(models, provider, project, {})).toEqual({ model: "b", effort: "high" });
   expect(threadModel(models, provider, project, { model: "b" })).toEqual({
     model: "b",
-    effort: undefined,
+    effort: "medium",
   });
   expect(threadModel(models, provider, project, { model: "" }).model).toBe("");
   expect(threadModel(models, provider, project, { model: "missing" }).model).toBe("missing");
@@ -115,6 +119,35 @@ it("keeps effort with its model when overriding or falling back to provider defa
     model: "a",
     effort: "low",
   });
-  expect(threadModel(models, provider, { model: "a" }, {}).effort).toBeUndefined();
+  expect(threadModel(models, provider, { model: "a" }, {}).effort).toBe("medium");
   expect(threadModel([], provider, project, {})).toEqual({ model: "", effort: undefined });
+});
+
+it("preserves supported effort, replaces stale effort and omits unsupported levels", () => {
+  const astra = {
+    id: "astra",
+    name: "Astra",
+    efforts: ["low", "high", "persistent"],
+    defaultEffort: "high",
+  } as const;
+  const sol = {
+    id: "sol",
+    name: "Sol",
+    efforts: ["medium", "ultra"],
+    defaultEffort: "ultra",
+  } as const;
+  const codex = { ...defaults, models: [astra, sol], custom: ["custom"] };
+  const saved = { provider: "codex", model: "astra", effort: "persistent" } as const;
+  const models = visibleModels(codex);
+  expect(threadModel(models, codex, undefined, saved).effort).toBe("persistent");
+  expect(threadModel(models, codex, { ...saved, model: "sol" }, {}).effort).toBe("ultra");
+  expect(
+    threadModel(models, codex, undefined, { ...saved, model: "custom" }).effort,
+  ).toBeUndefined();
+  expect(
+    availableTextModel({ claude: defaults, codex, textModel: { ...saved, model: "sol" } })?.effort,
+  ).toBe("ultra");
+  expect(
+    Schema.decodeSync(ProviderSettings)({ claude: defaults, codex, textModel: saved }).textModel,
+  ).toEqual(saved);
 });

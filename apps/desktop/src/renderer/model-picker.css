@@ -139,8 +139,10 @@
   margin-top: 10px;
   border-radius: 9px;
   background: var(--soft);
-  touch-action: none;
   user-select: none;
+  & button:is(:hover, :focus-visible) {
+    background: var(--over);
+  }
   & button {
     flex: 1;
     height: 29px;
@@ -249,6 +251,7 @@
     color: var(--subtle);
   }
   & .model-favorite {
+    grid-column: -2;
     width: 24px;
     height: 24px;
     margin-left: 3px;
@@ -335,6 +338,13 @@
   margin: 3px var(--inset) 0;
   height: 20px;
 }
+.effort-slider[data-long="true"] {
+  margin-inline: 13px;
+  & .effort-labels button {
+    font-size: min(0.75rem, 11px);
+    padding-inline: 0;
+  }
+}
 .effort-labels button {
   position: absolute;
   transform: translateX(-50%);
@@ -386,7 +396,7 @@
     max-width: max(16px, 100cqi - 288px);
   }
 }
-@container (max-width:355px) {
+@container (max-width:390px) {
   .permission-trigger span {
     display: none;
   }

@@ -1,5 +1,5 @@
-import type { CanUseTool, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ReasoningEffort } from "@hephaistos/contracts";
+import type { CanUseTool, Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { PermissionMode, ReasoningEffort } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -24,6 +24,24 @@ const credentials = () => [
   process.env.CLAUDE_CODE_OAUTH_TOKEN,
 ];
 
+const supportsEffort = Schema.is(Schema.Literals(["low", "medium", "high", "xhigh", "max"]));
+const reasoning = (effort?: ReasoningEffort) => (supportsEffort(effort) ? { effort } : {});
+
+const supervised = {
+  permissionMode: "default",
+  ask: ["Bash", "Write", "Edit", "mcp__hephaistos__*"],
+} as const;
+const policies = {
+  ask: supervised,
+  review: supervised,
+  acceptEdits: { permissionMode: "acceptEdits", ask: ["Bash", "mcp__hephaistos__*"] },
+  auto: { permissionMode: "auto", ask: [] },
+  full: { permissionMode: "bypassPermissions", ask: [] },
+} satisfies Record<
+  PermissionMode,
+  { permissionMode: Options["permissionMode"]; ask: readonly string[] }
+>;
+
 export const generateTitle = (
   cwd: string,
   project: string,
@@ -44,7 +62,7 @@ export const generateTitle = (
           env: claudeEnvironment(),
           abortController,
           model,
-          ...(effort && { effort }),
+          ...reasoning(effort),
           maxTurns: 1,
           persistSession: false,
           permissionMode: "dontAsk",
@@ -221,6 +239,7 @@ export const run = (input: AgentInput) =>
       const abortController = new AbortController();
       const cancel = () => abortController.abort();
       signal.addEventListener("abort", cancel, { once: true });
+      const { permissionMode, ask } = policies[input.mode ?? "ask"];
       const consume = events(input.onEvent, streamOutput);
       try {
         const stream = query({
@@ -232,15 +251,20 @@ export const run = (input: AgentInput) =>
             ...(input.sessionId === undefined ? {} : { resume: input.sessionId }),
             abortController,
             includePartialMessages: true,
-            ...(input.effort ? { effort: input.effort } : {}),
-            permissionMode: "default",
-            canUseTool: permissions(input, abortController.signal, clean),
+            ...reasoning(input.effort),
+            permissionMode,
+            ...(permissionMode === "bypassPermissions"
+              ? { allowDangerouslySkipPermissions: true }
+              : {
+                  canUseTool: permissions(input, abortController.signal, clean),
+                  askWhenAutoModeCannotCheck: permissionMode === "auto",
+                }),
             settingSources: [],
             settings: {
               ...(input.fast !== undefined ? { fastMode: input.fast } : {}),
               disableClaudeAiConnectors: true,
               disableAllHooks: true,
-              permissions: { ask: ["Bash", "Write", "Edit", "mcp__hephaistos__*"] },
+              ...(ask.length && { permissions: { ask: [...ask] } }),
             },
             systemPrompt: {
               type: "preset",

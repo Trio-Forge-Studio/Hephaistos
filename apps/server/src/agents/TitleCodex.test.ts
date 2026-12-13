@@ -62,10 +62,12 @@ it("uses the chosen text model for the Codex title process", async () => {
     finish(null, "New title");
     return { stdin: new PassThrough() };
   });
-  await Effect.runPromise(generateTitle("home", "Game", "Change score", "custom-codex", "low"));
+  await Effect.runPromise(
+    generateTitle("home", "Game", "Change score", "custom-codex", "persistent"),
+  );
   const args = execFile.mock.calls[0]![1];
   expect(args[args.indexOf("--model") + 1]).toBe("custom-codex");
-  expect(args.join(" ")).toContain('-c model_reasoning_effort="low"');
+  expect(args.join(" ")).toContain('-c model_reasoning_effort="persistent"');
 });
 
 it("discards failed output and CLI diagnostics", async () => {

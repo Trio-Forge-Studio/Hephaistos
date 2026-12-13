@@ -385,3 +385,57 @@ it("gives a Claude reviewer read access to memory and assets and refuses mutatio
   expect(params.prompt).not.toContain("User request:");
   expect(params.prompt).toContain("Inspect the score.");
 });
+
+for (const resume of [false, true]) {
+  it.each([
+    ["acceptEdits", "acceptEdits"],
+    ["full", "bypassPermissions"],
+    ["auto", "auto"],
+  ] as const)(
+    `${resume ? "resume" : "start"} applies %s on Claude turns`,
+    async (mode, permissionMode) => {
+      const { input, start } = fixture(async function* (options) {
+        const request = { signal: input.signal, requestId: "a", toolUseID: "a" };
+        if (mode === "full") expect(options.canUseTool).toBeUndefined();
+        else {
+          const decide = (tool: string) => options.canUseTool?.(tool, { command: "run" }, request);
+          expect((await decide("Bash"))?.behavior).toBe("deny");
+          expect((await decide("mcp__other__build"))?.behavior).toBe("deny");
+        }
+
+        yield result;
+      });
+      const ask = vi.fn(async () => false);
+      await Effect.runPromise(
+        run({ ...input, ask, mode, effort: "max", ...(resume && { sessionId: "session" }) }),
+      );
+      const options = start.mock.calls[0]![0].options;
+      expect(options).toMatchObject({
+        permissionMode,
+        effort: "max",
+        strictMcpConfig: true,
+      });
+      expect(!!options.allowDangerouslySkipPermissions).toBe(mode === "full");
+      expect(!!options.askWhenAutoModeCannotCheck).toBe(mode === "auto");
+      expect(options.resume).toBe(resume ? "session" : undefined);
+      expect(
+        typeof options.settings === "object" ? options.settings.permissions?.ask : undefined,
+      ).toEqual(mode === "acceptEdits" ? ["Bash", "mcp__hephaistos__*"] : undefined);
+      expect(ask).toHaveBeenCalledTimes(mode === "full" ? 0 : 1);
+    },
+  );
+}
+
+it("filters Codex-only effort on Claude turns and title requests", async () => {
+  const { input, start } = fixture(async function* () {
+    yield { ...result, result: "Title" };
+  });
+  await Effect.runPromise(run({ ...input, effort: "ultra" }));
+  await Effect.runPromise(generateTitle("home", "Game", "Task", "custom", "persistent"));
+  await Effect.runPromise(generateTitle("home", "Game", "Task", "custom", "xhigh"));
+  expect(start.mock.calls.map(([request]) => request.options.effort)).toEqual([
+    undefined,
+    undefined,
+    "xhigh",
+  ]);
+});
