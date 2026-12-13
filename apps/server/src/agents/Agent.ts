@@ -93,11 +93,14 @@ export function output(input: AgentInput, credentials: (string | undefined)[]) {
     const chunk = clean(pending + value);
     let count = 0;
     for (const secret of secrets) {
-      for (let i = Math.min(chunk.length, secret.length - 1); i > count; i--) {
-        if (chunk.endsWith(secret.slice(0, i))) {
-          count = i;
+      const first = secret.charAt(0);
+      let start = chunk.indexOf(first, Math.max(0, chunk.length - secret.length + 1));
+      while (start !== -1 && chunk.length - start > count) {
+        if (secret.startsWith(chunk.slice(start))) {
+          count = chunk.length - start;
           break;
         }
+        start = chunk.indexOf(first, start + 1);
       }
     }
     pending = chunk.slice(chunk.length - count);
