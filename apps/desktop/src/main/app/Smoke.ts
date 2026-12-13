@@ -159,6 +159,17 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     find(modal + ' button[aria-label="Close"]').click();
     await waitFor(() => !find(modal));
   };
+  const runCommand = async (query, modifiers) => {
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "k", bubbles: true, cancelable: true, ...modifiers,
+    }));
+    await waitFor(() => find(modal + " input"));
+    const search = find(modal + " input");
+    if (document.activeElement !== search) throw new Error("Command search did not get focus");
+    fill(search, query);
+    await afterPaint();
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  };
   await waitFor(()=>buttonWithText("Create theme"));
   await afterPaint();
   const settingsMs = Math.round(performance.now() - settingsStart);
@@ -321,6 +332,14 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     appVersion: rows.Hephaistos, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
     nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
   };
+  await closeDialog();
+  await runCommand("100000", { ctrlKey: true });
+  await waitFor(() => find(modal + " output")?.textContent === "$380.00");
+  const robux = find(modal + ' input[inputmode="numeric"]');
+  fill(robux, "30,000");
+  await waitFor(() => find(modal + " output")?.textContent === "$114.00");
+  [...document.querySelectorAll(modal + " label")].find(label => label.innerText.includes("18+")).click();
+  await waitFor(() => find(modal + " output")?.textContent === "$162.00");
   await closeDialog();
   find('button[aria-label="Usage"]').click();
   await waitFor(()=>buttonWithText("Limits")?.getAttribute("aria-pressed")==="true");
@@ -591,7 +610,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const action = text => [...document.querySelectorAll('button')]
       .find(button => button.textContent.trim() === text && button.checkVisibility() && !button.disabled);
     await waitFor(() => projectView("Assets"));
-    projectView("Assets").click();
+    if (parent) projectView("Assets").click();
+    else await runCommand("assets", { metaKey: true });
     await waitFor(() => find('button[aria-label="Create asset"]'));
     if (find('[aria-label="Toggle sidebar"]') || !find('button[aria-label="Settings"]') ||
       !find('button[aria-label="Usage"]')) throw new Error("Assets must keep the title bar utilities accessible");
