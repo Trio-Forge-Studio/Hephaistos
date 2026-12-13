@@ -126,7 +126,12 @@ it.each([
     "Ran Resolve-Path",
   ],
   ["Bash", "bash -lc 'ls src'", "Running ls", "Ran ls"],
+  ["PowerShell", '& "C:\\tools/bin\\rg.exe" src | sort', "Running rg.exe", "Ran rg.exe"],
+  ["Bash", "/bin/ arg", "Running command", "Ran command"],
   ["Read", "src/counter.ts", "Reading counter.ts", "Read counter.ts"],
+  ["Read", " src/ ", "Reading file", "Read file"],
+  ["Edit", " D:\\game/src/init.ts ", "Editing init.ts", "Requested edits to init.ts"],
+  ["Edit files", "src/init.ts", "Editing files", "Requested edits to files"],
   ["Glob", "**/*.ts", "Searching files for **/*.ts", "Searched files for **/*.ts"],
   ["ToolSearch", "", "Searching tools", "Searched tools"],
   ["mcp__hephaistos__studio_query", "", "Calling studio query", "Called studio query"],
@@ -134,4 +139,9 @@ it.each([
   const events = [{ id: "call", kind: "tool", text, detail }] as const;
   expect(describeActivity(events, ["call"]).title).toMatchObject({ text: live, running: true });
   expect(describeActivity(events, ["other"]).title).toMatchObject({ text: past, running: false });
+});
+
+it("preserves spaces in changed file names", () => {
+  const events = [{ id: "change", kind: "file", text: "src/init.ts " }] as const;
+  expect(describeActivity(events, []).title.text).toBe("Changed init.ts ");
 });

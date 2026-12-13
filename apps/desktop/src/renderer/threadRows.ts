@@ -53,19 +53,21 @@ export function messageRows(messages: readonly Message[]) {
   return rows;
 }
 
+function fileName(path: string, fallback = "file") {
+  const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return path.slice(separator + 1) || fallback;
+}
+
 function commandName(command: string) {
   const script = command.replace(
     /^.*?\b(?:pwsh|powershell|bash|zsh|sh|cmd)(?:\.exe)?["']?\s+(?:-\w+\s+)*?(?:-command|-lc|-c|\/c)\s+/i,
     "",
   );
-  return (
-    script
-      .trim()
-      .replace(/^["'&\s]+/, "")
-      .split(/[\s;"'|]+/)[0]
-      ?.split(/[\\/]/)
-      .at(-1) || "command"
-  );
+  const [executable = ""] = script
+    .trim()
+    .replace(/^["'&\s]+/, "")
+    .split(/[\s;"'|]+/, 1);
+  return fileName(executable, "command");
 }
 
 export type ActionLabel = {
@@ -74,9 +76,8 @@ export type ActionLabel = {
 };
 
 function toolLabel(event: Message, running: boolean): ActionLabel {
+  if (event.kind === "file") return { kind: "file", text: "Changed " + fileName(event.text) };
   const detail = event.detail?.trim() ?? "";
-  const file = (event.kind === "file" ? event.text : detail).split(/[\\/]/).at(-1) || "file";
-  if (event.kind === "file") return { kind: "file", text: "Changed " + file };
   switch (event.text) {
     case "Bash":
     case "PowerShell":
@@ -86,7 +87,7 @@ function toolLabel(event: Message, running: boolean): ActionLabel {
         text: (running ? "Running " : "Ran ") + commandName(detail),
       };
     case "Read":
-      return { kind: "read", text: (running ? "Reading " : "Read ") + file };
+      return { kind: "read", text: (running ? "Reading " : "Read ") + fileName(detail) };
     case "Edit":
     case "Write":
     case "Edit files":
@@ -94,7 +95,7 @@ function toolLabel(event: Message, running: boolean): ActionLabel {
         kind: "edit",
         text:
           (running ? "Editing " : "Requested edits to ") +
-          (event.text === "Edit files" ? "files" : file),
+          (event.text === "Edit files" ? "files" : fileName(detail)),
       };
     case "ToolSearch":
     case "Glob":
