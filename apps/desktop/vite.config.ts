@@ -6,10 +6,10 @@ import pack from "./pack.config.ts";
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "connect-src ws://127.0.0.1:*",
+  "connect-src ws://127.0.0.1:* blob:",
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",

@@ -20,7 +20,6 @@ import {
   LayoutGrid,
   List,
   MessagesSquare,
-  Play,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -28,7 +27,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { Modal } from "../Dialogs.tsx";
 import {
   downloadName,
@@ -44,6 +43,9 @@ import {
   type StatusFilter,
 } from "./catalogModel.ts";
 import type { AssetsApi } from "./useAssets.ts";
+import { AudioPlayer } from "./AudioPlayer.tsx";
+import { ModelPreview } from "./ModelPreview.tsx";
+import { Select } from "../ui/select.tsx";
 import { OriginalImage } from "./OriginalImage.tsx";
 
 const catalogScroll = Atom.family((_id: ProjectId) => Atom.make(0).pipe(Atom.keepAlive));
@@ -284,7 +286,7 @@ export function Catalog({
           </button>
         )}
         {matching.length > 0 ? (
-          <ul className="m5-catalog-gallery" data-layout={layout}>
+          <ul className="m5-catalog-gallery" data-layout={layout} data-filter={filters.kind}>
             {matching.map((asset) => {
               const revision = asset.revisions[0];
               const Icon = kindIcons[asset.kind];
@@ -305,9 +307,15 @@ export function Catalog({
                         {asset.name}
                       </span>
                     </span>
+                    {layout === "list" && (
+                      <span className="m5-list-generator">
+                        {generatorLabels[revision.generator]}
+                      </span>
+                    )}
                     <span className="m5-catalog-card-meta">
                       <RevisionStatus status={revision.status} />
-                      <span>· v{revision.version}</span>
+                      <span>v{revision.version}</span>
+                      <span className="m5-catalog-format">{formats[revision.mime]}</span>
                     </span>
                   </button>
                   <Favorite asset={asset} api={api} card onError={setError} />
@@ -349,64 +357,13 @@ function assetBlob(file: AssetFile) {
 }
 
 function RevisionPreview({ revision, api }: { revision: AssetRevision; api: AssetsApi }) {
-  const audio = revision.kind === "sound" || revision.kind === "music";
-  const [blob, setBlob] = useState<Blob>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const player = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    const element = player.current;
-    if (!blob || !element) return undefined;
-    const url = URL.createObjectURL(blob);
-    element.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [blob]);
-
-  async function loadAudio() {
-    setLoading(true);
-    setError("");
-    try {
-      setBlob(assetBlob(await api.file(revision.id)));
-    } catch (cause) {
-      setError(message(cause));
-    } finally {
-      setLoading(false);
-    }
+  if (revision.kind === "model") return <ModelPreview sample={revision} file={api.file} />;
+  if (revision.kind === "music" || revision.kind === "sound") {
+    return <AudioPlayer sample={revision} file={api.file} label={`v${revision.version}`} />;
   }
-
   return (
     <div className="m5-revision-preview" data-kind={revision.kind}>
-      {revision.mime === "image/png" ? (
-        <OriginalImage sample={revision} file={api.file} />
-      ) : (
-        <Preview revision={revision} />
-      )}
-      {audio && (
-        <div className="m5-audio-preview">
-          {blob ? (
-            <audio
-              controls
-              ref={player}
-              aria-label={`Preview ${revision.name}`}
-              onError={() => setError("Could not play this audio file.")}
-            />
-          ) : (
-            <button
-              type="button"
-              className="secondary"
-              disabled={loading}
-              onClick={() => void loadAudio()}
-            >
-              <Play size={14} /> {loading ? "Loading audio…" : "Preview audio"}
-            </button>
-          )}
-          {error && (
-            <p className="m5-catalog-error" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-      )}
+      <OriginalImage sample={revision} file={api.file} />
     </div>
   );
 }
@@ -469,15 +426,16 @@ function UploadDialog({
         <fieldset disabled={busy}>
           <label>
             Creator type
-            <select
+            <Select<"user" | "group">
+              label="Creator type"
               value={creatorType}
-              onChange={(event) =>
-                setCreatorType(event.target.value === "group" ? "group" : "user")
-              }
-            >
-              <option value="user">User</option>
-              <option value="group">Group</option>
-            </select>
+              items={[
+                { value: "user", label: "User" },
+                { value: "group", label: "Group" },
+              ]}
+              disabled={busy}
+              onValueChange={setCreatorType}
+            />
           </label>
           <label>
             Roblox {creatorType === "user" ? "user" : "group"} ID
@@ -546,6 +504,9 @@ function RevisionInfo({
   const date = new Date(revision.createdAt);
   const created = Number.isNaN(date.valueOf()) ? revision.createdAt : date.toLocaleString();
   const generator = generatorLabels[revision.generator];
+  const source = revision.model.toLowerCase().startsWith(generator.toLowerCase())
+    ? revision.model
+    : [generator, revision.model].filter(Boolean).join(" · ");
 
   async function run(action: () => Promise<void>) {
     setError("");
@@ -584,11 +545,7 @@ function RevisionInfo({
         </div>
         <div>
           <dt>Created with</dt>
-          <dd>
-            {revision.model && revision.model.toLowerCase() !== generator.toLowerCase()
-              ? `${generator} · ${revision.model}`
-              : generator}
-          </dd>
+          <dd>{source}</dd>
         </div>
         <div>
           <dt>Created</dt>
@@ -720,10 +677,11 @@ export function AssetDetail({
             {error}
           </p>
         )}
-        <div className="m5-revision-layout">
+        <div className="m5-revision-layout" data-kind={asset.kind}>
           <div>
             <RevisionPreview key={revision.id} revision={revision} api={api} />
             <div className="m5-revision-versions" role="group" aria-label="Revisions">
+              <span>Revisions</span>
               {asset.revisions.map(({ version: itemVersion }) => (
                 <button
                   type="button"

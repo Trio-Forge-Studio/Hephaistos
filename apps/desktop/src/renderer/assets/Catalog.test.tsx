@@ -143,14 +143,15 @@ it("inspects historical provenance and only offers acceptance on the current rev
   expect(history).toContain("Download");
 });
 
-it("offers Roblox upload only for accepted supported formats and loads audio on request", () => {
+it("offers Roblox upload only for accepted supported formats and renders the player for a selected audio revision", () => {
   const service = api();
   const wave = detail(
     asset(revision({ kind: "sound", mime: "audio/wav", status: "accepted" })),
     null,
     service,
   );
-  expect(wave).toContain("Preview audio");
+  expect(wave).toContain('aria-label="Audio preview"');
+  expect(wave).not.toContain("<audio controls");
   expect(wave).toContain("Roblox uploads require an MP3 file");
   expect(wave).not.toContain("Upload to Roblox");
   expect(service.file).not.toHaveBeenCalled();
@@ -164,4 +165,15 @@ it("uses the chosen revision and downloaded MIME in a filesystem-safe name", () 
   expect(downloadName(revision({ version: 2, name: "Gems/Shop:Rare" }), "model/gltf-binary")).toBe(
     "Gems_Shop_Rare - v2.glb",
   );
+});
+
+it("opens the selected 3D revision in the orbit viewer without loading the whole catalog", () => {
+  const service = api();
+  const current = revision({ kind: "model", mime: "model/gltf-binary", version: 2, name: "Rock" });
+  const previous = revision({ kind: "model", mime: "model/fbx", name: "Boulder" });
+  const html = detail(asset(current, [previous]), 1, service);
+  expect(html).toContain('aria-label="3D preview"');
+  expect(html).toContain("Rotate Boulder with the arrow keys");
+  expect(html).not.toContain("Rotate Rock");
+  expect(service.file).not.toHaveBeenCalled();
 });

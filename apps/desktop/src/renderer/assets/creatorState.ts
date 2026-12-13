@@ -55,7 +55,7 @@ export const creatorState = Atom.family((_id: ProjectId) =>
     kind: "thumbnail",
     start: null,
     completed: null,
-    tray: true,
+    tray: false,
     revision: null,
     sessions: {},
   }).pipe(Atom.keepAlive),
@@ -130,7 +130,7 @@ export function startCreation(state: Creation, start: CreatorStart): Creation {
     start,
     completed: null,
     kind: asset.kind,
-    tray: true,
+    tray: false,
     revision: {
       previous: { assetId: asset.id, version: source.version },
       source,

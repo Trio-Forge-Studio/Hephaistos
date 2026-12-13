@@ -3,6 +3,7 @@ import { ProjectId, type Asset, type AssetSample, type Project } from "@hephaist
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { clock, waveform } from "./AudioPlayer.tsx";
 import { Creator } from "./Creator.tsx";
 import {
   creatorState,
@@ -223,4 +224,116 @@ it("allocates draft names within the contract and never keeps an already saved v
   const kept = Array.from({ length: maxKept }, () => sample());
   expect(toggleKept({ ...session, kept }, second, false)).toBe(kept);
   expect(toggleKept({ ...session, kept }, kept[0]!, false)).toHaveLength(maxKept - 1);
+});
+
+it("offers a direct save for one music take and a shortlist for a batch", () => {
+  const { registry, atom, render, api } = setup();
+  const music = startCreation(registry.get(atom), { kind: "music", nonce: 1 });
+  registry.set(atom, music);
+  const empty = render();
+  expect(empty).toContain("Cozy village");
+  expect(empty).not.toContain("Kept variations");
+  const take = sample({
+    kind: "music",
+    name: "Village",
+    mime: "audio/mpeg",
+    generator: "elevenlabs",
+  });
+  const session = {
+    ...sessionFor(music),
+    selected: take.id,
+    batches: [{ prompt: take.prompt, results: [take] }],
+  };
+  registry.set(atom, { ...music, sessions: { music: session } });
+  const single = render();
+  expect(single).toContain("Save to catalog");
+  expect(single).toContain("Take 1 · ElevenLabs · MP3");
+  expect(single).toContain('aria-label="Seek"');
+  expect(single).toContain('aria-label="Loop"');
+  expect(single).not.toContain("Variation filmstrip");
+  expect(single).not.toContain("Audio takes");
+  const other = { ...take, id: crypto.randomUUID() };
+  registry.set(atom, {
+    ...music,
+    sessions: {
+      music: {
+        ...session,
+        kept: [take],
+        batches: [{ prompt: take.prompt, results: [take, other] }],
+      },
+    },
+  });
+  const multiple = render();
+  expect(multiple).toContain("Save kept (1)");
+  expect(multiple).toContain('aria-label="Audio takes"');
+  expect(multiple).toContain("Take 2");
+  expect(api.file).not.toHaveBeenCalled();
+});
+
+it("uses the original audio as a comparison without offering to save it again", () => {
+  const { registry, atom, render } = setup();
+  const source = sample({ kind: "sound", mime: "audio/mpeg" });
+  const revision = startCreation(registry.get(atom), {
+    kind: "sound",
+    nonce: 1,
+    asset: asset(source, 2),
+  });
+  registry.set(atom, revision);
+  expect(render()).toContain("Original · Local preset · MP3");
+  expect(render()).not.toContain("Save revision");
+  const next = { ...source, id: crypto.randomUUID() };
+  registry.set(atom, {
+    ...revision,
+    sessions: {
+      [sessionKey(revision)]: {
+        ...sessionFor(revision),
+        selected: next.id,
+        batches: [{ prompt: next.prompt, results: [next] }],
+      },
+    },
+  });
+  const html = render();
+  expect(html).toContain("Save revision");
+  expect(html).not.toContain("Save kept");
+});
+
+it("preserves peaks in both channels and displays elapsed minutes", () => {
+  const left = new Float32Array(360);
+  const right = new Float32Array(360);
+  left[1] = -1;
+  right[359] = 0.5;
+  const path = waveform([left, right]);
+  expect(path).toMatch(/^M2 4v92/);
+  expect(path).toMatch(/M718 27v46$/);
+  expect(waveform([new Float32Array(360)])).not.toMatch(/NaN|Infinity/);
+  expect(clock(69.95)).toBe("1:09");
+});
+
+it("reserves the interactive model viewer for the focused variation", () => {
+  const { registry, atom, render, api } = setup();
+  const model = startCreation(registry.get(atom), { kind: "model", nonce: 1 });
+  registry.set(atom, model);
+  expect(render()).toContain("Crystals");
+  const one = sample({
+    kind: "model",
+    generator: "blender",
+    mime: "model/fbx",
+    name: "Crystal cluster",
+  });
+  const two = { ...one, id: crypto.randomUUID() };
+  const session = {
+    ...sessionFor(model),
+    batches: [{ prompt: one.prompt, results: [one, two] }],
+    selected: one.id,
+    kept: [two],
+  };
+  registry.set(atom, { ...model, sessions: { model: session } });
+  const html = render();
+  expect(html.match(/<canvas/g)).toHaveLength(1);
+  expect(html).toContain("Expand preview");
+  expect(html).toContain("Save to catalog");
+  expect(html).toContain('aria-expanded="false"');
+  registry.set(atom, { ...model, sessions: { model: { ...session, board: true } } });
+  expect(render()).not.toContain("<canvas");
+  expect(api.file).not.toHaveBeenCalled();
 });
