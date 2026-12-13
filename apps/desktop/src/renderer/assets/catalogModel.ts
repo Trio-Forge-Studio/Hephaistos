@@ -1,5 +1,14 @@
 import type { Asset, AssetKind, AssetMime, AssetRevision } from "@hephaistos/contracts";
-import { Box, Image, LayoutGrid, Monitor, Music2, Shapes, Waves } from "lucide-react";
+import {
+  Box,
+  Image,
+  LayoutGrid,
+  Monitor,
+  Music2,
+  PanelsTopLeft,
+  Shapes,
+  Waves,
+} from "lucide-react";
 
 export const kindLabels = {
   thumbnail: "Thumbnail",
@@ -22,6 +31,7 @@ export const kindIcons = {
 export const typeFilters = [
   { value: "all", label: "All", Icon: LayoutGrid },
   { value: "thumbnail", label: "Thumbnails", Icon: kindIcons.thumbnail },
+  { value: "ui", label: "UI", Icon: PanelsTopLeft },
   { value: "icon", label: "Icons", Icon: kindIcons.icon },
   { value: "image", label: "Images", Icon: kindIcons.image },
   { value: "model", label: "3D", Icon: kindIcons.model },

@@ -75,6 +75,10 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 ### Desktop workspace
 
+**Assets → UI** lists Vide and UI Labs stories in the chosen worktree. Native RUR 0.20.0 renders catalog thumbnails. The Windows server prepares a temporary bundle for the open preview. RUR Web runs Luau and renders to WebGL2 inside Electron. Comment mode pauses the story and uses its draw order to select an instance. **Add to draft** appends the selections and notes to the source thread without sending a message. The preview does not count as Studio playtest evidence.
+
+After a build, run `vp run smoke:project --stories=light` or `vp run smoke:project --stories=dark` with Studio installed for local fonts. Add `--packaged` to exercise the [bundled renderer](../README.md#preview-a-vide-story) in a Windows installer build. The check clicks the starter counter, verifies that the count repaints and adds two comments to an existing draft.
+
 The **Threads** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
 
 Drag a header to swap panels or dock one at an edge. Drag a divider to resize the panels, or use the arrow keys while the divider has focus. Double-click a divider to balance the split. Double-click a header to focus a thread and use the tabs to switch threads. Escape restores the mosaic.
@@ -385,7 +389,7 @@ The [architecture table](#architecture) lists the current workspaces. Keep the p
 | Sync                 | One-way. The map, terrain and lighting are not synced, and Studio edits to scripts are overwritten.                                | Upstream Rojo syncs the build to Studio (M0). The server stages supported map edits for review before applying them (M1). Terrain remains open.                        |
 | Playtest verdict     | A PASS needs the console read and the latest build.                                                                                | A PASS needs four facts with evidence: the hash of each script, console markers, every step finished, every expected result true. INCONCLUSIVE has named reasons (M2). |
 | Multi-player tests   | 1 or 2 players, and no screenshots.                                                                                                | Two players in one server with a capture per client (M4).                                                                                                              |
-| Previews             | UI, animation and effect previews in the app, which the docs call approximate.                                                     | Real Studio captures first, then rur and ror, measured against Studio (later).                                                                                         |
+| Previews             | UI, animation and effect previews in the app, which the docs call approximate.                                                     | Interactive Vide stories with comments on individual instances. Studio captures remain the reference.                                                                  |
 | Permissions          | No approval per tool.                                                                                                              | Each tool call that needs approval shows in the hub (M1).                                                                                                              |
 | Versions             | Agent CLIs are not pinned.                                                                                                         | Pin and check the tools as they enter the product (M0 onward).                                                                                                         |
 | Memory               | A notes folder inside the game.                                                                                                    | A memory per project that both agents read and write, kept outside the repo and editable in the hub (M1).                                                              |
@@ -471,7 +475,7 @@ Use `playtest` with `{"scenario":"boot","device":"phone"}` or `"tablet"`. A requ
 
 ### Offline checks, later
 
-Three tools let an agent check its work without starting Studio. They are out of v1, and they come back as gateway tools once the Studio path works.
+These offline checks are planned for the agent gateway. The desktop already uses RUR for interactive previews.
 
 | Tool                                                                        | What it would give                                                   | Measured or stated                                                          |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------- |

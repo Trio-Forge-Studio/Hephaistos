@@ -14,6 +14,15 @@ import * as Hub from "./app/Hub.ts";
 import { DesktopUpdates } from "./electron/DesktopUpdates.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { MainWindow } from "./electron/MainWindow.ts";
+import { registerStories } from "./electron/StoryProtocol.ts";
+
+Electron.app.once("ready", registerStories);
+Electron.protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "story",
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+  },
+]);
 
 // Electron reads its name and profile path while it starts, so this part runs before any Effect.
 const paths = AppPaths.make({

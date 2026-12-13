@@ -18,6 +18,37 @@ Select **Restart to update** in the title bar even while agents are working. Fin
 
 These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
 
+## Preview a Vide story
+
+The Windows app includes [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0), its WebAssembly renderer and the native thumbnail and bundling tools. Install Roblox Studio for its local fonts.
+
+1. Open **Assets → UI**, choose a thread's worktree and open a story. New games include a [UI Labs counter](packages/game-template/template/tests/hud.story.luau).
+2. Click **Add**, turn on **Double** and click again. The count goes from 1 to 3. Changing device restarts the story.
+3. Choose **Comment** and click a component. Use **Element** to select an overlapping instance. Write a note and choose **Pin comment** to mark another component.
+4. Choose **Add to draft** to append the comments to that thread. Review the draft before sending.
+5. After an edit, reopen the preview and choose **Rebuild**.
+
+Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.story.ts` and `.story.tsx` modules under `src`. Use a UI Labs Vide table or a function that mounts the story on its target. The preview supports boolean, number and string controls.
+
+RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
+
+<details>
+<summary>Maintainers only · Rebuild the bundled renderer</summary>
+
+Normal builds and development use the prebuilt Windows x64 archive. To refresh it, install Rust 1.99.1, activate Emscripten 6.0.10 and set `EMSDK` to the SDK directory. From the repository root, run
+
+```sh
+rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native
+rustup target add wasm32-unknown-emscripten
+vp run prebuild:stories
+vp run installer
+vp run smoke:project --packaged --stories=dark
+```
+
+The prebuild pins the RUR checkout, adds Rojo support and UI Labs controls to the web build, and replaces Emscripten's dynamic time-zone lookup with a direct call. It packages the renderer, tools, data and notices. Never add a generated story bundle or Studio fonts to the archive.
+
+</details>
+
 ## Run agents in WSL2
 
 Windows is the default. To run agents, Git and game builds in a Linux filesystem, open **Settings > Environment** and choose a trusted WSL2 distribution. Studio and the desktop stay on Windows. The Linux server can receive credentials for operations you request, so choose a distribution you control.

@@ -106,7 +106,14 @@ it("combines case-insensitive search, the audio group, and filters against curre
 it("renders the project tabs without a generation prompt before the first creation", () => {
   const data = asset(revision({ status: "review" }));
   vi.mocked(useAssets).mockReturnValue(api([data]));
-  const props = { project, onView: vi.fn(), onCreateThread: vi.fn(), onThread: vi.fn() };
+  const props = {
+    project,
+    threads: [],
+    activeThread: undefined,
+    onView: vi.fn(),
+    onCreateThread: vi.fn(),
+    onThread: vi.fn(),
+  };
   const agents = renderToStaticMarkup(<ProjectAssets {...props} view="agents" />);
   const assets = renderToStaticMarkup(<ProjectAssets {...props} view="assets" />);
   const map = renderToStaticMarkup(<ProjectAssets {...props} view="map" />);
@@ -122,6 +129,7 @@ it("renders the project tabs without a generation prompt before the first creati
   expect(agents).not.toContain('aria-label="Search catalog"');
   expect(assets).toContain('aria-label="Create asset"');
   expect(assets).toContain('aria-label="Search catalog"');
+  expect(assets).toMatch(/aria-label="Asset type".*Thumbnails.*UI<\/button>.*Icons<\/button>/s);
   expect(assets).toContain("Needs review");
 });
 

@@ -136,6 +136,8 @@ export function Workspace({
   const toolbar = (
     <ProjectAssets
       project={project}
+      threads={available}
+      activeThread={panels && find(panels.active)?.id}
       view={view}
       onView={setView}
       onCreateThread={() => createThread()}

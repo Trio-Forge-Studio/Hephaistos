@@ -19,6 +19,9 @@ import {
 } from "./electron.ts";
 
 const create = process.argv.includes("--create");
+const stories = process.argv.find((arg) => arg.startsWith("--stories="))?.slice(10);
+if (stories !== undefined && (!create || !["light", "dark"].includes(stories)))
+  throw new Error("Use smoke:project --stories=light or --stories=dark.");
 const headed = process.argv.includes("--headed");
 const distro = process.argv.find((arg) => arg.startsWith("--wsl="))?.slice(6);
 if (distro && create) throw new Error("Run the WSL switch and project smoke checks separately.");
@@ -41,6 +44,17 @@ const reportPath = NodePath.join(workDirectory, "report.json");
 if (packaged) {
   const app = NodePath.join(NodePath.dirname(electron), "resources/app");
   const runtime = createRequire(NodePath.join(app, "apps/desktop", desktop.main));
+  const rur = NodePath.join(app, "apps/desktop/dist-electron/rur");
+  for (const file of [
+    "rur-native.exe",
+    "native/web/rur-web.js",
+    "native/web/rur-web.gz.wasm",
+    "native/web/host.js",
+    "tools/web/bundle.mjs",
+  ]) {
+    if (!NodeFS.statSync(NodePath.join(rur, file)).size)
+      throw new Error("Missing packaged story renderer file " + file);
+  }
   const elevenLabs = runtime.resolve("@elevenlabs/cli-win32-x64");
   const version = NodeChildProcess.execFileSync(elevenLabs, ["--version"], {
     cwd: workDirectory,
@@ -127,6 +141,7 @@ function launch(first: boolean) {
       HEPHAISTOS_HOME: home,
       HEPHAISTOS_SMOKE_WSL: distro ?? "",
       HEPHAISTOS_SMOKE_DIR: workDirectory,
+      HEPHAISTOS_SMOKE_STORIES: stories ?? "",
       HEPHAISTOS_SMOKE_CREATE: create ? (first ? "1" : "reopen") : "0",
     }),
   });

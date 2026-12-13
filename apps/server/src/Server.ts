@@ -6,6 +6,7 @@ import * as MapEdits from "./threads/MapEdits.ts";
 import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
 import { changes } from "./threads/Changes.ts";
+import * as Stories from "./threads/Stories.ts";
 import * as Crypto from "node:crypto";
 import * as Http from "node:http";
 import * as Path from "node:path";
@@ -67,6 +68,10 @@ export const layer = (
       const canLaunch = yield* Threads.launchGuard;
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
       const maps = MapEdits.make(dataDirectory, studio.connected);
+      const stories = yield* Stories.makeStories(
+        dataDirectory,
+        Path.resolve(migrationsFolder, "../../desktop/dist-electron/rur"),
+      );
       const approvals = yield* Approvals.make(dataDirectory);
       const branches = yield* BranchReview.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
@@ -92,6 +97,16 @@ export const layer = (
       );
       return {
         ...threads,
+        listStories: ({ threadId }) =>
+          verified(threadId).pipe(Effect.flatMap(({ folder }) => Stories.list(folder))),
+        storyBundle: ({ threadId, story, rebuild }) =>
+          Stream.unwrap(
+            verified(threadId).pipe(
+              Effect.flatMap((thread) => stories.open(thread, story, rebuild)),
+            ),
+          ),
+        storyThumbnail: ({ threadId, story }) =>
+          verified(threadId).pipe(Effect.flatMap((thread) => stories.thumbnail(thread, story))),
         watchThread: ({ threadId, initialHistoryOnly }) => {
           const updates = threads.watchThread({ threadId });
           if (!initialHistoryOnly) return updates;

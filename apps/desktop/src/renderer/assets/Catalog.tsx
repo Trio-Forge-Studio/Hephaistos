@@ -27,7 +27,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
 import {
   downloadName,
@@ -149,6 +149,7 @@ function StatusMenu({
 }
 
 export function Catalog({
+  stories,
   projectId,
   api,
   matching,
@@ -160,6 +161,7 @@ export function Catalog({
   notice,
   onDismissNotice,
 }: {
+  stories: ReactNode;
   projectId: ProjectId;
   api: AssetsApi;
   matching: readonly Asset[];
@@ -186,61 +188,73 @@ export function Catalog({
     onFilters(next);
   }
 
-  return (
-    <>
-      <div className="m5-catalog-bar">
-        <div className="m5-catalog-types" role="group" aria-label="Asset type">
-          {typeFilters.map(({ value, label, Icon }) => (
-            <button
-              type="button"
-              key={value}
-              className="m5-catalog-button"
-              aria-pressed={filters.kind === value}
-              onClick={() => filter({ ...filters, kind: value })}
-            >
-              <Icon size={15} /> {label}
-            </button>
-          ))}
-        </div>
-        <div className="m5-catalog-controls">
-          <label className="m5-catalog-search">
-            <Search size={14} />
-            <input
-              type="search"
-              aria-label="Search catalog"
-              placeholder="Search"
-              value={filters.query}
-              onChange={(event) => filter({ ...filters, query: event.target.value })}
-            />
-          </label>
+  const bar = (
+    <div className="m5-catalog-bar">
+      <div className="m5-catalog-types" role="group" aria-label="Asset type">
+        {typeFilters.map(({ value, label, Icon }) => (
+          <button
+            type="button"
+            key={value}
+            className="m5-catalog-button"
+            aria-pressed={filters.kind === value}
+            onClick={() => filter({ ...filters, kind: value })}
+          >
+            <Icon size={15} /> {label}
+          </button>
+        ))}
+      </div>
+      <div className="m5-catalog-controls">
+        <label className="m5-catalog-search">
+          <Search size={14} />
+          <input
+            type="search"
+            aria-label="Search catalog"
+            placeholder="Search"
+            value={filters.query}
+            onChange={(event) => filter({ ...filters, query: event.target.value })}
+          />
+        </label>
+        {filters.kind !== "ui" && (
           <StatusMenu
             status={filters.status}
             onStatus={(status) => filter({ ...filters, status })}
           />
-          <div className="m5-catalog-layout" role="group" aria-label="Catalog layout">
-            <button
-              type="button"
-              className="m5-catalog-button m5-catalog-icon"
-              aria-label="Grid view"
-              title="Grid view"
-              aria-pressed={layout === "grid"}
-              onClick={() => onLayout("grid")}
-            >
-              <LayoutGrid size={15} />
-            </button>
-            <button
-              type="button"
-              className="m5-catalog-button m5-catalog-icon"
-              aria-label="List view"
-              title="List view"
-              aria-pressed={layout === "list"}
-              onClick={() => onLayout("list")}
-            >
-              <List size={15} />
-            </button>
-          </div>
+        )}
+        <div className="m5-catalog-layout" role="group" aria-label="Catalog layout">
+          <button
+            type="button"
+            className="m5-catalog-button m5-catalog-icon"
+            aria-label="Grid view"
+            title="Grid view"
+            aria-pressed={layout === "grid"}
+            onClick={() => onLayout("grid")}
+          >
+            <LayoutGrid size={15} />
+          </button>
+          <button
+            type="button"
+            className="m5-catalog-button m5-catalog-icon"
+            aria-label="List view"
+            title="List view"
+            aria-pressed={layout === "list"}
+            onClick={() => onLayout("list")}
+          >
+            <List size={15} />
+          </button>
         </div>
       </div>
+    </div>
+  );
+  if (filters.kind === "ui")
+    return (
+      <>
+        {bar}
+        {stories}
+      </>
+    );
+  return (
+    <>
+      {bar}
       <div
         className="m5-catalog-scroll"
         aria-busy={api.loading}

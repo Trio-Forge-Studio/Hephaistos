@@ -67,7 +67,7 @@ export const selectEngine = (window: Electron.BrowserWindow, target: string) =>
     catch: (cause) => new SmokeError({ reason: String(cause) }),
   });
 
-const readPage = (parent: string | undefined, reopen: boolean) => `(async () => {
+const readPage = (parent: string | undefined, reopen: boolean, stories: string) => `(async () => {
   const waitFor = async (condition, timeout = 20000) => {
     if (condition()) return;
     await new Promise((resolve, reject) => {
@@ -1210,6 +1210,101 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await selectCounter();
     }
   }
+  const storyMode = ${JSON.stringify(stories)};
+  if (storyMode) {
+    openSettings();
+    await waitFor(() => buttonWithText("Create theme"));
+    find('[title="Use Default for light and dark"]').click();
+    buttonWithText(storyMode === "light" ? "Light" : "Dark").click();
+    await waitFor(() => root.dataset.mode === storyMode && root.dataset.theme === "default");
+    await closeDialog();
+    if (prompt().value !== "Unsent draft") throw new Error("Missing draft before preview");
+    [...document.querySelectorAll('[aria-label="Project views"] [role="tab"]')].find(t=>t.textContent.trim()==="Assets").click();
+    await waitFor(()=>action("Catalog") || action("UI"));
+    action("Catalog")?.click();
+    await waitFor(()=>action("UI"));
+    action("UI").click();
+    const card=()=>find('button[aria-label="Open story tests/hud.story.luau"]');
+    await waitFor(card);
+    await waitFor(()=>card().querySelector("img") || card().innerText.includes("unavailable"),60000);
+    if (!card().querySelector("img")) throw new Error("Missing HUD thumbnail");
+    await card().querySelector("img").decode();
+    window.openSmokeStory = async () => {
+      card().click();
+      const preview = () => find('canvas[aria-label="Story preview"][data-ready="true"]');
+      const error = () => find('.story-viewer [role="alert"]');
+      const ready = async () => {
+        await waitFor(() => preview() || error(), 120000);
+        if (error()) throw new Error(error().innerText);
+        await afterPaint();
+      };
+      await ready();
+      if (!action("Rebuild")) throw new Error("Cannot rebuild an open story");
+      if (storyMode === "dark") {
+        const previous = preview();
+        action("Rebuild").click();
+        await waitFor(() => preview() !== previous);
+        await ready();
+      }
+      await choose("Device", "Phone · 390 × 844");
+      await ready();
+      if (preview().width !== 390 || preview().height !== 844) throw new Error("Phone viewport did not resize");
+      await choose("Device", "Desktop · 960 × 540");
+      await ready();
+      const canvas = preview();
+      if (!canvas.getContext("webgl2")) throw new Error("No WebGL2 renderer");
+      const point = (element, y, types, x = 480) => {
+        const box = element.getBoundingClientRect();
+        for (const type of types)
+          element.dispatchEvent(new PointerEvent(type, {
+            bubbles:true, clientX:box.left+box.width*x/960,clientY:box.top+box.height*y/540,
+            pointerId:1,pointerType:"mouse",isPrimary:true,buttons:type==="pointerdown"?1:0
+          }));
+      };
+      const clickAdd = () => point(canvas,292,["pointermove","pointerdown","pointerup"]);
+      clickAdd();
+      const picker = () => find('[aria-label="Select story element"]');
+      const inspect = async () => {
+        action("Comment").click();
+        await waitFor(()=>picker()||error());
+        if(error())throw new Error(error().innerText);
+        point(picker(),244,["pointerdown"],550);
+        await waitFor(()=>find('[aria-label="Element text"]'));
+        return find('[aria-label="Element text"]').innerText;
+      };
+      const expectCount = async (count) => {
+        const deadline = performance.now() + 8000;
+        for (;;) {
+          await afterPaint();
+          const text = await inspect();
+          if (text === "Count " + count) return;
+          if (performance.now() > deadline) throw new Error("Expected Count " + count + ", got " + text);
+          action("Play").click();
+          await waitFor(() => !picker());
+        }
+      };
+      await expectCount(1);
+      action("Play").click();
+      await waitFor(() => !picker());
+      const double = find('input[aria-label="Double"]');
+      if (!double) throw new Error("No Double control in " + find(".story-viewer").innerText);
+      double.click();
+      await afterPaint();
+      clickAdd();
+      await expectCount(3);
+      const note = () => find('[aria-label="Comment on selection"]');
+      fill(note(), "Use a bolder count.");
+      await waitFor(()=>action("Pin comment"));
+      action("Pin comment").click();
+      await waitFor(()=>!note());
+      point(picker(),292,["pointerdown"]);
+      await waitFor(note);
+      fill(note(), "Make this button wider.");
+      await waitFor(() => action("Add to draft"));
+      await Promise.all(find(".story-tools").getAnimations({subtree:true}).map(a => a.finished.catch(() => {})));
+      await afterPaint();
+    };
+  }
   await afterPaint();
   return { readyAt, settingsMs, projectsMs, title: document.title, appInfo, projectCount, text: document.body.innerText };
 })()`;
@@ -1226,10 +1321,11 @@ export const run = Effect.fn("Smoke.run")(function* (
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
   const mode = process.env["HEPHAISTOS_SMOKE_CREATE"];
+  const stories = mode === "reopen" ? (process.env["HEPHAISTOS_SMOKE_STORIES"] ?? "") : "";
   const page = yield* Effect.tryPromise({
     try: () =>
       window.webContents.executeJavaScript(
-        readPage(mode === "1" ? directory : undefined, mode === "reopen"),
+        readPage(mode === "1" ? directory : undefined, mode === "reopen", stories),
         true,
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),
@@ -1241,10 +1337,38 @@ export const run = Effect.fn("Smoke.run")(function* (
   const report = yield* Schema.decodeUnknownEffect(PageReport)(page).pipe(
     Effect.mapError((error) => new SmokeError({ reason: error.message })),
   );
+  if (stories) {
+    const gallery = yield* Effect.promise(() => window.webContents.capturePage());
+    yield* fs.writeFile(path.join(directory, "gallery.png"), gallery.toPNG());
+    yield* Effect.tryPromise({
+      try: () => window.webContents.executeJavaScript("window.openSmokeStory()", true),
+      catch: (cause) => new SmokeError({ reason: String(cause) }),
+    }).pipe(
+      Effect.tapError((error) =>
+        fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
+      ),
+    );
+  }
   const image = yield* Effect.promise(() => window.webContents.capturePage());
 
   yield* fs.makeDirectory(directory, { recursive: true });
   yield* fs.writeFile(path.join(directory, "window.png"), image.toPNG());
+  if (stories) {
+    yield* Effect.tryPromise({
+      try: () =>
+        window.webContents.executeJavaScript(
+          `(async () => {
+        [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Add to draft").click();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const draft = document.querySelector('.mosaic-panel[data-active="true"] textarea[name="prompt"]');
+        for (const part of ["Unsent draft", "hud.story.luau", "Counter.Panel.Count", "Use a bolder count.", "Counter.Panel.Press", "Make this button wider."])
+          if (!draft.value.includes(part)) throw new Error("Story comment lost " + part);
+      })()`,
+          true,
+        ),
+      catch: (cause) => new SmokeError({ reason: String(cause) }),
+    });
+  }
   yield* fs.writeFileString(
     path.join(directory, "report.json"),
     JSON.stringify(

@@ -12,6 +12,7 @@ import {
 } from "./ipc.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
+import { StoryBundle } from "./stories.ts";
 import {
   Asset,
   AssetId,
@@ -37,6 +38,7 @@ export * from "./providers.ts";
 export { worktreeSlug } from "./worktreeSlug.ts";
 export * from "./assets.ts";
 export * from "./gameMap.ts";
+export * from "./stories.ts";
 
 export const ProjectEmoji = Schema.String.check(
   Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
@@ -387,6 +389,22 @@ const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
   ...providerCalls,
+  Rpc.make("listStories", {
+    payload: thread,
+    success: Schema.Array(Schema.String),
+    error: ThreadError,
+  }),
+  Rpc.make("storyBundle", {
+    payload: { ...thread, story: Schema.NonEmptyString, rebuild: Schema.Boolean },
+    stream: true,
+    success: StoryBundle,
+    error: ThreadError,
+  }),
+  Rpc.make("storyThumbnail", {
+    payload: { ...thread, story: Schema.NonEmptyString },
+    success: Schema.String,
+    error: ThreadError,
+  }),
   Rpc.make("exchangeRates", { success: ExchangeRates }),
   Rpc.make("gameMap", {
     payload: { ...project, threadId: Schema.optionalKey(ThreadId) },

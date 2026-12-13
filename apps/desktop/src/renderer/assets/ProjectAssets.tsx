@@ -1,21 +1,26 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtom } from "@effect/atom-react";
-import type { Asset, Project, ProjectId, ThreadId } from "@hephaistos/contracts";
+import type { Asset, Project, ProjectId, Thread, ThreadId } from "@hephaistos/contracts";
 import { projectViews, type ProjectView } from "../projectViews.tsx";
 import type { CreatorStart } from "./creatorState.ts";
 import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeft, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeft, GitBranch, Plus } from "lucide-react";
+import { lazy, Suspense, type ReactNode } from "react";
+import { Select } from "../ui/select.tsx";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { Creator } from "./Creator.tsx";
 import { emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
 import { useAssets } from "./useAssets.ts";
 import "./catalog.css";
 
+const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
+const StoryViewer = lazy(() => import("./StoryViewer.tsx"));
+
 type CatalogView = {
   filters: CatalogFilters;
   layout: "grid" | "list";
-  selection: { id: string; version: number | null } | null;
+  selection: { id: string; version: number | null } | { threadId: ThreadId; story: string } | null;
+  worktree: ThreadId | null;
   start: CreatorStart | null;
   nonce: number;
   notice: string;
@@ -26,6 +31,7 @@ const catalogView = Atom.family((_id: ProjectId) =>
     filters: emptyFilters,
     layout: "grid",
     selection: null,
+    worktree: null,
     start: null,
     nonce: 0,
     notice: "",
@@ -34,6 +40,8 @@ const catalogView = Atom.family((_id: ProjectId) =>
 
 export function ProjectAssets({
   project,
+  activeThread,
+  threads,
   view,
   onView,
   onCreateThread,
@@ -41,6 +49,8 @@ export function ProjectAssets({
   agentTools,
 }: {
   project: Project;
+  activeThread: ThreadId | null | undefined;
+  threads: readonly Thread[];
   view: ProjectView;
   onView: (view: ProjectView) => void;
   onCreateThread: () => void;
@@ -50,11 +60,18 @@ export function ProjectAssets({
   const api = useAssets(project.id);
   const [catalog, setCatalog] = useAtom(catalogView(project.id));
   const { filters, layout, selection, start, notice } = catalog;
-  const matching = filterAssets(api.assets, filters);
+  const ui = filters.kind === "ui";
+  const matching = ui ? [] : filterAssets(api.assets, filters);
   const awaitingReview = api.assets.filter(
     (asset) => asset.revisions[0].status === "review",
   ).length;
-  const selected = selection && api.assets.find((asset) => asset.id === selection.id);
+  const selected =
+    selection && "id" in selection && api.assets.find((asset) => asset.id === selection.id);
+  const preview = selection && "story" in selection ? selection : null;
+  const available = threads.filter((thread) => !thread.paused);
+  const checkout =
+    available.find((thread) => thread.id === (catalog.worktree ?? activeThread)) ?? available[0];
+  const owner = preview && threads.find((thread) => thread.id === preview.threadId);
   const creating = view === "assets" && start !== null;
 
   function showCatalog(saved?: readonly Asset[]) {
@@ -74,7 +91,11 @@ export function ProjectAssets({
   function create(asset?: Asset) {
     const kind =
       asset?.kind ??
-      (filters.kind === "all" ? "thumbnail" : filters.kind === "audio" ? "sound" : filters.kind);
+      (filters.kind === "all" || filters.kind === "ui"
+        ? "thumbnail"
+        : filters.kind === "audio"
+          ? "sound"
+          : filters.kind);
     setCatalog((state) => ({
       ...state,
       nonce: state.nonce + 1,
@@ -95,13 +116,19 @@ export function ProjectAssets({
       <header className="m5-project-toolbar">
         <div className="m5-project-toolbar-start">
           {view === "assets" &&
-            (creating || selected ? (
+            (creating || selected || preview ? (
               <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>
                 <ArrowLeft size={15} /> Catalog
               </button>
             ) : (
               <span className="m5-catalog-heading">
-                Catalog <span className="m5-catalog-count">{matching.length}</span>
+                {ui ? (
+                  "UI stories"
+                ) : (
+                  <>
+                    Catalog <span className="m5-catalog-count">{matching.length}</span>
+                  </>
+                )}
               </span>
             ))}
         </div>
@@ -137,7 +164,28 @@ export function ProjectAssets({
               <Plus size={15} /> <span>New thread</span>
             </button>
           )}
-          {view === "assets" && !creating && (
+          {view === "assets" && ui && owner && (
+            <span
+              className="flex min-w-0 items-center gap-1.5 text-xs text-muted"
+              title={owner.branch}
+            >
+              <GitBranch size={14} className="shrink-0" />
+              <span className="truncate">{owner.title}</span>
+            </span>
+          )}
+          {view === "assets" && ui && !preview && checkout && (
+            <>
+              <GitBranch size={14} className="shrink-0 text-muted" />
+              <Select<ThreadId>
+                variant="ghost"
+                label="UI story worktree"
+                value={checkout.id}
+                items={available.map(({ id, title }) => ({ value: id, label: title }))}
+                onValueChange={(worktree) => setCatalog((state) => ({ ...state, worktree }))}
+              />
+            </>
+          )}
+          {view === "assets" && !creating && !ui && (
             <button
               type="button"
               className="primary"
@@ -153,7 +201,21 @@ export function ProjectAssets({
       <Tabs.Panel value="assets" keepMounted className="m5-assets-panel">
         {view === "assets" &&
           !creating &&
-          (selected ? (
+          (preview ? (
+            <Suspense
+              fallback={
+                <p className="m5-catalog-empty" role="status">
+                  Opening story…
+                </p>
+              }
+            >
+              <StoryViewer
+                key={preview.threadId + preview.story}
+                {...preview}
+                onThread={onThread}
+              />
+            </Suspense>
+          ) : selected ? (
             <AssetDetail
               key={selected.id}
               asset={selected}
@@ -181,6 +243,38 @@ export function ProjectAssets({
               }
               notice={notice}
               onDismissNotice={() => setCatalog((state) => ({ ...state, notice: "" }))}
+              stories={
+                checkout ? (
+                  <Suspense
+                    fallback={
+                      <p className="m5-catalog-empty" role="status">
+                        Loading stories…
+                      </p>
+                    }
+                  >
+                    <StoryGallery
+                      key={checkout.id}
+                      threadId={checkout.id}
+                      layout={layout}
+                      query={filters.query}
+                      onOpen={(story) =>
+                        setCatalog((state) => ({
+                          ...state,
+                          worktree: checkout.id,
+                          selection: { threadId: checkout.id, story },
+                        }))
+                      }
+                    />
+                  </Suspense>
+                ) : (
+                  <div className="m5-catalog-empty">
+                    <p>Start or resume a thread to preview its UI stories.</p>
+                    <button className="secondary" type="button" onClick={onCreateThread}>
+                      New thread
+                    </button>
+                  </div>
+                )
+              }
             />
           ))}
         {catalog.nonce > 0 && (

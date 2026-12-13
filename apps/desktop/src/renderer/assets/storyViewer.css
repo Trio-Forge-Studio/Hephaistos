@@ -1,0 +1,205 @@
+.story-viewer,
+.story-main,
+.story-inspector,
+.story-inspector section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.story-viewer {
+  flex: 1;
+  font-size: 13px;
+}
+.story-viewer .m5-catalog-bar {
+  flex-wrap: nowrap;
+}
+.story-layout {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(254px, 23vw, 324px);
+  flex: 1;
+}
+.story-tools,
+.story-properties,
+.story-inspector h3,
+.story-control,
+.story-comment,
+.story-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.story-tools {
+  padding: 6px 12px 6px 18px;
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-muted);
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.story-stage {
+  flex: 1;
+  position: relative;
+  display: flex;
+  container-type: size;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px;
+  background-color: var(--color-panel);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--color-ink) 13%, transparent) 0.8px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+}
+.story-frame {
+  position: relative;
+  flex: none;
+  margin: auto;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px var(--color-line),
+    0 4px 16px rgb(0 0 0 / 8%);
+}
+.story-frame canvas,
+.story-picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.story-picker {
+  cursor: crosshair;
+}
+.story-highlight {
+  position: absolute;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-ember) 12%, transparent);
+  outline: 2px solid var(--color-ember);
+}
+.story-inspector {
+  padding: 0 16px;
+  border-left: 1px solid var(--color-line);
+  overflow: auto;
+  background: var(--color-canvas);
+}
+.story-inspector section {
+  flex: none;
+  gap: 12px;
+  padding: 16px 0;
+}
+.story-inspector section + section {
+  border-top: 1px solid var(--color-line);
+}
+.story-inspector h3 {
+  font-weight: 600;
+}
+.story-inspector h3 svg,
+.story-inspector p,
+.story-properties,
+.story-status {
+  color: var(--color-muted);
+}
+.story-inspector p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.story-inspector textarea {
+  resize: vertical;
+  flex: none;
+  width: 100%;
+  min-height: 74px;
+}
+.story-inspector footer {
+  padding: 12px 0 16px;
+  margin-top: auto;
+  position: sticky;
+  bottom: 0;
+  background: var(--color-canvas);
+}
+.story-inspector [data-slot="select-trigger"] {
+  max-width: 100%;
+  width: 100%;
+}
+.story-control,
+.story-properties {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.story-properties {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.story-control input {
+  flex: none;
+  width: 50%;
+  margin: 0;
+  padding: 5px 8px;
+}
+.story-control input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--color-ember);
+}
+.story-comment {
+  align-items: flex-start;
+}
+.story-comment .m5-catalog-button {
+  margin-left: auto;
+  margin-top: -4px;
+}
+.story-comment strong {
+  overflow-wrap: anywhere;
+}
+.story-pin {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--color-on-ember);
+  background: var(--color-ember);
+  font-size: 11px;
+  font-weight: 650;
+}
+.story-picker .story-pin {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  border-radius: 50% 50% 50% 1px;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 40%);
+  pointer-events: none;
+}
+.story-status {
+  justify-content: center;
+  margin: auto;
+  padding: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.story-status[role="alert"] {
+  color: var(--color-danger);
+  max-height: 100%;
+  overflow: auto;
+}
+.story-stage .story-status {
+  position: absolute;
+  inset: 0;
+  width: fit-content;
+  height: fit-content;
+}
+@media (max-width: 760px) {
+  .story-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .story-inspector {
+    border-left: none;
+    border-top: 1px solid var(--color-line);
+    max-height: 35vh;
+  }
+}

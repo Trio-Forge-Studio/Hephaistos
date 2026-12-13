@@ -13,6 +13,8 @@ import {
   serverDirectory,
 } from "./electron.ts";
 
+import { unpackStories } from "./stories.ts";
+
 const electronBinary = ensureElectron();
 const home = NodePath.join(repositoryRoot, ".hephaistos");
 const BUNDLE_DEBOUNCE_MS = 500;
@@ -73,6 +75,7 @@ const watchBundles = (cwd: string) =>
     outputOptions: { charset: "utf8", keepNames: false },
     onSuccess({ entry }, signal) {
       for (const name of Object.keys(entry)) {
+        if (name === "main") unpackStories();
         ready(name);
         signal.addEventListener(
           "abort",
