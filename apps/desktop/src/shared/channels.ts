@@ -1,6 +1,8 @@
 export const UPDATE_STATE = "hephaistos:update-state";
 export const CHECK_UPDATE = "hephaistos:check-update";
 export const RESTART_UPDATE = "hephaistos:restart-update";
+export const LIST_WSL = "hephaistos:list-wsl";
+export const SWITCH_ENGINE = "hephaistos:switch-engine";
 export const BOOTSTRAP = "hephaistos:bootstrap";
 export const CHOOSE_FOLDER = "hephaistos:choose-folder";
 export const ACCEPT_PUBLICATION = "hephaistos:accept-publication";

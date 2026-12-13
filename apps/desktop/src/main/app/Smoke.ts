@@ -41,6 +41,32 @@ export const checkSplash = Effect.fn("Smoke.checkSplash")(function* (
   return yield* fs.writeFile(path.join(directory, "splash.png"), image.toPNG());
 });
 
+export const selectEngine = (window: Electron.BrowserWindow, target: string) =>
+  Effect.tryPromise({
+    try: () =>
+      window.webContents.executeJavaScript(
+        `(async () => {
+      const button = name => [...document.querySelectorAll('button')].find(b => b.textContent === name && !b.disabled);
+      const wait = async (condition) => {
+        const deadline = Date.now() + 20000;
+        while (!condition()) {
+          if (Date.now() > deadline) throw new Error("Missing " + condition);
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      };
+      await wait(() => document.querySelector("h1"));
+      window.dispatchEvent(new KeyboardEvent("keydown", {key:",", ctrlKey:true}));
+      await wait(() => button("Environment"));
+      button("Environment").click();
+      const label = "Use " + ${JSON.stringify(target)};
+      await wait(() => button(label));
+      button(label).click();
+    })()`,
+        true,
+      ),
+    catch: (cause) => new SmokeError({ reason: String(cause) }),
+  });
+
 const readPage = (parent: string | undefined, reopen: boolean) => `(async () => {
   const waitFor = async (condition, timeout = 20000) => {
     if (condition()) return;
@@ -252,6 +278,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Dialog overlaps Windows caption");
   };
   checkCaption(false);
+  if (find("header.titlebar")?.innerText.includes("WSL2 ·"))
+    throw new Error("The agent environment should only appear in Settings.");
   const openSettings = () => window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}));
   const settingsStart = performance.now();
   openSettings();

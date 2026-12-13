@@ -37,7 +37,13 @@ import { Anvil } from "./Anvil.tsx";
 import CommandPalette from "./CommandPalette.tsx";
 import { projectView } from "./drafts.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
-import { createProjectAtom, projectsAtom, threadActivityAtom, updateAtom } from "./atoms.ts";
+import {
+  engineAtom,
+  createProjectAtom,
+  projectsAtom,
+  threadActivityAtom,
+  updateAtom,
+} from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
 
@@ -52,7 +58,7 @@ const Preferences = lazy(() =>
   import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
 );
 const paletteShortcut = navigator.platform.startsWith("Mac") ? "⌘ K" : "Ctrl K";
-const storageKey = "project-tabs";
+
 type DialogState =
   | "palette"
   | "projects"
@@ -66,12 +72,20 @@ type Creation =
   | { status: "ready"; project: Project };
 
 export function App() {
+  const engine = useAtomValue(engineAtom);
   const projects = useAtomValue(projectsAtom);
   const refresh = useAtomRefresh(projectsAtom);
-  if (AsyncResult.isSuccess(projects)) {
-    return <ProjectShell projects={projects.value} refresh={refresh} />;
+  if (AsyncResult.isSuccess(projects) && AsyncResult.isSuccess(engine)) {
+    return (
+      <ProjectShell
+        distro={engine.value.distro}
+        engineError={engine.value.engineError}
+        projects={projects.value}
+        refresh={refresh}
+      />
+    );
   }
-  if (AsyncResult.isInitial(projects)) return null;
+  if (AsyncResult.isInitial(projects) || AsyncResult.isInitial(engine)) return null;
   return (
     <main className="grid h-full place-content-center gap-3 text-center text-sm text-muted">
       <p role="alert">Could not read projects.</p>
@@ -127,13 +141,19 @@ function ProjectActivity({ id }: { readonly id: ProjectId }) {
 }
 
 function ProjectShell({
+  distro,
+  engineError,
   projects,
   refresh,
 }: {
+  readonly distro: string | null;
+  readonly engineError: string | null;
   readonly projects: readonly Project[];
   readonly refresh: () => void;
 }) {
   const update = useAtomValue(updateAtom);
+  const storageKey = distro ? "project-tabs:wsl:" + distro : "project-tabs";
+  const [notice, setNotice] = useState(engineError);
   const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
   const [dialog, setDialog] = useState<DialogState>();
   const [creation, setCreation] = useState<Creation>();
@@ -204,7 +224,7 @@ function ProjectShell({
       cancelAnimationFrame(frame);
       resize.disconnect();
     };
-  }, [tabs, hasCurrent]);
+  }, [tabs, hasCurrent, storageKey]);
 
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (
@@ -401,6 +421,14 @@ function ProjectShell({
           </button>
         </div>
       </header>
+      {notice && (
+        <div role="alert" className="flex items-center justify-between gap-3 px-4 py-2 text-danger">
+          {notice}
+          <button className="secondary" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {creation && (
         <div
           role={creation.status === "failed" ? "alert" : "status"}
@@ -493,6 +521,7 @@ function ProjectShell({
           dialog === deferredDialog &&
           (dialog === "usage" || dialog === "settings" || typeof dialog === "object" ? (
             <Preferences
+              creating={creation?.status === "preparing"}
               projects={projects}
               active={typeof dialog === "object" ? dialog.projectSettings : current?.id}
               initial={typeof dialog === "object" ? "projectSettings" : dialog}

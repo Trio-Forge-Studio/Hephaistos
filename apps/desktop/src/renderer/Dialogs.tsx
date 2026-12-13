@@ -5,6 +5,9 @@ import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
 import { Box, FolderOpen, Plus, Search, X } from "lucide-react";
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { useAtomValue } from "@effect/atom-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { appInfoAtom } from "./atoms.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import type { ProjectTabs } from "./projectTabs.ts";
 
@@ -244,7 +247,10 @@ interface ProjectFormProps {
 
 function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
-  const [parentFolder, setFolder] = useState(initial?.parentFolder ?? "");
+  const info = useAtomValue(appInfoAtom);
+  const linux = AsyncResult.isSuccess(info) ? info.value.linuxProjects : undefined;
+  const [folder, setFolder] = useState(initial?.parentFolder);
+  const parentFolder = folder ?? linux ?? "";
   const valid = Boolean(name.trim() && parentFolder.trim());
   return (
     <Modal open dismiss={dismiss} title="New project" icon={<Box size={17} />}>
@@ -267,7 +273,7 @@ function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
             />
           </label>
           <div>
-            <label htmlFor="folder">Parent folder</label>
+            <label htmlFor="folder">{linux ? "Linux parent folder" : "Parent folder"}</label>
             <div className="mt-2 flex gap-2">
               <input
                 id="folder"
@@ -277,17 +283,19 @@ function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
                 onChange={(e) => setFolder(e.target.value)}
                 placeholder="Choose a folder"
               />
-              <button
-                type="button"
-                className="secondary"
-                onClick={async () => {
-                  const path = await window.hephaistos.chooseFolder();
-                  if (path) setFolder(path);
-                }}
-              >
-                <FolderOpen size={15} />
-                Browse
-              </button>
+              {AsyncResult.isSuccess(info) && !linux && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={async () => {
+                    const path = await window.hephaistos.chooseFolder();
+                    if (path) setFolder(path);
+                  }}
+                >
+                  <FolderOpen size={15} />
+                  Browse
+                </button>
+              )}
             </div>
           </div>
           <p className="text-[13px] text-muted">

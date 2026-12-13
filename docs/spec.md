@@ -37,6 +37,10 @@ Hephaistos is a desktop hub where coding agents build a Roblox game and check th
 
 The [Windows x64 installer](../README.md#build-and-release-the-installer) ships the desktop app and local server together. The desktop app owns the local server's lifetime.
 
+The optional [WSL2 engine](../README.md#run-agents-in-wsl2) runs one persistent server inside the selected distribution. The Windows supervisor stages the bundled server, migrations and clean starter in a separate Linux profile for each desktop data directory. It pins the Linux Node version to Electron's Node version. Git, agent CLIs, the tool gateway, SQLite, builds and file watchers run on the Linux side. The renderer connects through the existing authenticated loopback RPC. An engine change closes the old server before the window reloads. A failed Linux start returns to Windows.
+
+Windows retains the Studio plugin, Forge session ownership, Rojo and native capture. The Linux server sends the initial build and subsequent file changes over the launcher's private pipes. Only the starter's `out`, `include`, `map`, `node_modules/@rbxts` and `node_modules/@flamework` trees feed the per-thread Windows mirror. Reopen Studio after changing the Rojo project. The Windows host uses the bundled starter lockfile for its own Forge installation. Studio actions refer to the active thread and session, and native capture uses the owned Studio PID.
+
 | Path                     | Responsibility                                                                                                   |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `apps/desktop`           | Electron main process, sandboxed preload, and React renderer. Owns windows, native APIs, and server supervision. |

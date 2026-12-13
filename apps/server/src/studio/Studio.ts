@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { captureClient } from "./ClientWindows.ts";
 import {
   companionVersion,
   listenCompanion,
@@ -34,20 +35,19 @@ export interface StudioOptions {
 const execute = promisify(execFile);
 const session = Schema.Struct({ sessionId: Schema.String.check(Schema.isUUID()) });
 const started = Schema.is(Schema.Struct({ ...session.fields, started: Schema.Literal(true) }));
-const opened = Schema.is(
-  Schema.Struct({
-    ...session.fields,
-    services: Schema.Struct({
-      studio: Schema.Struct({
-        origin: Schema.Literal("forge"),
-        status: Schema.Literal("open"),
-        place: Schema.String,
-        pid: Schema.Int.check(Schema.isGreaterThan(0)),
-      }),
-      rojo: Schema.Struct({ status: Schema.Literal("ready"), port: Schema.Finite }),
+export const OpenSession = Schema.Struct({
+  ...session.fields,
+  services: Schema.Struct({
+    studio: Schema.Struct({
+      origin: Schema.Literal("forge"),
+      status: Schema.Literal("open"),
+      place: Schema.String,
+      pid: Schema.Int.check(Schema.isGreaterThan(0)),
     }),
+    rojo: Schema.Struct({ status: Schema.Literal("ready"), port: Schema.Finite }),
   }),
-);
+});
+const opened = Schema.is(OpenSession);
 const successful = Schema.is(Schema.Struct({ ok: Schema.Literal(true), data: Schema.Unknown }));
 const failure = Schema.is(
   Schema.Struct({ ok: Schema.Literal(false), error: Schema.Struct({ code: Schema.String }) }),
@@ -307,6 +307,8 @@ export async function createStudio(
           return error instanceof Error && "code" in error && error.code === "ESRCH";
         }
       },
+      captureClient: (request: Parameters<typeof captureClient>[1]) =>
+        captureClient(studio.pid, request),
       capturePart: bridge.capturePart,
       fingerprint: bridge.fingerprint,
       play: bridge.play,
@@ -335,6 +337,7 @@ export const scopedStudio = (options: StudioOptions) =>
         run,
         logs,
         screenshot,
+        captureClient: _captureClient,
         capturePart: _capturePart,
         buildStamp: _buildStamp,
         fingerprint: _fingerprint,

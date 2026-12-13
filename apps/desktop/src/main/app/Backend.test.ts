@@ -72,6 +72,22 @@ it.live("retries an invalid handshake once even without a bootstrap request", ()
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 
+it.live("reports a WSL setup failure once and releases the launcher", () =>
+  Effect.gen(function* () {
+    const { fs, home, layer } = yield* fixture(`
+      const marker = require("node:path").join(process.env.HEPHAISTOS_HOME, "attempts");
+      process.on("disconnect", () => require("node:fs").appendFileSync(marker, process.env.HEPHAISTOS_WSL_DISTRO));
+      process.send({ wslError: "Finish Linux setup" });
+    `);
+    const failure = yield* Backend.supervise(() => Effect.never, "Debian").pipe(
+      Effect.flip,
+      Effect.provide(layer),
+    );
+    assert.strictEqual(failure.reason, "Finish Linux setup");
+    assert.strictEqual(yield* fs.readFileString(Path.join(home, "attempts")), "Debian");
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
 it.live("shutdown settles a pending bootstrap request before the server is ready", () =>
   Effect.gen(function* () {
     const { layer } = yield* fixture('process.on("disconnect", () => {});');

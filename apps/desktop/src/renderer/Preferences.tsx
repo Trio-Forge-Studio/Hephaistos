@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Settings2,
   Palette,
+  Terminal,
   Plug,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
@@ -47,11 +48,13 @@ import { Usage } from "./Usage.tsx";
 
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
 import { StudioPluginSettings } from "./StudioPluginSettings.tsx";
+import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 
 const sections = [
   ["Appearance", Palette],
+  ["Environment", Terminal],
   ["Providers", Boxes],
   ["API keys", KeyRound],
   ["Projects", FolderClosed],
@@ -61,11 +64,13 @@ const sections = [
 type Page = (typeof sections)[number][0] | "Usage";
 
 export function Preferences({
+  creating,
   projects,
   active,
   initial,
   dismiss,
 }: {
+  creating: boolean;
   projects: readonly Project[];
   active: ProjectId | undefined;
   initial: "settings" | "usage" | "projectSettings";
@@ -141,6 +146,8 @@ export function Preferences({
                     <ProjectPreferences projects={projects} active={active} />
                   ) : page === "API keys" ? (
                     <ApiKeys />
+                  ) : page === "Environment" ? (
+                    <EnvironmentSettings creating={creating} />
                   ) : page === "Studio Plugin" ? (
                     <StudioPluginSettings />
                   ) : (
@@ -260,6 +267,8 @@ function Status({ id }: { id: Provider }) {
 }
 
 function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
+  const app = useAtomValue(appInfoAtom);
+  const distro = AsyncResult.isSuccess(app) ? app.value.distro : null;
   const account = useProviderAtom(id, pref.usage);
   const result = useAtomValue(account);
   const refresh = useAtomRefresh(account);
@@ -372,6 +381,17 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
             </button>
           )}
         </div>
+        {distro && !connected && info?.runtimePath && (
+          <div className="w-full">
+            <p>To sign in from a {distro} terminal, run this command and refresh the account.</p>
+            <code className="mt-2 block select-text break-all text-xs">
+              {"'" +
+                info.runtimePath.replaceAll("'", "'\\''") +
+                "' " +
+                (id === "codex" ? "login --device-auth" : "auth login")}
+            </code>
+          </div>
+        )}
         {confirm && (
           <div className="w-full rounded-lg border border-edge bg-panel p-3">
             <strong>

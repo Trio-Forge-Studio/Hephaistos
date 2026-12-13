@@ -86,7 +86,7 @@ screenshot = "result"
       return metadata;
     });
   const session = {
-    studio: { pid: 123 },
+    captureClient: captureClient.bind(undefined, 123),
     run: () => Promise.reject(new Error("Unexpected device change")),
     buildStamp: async () => "first",
     fingerprint: async () => ({ scripts }),

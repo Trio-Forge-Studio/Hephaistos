@@ -7,7 +7,12 @@ const versions = {
   chromeVersion: Schema.String,
 };
 
-export const DesktopBootstrap = Schema.Struct({ connection: Connection, ...versions });
+export const DesktopBootstrap = Schema.Struct({
+  connection: Connection,
+  distro: Schema.NullOr(Schema.String),
+  engineError: Schema.NullOr(Schema.String),
+  ...versions,
+});
 export type DesktopBootstrap = typeof DesktopBootstrap.Type;
 
 export const AppInfo = Schema.Struct({ ...ServerInfo.fields, ...versions });

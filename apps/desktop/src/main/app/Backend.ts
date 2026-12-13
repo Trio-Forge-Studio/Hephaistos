@@ -28,7 +28,7 @@ export class ServerError extends Schema.TaggedError<ServerError>()("ServerError"
   }
 }
 
-type Server = {
+export type Server = {
   readonly pid: number;
   readonly connection: Connection;
   readonly publish: (input: PublishInput) => Effect.Effect<PublishResult>;
@@ -74,7 +74,7 @@ const forward =
       );
     });
 
-const launch = Effect.fn("Backend.launch")(function* () {
+const launch = Effect.fn("Backend.launch")(function* (distro: string | null) {
   const paths = yield* AppPaths;
   const message = yield* Deferred.make<unknown>();
   const stopped = yield* Deferred.make<string>();
@@ -87,7 +87,12 @@ const launch = Effect.fn("Backend.launch")(function* () {
         const child = ChildProcess.fork(paths.serverPath, [], {
           execPath: process.execPath,
           execArgv: [],
-          env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", HEPHAISTOS_HOME: paths.dataDirectory },
+          env: {
+            ...process.env,
+            ELECTRON_RUN_AS_NODE: "1",
+            HEPHAISTOS_HOME: paths.dataDirectory,
+            HEPHAISTOS_WSL_DISTRO: distro ?? "",
+          },
           windowsHide: true,
         });
         child.once("message", (value) => Deferred.doneUnsafe(message, Effect.succeed(value)));
@@ -117,12 +122,15 @@ const launch = Effect.fn("Backend.launch")(function* () {
   const handshake = yield* Deferred.await(message).pipe(
     Effect.raceFirst(failed),
     Effect.timeoutOrElse({
-      duration: "20 seconds",
+      duration: distro ? "9 minutes" : "20 seconds",
       orElse: () => Effect.fail(new ServerError({ reason: "startup timed out" })),
     }),
-    Effect.flatMap(Schema.decodeUnknownEffect(Connection)),
-    Effect.catchTag("SchemaError", () =>
-      Effect.fail(new ServerError({ reason: "invalid startup message" })),
+    Effect.flatMap((value) =>
+      Schema.is(Schema.Struct({ wslError: Schema.String }))(value)
+        ? Effect.fail(new ServerError({ reason: value.wslError }))
+        : Schema.decodeUnknownEffect(Connection)(value).pipe(
+            Effect.mapError(() => new ServerError({ reason: "invalid startup message" })),
+          ),
     ),
     Effect.map((connection): Server => ({
       connection,
@@ -151,12 +159,13 @@ const launch = Effect.fn("Backend.launch")(function* () {
 
 export const supervise = <A, E, R>(
   use: (ready: Effect.Effect<Server, ServerError>) => Effect.Effect<A, E, R>,
+  distro: string | null = null,
 ): Effect.Effect<A, E | ServerError, Exclude<R, Scope.Scope> | AppPaths> =>
   Effect.gen(function* () {
-    const { ready, failed } = yield* launch();
+    const { ready, failed } = yield* launch(distro);
     return yield* use(ready).pipe(Effect.raceFirst(failed));
   }).pipe(
     Effect.scoped,
     Effect.tapErrorTag("ServerError", () => log("backend.failed")),
-    Effect.retry({ times: 1, while: (error) => error instanceof ServerError }),
+    Effect.retry({ times: distro ? 0 : 1, while: (error) => error instanceof ServerError }),
   );

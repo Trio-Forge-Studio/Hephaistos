@@ -43,20 +43,42 @@ const verify = (actual: string, expected: string, name: string) =>
           message: `${name} expected ${expected}, received ${actual}`,
         }),
       );
-const bootstrap = {
-  bun: {
-    release: `oven-sh/bun/releases/download/bun-v${versions.bun}/bun-windows-x64.zip`,
-    digest: "815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30",
-    member: "bun-windows-x64/bun.exe",
-    expected: versions.bun,
-  },
-  rojo: {
-    release: `rojo-rbx/rojo/releases/download/v${versions.rojo}/rojo-${versions.rojo}-windows-x86_64.zip`,
-    digest: "d4dfa3493a1613a43fc87312d6dac660d7c8bf38e6a99aa5dcd0d26154ba0b82",
-    member: "rojo.exe",
-    expected: `Rojo ${versions.rojo}`,
-  },
-};
+const bootstrap =
+  process.platform === "linux"
+    ? {
+        bun: {
+          release: `oven-sh/bun/releases/download/bun-v${versions.bun}/bun-linux-x64.zip`,
+          digest: "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb",
+          member: "bun-linux-x64/bun",
+          expected: versions.bun,
+        },
+        rojo: {
+          release: `rojo-rbx/rojo/releases/download/v${versions.rojo}/rojo-${versions.rojo}-linux-x86_64.zip`,
+          digest: "00feb4fa0829a1dd72b49df2639da519a352bfe13cadcd83969e2ba2bb5693c4",
+          member: "rojo",
+          expected: `Rojo ${versions.rojo}`,
+        },
+      }
+    : {
+        bun: {
+          release: `oven-sh/bun/releases/download/bun-v${versions.bun}/bun-windows-x64.zip`,
+          digest: "815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30",
+          member: "bun-windows-x64/bun.exe",
+          expected: versions.bun,
+        },
+        rojo: {
+          release: `rojo-rbx/rojo/releases/download/v${versions.rojo}/rojo-${versions.rojo}-windows-x86_64.zip`,
+          digest: "d4dfa3493a1613a43fc87312d6dac660d7c8bf38e6a99aa5dcd0d26154ba0b82",
+          member: "rojo.exe",
+          expected: `Rojo ${versions.rojo}`,
+        },
+      };
+
+export function toolDirectories(home: string) {
+  return (["bun", "rojo"] as const).map((name) =>
+    dirname(join(home, "toolchain", name, versions[name], bootstrap[name].member)),
+  );
+}
 
 const ensureBinary = Effect.fn("Toolchain.ensureBinary")(function* (
   name: keyof typeof bootstrap,
@@ -93,8 +115,10 @@ const ensureBinary = Effect.fn("Toolchain.ensureBinary")(function* (
       Effect.flatMap((actual) => verify(actual, digest, `${name} archive SHA-256`)),
       Effect.andThen(
         run(
-          join(env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"),
-          ["-xf", archive, member],
+          process.platform === "linux"
+            ? "unzip"
+            : join(env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"),
+          process.platform === "linux" ? ["-o", archive, member] : ["-xf", archive, member],
           directory,
           env,
         ),
@@ -109,8 +133,8 @@ const ensureBinary = Effect.fn("Toolchain.ensureBinary")(function* (
 const installation = Semaphore.makeUnsafe(1);
 
 export const provision = Effect.fn("Toolchain.provision")(function* (dataDirectory: string) {
-  if (process.platform !== "win32" || process.arch !== "x64")
-    return yield* new ToolchainError({ message: "The toolchain requires Windows x64." });
+  if ((process.platform !== "win32" && process.platform !== "linux") || process.arch !== "x64")
+    return yield* new ToolchainError({ message: "The toolchain requires Windows or Linux x64." });
   const root = resolve(dataDirectory, "toolchain");
   yield* io(() => mkdir(root, { recursive: true }));
   const env: NodeJS.ProcessEnv = {
@@ -163,7 +187,16 @@ export const prepare = Effect.fn("Toolchain.prepare")(function* (
   yield* Effect.forEach(
     packages,
     Effect.fnUntraced(function* ([name, command]) {
-      yield* io(() => access(join(folder, "node_modules", ".bin", command + ".exe")));
+      yield* io(() =>
+        access(
+          join(
+            folder,
+            "node_modules",
+            ".bin",
+            process.platform === "win32" ? command + ".exe" : command,
+          ),
+        ),
+      );
       yield* verify(
         yield* run(bun, ["x", command, "--version"], folder, env),
         versions[name],

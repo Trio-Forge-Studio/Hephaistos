@@ -18,6 +18,17 @@ Select **Restart to update** in the title bar even while agents are working. Fin
 
 These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
 
+## Run agents in WSL2
+
+Windows is the default. To run agents, Git and game builds in a Linux filesystem, open **Settings > Environment** and choose a trusted WSL2 distribution. Studio and the desktop stay on Windows. The Linux server can receive credentials for operations you request, so choose a distribution you control.
+
+1. If needed, run `wsl --install -d Debian` in Windows and finish creating a regular Linux user. Use an x64 distribution with WSL localhost forwarding enabled.
+2. In Debian 13, run `sudo apt update` and `sudo apt install git curl ca-certificates tar xz-utils unzip openssl`.
+3. Stop active agents, close managed Studio sessions and choose **Use Debian**. The first launch downloads verified Linux tools. **Settings > Providers** shows how to sign in with each Linux CLI.
+4. Create games under `~/Hephaistos`. Windows mounts such as `/mnt/d` can miss file changes. Each environment keeps separate projects, threads and sign-ins. Select **Use Windows** to reopen your Windows projects.
+
+Hephaistos remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/hephaistos`. For Play films and local audio generation, install FFmpeg and ffprobe 9.0.1 on the Linux PATH.
+
 ## Run from source
 
 Install Git and [Vite+](https://viteplus.dev) on Windows x64. Run these commands from the repository root.
@@ -91,6 +102,8 @@ Agents can list revisions and propose local assets for human review. Start a new
 The automated release check uses a real starter build and simulated Roblox responses. Publishing a real game requires both human approvals.
 
 [AGENTS.md](AGENTS.md) lists the build, test and smoke commands.
+
+After `vp run build`, run `vp run smoke --wsl=Debian` to exercise the environment switch in an offscreen desktop window. The check starts with a temporary Windows profile, selects Debian in Settings and checks for the Linux database.
 
 | Document                                     | Content                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
