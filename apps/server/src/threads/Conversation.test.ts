@@ -234,3 +234,98 @@ it.effect(
       ]);
     }),
 );
+
+it.effect("offers only the latest successful human turn's suggestion without saving it", () =>
+  Effect.gen(function* () {
+    const chat = conversation([]);
+    const pull = yield* Stream.toPull(chat.watch);
+    yield* pull;
+    const predictions: NonNullable<Parameters<Run>[0]["suggestion"]>[] = [];
+    const run: Run = ({ suggestion, emit }) =>
+      Effect.sync(() => {
+        if (suggestion) predictions.push(suggestion);
+        emit({ kind: "assistant", text: "Ready" });
+        return undefined;
+      });
+    const save = (messages: readonly Message[]) =>
+      Effect.sync(() => {
+        assert.deepStrictEqual(
+          messages.map((m) => m.text),
+          ["Ready"],
+        );
+      });
+    const input = { prompt: "Build", suggestNextPrompt: true } as const;
+    yield* chat.runTurn(thread, input, run, save, Effect.succeed("first"));
+    const [idle] = yield* pull;
+    assert.isFalse(idle.running);
+    assert.isUndefined(idle.suggestion);
+    predictions[0]!.publish("  Test it  ");
+    const [offered] = yield* pull;
+    assert.deepStrictEqual(offered.suggestion, { turnId: "first", text: "Test it" });
+    assert.deepStrictEqual(offered.messages, []);
+    yield* chat.runTurn(thread, input, run, save, Effect.succeed("second"));
+    yield* chat.runTurn(thread, { ...input, restart: true }, run, save, Effect.succeed("restart"));
+    predictions[1]!.publish("Stale");
+    assert.isTrue(predictions[1]!.signal.aborted);
+    assert.isUndefined((yield* pull)[0].suggestion);
+    yield* chat.runTurn(
+      thread,
+      { ...input, senderThreadId: thread.id },
+      run,
+      save,
+      Effect.succeed("agent"),
+    );
+    yield* chat.runTurn(
+      { ...thread, parentThreadId: thread.id },
+      input,
+      run,
+      save,
+      Effect.succeed("child"),
+    );
+    yield* chat.runTurn(thread, { prompt: "Off" }, run, save, Effect.succeed("off"));
+    assert.strictEqual(predictions.length, 2);
+  }),
+);
+
+it.effect("discards a buffered suggestion when the turn fails", () =>
+  Effect.gen(function* () {
+    const chat = conversation([]);
+    yield* chat.runTurn(
+      thread,
+      { prompt: "Build", suggestNextPrompt: true },
+      ({ suggestion }) => {
+        suggestion?.publish("Test");
+        return Effect.fail(problem("Failed"));
+      },
+      () => Effect.void,
+      Effect.succeed("failed"),
+    );
+    const pull = yield* Stream.toPull(chat.watch);
+    const [state] = yield* pull;
+    assert.isUndefined(state.suggestion);
+    assert.strictEqual(state.messages.at(-1)?.kind, "error");
+  }),
+);
+
+it.effect("stopping a turn invalidates a prediction even if the provider replies later", () =>
+  Effect.gen(function* () {
+    const chat = conversation([]);
+    const started = yield* Deferred.make<Parameters<Run>[0]>();
+    const turn = yield* chat
+      .runTurn(
+        thread,
+        { prompt: "Build", suggestNextPrompt: true },
+        (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+        () => Effect.void,
+        Effect.succeed("stopped"),
+      )
+      .pipe(Effect.forkScoped);
+    const { suggestion } = yield* Deferred.await(started);
+    yield* chat.interrupt;
+    yield* Fiber.join(turn);
+    assert.isTrue(suggestion?.signal.aborted);
+    suggestion?.publish("Late");
+    const pull = yield* Stream.toPull(chat.watch);
+    assert.isUndefined((yield* pull)[0].suggestion);
+  }),
+);

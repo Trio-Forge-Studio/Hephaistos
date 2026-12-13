@@ -316,3 +316,46 @@ it("rejects a stale full-access sandbox on a supervised resume", async () => {
   ).rejects.toThrow("permissions");
   expect(JSON.stringify(sent)).not.toContain("turn/start");
 });
+
+it("samples only the completed Codex turn and ignores subsequent turn events", async () => {
+  const { run, sent, events, controller, ask } = fixture();
+  const publish = vi.fn();
+  await run(
+    [
+      ...startup,
+      done,
+      { id: 8, ...notify("item/tool/call", { tool: "build" }) },
+      { id: 6, result: { sourceTurnId: turnId, text: "Check " + token } },
+    ],
+    { suggestion: { signal: controller.signal, publish } },
+  );
+  expect(sent.at(-2)).toMatchObject({
+    method: "thread/sample",
+    params: { threadId, expectedTurnId: turnId, effort: "low", disableMcp: true },
+  });
+  expect(sent.at(-1)).toMatchObject({ id: 8, error: { code: -32601 } });
+  expect(publish).toHaveBeenCalledExactlyOnceWith("Check [redacted]");
+  expect(ask).not.toHaveBeenCalled();
+  expect(events).toEqual([{ type: "session", sessionId: threadId }]);
+});
+
+it("drops a Codex sample from another turn", async () => {
+  const { run, controller } = fixture();
+  const publish = vi.fn();
+  await run([...startup, done, { id: 6, result: { sourceTurnId: "older", text: "Stale" } }], {
+    suggestion: { signal: controller.signal, publish },
+  });
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it("ignores unsupported sampling and skips it entirely by default", async () => {
+  const off = fixture();
+  await off.run([...startup, done]);
+  expect(off.sent.at(-1)).toMatchObject({ method: "turn/start" });
+  const { run, controller } = fixture();
+  const publish = vi.fn();
+  await run([...startup, done, { id: 6, error: { code: -32601 } }], {
+    suggestion: { signal: controller.signal, publish },
+  });
+  expect(publish).not.toHaveBeenCalled();
+});

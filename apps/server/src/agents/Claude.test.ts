@@ -439,3 +439,56 @@ it("filters Codex-only effort on Claude turns and title requests", async () => {
     "xhigh",
   ]);
 });
+
+it("finishes before the Claude suggestion and keeps it out of the transcript", async () => {
+  const ready = Promise.withResolvers<void>();
+  const { input, events, close, start } = fixture(async function* () {
+    yield { type: "prompt_suggestion", suggestion: "Too soon" };
+    yield result;
+    await ready.promise;
+    yield { type: "prompt_suggestion", suggestion: "Test " + token };
+  });
+  const publish = vi.fn();
+  const turn = new AbortController();
+  await Effect.runPromise(
+    run({ ...input, signal: turn.signal, suggestion: { signal: input.signal, publish } }),
+  );
+  expect(start.mock.calls[0]?.[0].options.promptSuggestions).toBe(true);
+  expect(publish).not.toHaveBeenCalled();
+  turn.abort();
+  ready.resolve();
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(publish).toHaveBeenCalledExactlyOnceWith("Test [redacted]");
+  expect(events.map((e) => e.type)).toEqual(["usage"]);
+});
+
+it("closes Claude at the result when suggestions are disabled", async () => {
+  const next = vi.fn();
+  const { input, start, close } = fixture(async function* () {
+    yield result;
+    next();
+  });
+  await Effect.runPromise(run(input));
+  expect(start.mock.calls[0]?.[0].options.promptSuggestions).toBe(false);
+  expect(next).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("bounds the wait for a missing Claude suggestion", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { input, close } = fixture(async function* ({ abortController }) {
+    yield result;
+    await new Promise<void>((resolve) =>
+      abortController!.signal.addEventListener("abort", () => resolve()),
+    );
+    yield { type: "prompt_suggestion", suggestion: "Too late" };
+  });
+  const publish = vi.fn();
+  await Effect.runPromise(run({ ...input, suggestion: { signal: input.signal, publish } }));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(close).toHaveBeenCalledOnce();
+  expect(publish).not.toHaveBeenCalled();
+});

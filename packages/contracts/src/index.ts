@@ -166,6 +166,7 @@ export const Thread = Schema.Struct({
 });
 export type Thread = typeof Thread.Type;
 export const TurnInput = Schema.Struct({
+  suggestNextPrompt: Schema.optionalKey(Schema.Literal(true)),
   prompt: Schema.NonEmptyString,
   ...TurnOptions.fields,
 });
@@ -216,6 +217,9 @@ export const UsageSummary = Schema.Struct({
 });
 export type UsageSummary = typeof UsageSummary.Type;
 export const Conversation = Schema.Struct({
+  suggestion: Schema.optional(
+    Schema.Struct({ turnId: Schema.String, text: Schema.NonEmptyString }),
+  ),
   activeToolIds: Schema.Array(Schema.String),
   earlierUsage: Schema.optionalKey(UsageSummary),
   ...ThreadHistory.fields,

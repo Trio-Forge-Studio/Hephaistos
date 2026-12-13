@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import type { PermissionMode } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type AgentInput, output, validGateway } from "./Agent.ts";
+import { type AgentInput, output, runWithSuggestion, validGateway } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 
 export class CodexError extends Schema.TaggedError<CodexError>()("CodexError", {
@@ -84,6 +84,7 @@ export async function exchange(
   signal: AbortSignal,
   lines: AsyncIterable<string>,
   send: (message: unknown) => void,
+  complete?: () => void,
 ) {
   if (!validGateway(input.mcp)) throw failure("Invalid local tool gateway.");
   const catalog = tools((await gateway(input, signal, "tools/list")).tools);
@@ -97,6 +98,7 @@ export async function exchange(
   let lastTotal = 0;
   const changes = new Map<string, string>();
   const emit = input.onEvent;
+  let sampling = false;
   let servers: string[] = [];
   function openSession() {
     send({
@@ -130,6 +132,14 @@ export async function exchange(
     const { id, method, result, error, params } = decode(line);
     const p = record(params);
     const response = record(result);
+    if (sampling) {
+      if (method && id !== undefined)
+        send({ id, error: { code: -32601, message: "Unsupported request" } });
+      if (method || id !== 6) continue;
+      if (!error && response.sourceTurnId === turnId && typeof response.text === "string")
+        input.suggestion?.publish(clean(response.text));
+      return;
+    }
     if (!method) {
       if (error && id === 2 && policy === policies.auto) {
         policy = supervised;
@@ -332,17 +342,32 @@ export async function exchange(
       flush();
       if (lastTotal > 0) emit({ type: "usage", usage });
       if (record(p.turn).status !== "completed") throw failure("Codex did not complete this turn.");
-      return;
+      if (!input.suggestion) return;
+      sampling = true;
+      complete?.();
+      send({
+        id: 6,
+        method: "thread/sample",
+        params: {
+          threadId,
+          expectedTurnId: turnId,
+          disableMcp: true,
+          effort: "low",
+          prompt:
+            "Predict the user's next message in their language. Return only that message in under 20 words. Use no tools. Return nothing if the next step is unclear.",
+        },
+      });
     }
   }
+  if (sampling) return;
   throw failure("Codex disconnected before the turn finished.");
 }
 
 export const run = (input: AgentInput) =>
   Effect.tryPromise({
-    try: async (fiber) => {
+    try: runWithSuggestion(input, async (turn, complete) => {
       const lifetime = new AbortController();
-      const signal = AbortSignal.any([fiber, input.signal, lifetime.signal]);
+      const signal = AbortSignal.any([turn, lifetime.signal]);
       signal.throwIfAborted();
       const child = spawn(
         binary("codex"),
@@ -378,10 +403,16 @@ export const run = (input: AgentInput) =>
       const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
       child.stdin.on("error", stop);
       try {
-        await exchange(input, signal, lines, (message) => {
-          if (record(message).method === "turn/start") clearTimeout(startup);
-          child.stdin.write(JSON.stringify(message) + "\n");
-        });
+        await exchange(
+          input,
+          signal,
+          lines,
+          (message) => {
+            if (record(message).method === "turn/start") clearTimeout(startup);
+            child.stdin.write(JSON.stringify(message) + "\n");
+          },
+          complete,
+        );
         child.stdin.end();
         const terminate = setTimeout(stop, 5000);
         try {
@@ -393,7 +424,7 @@ export const run = (input: AgentInput) =>
         clearTimeout(startup);
         stop();
       }
-    },
+    }),
     catch: (cause) =>
       cause instanceof CodexError
         ? cause

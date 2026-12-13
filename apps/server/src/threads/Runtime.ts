@@ -52,7 +52,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
             ? "Counter updates"
             : "Project default",
         ),
-      run: ({ ask, emit, onTool, thread, sessionId, onSession }) =>
+      run: ({ ask, emit, onTool, thread, sessionId, onSession, suggestion }) =>
         Effect.gen(function* () {
           if (thread.provider === "claude") {
             if (smoke === "1") {
@@ -68,6 +68,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
             return sessionId;
           }
           emit({ kind: "assistant", text: "Counter ready" });
+          suggestion?.publish("Test the counter.");
           return undefined;
         }),
     } satisfies Services;

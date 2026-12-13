@@ -14,9 +14,36 @@ export interface AgentInput extends TurnOptions {
   sessionId?: string;
   mcp: { url: string; token: string };
   signal: AbortSignal;
+  suggestion?: { signal: AbortSignal; publish: (text: string) => void };
   onSettled?: () => void;
   onEvent: (event: AgentEvent) => void;
   ask: (request: { tool: string; description: string }, signal: AbortSignal) => Promise<boolean>;
+}
+
+export function runWithSuggestion(
+  input: AgentInput,
+  run: (signal: AbortSignal, complete: () => void) => Promise<void>,
+) {
+  return (fiber: AbortSignal) => {
+    const turn = AbortSignal.any([fiber, input.signal]);
+    turn.throwIfAborted();
+    if (!input.suggestion) return run(turn, () => {});
+    const lifetime = new AbortController();
+    const cancel = () => lifetime.abort();
+    const signal = AbortSignal.any([lifetime.signal, input.suggestion.signal]);
+    const done = Promise.withResolvers<void>();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    turn.addEventListener("abort", cancel, { once: true });
+    const stream = run(signal, () => {
+      turn.removeEventListener("abort", cancel);
+      timeout = setTimeout(cancel, 10_000);
+      done.resolve();
+    }).finally(() => {
+      clearTimeout(timeout);
+      turn.removeEventListener("abort", cancel);
+    });
+    return Promise.race([stream, done.promise]);
+  };
 }
 
 export interface AgentAdapter {

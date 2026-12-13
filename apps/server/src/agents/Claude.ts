@@ -8,6 +8,7 @@ import {
   type AgentInput,
   output,
   redactor,
+  runWithSuggestion,
   titleInput,
   titleInstructions,
   validGateway,
@@ -225,8 +226,7 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
 
 export const run = (input: AgentInput) =>
   Effect.tryPromise({
-    try: async (fiber) => {
-      const signal = AbortSignal.any([fiber, input.signal]);
+    try: runWithSuggestion(input, async (signal, complete) => {
       signal.throwIfAborted();
       const { url, token } = input.mcp;
       if (!validGateway(input.mcp)) {
@@ -251,6 +251,7 @@ export const run = (input: AgentInput) =>
             ...(input.sessionId === undefined ? {} : { resume: input.sessionId }),
             abortController,
             includePartialMessages: true,
+            promptSuggestions: !!input.suggestion,
             ...reasoning(input.effort),
             permissionMode,
             ...(permissionMode === "bypassPermissions"
@@ -284,13 +285,24 @@ export const run = (input: AgentInput) =>
           },
         });
         try {
+          let finished = false;
           for await (const frame of stream) {
             signal.throwIfAborted();
+            if (finished) {
+              if (frame.type !== "prompt_suggestion") continue;
+              input.suggestion?.publish(clean(frame.suggestion));
+              return;
+            }
             if (frame.type === "result" || (frame.type === "assistant" && frame.error))
               input.onSettled?.();
             consume(frame);
-            if (frame.type === "result") return;
+            if (frame.type === "result") {
+              if (!input.suggestion) return;
+              finished = true;
+              complete();
+            }
           }
+          if (finished) return;
           throw new ClaudeError({
             reason: "sdk",
             message: "Claude stopped before returning a result.",
@@ -302,7 +314,7 @@ export const run = (input: AgentInput) =>
         signal.removeEventListener("abort", cancel);
         cancel();
       }
-    },
+    }),
     catch: (cause) =>
       input.signal.aborted
         ? new ClaudeError({ reason: "cancelled", message: "Claude turn cancelled." })

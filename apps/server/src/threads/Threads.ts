@@ -283,7 +283,7 @@ export const make = Effect.fn("Threads.make")(function* (
       .orderBy(desc(turns.createdAt), desc(sql`rowid`))
       .limit(1)
       .pipe(Effect.mapError(storageError));
-    return conversation(
+    const chat = conversation(
       messages,
       last?.session ?? undefined,
       before,
@@ -294,6 +294,8 @@ export const make = Effect.fn("Threads.make")(function* (
         PubSub.publishUnsafe(updates, undefined);
       },
     );
+    yield* Effect.addFinalizer(() => chat.interrupt);
+    return chat;
   });
   const chats = yield* RcMap.make({ lookup: loadChat });
   const gates = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
@@ -364,7 +366,7 @@ export const make = Effect.fn("Threads.make")(function* (
 
   const runTurn = Effect.fn("Threads.submit")(function* (
     thread: Thread,
-    { prompt, ...options }: TurnInput,
+    { prompt, suggestNextPrompt, ...options }: TurnInput,
     {
       first,
       senderThreadId,
@@ -467,10 +469,15 @@ export const make = Effect.fn("Threads.make")(function* (
       return id;
     }).pipe(Effect.mapError((e) => (e instanceof ThreadError ? e : storageError())));
     yield* RcMap.get(chats, threadId).pipe(
-      Effect.flatMap((current) =>
-        current.runTurn(
+      Effect.flatMap((current) => {
+        const turn = current.runTurn(
           thread,
-          { prompt, ...(restart && { restart: true }), ...(senderThreadId && { senderThreadId }) },
+          {
+            prompt,
+            ...(suggestNextPrompt && { suggestNextPrompt }),
+            ...(restart && { restart: true }),
+            ...(senderThreadId && { senderThreadId }),
+          },
           (input) => {
             const started = Deferred.doneUnsafe(accepted, Effect.succeed("started"));
             if (wake && (!wake.notify || task?.remaining === 0))
@@ -497,8 +504,12 @@ export const make = Effect.fn("Threads.make")(function* (
           save,
           record,
           incoming ? () => Deferred.doneUnsafe(accepted, Effect.succeed("queued")) : undefined,
-        ),
-      ),
+        );
+        return Effect.andThen(
+          turn,
+          first && suggestNextPrompt && !senderThreadId ? current.awaitFirstWatcher : Effect.void,
+        );
+      }),
       Effect.scoped,
       Effect.andThen(() =>
         task && completion
@@ -670,7 +681,7 @@ export const make = Effect.fn("Threads.make")(function* (
           projectId,
           title,
           initialOptions: first
-            ? Struct.omit(input, ["prompt"])
+            ? Struct.omit(input, ["prompt", "suggestNextPrompt"])
             : defaults
               ? Struct.omit(defaults, ["provider"])
               : null,
