@@ -417,17 +417,10 @@ function NewThread({
                 })
               }
             />
-            {AsyncResult.isFailure(request) && !request.waiting ? (
+            {AsyncResult.isFailure(request) && !request.waiting && (
               <p role="alert" className="px-3 text-danger wrap-anywhere">
                 {describe(request.cause)}
               </p>
-            ) : (
-              busy && (
-                <p role="status" className="flex items-center gap-2 px-1 text-xs text-muted">
-                  <LoaderCircle size={14} className="motion-safe:animate-spin" />
-                  Preparing worktree…
-                </p>
-              )
             )}
           </div>
         </div>
