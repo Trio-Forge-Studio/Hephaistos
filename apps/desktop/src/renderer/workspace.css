@@ -300,7 +300,7 @@
   min-height: 40px;
   padding: 5px 8px;
   border-bottom: 1px solid var(--color-line);
-  background: color-mix(in srgb, var(--color-ink) 2%, var(--color-canvas));
+  background: color-mix(in srgb, var(--color-ink) 2%, transparent);
   & > svg {
     color: var(--color-muted);
     flex: none;
