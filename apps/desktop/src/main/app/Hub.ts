@@ -51,7 +51,7 @@ const run = (
   engineError: string | null,
 ) =>
   Effect.gen(function* () {
-    const next = yield* Deferred.make<string | null>();
+    const next = yield* Deferred.make<string | null | undefined>();
     const app = yield* ElectronApp;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
@@ -100,7 +100,7 @@ const run = (
           const owner = Electron.BrowserWindow.fromWebContents(event.sender);
           if (!owner) return;
           const action = updates.requestRestart(uploads);
-          if (action === "restart") owner.close();
+          if (action === "restart") Deferred.doneUnsafe(next, Effect.undefined);
           if (action === "uploading") {
             await Electron.dialog.showMessageBox(owner, {
               type: "info",
