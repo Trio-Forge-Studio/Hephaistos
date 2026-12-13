@@ -15,6 +15,8 @@ export const projects = sqliteTable("projects", {
   name: text().notNull(),
   icon: text({ mode: "json" }).notNull().default({ kind: "automatic" }),
   defaultModel: text(),
+  defaultProvider: text({ enum: ["claude", "codex"] }),
+  defaultEffort: text({ enum: ["low", "medium", "high"] }),
   folder: text().notNull().unique(),
   createdAt: text().notNull(),
 });

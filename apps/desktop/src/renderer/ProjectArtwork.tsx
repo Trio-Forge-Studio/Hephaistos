@@ -65,6 +65,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
   const refresh = useAtomRefresh(source);
   const update = useAtomSet(updateArtworkAtom(projectId), { mode: "promiseExit" });
   const [saving, setSaving] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState("");
   const file = useRef<HTMLInputElement>(null);
 
@@ -81,6 +82,15 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
     return <p className="pref-line text-muted">Loading artwork…</p>;
 
   const { kind, image, hidden } = result.value;
+  if (kind === "none" && !choosing)
+    return (
+      <div className="pref-line mt-3 rounded-xl border border-line bg-panel/40">
+        <strong>Sidebar artwork</strong>
+        <button className="secondary" onClick={() => setChoosing(true)}>
+          Choose artwork
+        </button>
+      </div>
+    );
   const choices: Artwork[] = [
     { kind: "none", image, hidden: false },
     { kind: "sky", image, hidden: false },
@@ -103,7 +113,10 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
           : choice;
       const saved = await update(artwork);
       if (Exit.isFailure(saved)) setError("Could not save sidebar artwork. Try again.");
-      else refresh();
+      else {
+        if (artwork.kind === "none") setChoosing(false);
+        refresh();
+      }
     } catch {
       setError("Could not import that image. Choose a valid PNG, JPEG or WebP up to 5 MB.");
     } finally {
@@ -144,6 +157,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
             disabled={busy}
             onClick={() => {
               if (kind !== choice.kind || hidden) void save(choice);
+              else if (kind === "none") setChoosing(false);
             }}
           >
             <span className="relative grid aspect-[240/184] w-full place-items-center overflow-hidden rounded-md bg-sidebar text-sidebar-muted inset-ring inset-ring-sidebar-line">
@@ -160,10 +174,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
       )}
       {kind !== "none" && (
         <div className="pref-line mt-3 rounded-xl border border-line bg-panel/40">
-          <div>
-            <strong>Show sidebar artwork</strong>
-            <p>Turning this off keeps the selected image for this project.</p>
-          </div>
+          <strong>Show sidebar artwork</strong>
           <Toggle
             label="Show sidebar artwork"
             checked={!hidden}

@@ -26,6 +26,7 @@ export interface AgentAdapter {
     project: string,
     prompt: string,
     model?: string,
+    effort?: TurnOptions["effort"],
   ) => Effect.Effect<string, Error>;
 }
 

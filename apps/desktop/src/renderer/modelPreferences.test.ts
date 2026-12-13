@@ -37,7 +37,7 @@ it("reads older provider preferences and preserves an explicit restart opt-out",
 it("keeps the text model separate from provider defaults and ignores unavailable choices", () => {
   const settings = Schema.decodeSync(ProviderSettings)({ codex: pref, claude: defaults });
   expect(availableTextModel(settings)).toBeUndefined();
-  const textModel = { provider: "claude", model: "custom" } as const;
+  const textModel = { provider: "claude", model: "custom", effort: "low" } as const;
   const claude = { ...defaults, custom: ["custom"] };
   const selected = { ...settings, claude, textModel };
   expect(availableTextModel(selected)).toEqual(textModel);
@@ -81,25 +81,40 @@ it("keeps toggled rows in place until the groups refresh", () => {
   expect(moveModel(models, held[2].rows, 0, 1).order).toEqual(["c", "b", "a", "d"]);
 });
 it("clears a hidden default and cleans up custom model metadata", () => {
-  const p = { ...pref, custom: ["custom"], order: ["custom", "a"], favorites: ["custom"] };
+  const p = {
+    ...pref,
+    preferredEffort: "high" as const,
+    custom: ["custom"],
+    order: ["custom", "a"],
+    favorites: ["custom"],
+  };
   const disabled = { ...p, ...visibility(p, visible(p), false) };
   expect(visible(disabled)).toEqual([]);
   expect(disabled.preferred).toBe("");
+  expect(disabled.preferredEffort).toBeUndefined();
   expect(removeCustom(disabled, "custom")).toEqual({
     custom: [],
     favorites: [],
     hidden: ["a", "b", "c", "d"],
     order: ["a"],
-    preferred: "",
   });
 });
 
-it("uses a visible thread model, allows explicit overrides and falls back to provider preferences", () => {
-  const models = visibleModels({ ...pref, hidden: ["c"], custom: ["custom"] });
-  expect(threadModel(models, "a", "b")).toBe("b");
-  expect(threadModel(models, "a", "b", "custom")).toBe("custom");
-  expect(threadModel(models, "a", "b", "")).toBe("");
-  expect(threadModel(models, "a", "c")).toBe("a");
-  expect(threadModel(models, "a", "removed")).toBe("a");
-  expect(threadModel(models, "c", null)).toBe("");
+it("keeps effort with its model when overriding or falling back to provider defaults", () => {
+  const provider = { ...pref, preferredEffort: "low" as const, hidden: ["c"] };
+  const models = visibleModels(provider);
+  const project = { model: "b", effort: "high" as const };
+  expect(threadModel(models, provider, project, {})).toEqual({ model: "b", effort: "high" });
+  expect(threadModel(models, provider, project, { model: "b" })).toEqual({
+    model: "b",
+    effort: undefined,
+  });
+  expect(threadModel(models, provider, project, { model: "" }).model).toBe("");
+  expect(threadModel(models, provider, project, { model: "missing" }).model).toBe("missing");
+  expect(threadModel(models, provider, { ...project, model: "c" }, {})).toEqual({
+    model: "a",
+    effort: "low",
+  });
+  expect(threadModel(models, provider, { model: "a" }, {}).effort).toBeUndefined();
+  expect(threadModel([], provider, project, {})).toEqual({ model: "", effort: undefined });
 });

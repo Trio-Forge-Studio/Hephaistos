@@ -1,5 +1,5 @@
-import { ModelId, type Provider } from "@hephaistos/contracts";
-import * as Schema from "effect/Schema";
+import type { Provider } from "@hephaistos/contracts";
+import { CustomModelForm } from "./CustomModelForm.tsx";
 import { ArrowDown, ArrowUp, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -13,11 +13,7 @@ import {
 } from "./modelPreferences.ts";
 import { change } from "./providers.ts";
 import { Toggle } from "./ProviderControls.tsx";
-import { Select } from "./ui/select.tsx";
-
-function focusModelInput(node: HTMLInputElement | null) {
-  node?.focus();
-}
+import { ModelSetting } from "./ModelSetting.tsx";
 
 export function ProviderModels({
   id,
@@ -31,7 +27,6 @@ export function ProviderModels({
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
 
-  // Individual switches update the picker immediately without moving the row under the pointer.
   const [hiddenGroup, setHiddenGroup] = useState(pref.hidden);
   const models = allModels(pref);
   const visible = models.filter((m) => !pref.hidden.includes(m.id));
@@ -43,9 +38,6 @@ export function ProviderModels({
   return (
     <section className="px-4 pt-5 pb-4">
       <h3 className="text-base">Models</h3>
-      <p className="mt-2 text-xs leading-5 text-muted">
-        Favorites appear first. Changes apply to all projects on this device.
-      </p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <input
           ref={filterRef}
@@ -72,10 +64,9 @@ export function ProviderModels({
             {visible.length ? "Disable all" : "Enable all"}
           </button>
         )}
-        <span className="text-muted">
-          {models.length} {models.length === 1 ? "model" : "models"} ·{" "}
-          {models.length - visible.length} hidden
-        </span>
+        {models.length > visible.length && (
+          <span className="text-muted">{models.length - visible.length} hidden</span>
+        )}
       </div>
       {adding ? (
         <CustomModelForm
@@ -188,77 +179,25 @@ export function ProviderModels({
         })}
       </div>
       {id === "claude" && (
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
           <strong>Default model</strong>
-          <Select
-            label="Default model"
-            value={visible.some((m) => m.id === pref.preferred) ? pref.preferred : ""}
-            onValueChange={(preferred) => patch({ preferred })}
-            items={[
-              { value: "", label: "Provider default" },
-              ...visible.map((m) => ({ value: m.id, label: m.name })),
-            ]}
+          <ModelSetting
+            scope="claude"
+            value={
+              visible.some((m) => m.id === pref.preferred)
+                ? {
+                    provider: id,
+                    model: pref.preferred,
+                    ...(pref.preferredEffort && { effort: pref.preferredEffort }),
+                  }
+                : undefined
+            }
+            onChange={(choice) =>
+              patch({ preferred: choice?.model ?? "", preferredEffort: choice?.effort })
+            }
           />
         </div>
       )}
     </section>
-  );
-}
-
-export function CustomModelForm({
-  pref,
-  id,
-  onAdd,
-  onCancel,
-}: {
-  pref: Preference;
-  id: Provider;
-  onAdd: (key: string) => void;
-  onCancel: () => void;
-}) {
-  const [custom, setCustom] = useState("");
-  const [error, setError] = useState("");
-  return (
-    <form
-      className="mt-2 flex flex-wrap items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const key = custom.trim();
-        if (!Schema.is(ModelId)(key)) {
-          setError("Enter a valid model ID without spaces.");
-          return;
-        }
-        if (allModels(pref).some((m) => m.id === key)) {
-          setError("This model is already listed.");
-          return;
-        }
-        change(id, { ...visibility(pref, [key], true), custom: [...pref.custom, key] });
-        onAdd(key);
-      }}
-    >
-      <input
-        ref={focusModelInput}
-        className="h-8 min-w-32 px-2 text-[13px]"
-        placeholder="Model ID"
-        aria-label="Model ID"
-        value={custom}
-        onChange={(e) => {
-          setCustom(e.target.value);
-          setError("");
-        }}
-      />
-      <button className="secondary" aria-label="Add model" disabled={!custom.trim()}>
-        Add
-      </button>
-      <button type="button" className="toolbar" onClick={onCancel}>
-        Cancel
-      </button>
-      {error && (
-        <p role="alert" className="w-full text-xs text-danger">
-          {error}
-        </p>
-      )}
-    </form>
   );
 }

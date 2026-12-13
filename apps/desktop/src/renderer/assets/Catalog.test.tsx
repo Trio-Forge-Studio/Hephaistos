@@ -26,6 +26,8 @@ const project: Project = {
   name: "Test project",
   icon: { kind: "automatic" },
   defaultModel: null,
+  defaultProvider: null,
+  defaultEffort: null,
   folder: "C:/test",
   createdAt: "2026-12-12T10:00:00Z",
 };

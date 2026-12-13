@@ -25,6 +25,8 @@ function project(): Project {
     folder: "test-game",
     icon: { kind: "automatic" },
     defaultModel: null,
+    defaultProvider: null,
+    defaultEffort: null,
     createdAt: "2026-01-01",
   };
 }

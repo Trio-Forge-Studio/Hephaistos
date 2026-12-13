@@ -33,6 +33,8 @@ function fixture() {
     name: "Game",
     icon: { kind: "automatic" as const },
     defaultModel: null,
+    defaultProvider: null,
+    defaultEffort: null,
     createdAt: "",
     folder,
   };

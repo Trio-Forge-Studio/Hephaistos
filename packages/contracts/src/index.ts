@@ -10,7 +10,7 @@ import {
   TargetId,
   ThreadId,
 } from "./ipc.ts";
-import { providerCalls, ModelId, Provider, TextModel } from "./providers.ts";
+import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
 import {
   Asset,
@@ -81,10 +81,21 @@ export const Project = Schema.Struct({
   name: Schema.NonEmptyString,
   icon: ProjectIcon,
   defaultModel: Schema.NullOr(ModelId),
+  defaultProvider: Schema.NullOr(Provider),
+  defaultEffort: Schema.NullOr(ReasoningEffort),
   folder: Schema.NonEmptyString,
   createdAt: Schema.String,
 });
 export type Project = typeof Project.Type;
+
+export function projectModel(project: Project): TextModel | undefined {
+  if (!project.defaultModel) return undefined;
+  return {
+    provider: project.defaultProvider ?? "claude",
+    model: project.defaultModel,
+    ...(project.defaultEffort && { effort: project.defaultEffort }),
+  };
+}
 
 export const projectNameLimit = 255;
 export const ProjectSettings = Schema.Struct({
@@ -92,7 +103,7 @@ export const ProjectSettings = Schema.Struct({
     Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(projectNameLimit)),
   ),
   icon: Schema.optionalKey(ProjectIcon),
-  defaultModel: Schema.optionalKey(Project.fields.defaultModel),
+  defaultModel: Schema.optionalKey(Schema.NullOr(TextModel)),
 });
 export type ProjectSettings = typeof ProjectSettings.Type;
 
@@ -135,7 +146,7 @@ export type Fact = typeof Fact.Type;
 export const TurnOptions = Schema.Struct({
   mode: Schema.optionalKey(PermissionMode),
   model: Schema.optionalKey(ModelId),
-  effort: Schema.optionalKey(Schema.Literals(["low", "medium", "high"])),
+  effort: Schema.optionalKey(ReasoningEffort),
   fast: Schema.optionalKey(Schema.Boolean),
 });
 export type TurnOptions = typeof TurnOptions.Type;
