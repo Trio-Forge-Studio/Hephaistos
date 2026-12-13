@@ -53,6 +53,7 @@ export function paletteColors(palette: Palette, contrast: number, opacity: numbe
       ? mix(canvas, sidebar, 0.08)
       : mix(canvas, sidebar, light ? 0.88 : 0.63);
   const alpha = Math.round((255 * opacity) / 100);
+  const glassAlpha = alpha.toString(16).padStart(2, "0");
   const glassBase = mix(canvas, panel, alpha / 255);
   const surfaces = [panel, raised, chrome, glassBase];
   const sharedInk = (color: string) => readable(canvas, color, surfaces);
@@ -108,7 +109,8 @@ export function paletteColors(palette: Palette, contrast: number, opacity: numbe
     "panel-muted": readable(panel, muted(panel, panelInk, 0.69, tones?.muted)),
     "raised-ink": readable(raised, panelInk),
     "chrome-ink": readable(chrome, ink),
-    glass: panel + alpha.toString(16).padStart(2, "0"),
+    glass: panel + glassAlpha,
+    "glass-canvas": canvas + glassAlpha,
     "glass-ink": readable(glassBase, panelInk),
   };
 }

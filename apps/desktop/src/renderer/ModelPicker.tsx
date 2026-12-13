@@ -37,7 +37,7 @@ function Permissions({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" sideOffset={6} className="z-50">
-          <Popover.Popup className="model-bubble" aria-label="Permissions">
+          <Popover.Popup className="model-bubble dropdown-glass" aria-label="Permissions">
             <strong>Permissions</strong>
             <div
               className="permission-switch"
@@ -185,7 +185,7 @@ export function ModelPicker({
             >
               <Popover.Popup
                 initialFocus={input}
-                className="model-picker"
+                className="model-picker dropdown-glass"
                 aria-label="Model picker"
                 onKeyDown={(event) => {
                   if (event.key === "Escape" && search && !adding) {
@@ -270,7 +270,10 @@ export function ModelPicker({
                     </Popover.Trigger>
                     <Popover.Portal>
                       <Popover.Positioner className="z-50" align="end" sideOffset={5}>
-                        <Popover.Popup className="model-bubble" aria-label="Add a custom model">
+                        <Popover.Popup
+                          className="model-bubble dropdown-glass"
+                          aria-label="Add a custom model"
+                        >
                           <strong>Add a model to {names[destination]}</strong>
                           <CustomModelForm
                             id={destination}

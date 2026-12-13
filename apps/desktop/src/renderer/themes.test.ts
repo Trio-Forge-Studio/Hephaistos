@@ -16,6 +16,7 @@ import {
 
 it("starts on the system scheme with a neutral canvas and allows independent choices", () => {
   expect(readAppearance(null)).toEqual(defaults);
+  expect(defaults.opacity).toBe(40);
   expect(themeFor(defaults, resolveMode(defaults, true)).dark.canvas).toBe("#000000");
   expect(themeFor(defaults, resolveMode(defaults, false)).light.canvas).toBe("#FFFFFF");
   const prefs = { ...defaults, light: "paper", dark: "indigo" };
@@ -131,6 +132,7 @@ it("preserves surface colors and keeps labels readable across contrast settings"
         sidebar: p.sidebar,
         ember: p.accent,
         glass: p.panel + "66",
+        "glass-canvas": p.canvas + "66",
       });
       for (const surface of [c.canvas, c.panel, c.raised, c.chrome]) {
         if (p === custom && surface !== c.canvas) continue;
