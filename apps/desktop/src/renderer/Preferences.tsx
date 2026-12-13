@@ -36,6 +36,7 @@ import {
   loginAtom,
   names,
   setContinueAfterRestart,
+  setSuggestNextPrompt,
   setTextModel,
   useProviderAtom,
   logoutAtom,
@@ -164,6 +165,20 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
           <p>Names threads and worktrees across projects.</p>
         </div>
         <ModelSetting scope="text" value={availableTextModel(prefs)} onChange={setTextModel} />
+      </div>
+      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
+        <div>
+          <strong>Suggest next prompt</strong>
+          <p>
+            Show a prediction in the empty composer after Claude or Codex replies. Press Tab to edit
+            it. Each prediction uses an extra request on your plan.
+          </p>
+        </div>
+        <Toggle
+          label="Suggest next prompt"
+          checked={prefs.suggestNextPrompt ?? false}
+          set={setSuggestNextPrompt}
+        />
       </div>
       <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
         <div>

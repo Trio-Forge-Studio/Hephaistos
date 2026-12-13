@@ -15,6 +15,7 @@ import {
 import type {
   Project,
   TurnInput,
+  Conversation,
   Thread,
   ThreadId,
   Provider,
@@ -511,21 +512,35 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
   );
 }
 
+const dismissedSuggestion = Atom.family((_id: DraftKey) =>
+  Atom.make<string | undefined>(undefined),
+);
+
 function Prompt({
   name,
   draftKey,
   pending,
   promptRef,
+  suggestion,
 }: {
+  suggestion: Conversation["suggestion"];
   name: string;
   readonly draftKey: DraftKey;
   readonly pending: boolean;
   readonly promptRef: RefObject<HTMLTextAreaElement | null> | undefined;
 }) {
   const [draft, setDraft] = useAtom(draftMessage(draftKey));
+  const [dismissed, dismiss] = useAtom(dismissedSuggestion(draftKey));
+  const hint = !draft && suggestion?.turnId !== dismissed ? suggestion : undefined;
   const chatRef = useRef<HTMLTextAreaElement>(null);
+  const fieldRef = promptRef ?? chatRef;
+  const accept = () => {
+    if (!hint || fieldRef.current?.value) return;
+    setDraft((current) => current || hint.text);
+    fieldRef.current?.focus({ preventScroll: true });
+  };
   useLayoutEffect(() => {
-    const field = (promptRef ?? chatRef).current;
+    const field = fieldRef.current;
     if (
       !field ||
       !field.closest('.mosaic-panel[data-active="true"]') ||
@@ -534,24 +549,58 @@ function Prompt({
       return;
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
-  }, [promptRef]);
+  }, [fieldRef, promptRef]);
   return (
-    <textarea
-      ref={promptRef ?? chatRef}
-      rows={1}
-      name="prompt"
-      aria-label={"Message " + name}
-      value={draft ?? ""}
-      readOnly={pending}
-      onChange={(event) => setDraft(event.target.value || undefined)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
+    <div className="flex min-w-0 items-start">
+      <textarea
+        className="min-w-0"
+        ref={fieldRef}
+        rows={1}
+        name="prompt"
+        aria-label={"Message " + name}
+        value={draft ?? ""}
+        readOnly={pending}
+        onChange={(event) => setDraft(event.target.value || undefined)}
+        onKeyDown={(event) => {
+          if (
+            hint &&
+            !event.currentTarget.value &&
+            !event.nativeEvent.isComposing &&
+            !event.shiftKey &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            (event.key === "Tab" || event.key === "Escape")
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.key === "Tab") accept();
+            else dismiss(hint.turnId);
+            return;
+          }
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }}
+        aria-description={hint && "Tab to insert the suggested prompt. Escape to dismiss."}
+        placeholder={
+          hint?.text ?? (promptRef ? "Describe what to build or change…" : "Message " + name + "…")
         }
-      }}
-      placeholder={promptRef ? "Describe what to build or change…" : "Message " + name + "…"}
-    />
+      />
+      {hint && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Use suggested prompt"
+          className="text-muted hover:text-ink"
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={accept}
+        >
+          <kbd>Tab</kbd>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -563,6 +612,8 @@ function Composer({
   configure,
   pending,
   paused = false,
+  suggestion,
+  delegated = false,
   onProviderChange,
   onSend,
   onStop,
@@ -576,6 +627,8 @@ function Composer({
   configure: (options: TurnOptions) => void;
   pending: boolean;
   paused?: boolean;
+  suggestion?: Conversation["suggestion"];
+  delegated?: boolean;
   onSend: (input: TurnInput) => void;
   onStop?: (() => void) | undefined;
   promptRef?: RefObject<HTMLTextAreaElement | null>;
@@ -599,7 +652,9 @@ function Composer({
 
   const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
   const composer = useRef<HTMLDivElement>(null);
-  const canSend = pref.enabled && !unavailable && !pending && !running && !paused && hasDraft;
+  const idle = pref.enabled && !unavailable && !pending && !running && !paused;
+  const suggest = prefs.suggestNextPrompt && !delegated;
+  const canSend = idle && hasDraft;
   return (
     <form
       className="flex flex-col gap-3"
@@ -611,6 +666,7 @@ function Composer({
         if (typeof prompt === "string" && prompt.trim())
           onSend({
             prompt,
+            ...(suggest && { suggestNextPrompt: true }),
             mode,
             fast,
             ...(effort && { effort }),
@@ -624,7 +680,13 @@ function Composer({
         </p>
       )}
       <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2">
-        <Prompt draftKey={draftKey} name={name} pending={pending} promptRef={promptRef} />
+        <Prompt
+          suggestion={idle && suggest ? suggestion : undefined}
+          draftKey={draftKey}
+          name={name}
+          pending={pending}
+          promptRef={promptRef}
+        />
         <div className="composer-controls flex items-center gap-1">
           {pref.enabled ? (
             <ModelPicker
@@ -699,6 +761,9 @@ function Chat({
   const running = useAtomValue(
     source,
     (result) => AsyncResult.isSuccess(result) && result.value.running,
+  );
+  const suggestion = useAtomValue(source, (result) =>
+    AsyncResult.isSuccess(result) ? result.value.suggestion : undefined,
   );
   const permission = useAtomValue(source, (result) =>
     AsyncResult.isSuccess(result) ? result.value.permission : null,
@@ -880,6 +945,8 @@ function Chat({
           configure={configure}
           pending={pending || !!state}
           paused={!!thread.paused}
+          delegated={!!thread.parentThreadId}
+          suggestion={suggestion}
           onStop={running && !thread.paused ? () => void handle(stop(undefined)) : undefined}
           onSend={async (message) => {
             pinned.current = true;

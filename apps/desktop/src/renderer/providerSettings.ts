@@ -40,6 +40,9 @@ function save(settings: ProviderSettings) {
 export function change(id: Provider, patch: Partial<Preference>) {
   save({ ...prefs, [id]: { ...prefs[id], ...patch } });
 }
+export function setSuggestNextPrompt(suggestNextPrompt: boolean) {
+  save({ ...prefs, suggestNextPrompt });
+}
 export function setContinueAfterRestart(continueAfterRestart: boolean) {
   save({ ...prefs, continueAfterRestart });
 }

@@ -44,6 +44,7 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
       const n = ++requests;
       const id = "resp_" + n;
       const isCall = n === 1 || n === 3;
+      const text = n === 5 ? "Check the counter on mobile." : "Done";
       const item = isCall
         ? {
             type: "function_call",
@@ -57,7 +58,7 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
             id: "msg_" + n,
             role: "assistant",
             status: "completed",
-            content: [{ type: "output_text", text: "Done", annotations: [] }],
+            content: [{ type: "output_text", text, annotations: [] }],
           };
       response.writeHead(200, { "content-type": "text/event-stream" });
       const emit = (type: string, params: object) =>
@@ -72,7 +73,7 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
           item_id: item.id,
           output_index: 0,
           content_index: 0,
-          delta: "Done",
+          delta: text,
         });
       emit("response.output_item.done", { output_index: 0, item });
       emit("response.completed", {
@@ -131,10 +132,14 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
           [{ name: "probe", description: "Verify thread routing", parameters: {}, run: probe }],
           memory,
         );
+        const prediction = Promise.withResolvers<string>();
         const turn = (sessionId?: string) =>
           services.run({
             thread,
             sessionId,
+            ...(sessionId && {
+              suggestion: { signal: AbortSignal.timeout(30_000), publish: prediction.resolve },
+            }),
             prompt: "Run the probe",
             mode: sessionId ? "ask" : "review",
             effort: "high",
@@ -158,6 +163,9 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
           "You",
         );
         expect(yield* turn(session)).toBe(session);
+        expect(yield* Effect.promise(() => prediction.promise)).toBe(
+          "Check the counter on mobile.",
+        );
       }).pipe(Effect.scoped, Effect.timeout("50 seconds")),
     );
     expect(approved).toHaveBeenCalledOnce();
@@ -165,11 +173,11 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
       { threadId: thread.id, folder, projectId: thread.projectId, review: false },
       {},
     );
-    expect(requests).toBe(4);
+    expect(requests).toBe(5);
     expect(bodies[0]).toContain("Use a shared score");
     expect(bodies[0]).toContain("Review only.");
     expect(bodies[0]).not.toContain("Hidden until requested.");
-    expect(bodies.at(-1)).toContain("Check the HUD");
+    expect(bodies[3]).toContain("Check the HUD");
     expect(probe).toHaveBeenCalledOnce();
     expect(messages).toEqual([
       { kind: "tool", text: "probe" },

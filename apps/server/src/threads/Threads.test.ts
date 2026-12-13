@@ -624,14 +624,15 @@ it.effect("the first prompt starts immediately and the title updates once during
 
 it.effect("the first turn saves only the chosen settings alongside the thread", () =>
   Effect.gen(function* () {
-    yield* game;
+    const db = yield* game;
     const settings = { mode: "review", effort: "high", model: "selected" } as const;
     const service = yield* make({
       ...services,
       generateTitle: () => Effect.succeed("Review score"),
-      run: ({ emit, mode }) =>
+      run: ({ emit, mode, suggestion }) =>
         Effect.sync(() => {
           emit({ kind: "assistant", text: mode ?? "unset" });
+          suggestion?.publish("Check the score");
           return undefined;
         }),
     });
@@ -640,12 +641,18 @@ it.effect("the first turn saves only the chosen settings alongside the thread", 
       prompt: "Check the HUD.",
       provider: "codex",
       ...settings,
+      suggestNextPrompt: true,
     });
     const [saved] = yield* service.listThreads({ projectId });
     assert.deepStrictEqual(saved?.initialOptions, settings);
     const watch = service.watchThread({ threadId: thread.id });
-    yield* snapshot(watch.pipe(Stream.filter((state) => !state.running)));
-    const chat = yield* snapshot(watch);
+    const idle = yield* snapshot(watch.pipe(Stream.filter((state) => !state.running)));
+    const [turn] = yield* db.select().from(turns);
+    assert.deepStrictEqual(turn?.options, settings);
+    assert.deepStrictEqual(idle.suggestion, { turnId: turn?.id, text: "Check the score" });
+    const reopened = yield* make(services);
+    const chat = yield* snapshot(reopened.watchThread({ threadId: thread.id }));
+    assert.isUndefined(chat.suggestion);
     assert.deepStrictEqual(
       chat.messages.map(({ text }) => text),
       ["Check the HUD.", "review"],

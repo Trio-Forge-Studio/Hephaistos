@@ -18,7 +18,7 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import type { AgentEvent } from "../agents/Agent.ts";
+import type { AgentEvent, AgentInput } from "../agents/Agent.ts";
 import { outcome } from "./Delegation.ts";
 
 export type Activity = {
@@ -40,6 +40,7 @@ export function promptMessage(id: string, { prompt, senderThreadId, restart }: P
 export type Run = (
   input: TurnOptions &
     Prompt & {
+      readonly suggestion?: NonNullable<AgentInput["suggestion"]>;
       readonly thread: Thread;
       readonly sessionId: string | undefined;
       readonly onSession?: (id: string) => void;
@@ -51,6 +52,25 @@ export type Run = (
 ) => Effect.Effect<string | undefined, Error>;
 
 export const problem = (reason: string) => new ThreadError({ reason });
+
+function promptPrediction(
+  turnId: string,
+  show: (hint: NonNullable<Conversation["suggestion"]>) => void,
+) {
+  const controller = new AbortController();
+  let hint: Conversation["suggestion"];
+  return {
+    signal: controller.signal,
+    abort: () => controller.abort(),
+    value: () => (controller.signal.aborted ? undefined : hint),
+    publish(value: string) {
+      const text = value.trim();
+      if (controller.signal.aborted || hint || !text || text.startsWith("Delegated task")) return;
+      hint = { turnId, text };
+      show(hint);
+    },
+  };
+}
 
 const assistantBatchMs = 50;
 
@@ -109,12 +129,14 @@ export function conversation(
     }
   };
 
+  const firstWatcher = Deferred.makeUnsafe<void>();
   const watch = Stream.callback<Conversation>(
     (queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           const publish = (value: Conversation) => Queue.offerUnsafe(queue, value);
           listeners.add(publish);
+          Deferred.doneUnsafe(firstWatcher, Effect.void);
           publish(state);
           return publish;
         }),
@@ -141,9 +163,12 @@ export function conversation(
       return Effect.void;
     });
 
+  let prediction: ReturnType<typeof promptPrediction> | undefined;
   let generation = 0;
   const interrupt = Effect.sync(() => {
     generation++;
+    prediction?.abort();
+    if (state.suggestion) update({ suggestion: undefined });
     flush();
     if (active) Deferred.doneUnsafe(active, Effect.void);
     decide?.(false);
@@ -153,7 +178,7 @@ export function conversation(
   let tail: Deferred.Deferred<void> | undefined;
   const runTurn = (
     thread: Thread,
-    input: Prompt,
+    input: Prompt & { suggestNextPrompt?: true },
     run: Run,
     save: (
       messages: ReadonlyArray<Message>,
@@ -190,7 +215,17 @@ export function conversation(
         const status = state.permission ? "waiting" : state.running ? "working" : idle;
         onActivity?.(status && { projectId: thread.projectId, status });
       };
+      prediction?.abort();
+      const { suggestNextPrompt, ...prompt } = input;
+      const pending =
+        suggestNextPrompt && !thread.parentThreadId && !input.senderThreadId && !input.restart
+          ? promptPrediction(promptId, (suggestion) => {
+              if (!state.running) update({ suggestion });
+            })
+          : undefined;
+      prediction = pending;
       updateTurn({
+        suggestion: undefined,
         running: true,
         messages: [...state.messages, promptMessage(promptId, input)],
       });
@@ -216,7 +251,8 @@ export function conversation(
         receiving()
           ? run({
               thread,
-              ...input,
+              ...prompt,
+              ...(pending && { suggestion: pending }),
               sessionId,
               onSession: (id) => {
                 if (receiving() && id.trim()) {
@@ -299,14 +335,19 @@ export function conversation(
               }),
             );
             active = undefined;
+            if (!completed || tail !== done) pending?.abort();
             if (tail === done) {
               tail = undefined;
-              updateTurn({ running: false }, completed ? "done" : undefined);
+              updateTurn(
+                { running: false, suggestion: pending?.value() },
+                completed ? "done" : undefined,
+              );
             }
             Deferred.doneUnsafe(done, Effect.void);
           }),
         ),
       );
     });
-  return { watch, runTurn, interrupt, respond };
+  const awaitFirstWatcher = Deferred.await(firstWatcher).pipe(Effect.timeoutOption("10 seconds"));
+  return { watch, runTurn, interrupt, respond, awaitFirstWatcher };
 }
