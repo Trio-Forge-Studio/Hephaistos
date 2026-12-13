@@ -1,15 +1,18 @@
-import { AssetPrompt } from "@hephaistos/contracts";
+import { AssetPrompt, ThreadError, type TextModel } from "@hephaistos/contracts";
+import * as Effect from "effect/Effect";
+import { providers } from "../agents/Adapters.ts";
+import type { Output } from "./Generate.ts";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
 
-const seed = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 0x7fff_ffff }));
+const Seed = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 0x7fff_ffff }));
 const scriptLimit = 64 * 1024;
 const script = Schema.NonEmptyString.check(
   Schema.makeFilter((value) => Buffer.byteLength(value) <= scriptLimit),
 );
 export const BlenderJob = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("preset"), prompt: AssetPrompt, seed }),
-  Schema.Struct({ type: Schema.Literal("script"), script, seed }),
+  Schema.Struct({ type: Schema.Literal("preset"), prompt: AssetPrompt, seed: Seed }),
+  Schema.Struct({ type: Schema.Literal("script"), script, seed: Seed }),
 ]);
 export type BlenderJob = typeof BlenderJob.Type;
 
@@ -22,4 +25,50 @@ export function extractScript(text: string) {
   if (!Schema.is(script)(code) || code.includes("```"))
     throw problem("Blender script: Expected one Python script up to 64 KiB.");
   return code;
+}
+
+export async function agentModel(
+  { prompt, seed }: { prompt: string; seed: number },
+  { cwd, model: choice }: { cwd: string; model: TextModel },
+  render: (job: BlenderJob, signal: AbortSignal) => Promise<Output>,
+  signal: AbortSignal,
+) {
+  const { provider, model, effort } = choice;
+  const attempt = async (repair?: { previous?: string; error: string }): Promise<Output> => {
+    signal.throwIfAborted();
+    const deadline = AbortSignal.timeout(180_000);
+    const input = JSON.stringify({ prompt, seed, ...repair });
+    const text = await Effect.runPromise(
+      providers[provider].generateText(cwd, { instructions, input, model, effort }),
+      {
+        signal: AbortSignal.any([signal, deadline]),
+      },
+    ).catch(() => {
+      signal.throwIfAborted();
+      throw problem(
+        deadline.aborted
+          ? "3D model call timed out after 180 seconds."
+          : `${provider}/${model} could not generate a Blender script. Check your sign-in and model access.`,
+      );
+    });
+    signal.throwIfAborted();
+    let previous: string | undefined;
+    try {
+      previous = extractScript(text);
+      const output = await render({ type: "script", script: previous, seed }, signal);
+      signal.throwIfAborted();
+      return {
+        ...output,
+        name: prompt.replace(/\s+/g, " ").slice(0, 80).trim(),
+        model: `${output.model} · ${provider}/${model}`,
+      };
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof ThreadError) || !error.reason.startsWith("Blender script:"))
+        throw error;
+      if (repair) throw problem("3D generation failed after two attempts. " + error.reason);
+      return attempt({ ...(previous && { previous }), error: error.reason });
+    }
+  };
+  return attempt();
 }

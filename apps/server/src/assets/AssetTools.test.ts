@@ -8,6 +8,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import * as Gateway from "../mcp/Gateway.ts";
 import { assetTools } from "./AssetTools.ts";
 import type { Input, Output } from "./Generate.ts";
+import { agentCatalog } from "../providers/Providers.ts";
 import { make } from "./Library.ts";
 
 const preview = "data:image/png;base64,cHJldmlldw==";
@@ -33,7 +34,20 @@ async function fixture() {
     } satisfies Output),
   );
   const upload = vi.fn(() => Promise.resolve(robloxId));
-  const library = make(folder, { generate, upload });
+  const catalog = agentCatalog(() =>
+    Effect.succeed({
+      status: "connected",
+      runtimePath: "",
+      plan: "",
+      limits: [],
+      version: "",
+      models: [
+        { id: "visible", name: "Visible" },
+        { id: "secret", name: "Secret" },
+      ],
+    }),
+  );
+  const library = make(folder, { catalog, generate, upload });
   const projectId = ProjectId.make(randomUUID());
   const threadId = ThreadId.make(randomUUID());
   const check = (
@@ -48,6 +62,7 @@ async function fixture() {
     );
   return {
     check,
+    catalog,
     generate,
     upload,
     store: library.forProject(projectId),
@@ -216,5 +231,51 @@ it("stages assets for the generating thread and rejects overrides", async () => 
         },
       },
     });
+  });
+});
+
+it("selects explicit, default or offline 3D generation and lists only available alternatives", async () => {
+  const { check, catalog, generate, projectId, threadId, folder } = await fixture();
+  const access = { enabled: true, custom: ["custom"], hidden: ["secret"] };
+  const providers = { codex: access, claude: { ...access, enabled: false } };
+  const scriptModel = { provider: "codex", model: "visible" } as const;
+  const override = { provider: "codex", model: "custom", effort: "high" } as const;
+  await check(async (gateway) => {
+    const grant = gateway.issue({ projectId, threadId, folder });
+    const request = { kind: "model", prompt: "a blue flower" };
+    const stage = (patch = {}) => call(grant, "asset_generate", { ...request, ...patch });
+    await Effect.runPromise(catalog.setAgentModels({ providers, scriptModel }));
+    await stage({ model: override });
+    expect(generate).toHaveBeenLastCalledWith(
+      "agent",
+      expect.objectContaining({ agent: expect.objectContaining({ model: override }) }),
+      expect.any(AbortSignal),
+    );
+    await stage();
+    expect(generate).toHaveBeenLastCalledWith(
+      "agent",
+      expect.objectContaining({ agent: expect.objectContaining({ model: scriptModel }) }),
+      expect.any(AbortSignal),
+    );
+    await Effect.runPromise(catalog.setAgentModels({ providers }));
+    await stage();
+    expect(generate).toHaveBeenLastCalledWith("blender", expect.anything(), expect.anything());
+    for (const result of await Promise.all([
+      stage({ model: { ...override, model: "secret" } }),
+      stage({ model: { ...override, provider: "claude" } }),
+    ])) {
+      expect(result).toMatchObject({
+        result: {
+          isError: true,
+          structuredContent: {
+            message: expect.stringMatching(/Available models: codex\/custom, codex\/visible$/),
+          },
+        },
+      });
+    }
+    expect(await stage({ kind: "sound", model: override })).toMatchObject({
+      result: { isError: true, structuredContent: { message: "Only 3D assets accept a model." } },
+    });
+    expect(generate).toHaveBeenCalledTimes(3);
   });
 });

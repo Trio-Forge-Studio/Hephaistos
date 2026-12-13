@@ -6,6 +6,7 @@ import { AssetRequest, ProjectId, ThreadId, type Asset } from "@hephaistos/contr
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { agentCatalog } from "../providers/Providers.ts";
 import { make } from "./Library.ts";
 
 const run = Effect.runPromise;
@@ -17,6 +18,7 @@ async function setup() {
   const upload = vi.fn(async () => "2345");
   const restart = () =>
     make(home, {
+      catalog: agentCatalog(),
       upload,
       generate: async (_generator, input) => ({
         bytes: Buffer.from(String(input.seed)),
@@ -74,6 +76,14 @@ it("only accepts model selections on agent 3D requests", () => {
     { ...agent, kind: "icon" },
   ])
     expect(() => decode(invalid)).toThrow(Schema.SchemaError);
+});
+
+it("asks for a 3D model when an agent request has no choice or default", async () => {
+  const { store } = await setup();
+  const result = await run(
+    Effect.flip(store.generate({ ...request, kind: "model", generator: "agent" })),
+  );
+  expect(result.reason).toContain("Choose a 3D model");
 });
 
 it("rejects new Meshy model requests", () => {
