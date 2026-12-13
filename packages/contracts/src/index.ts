@@ -12,7 +12,7 @@ import {
 } from "./ipc.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
-import { StoryCommand, StoryDelta, StoryReady } from "./stories.ts";
+import { StoryBundle } from "./stories.ts";
 import {
   Asset,
   AssetId,
@@ -394,15 +394,15 @@ export const Hub = RpcGroup.make(
     success: Schema.Array(Schema.String),
     error: ThreadError,
   }),
-  Rpc.make("watchStory", {
+  Rpc.make("storyBundle", {
     payload: { ...thread, story: Schema.NonEmptyString, rebuild: Schema.Boolean },
     stream: true,
-    success: StoryReady,
+    success: StoryBundle,
     error: ThreadError,
   }),
-  Rpc.make("stepStory", {
-    payload: { ...thread, sessionId: Schema.String, command: StoryCommand },
-    success: Schema.NullOr(StoryDelta),
+  Rpc.make("storyThumbnail", {
+    payload: { ...thread, story: Schema.NonEmptyString },
+    success: Schema.String,
     error: ThreadError,
   }),
   Rpc.make("exchangeRates", { success: ExchangeRates }),

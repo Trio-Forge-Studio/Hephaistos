@@ -268,7 +268,8 @@
 .m5-catalog-gallery[data-layout="grid"] .m5-catalog-cover {
   aspect-ratio: 4/3;
 }
-.m5-catalog-gallery[data-layout="grid"][data-filter="thumbnail"] .m5-catalog-cover {
+.m5-catalog-gallery[data-layout="grid"]:is([data-filter="thumbnail"], [data-filter="ui"])
+  .m5-catalog-cover {
   aspect-ratio: 16/9;
 }
 .m5-catalog-gallery[data-layout="grid"]:is(
@@ -441,6 +442,10 @@
   width: 168px;
   gap: 10px;
   margin: 0;
+}
+
+[data-layout="list"][data-filter="ui"] .m5-catalog-card-meta {
+  width: 46%;
 }
 
 [data-layout="list"] .m5-card-star {

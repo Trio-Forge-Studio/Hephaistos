@@ -68,7 +68,7 @@ export const layer = (
       const canLaunch = yield* Threads.launchGuard;
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
       const maps = MapEdits.make(dataDirectory, studio.connected);
-      const stories = Stories.makeStories(dataDirectory);
+      const stories = yield* Stories.makeStories(dataDirectory);
       const approvals = yield* Approvals.make(dataDirectory);
       const branches = yield* BranchReview.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
@@ -96,13 +96,14 @@ export const layer = (
         ...threads,
         listStories: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => Stories.list(folder))),
-        watchStory: ({ threadId, story, rebuild }) =>
+        storyBundle: ({ threadId, story, rebuild }) =>
           Stream.unwrap(
             verified(threadId).pipe(
               Effect.flatMap((thread) => stories.open(thread, story, rebuild)),
             ),
           ),
-        stepStory: stories.step,
+        storyThumbnail: ({ threadId, story }) =>
+          verified(threadId).pipe(Effect.flatMap((thread) => stories.thumbnail(thread, story))),
         watchThread: ({ threadId, initialHistoryOnly }) => {
           const updates = threads.watchThread({ threadId });
           if (!initialHistoryOnly) return updates;

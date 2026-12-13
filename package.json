@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup:stories": "node apps/desktop/scripts/setup-stories.ts",
     "benchmark": "vp run build && node apps/server/src/benchmarks/BrambleBay.ts --open",
     "benchmark:m1": "node apps/server/src/studio/verify.ts --bramble-bay",
     "benchmark:prepare": "node apps/server/src/benchmarks/BrambleBay.ts",

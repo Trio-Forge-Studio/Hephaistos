@@ -75,9 +75,9 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 ### Desktop workspace
 
-**Stories** runs a Vide or UI Labs story in the selected thread's worktree. The Windows server owns a RUR 0.20.0 process for the open preview. It sends input and control changes to the same Luau session until the preview closes or restarts. Electron draws the scene and uses its draw order to select an instance. **Add to draft** appends the story, selection and comment to the thread without sending a message. The preview does not count as Studio playtest evidence.
+**Assets → UI** lists Vide and UI Labs stories in the chosen worktree. Native RUR 0.20.0 renders catalog thumbnails. The Windows server prepares a temporary bundle for the open preview. RUR Web runs Luau and renders to WebGL2 inside Electron. Comment mode pauses the story and uses its draw order to select an instance. **Add to draft** appends the selections and notes to the source thread without sending a message. The preview does not count as Studio playtest evidence.
 
-After a build, run `vp run smoke:project --stories=light` or `vp run smoke:project --stories=dark` with [RUR installed](../README.md#preview-a-vide-story). The check clicks the starter counter, verifies that the count repaints and adds a comment to an existing draft.
+After a build, run `vp run smoke:project --stories=light` or `vp run smoke:project --stories=dark` with [RUR installed](../README.md#preview-a-vide-story). The check clicks the starter counter, verifies that the count repaints and adds two comments to an existing draft.
 
 The **Threads** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
 

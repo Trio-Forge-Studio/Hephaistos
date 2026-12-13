@@ -1,21 +1,15 @@
-import { spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { createInterface } from "node:readline";
-import {
-  StoryControl,
-  StoryDelta,
-  storyViewport,
-  type StoryCommand,
-  type Thread,
-  type ThreadId,
-} from "@hephaistos/contracts";
+import { basename, join } from "node:path";
+import { promisify } from "node:util";
+import { storyTools, type Thread, type ThreadId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Schema from "effect/Schema";
+import * as RcMap from "effect/RcMap";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import { build } from "../mcp/Build.ts";
@@ -81,193 +75,144 @@ return if type(story) == "table" and story.default then story.default else story
   return entry;
 });
 
-const reply = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      type: Schema.String,
-      message: Schema.optionalKey(Schema.String),
-      controls: Schema.optionalKey(Schema.Unknown),
-      delta: Schema.optionalKey(
-        Schema.Struct({
-          header: Schema.optionalKey(Schema.Struct({ failure: Schema.optionalKey(Schema.String) })),
-          nodes: Schema.Unknown,
-          removed: Schema.Unknown,
-          layers: Schema.optionalKey(Schema.Unknown),
-        }),
-      ),
-    }),
-  ),
+const run = promisify(execFile);
+const tool = join(homedir(), storyTools);
+const engine = join(
+  homedir(),
+  ".rokit/tool-storage/anime-vanguards/roblox-ui-renderer/0.20.0/roblox-ui-renderer.exe",
 );
-const decode = Schema.decodeUnknownSync(StoryDelta);
-const control = Schema.is(StoryControl);
-const array = (items: unknown): readonly unknown[] => (Array.isArray(items) ? items : []);
 
-export function parseReply(line: string) {
-  const { type, message, delta, controls } = reply(line);
-  if (type === "error" || delta?.header?.failure)
-    throw problem(delta?.header?.failure ?? message ?? "Story failed.");
-  const scene = delta
-    ? decode({
-        nodes: array(delta.nodes),
-        removed: array(delta.removed),
-        ...(delta.layers !== undefined && { layers: array(delta.layers) }),
-      })
-    : null;
-  return { scene, controls: array(controls).filter(control) };
-}
-
-function launch(exe: string, folder: string, story: string) {
-  const { width, height } = storyViewport;
-  const repo = join(process.env.LOCALAPPDATA ?? homedir(), "rur");
-  const requested = new Set<string>();
-  let remainingImageBytes = 8 * 1024 * 1024;
-  const child = spawn(
-    exe,
-    [
-      "engine",
-      "--repo",
-      repo,
-      "--story",
-      story,
-      "--rojo",
-      join(folder, "default.project.json"),
-      "--viewport",
-      width + "x" + height,
-      "--scale",
-      "1",
-      "--time",
-      "0",
-      "--session",
-      "1",
-    ],
-    { cwd: folder, windowsHide: true },
-  );
-  const reader = createInterface({ input: child.stdout });
-  const lines = (async function* () {
-    for await (const line of reader) if (line.startsWith("@@RUR ")) yield line.slice(6);
-  })();
-  let reason = "";
-  let pending = false;
-  const stop = () => {
-    reader.close();
-    if (child.exitCode === null) child.kill();
-  };
-  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-    reason = (reason + chunk).slice(-1024);
-  });
-  const failed = (error: Error) => {
-    reason = error.message;
-    stop();
-  };
-  child.on("error", failed);
-  child.stdin.on("error", failed);
-  child.stdout.on("error", failed);
-  const request = (command?: StoryCommand) =>
-    Effect.tryPromise({
-      try: async () => {
-        if (pending) throw problem("Another frame is still running.");
-        pending = true;
-        try {
-          if (command) child.stdin.write(JSON.stringify(command) + "\n");
-          const line = await lines.next();
-          if (line.done) throw problem(reason || "The story session ended. Rebuild to reconnect.");
-          const result = parseReply(line.value);
-          if (!result.scene) return result;
-          const images: Record<string, string> = {};
-          await Promise.all(
-            result.scene.nodes.map(async ({ image }) => {
-              if (!image || requested.has(image.uri)) return;
-              const id = /^rbxassetid:\/\/(\d{1,20})$/.exec(image.uri)?.[1];
-              if (!id) return;
-              requested.add(image.uri);
-              const file = join(repo, "assets", id + ".png");
-              const info = await stat(file).catch(() => undefined);
-              if (!info?.isFile() || info.size > remainingImageBytes) return;
-              remainingImageBytes -= info.size;
-              const png = await readFile(file).catch(() => undefined);
-              if (png?.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")))
-                images[image.uri] = "data:image/png;base64," + png.toString("base64");
-            }),
-          );
-          return { ...result, scene: { ...result.scene, images } };
-        } finally {
-          pending = false;
-        }
-      },
-      catch: (error) =>
-        problem(error instanceof Error ? error.message : "Could not read the story frame."),
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: "15 seconds",
-        orElse: () => Effect.fail(problem("The story stopped responding.")),
-      }),
-      Effect.onError(() => Effect.sync(stop)),
-    );
-  return { stop, request };
-}
-
-export function makeStories(dataDirectory: string) {
-  const sessions = new Map<string, { threadId: ThreadId; session: ReturnType<typeof launch> }>();
-  const open = Effect.fn("Stories.open")(function* (
+export const makeStories = Effect.fn("Stories.make")(function* (dataDirectory: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const gates = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
+  const prepare = Effect.fn("Stories.prepare")(function* (
     thread: Thread,
     story: string,
     rebuild: boolean,
   ) {
     if (thread.paused) return yield* problem("Resume this thread to preview stories.");
-    const { folder } = thread;
-    const exe = join(
-      homedir(),
-      ".rokit/tool-storage/anime-vanguards/roblox-ui-renderer/0.20.0/roblox-ui-renderer.exe",
-    );
     if (process.platform !== "win32") return yield* problem("Stories require the Windows engine.");
-    if (!existsSync(exe))
+    if (!existsSync(engine))
       return yield* problem(
-        "Install RUR 0.20.0 with Rokit. Run rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native and reopen Stories.",
+        "Install the story renderer with rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native.",
       );
+    const { folder } = thread;
     if (!(yield* list(folder)).includes(story))
       return yield* problem("This story is no longer in the worktree.");
-    if (rebuild || !existsSync(join(folder, "out")) || /\.tsx?$/.test(story)) {
-      const result = yield* build(dataDirectory, folder).pipe(
-        Effect.mapError(() => problem("The project build failed. Check the game dependencies.")),
-      );
-      if (result.isError) {
-        const message = result.structuredContent.errors[0]?.message;
-        return yield* problem(typeof message === "string" ? message : "The game build failed.");
-      }
-    }
-    const entry = yield* storyEntry(folder, story).pipe(
+    const gate = yield* RcMap.get(gates, thread.id);
+    yield* gate.withPermits(1)(
+      Effect.gen(function* () {
+        if (
+          rebuild ||
+          !existsSync(join(folder, "out")) ||
+          (/\.tsx?$/.test(story) && !existsSync(join(folder, compiledStory(story))))
+        ) {
+          const result = yield* build(dataDirectory, folder).pipe(
+            Effect.mapError(() =>
+              problem("The project build failed. Check the game dependencies."),
+            ),
+          );
+          if (result.isError) {
+            const message = result.structuredContent.errors[0]?.message;
+            return yield* problem(typeof message === "string" ? message : "The game build failed.");
+          }
+        }
+        return undefined;
+      }),
+    );
+    return yield* storyEntry(folder, story).pipe(
       Effect.mapError(() => problem("Could not prepare the compiled story.")),
     );
-    const sessionId = randomUUID();
-    const session = yield* Effect.acquireRelease(
-      Effect.try({
-        try: () => launch(exe, folder, entry),
-        catch: () => problem("Could not start RUR."),
+  });
+  const directory = () =>
+    fs
+      .makeTempDirectoryScoped({ prefix: "hephaistos-story-" + randomUUID() + "-" })
+      .pipe(Effect.mapError(() => problem("Could not create a temporary story directory.")));
+  const renders = Semaphore.makeUnsafe(2);
+  const thumbnail = Effect.fn("Stories.thumbnail")(function* (thread: Thread, story: string) {
+    const entry = yield* prepare(thread, story, false);
+    const dir = yield* directory();
+    return yield* renders.withPermits(1)(
+      Effect.tryPromise({
+        try: async (signal) => {
+          const { stdout } = await run(
+            engine,
+            [
+              "render",
+              "--project",
+              join(thread.folder, "default.project.json"),
+              "--story",
+              entry,
+              "--viewport",
+              "960x540",
+              "--scale",
+              "0.5",
+              "--dir",
+              dir,
+              "--offline",
+            ],
+            { cwd: thread.folder, windowsHide: true, signal, timeout: 45000 },
+          );
+          if (JSON.parse(stdout).status !== "ok") throw problem("Could not render the story.");
+          return (
+            "data:image/png;base64," + (await readFile(join(dir, "render.png"))).toString("base64")
+          );
+        },
+        catch: () => problem("Preview unavailable. Open the story for details."),
       }),
-      (current) =>
-        Effect.sync(() => {
-          sessions.delete(sessionId);
-          current.stop();
-        }),
     );
-    const { scene, controls } = yield* session.request();
-    if (!scene) return yield* problem("RUR returned no scene.");
-    sessions.set(sessionId, { threadId: thread.id, session });
-    return Stream.concat(Stream.succeed({ sessionId, scene, controls }), Stream.never);
+  }, Effect.scoped);
+  const open = Effect.fn("Stories.open")(function* (
+    thread: Thread,
+    story: string,
+    rebuild: boolean,
+  ) {
+    const entry = yield* prepare(thread, story, rebuild);
+    const dir = yield* directory();
+    const script = join(tool, "tools/web/bundle.mjs");
+    if (!existsSync(join(tool, ".cache/native-app/web/rur_web.wasm")))
+      return yield* problem(
+        "Set up RUR Web with vp run setup:stories from the Hephaistos repository.",
+      );
+    yield* Effect.tryPromise({
+      try: (signal) =>
+        run(
+          process.execPath,
+          [
+            script,
+            "--web",
+            join(tool, ".cache/native-app/web"),
+            "--engine",
+            engine,
+            "--project",
+            thread.folder,
+            "--story",
+            entry,
+            "--out",
+            dir,
+            "--viewport",
+            "960x540",
+            "--scale",
+            "1",
+          ],
+          {
+            cwd: tool,
+            env: {
+              ...process.env,
+              ELECTRON_RUN_AS_NODE: "1",
+              RUR_STATE_DIR: join(homedir(), "AppData/Local/rur"),
+            },
+            windowsHide: true,
+            signal,
+            timeout: 120000,
+          },
+        ),
+      catch: (error) =>
+        problem(
+          error instanceof Error ? error.message.slice(-1600) : "Could not bundle this story.",
+        ),
+    });
+    return Stream.concat(Stream.succeed({ id: basename(dir) }), Stream.never);
   });
-  const step = Effect.fnUntraced(function* ({
-    threadId,
-    sessionId,
-    command,
-  }: {
-    threadId: ThreadId;
-    sessionId: string;
-    command: StoryCommand;
-  }) {
-    const owner = sessions.get(sessionId);
-    if (!owner || owner.threadId !== threadId)
-      return yield* problem("This story is no longer open. Rebuild to reconnect.");
-    return (yield* owner.session.request(command)).scene;
-  });
-  return { open, step };
-}
+  return { open, thumbnail };
+});

@@ -20,16 +20,25 @@ These personal builds are unsigned. The updater verifies the download against th
 
 ## Preview a Vide story
 
-Stories use the Windows engine and a separate [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0) installation. With [Rokit](https://github.com/rojo-rbx/rokit) installed, run `rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native` once.
+On Windows, install Roblox Studio for the local fonts and [Rokit](https://github.com/rojo-rbx/rokit) for the native thumbnail renderer. The live preview uses [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0) compiled to WebAssembly. Set up Rust 1.99.1 and activate Emscripten 6.0.10. With `EMSDK` pointing to the SDK, run these commands from the repository root.
 
-1. In a game thread, open **Stories**. New games include a [UI Labs counter story](packages/game-template/template/tests/hud.story.luau).
-2. In **Play**, click **Add**. Turn on **Double** and click again to add two points.
-3. Choose **Comment** and click the button. If elements overlap, use **Element** to pick the one you mean. Write a note and choose **Add to draft**. Review the selection and your message in the thread before sending.
-4. After the agent edits the component, choose **Rebuild** to run the updated story.
+```sh
+rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native
+rustup target add wasm32-unknown-emscripten
+vp run setup:stories
+```
+
+Allow time for the first build. It took about 18 minutes on the test machine. Setup checks out a pinned revision under `~/.hephaistos-tools` and adapts RUR's web build to read the starter's Rojo project and expose UI Labs controls. Setup also replaces Emscripten’s dynamic time-zone lookup with a direct call so Electron can keep blocking JavaScript evaluation.
+
+1. Open **Assets → UI**, choose a thread's worktree and open a story. New games include a [UI Labs counter](packages/game-template/template/tests/hud.story.luau).
+2. Click **Add**, turn on **Double** and click again. The count goes from 1 to 3. Changing device restarts the story.
+3. Choose **Comment** and click a component. Use **Element** to select an overlapping instance. Write a note and choose **Pin comment** to mark another component.
+4. Choose **Add to draft** to append the comments to that thread. Review the draft before sending.
+5. After an edit, reopen the preview and choose **Rebuild**.
 
 Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.story.ts` and `.story.tsx` modules under `src`. Use a UI Labs Vide table or a function that mounts the story on its target. The preview supports boolean, number and string controls.
 
-Electron draws the live scene with approximate fonts and effects. Images use PNGs in the local RUR asset cache. Check the final appearance in Studio. A comment identifies the rendered instance and story. Several instances can share the same source component.
+RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
 
 ## Run agents in WSL2
 
