@@ -231,6 +231,8 @@ export const layer = (
             inLinuxEngine ? host(Schema.Void, "panel", [open]) : setOpenPanel(dataDirectory, open),
           ),
         watchStudio: () => studio.watch,
+        setStudioMemoryThreshold: ({ memoryThresholdGiB }) =>
+          studio.setMemoryThreshold(memoryThresholdGiB),
         openStudio: ({ threadId, confirmLowMemory }) =>
           canLaunch(threadId).pipe(
             Effect.andThen(verified(threadId)),

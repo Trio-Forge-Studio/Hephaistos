@@ -4,6 +4,8 @@ import { promisify } from "node:util";
 import { copyFile, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { StudioMemoryThresholdGiB } from "@hephaistos/contracts";
 import { prepare, provision } from "../toolchain/Toolchain.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { createStudio, recoverStudio } from "../studio/Studio.ts";
@@ -55,7 +57,10 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
     const current = sessions.get(thread);
     if (method === "open") {
       if (current) throw failure("This thread already owns a Studio.");
-      const warning = launchWarning(freemem());
+      const warning = launchWarning(
+        freemem(),
+        Schema.decodeUnknownSync(StudioMemoryThresholdGiB)(args[3]),
+      );
       if (warning && args[2] !== true) throw failure(warning);
       const project = mirrorProject(args[0]);
       await mkdir(worktree, { recursive: true });

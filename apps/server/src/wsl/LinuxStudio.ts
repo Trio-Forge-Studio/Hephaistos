@@ -46,6 +46,7 @@ export async function syncBuild(folder: string) {
 export async function linuxStudio(
   options: StudioOptions,
   confirmLowMemory: boolean,
+  memoryThresholdGiB: number,
 ): Promise<Session> {
   const { threadId, worktree, env } = options;
   const config = join(worktree, "default.project.json");
@@ -54,7 +55,7 @@ export async function linuxStudio(
   const remote = await host(
     native,
     "open",
-    [project, delta(new Map(), previous), confirmLowMemory],
+    [project, delta(new Map(), previous), confirmLowMemory, memoryThresholdGiB],
     threadId,
   );
   const send = <T>(

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { assert, it } from "@effect/vitest";
+import { StudioMemoryThresholdGiB } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vitest";
@@ -59,30 +64,67 @@ const multiplayerSession = () => ({
   })),
 });
 
-it.effect("two-player Play rechecks free memory after opening Studio", () =>
+const profile = Effect.acquireRelease(
+  Effect.promise(() => mkdtemp(join(tmpdir(), "studio-memory-"))),
+  (home) => Effect.promise(() => rm(home, { recursive: true, force: true })),
+);
+
+it("rejects nonpositive and nonfinite Studio memory thresholds", () => {
+  for (const value of [0, -1, Infinity, NaN, "4.5"]) {
+    expect(Schema.is(StudioMemoryThresholdGiB)(value)).toBe(false);
+  }
+});
+
+it.effect("saving a threshold updates the launch warning immediately and survives restart", () =>
   Effect.gen(function* () {
-    let free = 9 * 1024 ** 3;
-    const host = yield* make("home", {
-      available: () => free,
-      sample: async () => new Map(),
-    });
-    const first = multiplayerSession();
-    launch.mockReset().mockImplementationOnce(async () => {
-      free = 4.5 * 1024 ** 3 - 1;
-      return first;
-    });
-    const tool = host.tools.find((t) => t.name === "playtest")!;
-    const play = () => tool.run(workspace, { scenario: "duo" });
-    expect((yield* play()).structuredContent).toMatchObject({
-      verdict: "INCONCLUSIVE",
-      reasons: [{ code: "queue-failed", message: expect.stringMatching(/4\.5 GiB/) }],
-    });
-    expect(first.play).not.toHaveBeenCalled();
-    free = 4.5 * 1024 ** 3;
-    yield* play();
-    expect(first.play).toHaveBeenCalledOnce();
+    const home = yield* profile;
+    const options = { available: () => 5 * 1024 ** 3 };
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const host = yield* make(home, options);
+        const state = host.watch.pipe(Stream.take(1), Stream.runCollect);
+        expect((yield* state)[0]).toMatchObject({ memoryThresholdGiB: 4.5, launchWarning: null });
+        yield* host.setMemoryThreshold(5.5);
+        expect((yield* state)[0]?.launchWarning).toContain("5.5 GiB");
+        expect((yield* Effect.flip(host.acquire(workspace))).reason).toContain("5.5 GiB");
+      }),
+    );
+    const reopened = yield* make(home, options);
+    expect((yield* Effect.flip(reopened.acquire(workspace))).reason).toContain("5.5 GiB");
+    yield* reopened.setMemoryThreshold(5);
+    launch.mockReset().mockResolvedValueOnce(session());
+    yield* reopened.acquire(workspace);
     expect(launch).toHaveBeenCalledOnce();
   }),
+);
+
+it.effect(
+  "two-player Play rechecks the configured free memory threshold after opening Studio",
+  () =>
+    Effect.gen(function* () {
+      let free = 9 * 1024 ** 3;
+      const host = yield* make(yield* profile, {
+        available: () => free,
+        sample: async () => new Map(),
+      });
+      yield* host.setMemoryThreshold(6);
+      const first = multiplayerSession();
+      launch.mockReset().mockImplementationOnce(async () => {
+        free = 6 * 1024 ** 3 - 1;
+        return first;
+      });
+      const tool = host.tools.find((t) => t.name === "playtest")!;
+      const play = () => tool.run(workspace, { scenario: "duo" });
+      expect((yield* play()).structuredContent).toMatchObject({
+        verdict: "INCONCLUSIVE",
+        reasons: [{ code: "queue-failed", message: expect.stringMatching(/6 GiB/) }],
+      });
+      expect(first.play).not.toHaveBeenCalled();
+      free = 6 * 1024 ** 3;
+      yield* play();
+      expect(first.play).toHaveBeenCalledOnce();
+      expect(launch).toHaveBeenCalledOnce();
+    }),
 );
 
 it.effect("two-player Play blocks other rounds and new Studios until the failed round ends", () =>
