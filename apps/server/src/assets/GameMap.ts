@@ -21,8 +21,12 @@ type Tag = Feature | Link | { id: string; label: string };
 
 function* headerTags(text: string, extension: string): Generator<Tag> {
   const marker = extension === ".lua" || extension === ".luau" ? "--" : "//";
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
+  let offset = 0;
+  while (offset < text.length) {
+    const newline = text.indexOf("\n", offset);
+    const end = newline === -1 ? text.length : newline;
+    const line = text.slice(offset, end).trim();
+    offset = end + 1;
     if (!line) continue;
     if (!line.startsWith(marker)) break;
     const comment = line.slice(marker.length).trim();

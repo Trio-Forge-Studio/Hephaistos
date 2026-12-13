@@ -165,6 +165,7 @@ it("re-reads each checkout and flags unresolved links without creating features"
 it("ignores linked trees, dependency folders and tag-shaped strings", async () => {
   const { folder, write } = await fixture();
   await write("src/main.ts", "const sample = `\n// @game-system ignored\n`;\n");
+  await write("src/comment.ts", "// example\r// @game-system ignored");
   await write("src/main.luau", "--[=[\n-- @game-system ignored\n]=]\nreturn {}\n");
   await write("src/node_modules/dependency.ts", "// @game-system ignored\n");
   await write("outside/main.ts", "// @game-system external\n");
