@@ -51,6 +51,7 @@ export const emptyFilters: CatalogFilters = { kind: "all", status: "all", query:
 
 export function filterAssets(assets: readonly Asset[], { kind, status, query }: CatalogFilters) {
   const term = query.trim().toLowerCase();
+  if (term === "" && kind === "all" && status === "all") return assets;
   return assets.filter(
     (asset) =>
       (kind === "all" ||
@@ -58,7 +59,7 @@ export function filterAssets(assets: readonly Asset[], { kind, status, query }: 
         (kind === "audio" && (asset.kind === "sound" || asset.kind === "music"))) &&
       (status === "all" ||
         (status === "favorites" ? asset.favorite : asset.revisions[0].status === status)) &&
-      asset.name.toLowerCase().includes(term),
+      (term === "" || asset.name.toLowerCase().includes(term)),
   );
 }
 
