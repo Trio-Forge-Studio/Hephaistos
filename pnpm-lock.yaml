@@ -216,6 +216,9 @@ catalogs:
     '@pierre/highlights':
       specifier: 0.7.0
       version: 0.7.0
+    '@pierre/trees':
+      specifier: 1.3.0
+      version: 1.3.0
     '@pierre/words':
       specifier: https://raw.githubusercontent.com/pingdotgg/t3code/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz
       version: https://raw.githubusercontent.com/pingdotgg/t3code/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz
@@ -344,6 +347,9 @@ importers:
       '@pierre/highlights':
         specifier: 'catalog:'
         version: 0.7.0
+      '@pierre/trees':
+        specifier: 'catalog:'
+        version: 1.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@pierre/words':
         specifier: 'catalog:'
         version: https://raw.githubusercontent.com/pingdotgg/t3code/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz(@pierre/highlights@0.7.0)(react@19.3.1)
@@ -1222,6 +1228,37 @@ packages:
 
   '@pierre/highlights@0.7.0':
     resolution: {integrity: sha512-ALiK8nPxIRwgJbQonY4xNxIpakVidT9WYsYZ55JQVlI9jGGdpWB/tvllzseU1TMQTxfmJhOT2UISFz2agL2fEw==}
+
+  '@pierre/theming@1.0.2':
+    resolution: {integrity: sha512-RmXLLqtx31UGcR8kZyO5hGAQ1EXz6loT1Cu0BFAGsbnBboIxp2BlomkLfWyvdT4WZXnBGyu25onL1gKpFQuSUw==}
+    peerDependencies:
+      '@pierre/theme': ^1.1.0 || ^2.0.0
+      '@shikijs/themes': ^3.0.0 || ^4.0.0
+      react: ^18.3.1 || ^19.0.0
+      react-dom: ^18.3.1 || ^19.0.0
+      shiki: ^3.0.0 || ^4.0.0
+    peerDependenciesMeta:
+      '@pierre/theme':
+        optional: true
+      '@shikijs/themes':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
+      shiki:
+        optional: true
+
+  '@pierre/trees@1.3.0':
+    resolution: {integrity: sha512-q4NfcZCGnhPHqdNyQhsXUthafnoxcm7vdbMukDqQUkdKEUxVm3xU+r31Fzc6b+Casc+fA9hG6C/yDgjEGGEsEg==}
+    peerDependencies:
+      react: ^18.3.1 || ^19.0.0
+      react-dom: ^18.3.1 || ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@pierre/words@https://raw.githubusercontent.com/pingdotgg/t3code/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz':
     resolution: {integrity: sha512-EuIvU8imMY3c/deOHm9/gEh9VJga8R7jjWiIKfjKHbDXjgMo/O3NDN15H0dLc/vo+YTf/QpY0xinfnv7xpf7Rw==, tarball: https://raw.githubusercontent.com/pingdotgg/t3code/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz}
@@ -3252,6 +3289,14 @@ packages:
     engines: {node: '>=14.0.0'}
     hasBin: true
 
+  preact-render-to-string@6.6.5:
+    resolution: {integrity: sha512-O6MHzYNIKYaiSX3bOw0gGZfEbOmlIDtDfWwN1JJdc/T3ihzRT6tGGSEWE088dWrEDGa1u7101q+6fzQnO9XCPA==}
+    peerDependencies:
+      preact: '>=10 || >= 11.0.0-0'
+
+  preact@11.0.0-beta.0:
+    resolution: {integrity: sha512-IcODoASASYwJ9kxz7+MJeiJhvLriwSb4y4mHIyxdgaRZp6kPUud7xytrk/6GZw8U3y6EFJaRb5wi9SrEK+8+lg==}
+
   pretty-format@27.5.1:
     resolution: {integrity: sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==}
     engines: {node: ^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0}
@@ -4384,6 +4429,24 @@ snapshots:
       webcrypto-core: 1.9.2
 
   '@pierre/highlights@0.7.0': {}
+
+  '@pierre/theming@1.0.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@pierre/trees@1.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@pierre/theming': 1.0.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      preact: 11.0.0-beta.0
+      preact-render-to-string: 6.6.5(preact@11.0.0-beta.0)
+    optionalDependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@pierre/theme'
+      - '@shikijs/themes'
+      - shiki
 
   '@pierre/words@https://raw.githubusercontent.com/pingdotgg/t3code/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz(@pierre/highlights@0.7.0)(react@19.3.1)':
     optionalDependencies:
@@ -6307,6 +6370,12 @@ snapshots:
     dependencies:
       commander: 9.5.0
     optional: true
+
+  preact-render-to-string@6.6.5(preact@11.0.0-beta.0):
+    dependencies:
+      preact: 11.0.0-beta.0
+
+  preact@11.0.0-beta.0: {}
 
   pretty-format@27.5.1:
     dependencies:

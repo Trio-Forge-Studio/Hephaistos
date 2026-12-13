@@ -3,6 +3,7 @@ import { ArrowUp, CircleCheck, Download, MessageSquare, Moon, Sun, Trash2 } from
 import { useState } from "react";
 import { updateAppearance, useAppearance, useMode } from "./appearance.ts";
 import { paletteColors } from "./palette.ts";
+import { FileChip } from "./FileChip.tsx";
 import {
   hex,
   modes,
@@ -61,7 +62,7 @@ function ThemeSample({ palette }: { palette: Palette }) {
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <CircleCheck size={16} className="text-success" />
-          Updated <code className="text-code">RespawnService.ts</code>
+          Updated <FileChip>RespawnService.ts</FileChip>
         </div>
         <div className="flex items-center justify-between rounded-xl border border-edge bg-panel p-2 pl-4 text-panel-muted">
           Message Claude… <ArrowUp className="rounded-full bg-ember p-1 text-on-ember" size={24} />

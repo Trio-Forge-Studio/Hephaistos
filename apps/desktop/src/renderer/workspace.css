@@ -242,6 +242,9 @@
     outline: none;
     background: transparent;
     line-height: 1.45;
+    &:has(+ .draft-files) {
+      min-height: 1lh;
+    }
     &::placeholder {
       color: var(--color-panel-muted);
     }

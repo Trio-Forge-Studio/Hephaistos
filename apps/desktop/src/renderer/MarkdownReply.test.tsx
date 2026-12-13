@@ -4,6 +4,35 @@ import { expect, it } from "vitest";
 
 import { createReplyRenderer, MarkdownReply } from "./MarkdownReply.tsx";
 import { createCodeRenderer } from "./HighlightedCode.tsx";
+import { DraftFiles, FileIconSprite, MessageText } from "./FileChip.tsx";
+
+it("uses the matching Trees artwork for filenames in replies without changing code samples", () => {
+  const text =
+    "Edit src/main.ts.\n\nCheck `package.json` and logo.png with `console.log`.\n\n~~~\nlogo.png\n~~~";
+  const html = renderToStaticMarkup(createReplyRenderer()(text, false));
+  const sprite = renderToStaticMarkup(<FileIconSprite />);
+  const icons = Array.from(html.matchAll(/<use href="#([^"]+)"/g), (match) => match[1]);
+  expect(icons).toEqual([
+    "file-tree-builtin-typescript",
+    "file-tree-builtin-npm",
+    "file-tree-builtin-image",
+  ]);
+  for (const id of icons) expect(sprite).toContain('id="' + id + '"');
+  expect(html).toContain("<code>console.log</code>");
+  expect(codeText(html)).toBe("logo.png\n");
+});
+
+it("keeps every filename in sent text and shows each file once in the draft", () => {
+  const text =
+    "Fix (src\\main.ts), src\\main.ts and Map.luau. Keep player.Name and https://example.com/a.ts";
+  const sent = renderToStaticMarkup(<MessageText text={text} />);
+  expect(sent.replaceAll(/<[^>]+>/g, "")).toBe(text);
+  expect(sent.match(/<use /g)).toHaveLength(3);
+  const draft = renderToStaticMarkup(<DraftFiles text={text} />);
+  expect(draft.replaceAll(/<[^>]+>/g, "")).toBe("src\\main.tsMap.luau");
+  expect(draft.match(/<use /g)).toHaveLength(2);
+  expect(renderToStaticMarkup(<DraftFiles text="Check player.Name" />)).toBe("");
+});
 
 function codeText(html: string) {
   return html.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)?.[1]?.replaceAll(/<[^>]+>/g, "");

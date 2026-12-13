@@ -19,6 +19,7 @@
     "@fontsource-variable/inter": "catalog:",
     "@hephaistos/contracts": "workspace:*",
     "@pierre/highlights": "catalog:",
+    "@pierre/trees": "catalog:",
     "@pierre/words": "catalog:",
     "d3-force": "catalog:",
     "dompurify": "catalog:",

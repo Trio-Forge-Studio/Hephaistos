@@ -50,6 +50,9 @@ import { StarterBrick } from "./StarterBrick.tsx";
 const workspaceModuleAtom = Atom.make(Effect.promise(() => import("./Workspace.tsx"))).pipe(
   Atom.keepAlive,
 );
+const FileIconSprite = lazy(() =>
+  import("./FileChip.tsx").then((m) => ({ default: m.FileIconSprite })),
+);
 const Dialogs = lazy(() =>
   import("./Dialogs.tsx").then(({ ProjectDialogs }) => ({ default: ProjectDialogs })),
 );
@@ -279,6 +282,9 @@ function ProjectShell({
 
   return (
     <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
+      <Suspense fallback={null}>
+        <FileIconSprite />
+      </Suspense>
       <header className="titlebar">
         <div className="brand">
           <Anvil dev={import.meta.env.DEV} size={20} />

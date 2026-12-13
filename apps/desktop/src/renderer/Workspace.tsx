@@ -84,6 +84,7 @@ import {
 } from "lucide-react";
 import { Modal } from "./Dialogs.tsx";
 import { Diff } from "./Diff.tsx";
+import { DraftFiles } from "./FileChip.tsx";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
@@ -552,7 +553,7 @@ function Prompt({
     field.setSelectionRange(field.value.length, field.value.length);
   }, [fieldRef, promptRef]);
   return (
-    <div className="flex min-w-0 items-start">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-y-1">
       <textarea
         className="min-w-0"
         ref={fieldRef}
@@ -601,6 +602,7 @@ function Prompt({
           <kbd>Tab</kbd>
         </button>
       )}
+      <DraftFiles text={draft ?? ""} />
     </div>
   );
 }
