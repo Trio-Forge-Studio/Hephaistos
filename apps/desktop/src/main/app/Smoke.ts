@@ -777,16 +777,19 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => !find(modal));
   }
   if (game) {
-    const projectView = text => [...document.querySelectorAll('[aria-label="Project views"] [role="tab"]')]
-      .find(tab => tab.textContent.trim() === text);
+    const projectTabs = () => [...document.querySelectorAll('[aria-label="Project views"] [role="tab"]')];
+    const projectView = text => projectTabs().find(tab => tab.textContent.trim() === text);
     await waitFor(() => projectView("Assets"));
-    if (parent) projectView("Assets").click();
-    else {
+    const order = projectTabs().map(tab => tab.textContent.trim()).join(" / ");
+    if (order !== "Threads / Map / Assets / My Game") throw new Error("Unexpected project tabs: " + order);
+    const openProjectView = async (label) => {
+      if (parent) return projectView(label).click();
       const search = await openPalette({ metaKey: true });
-      fill(search, "assets");
+      fill(search, label.toLowerCase());
       await afterPaint();
       search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    }
+    };
+    await openProjectView("Assets");
     await waitFor(() => find('button[aria-label="Create asset"]'));
     if (find('[aria-label="Toggle sidebar"]') || !find('button[aria-label="Settings"]') ||
       !find('button[aria-label="Usage"]')) throw new Error("Assets must keep the title bar utilities accessible");
@@ -848,10 +851,32 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (savedImage().naturalWidth !== 1280 || savedImage().naturalHeight !== 720)
       throw new Error("The saved revision is not the full thumbnail");
     if (action("Upload to Roblox") || !action("v1")) throw new Error("Revision history or approval isolation failed");
+    await openProjectView("Map");
+    const mapButton = name => find('[aria-label="Game map"] button[aria-label="' + name + '"]');
+    await waitFor(() => mapButton("Tap to count"));
+    const details = () => find('[aria-label="Feature details"]');
+    mapButton("Tap to count").click();
+    await waitFor(() => details()?.innerText.includes("Saved progress"));
+    [...details().querySelectorAll("button")].find(button => button.textContent==="Saved progress").click();
+    await waitFor(() => details()?.querySelector("h2")?.textContent==="Saved progress");
+    mapButton("Fit map").click();
+    await waitFor(() => !details());
+    const level = () => find('[aria-label="Zoom level"]').textContent;
+    const initialZoom = level();
+    mapButton("Zoom in").click();
+    await waitFor(() => level() !== initialZoom);
+    mapButton("Fit map").click();
+    await waitFor(() => level() === initialZoom);
+    const featureSearch = find('input[aria-label="Search features"]');
+    fill(featureSearch,"Animated");
+    await afterPaint();
+    featureSearch.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+    await waitFor(() => details()?.querySelector("h2")?.textContent==="Animated numbers");
+    if (find('section[aria-label="My Game"]')) throw new Error("Map includes My Game");
     projectView("My Game").click();
-    await waitFor(() => find('[aria-label="Game map"]')?.innerText.includes("Counter service") &&
-      find('section[aria-label="My Game"]')?.innerText.includes("1 saved"));
-    projectView("Agents").click();
+    await waitFor(() => find('section[aria-label="My Game"]')?.innerText.includes("1 saved"));
+    if (find('[aria-label="Game map"]')) throw new Error("My Game includes the map");
+    projectView("Threads").click();
     await openHistory();
     await waitFor(() => find(artwork));
     const memory = () => [...document.querySelectorAll(historyNav + " button")].find(node=>node.textContent==="Project memory");
@@ -1118,7 +1143,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await waitFor(() => find('button[aria-label="Create asset"]'));
       projectView("My Game").click();
       await waitFor(() => find('section[aria-label="My Game"]'));
-      projectView("Agents").click();
+      projectView("Threads").click();
       await waitFor(() => prompt()?.checkVisibility());
       await afterPaint();
       const drafts = [...document.querySelectorAll('.mosaic-panel [aria-label="New thread"] textarea')];

@@ -4,6 +4,7 @@ import { panelIds } from "./mosaic.ts";
 import { ThreadHistory } from "./ThreadHistory.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
 import { ProjectAssets } from "./assets/ProjectAssets.tsx";
+import { ProjectMap } from "./assets/ProjectMap.tsx";
 import { MyGame } from "./assets/MyGame.tsx";
 import {
   RegistryContext,
@@ -155,11 +156,11 @@ export function Workspace({
     />
   );
   if (view === "assets") return toolbar;
-  if (view === "game")
+  if (view === "game" || view === "map")
     return (
       <>
         {toolbar}
-        <MyGame project={project} />
+        {view === "map" ? <ProjectMap project={project} /> : <MyGame project={project} />}
       </>
     );
   if (AsyncResult.isFailure(threads))

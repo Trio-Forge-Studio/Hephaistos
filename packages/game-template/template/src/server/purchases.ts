@@ -1,3 +1,6 @@
+// @game-feature duplicate-protection Economy | Duplicate protection | Each purchase awards points only once, even if Roblox sends the receipt again.
+// @game-depends duplicate-protection -> saved-progress
+
 import { increment, type State } from "../shared/state";
 
 export interface Save extends State {

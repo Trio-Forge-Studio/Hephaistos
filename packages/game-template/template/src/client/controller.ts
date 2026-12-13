@@ -1,6 +1,6 @@
-// @game-system counter-client Counter client
-// @game-depends counter-client -> counter-hud
-// @game-depends counter-client -> counter-network
+// @game-feature tap Gameplay | Tap to count | Players tap Add to increase their score.
+// @game-depends tap -> points-per-tap
+// @game-depends tap -> saved-progress
 
 import { Controller, type OnStart } from "@flamework/core";
 import { atom } from "@rbxts/charm";

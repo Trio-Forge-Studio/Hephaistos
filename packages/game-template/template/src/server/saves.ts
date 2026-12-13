@@ -1,4 +1,5 @@
-// @game-system player-saves Player saves
+// @game-feature saved-progress Progression | Saved progress | Returning players pick up where they left off with their last saved score.
+// @game-depends saved-progress -> starting-score
 
 import { RunService } from "@rbxts/services";
 import { config } from "shared/config";

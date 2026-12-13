@@ -102,13 +102,16 @@ it("renders the project tabs across views and keeps the inactive creator mounted
   const props = { project, onView: vi.fn(), onCreateThread: vi.fn(), onThread: vi.fn() };
   const agents = renderToStaticMarkup(<ProjectAssets {...props} view="agents" />);
   const assets = renderToStaticMarkup(<ProjectAssets {...props} view="assets" />);
-  for (const html of [agents, assets]) {
+  const map = renderToStaticMarkup(<ProjectAssets {...props} view="map" />);
+  for (const html of [agents, map, assets]) {
     expect(html).toContain('role="tablist"');
-    expect(html).toContain("My Game");
+    expect(html).toMatch(/Threads.*Map.*Assets.*My Game/s);
     expect(html).toContain("1 asset needs review");
     expect(html).toContain('style="display:none"');
     expect(html).toContain('data-creator-active="false"');
   }
+  expect(map).not.toContain('aria-label="New thread"');
+  expect(map).not.toContain('aria-label="Create asset"');
   expect(agents).toContain('aria-label="New thread"');
   expect(agents).not.toContain('aria-label="Search catalog"');
   expect(assets).toContain('aria-label="Create asset"');

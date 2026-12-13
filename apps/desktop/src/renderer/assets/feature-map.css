@@ -1,0 +1,354 @@
+.feature-map {
+  --quiet: var(--color-muted);
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-canvas);
+  user-select: none;
+}
+.map-explorer,
+.map-viewport,
+.map-empty {
+  position: absolute;
+  inset: 0;
+}
+.map-viewport {
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+}
+.map-viewport:active {
+  cursor: grabbing;
+}
+.map-plane {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: 0 0;
+}
+.map-lines {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+}
+.map-lines line {
+  stroke: color-mix(in srgb, var(--node) 64%, var(--color-muted));
+  stroke-width: 1.15;
+  transition: opacity 0.15s;
+}
+.map-lines .group {
+  stroke-width: 1.5;
+}
+.map-lines .map-link {
+  stroke: var(--quiet);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 6;
+  stroke-linecap: round;
+}
+.map-node {
+  --diameter: 12px;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  cursor: grab;
+  transition: opacity 0.14s;
+}
+.map-node:active {
+  cursor: grabbing;
+}
+.map-node.group {
+  --diameter: 20px;
+}
+.map-node.game {
+  --diameter: 28px;
+}
+.map-node[data-dim] {
+  opacity: 0.32;
+}
+.map-node:hover,
+.map-node:focus-visible {
+  opacity: 1;
+  z-index: 2;
+}
+.map-node::before {
+  content: "";
+  width: var(--diameter);
+  height: var(--diameter);
+  border-radius: 50%;
+  background: var(--node);
+}
+.map-node:is(:hover, :focus-visible, [aria-pressed="true"])::before {
+  outline: 1.5px solid var(--node);
+  outline-offset: 3px;
+}
+.map-label {
+  position: absolute;
+  top: calc(50% + var(--diameter) / 2 + 7px);
+  width: max-content;
+  max-width: 164px;
+  color: var(--color-ink);
+  font-size: 0.8125em;
+  line-height: 1.3;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px var(--color-canvas);
+}
+.group .map-label {
+  font-weight: 600;
+  font-size: 0.9em;
+}
+.game .map-label {
+  font-size: 1em;
+  font-weight: 650;
+  max-width: 230px;
+}
+.map-surface {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  color: var(--color-panel-ink);
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.map-surface > svg {
+  color: var(--quiet);
+}
+.map-checkout,
+.map-search,
+.map-zoom,
+.map-connections {
+  height: 38px;
+  gap: 4px;
+  padding: 3px;
+}
+.map-checkout {
+  top: 18px;
+  right: 20px;
+  padding-left: 12px;
+  z-index: 1;
+}
+.map-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.map-icon:hover,
+.map-detail div button:hover,
+.map-results button:hover {
+  background: var(--color-raised);
+  color: var(--color-raised-ink);
+}
+.map-search {
+  top: 18px;
+  left: 20px;
+  padding-left: 12px;
+  gap: 9px;
+  width: 232px;
+}
+.map-search input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  padding: 0;
+  background: transparent;
+  outline: none;
+}
+.map-search input::placeholder {
+  color: var(--quiet);
+}
+.map-search:focus-within {
+  border-color: var(--color-ember);
+}
+.map-results {
+  top: 44px;
+  left: -1px;
+  width: 270px;
+  display: block;
+  padding: 5px;
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+}
+.map-results p {
+  color: var(--quiet);
+  padding: 10px;
+}
+.map-detail {
+  top: 70px;
+  right: 20px;
+  width: 264px;
+  max-height: calc(100% - 142px);
+  overflow-y: auto;
+  display: block;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.map-detail header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 580;
+}
+.map-detail header button {
+  margin: -5px -5px -5px auto;
+}
+.map-detail h2 {
+  margin-top: 14px;
+  font-weight: 650;
+  font-size: 19px;
+  line-height: 1.25;
+}
+.map-detail p {
+  margin-top: 6px;
+  color: var(--quiet);
+  user-select: text;
+}
+.map-detail div {
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+}
+.map-detail h3 {
+  color: var(--quiet);
+  font-weight: 550;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.map-detail div button,
+.map-results button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px;
+  border-radius: 6px;
+  width: 100%;
+  text-align: left;
+}
+.map-detail div button {
+  margin-inline: -6px;
+  width: calc(100% + 12px);
+}
+.map-detail div button svg {
+  margin-left: auto;
+  color: var(--quiet);
+}
+.map-surface i {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--node);
+}
+.map-zoom {
+  bottom: 18px;
+  right: 20px;
+}
+.map-zoom output {
+  width: 44px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.map-zoom button:last-child,
+.map-checkout .map-icon {
+  margin-left: 5px;
+  position: relative;
+}
+.map-zoom button:last-child::before,
+.map-checkout .map-icon::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  width: 1px;
+  height: 17px;
+  background: var(--color-edge);
+}
+.map-summary {
+  position: absolute;
+  bottom: 18px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.map-connections {
+  position: static;
+  padding-inline: 12px;
+  gap: 9px;
+  font-weight: 500;
+}
+.map-connections span {
+  width: 25px;
+  height: 15px;
+  border-radius: 12px;
+  background: var(--color-muted);
+  padding: 3px;
+}
+.map-connections span::after {
+  content: "";
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: white;
+}
+.map-connections[aria-pressed="true"] span {
+  background: var(--color-ember);
+}
+.map-connections[aria-pressed="true"] span::after {
+  margin-left: auto;
+  background: var(--color-on-ember);
+}
+.map-notice {
+  left: 50%;
+  top: 18px;
+  translate: -50% 0;
+  padding: 8px 12px;
+  z-index: 1;
+}
+.map-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--quiet);
+  font-size: 14px;
+}
+.map-empty h2 {
+  color: var(--color-ink);
+  font-weight: 650;
+  font-size: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-node,
+  .map-lines line {
+    transition: none;
+  }
+}
+.map-plane[data-compact] .feature:not(:hover, :focus-visible, [aria-pressed="true"]) .map-label {
+  visibility: hidden;
+}
+.map-plane[data-compact] .map-node:is(.group, .game) {
+  z-index: 1;
+}
+.map-plane[data-compact] .map-node:hover {
+  z-index: 3;
+}

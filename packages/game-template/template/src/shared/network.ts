@@ -1,5 +1,3 @@
-// @game-system counter-network Counter networking
-
 import type { Atom } from "@rbxts/charm";
 import type { SyncPayload } from "@rbxts/charm-sync";
 import { MessageEmitter } from "@rbxts/tether";
