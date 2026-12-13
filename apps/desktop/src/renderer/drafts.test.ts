@@ -144,7 +144,7 @@ it("keeps unsent drafts available after hiding a panel", () => {
 it("replaces only the matching draft when worktrees start out of order", () => {
   const registry = makeRegistry();
   const atom = projectPanels(project);
-  const settings = { model: "selected", mode: "review" as const };
+  const settings = { model: "selected", mode: "acceptEdits" as const };
   const initial = initialPanels(project, []);
   const state = openPanel(openPanel(initial, a), b);
   registry.set(atom, state);

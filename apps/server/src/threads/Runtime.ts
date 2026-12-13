@@ -92,11 +92,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       ...options
     }) =>
       Effect.gen(function* () {
-        const review = options.mode === "review";
         const index = yield* memory.instructions(thread.projectId);
         const context = [
-          review &&
-            "Review only. Inspect files, project memory and the asset library. Do not edit, build, generate assets, publish or request elevated access.",
           thread.parentThreadId &&
             `You are a subagent of thread ${thread.parentThreadId}. Your delegated task's final reply automatically goes to its parent. Avoid sending a duplicate with thread_send.`,
           index,
@@ -112,7 +109,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         const mcp = yield* Effect.acquireRelease(
           Effect.sync(() =>
             gateway.issue(
-              { projectId: thread.projectId, review, threadId: thread.id, folder: thread.folder },
+              { projectId: thread.projectId, threadId: thread.id, folder: thread.folder },
               (name, result) => {
                 if (result.isError) {
                   emit({
@@ -179,10 +176,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
           ...options,
           signal,
           mcp,
-          ask: (request, cancel) =>
-            review && !Gateway.reviewTool(request.tool.replace(/^mcp__hephaistos__/, ""))
-              ? Promise.resolve(false)
-              : ask(request, cancel),
+          ask,
           ...(sessionId ? { sessionId } : {}),
           ...(onSettled && { onSettled }),
           onEvent: (event) => {

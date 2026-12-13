@@ -68,7 +68,6 @@ const supervised = {
 } as const;
 const policies = {
   ask: supervised,
-  review: supervised,
   acceptEdits: { ...supervised, sandbox: "workspace-write" },
   auto: { ...supervised, approvalsReviewer: "auto_review" },
   full: { approvalPolicy: "never", approvalsReviewer: "user", sandbox: "danger-full-access" },
@@ -266,7 +265,6 @@ export async function exchange(
         const allow =
           typeof description === "string" &&
           !!description &&
-          input.mode !== "review" &&
           (full ||
             (await input.ask(
               { tool: command ? "Run command" : "Apply changes", description: clean(description) },

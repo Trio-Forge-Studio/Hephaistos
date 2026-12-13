@@ -218,7 +218,6 @@ for (const resume of [false, true]) {
     ["acceptEdits", "workspace-write", "workspaceWrite", "untrusted", "user"],
     ["auto", "read-only", "readOnly", "untrusted", "auto_review"],
     ["full", "danger-full-access", "dangerFullAccess", "never", "user"],
-    ["review", "read-only", "readOnly", "untrusted", "user"],
   ] as const)(
     `${resume ? "resume" : "start"} applies %s and keeps approvals bound to the turn`,
     async (mode, sandbox, type, approvalPolicy, approvalsReviewer) => {
@@ -252,7 +251,7 @@ for (const resume of [false, true]) {
         id: 21,
         result: { decision: mode === "full" ? "accept" : "decline" },
       });
-      expect(ask).toHaveBeenCalledTimes(mode === "full" ? 0 : mode === "review" ? 1 : 2);
+      expect(ask).toHaveBeenCalledTimes(mode === "full" ? 0 : 2);
       expect(fetch).toHaveBeenCalledTimes(mode === "full" ? 2 : 1);
     },
   );
