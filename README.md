@@ -20,15 +20,7 @@ These personal builds are unsigned. The updater verifies the download against th
 
 ## Preview a Vide story
 
-On Windows, install Roblox Studio for the local fonts and [Rokit](https://github.com/rojo-rbx/rokit) for the native thumbnail renderer. The live preview uses [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0) compiled to WebAssembly. Set up Rust 1.99.1 and activate Emscripten 6.0.10. With `EMSDK` pointing to the SDK, run these commands from the repository root.
-
-```sh
-rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native
-rustup target add wasm32-unknown-emscripten
-vp run setup:stories
-```
-
-Allow time for the first build. It took about 18 minutes on the test machine. Setup checks out a pinned revision under `~/.hephaistos-tools` and adapts RUR's web build to read the starter's Rojo project and expose UI Labs controls. Setup also replaces Emscripten’s dynamic time-zone lookup with a direct call so Electron can keep blocking JavaScript evaluation.
+The Windows app includes [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0), its WebAssembly renderer and the native thumbnail and bundling tools. Install Roblox Studio for its local fonts.
 
 1. Open **Assets → UI**, choose a thread's worktree and open a story. New games include a [UI Labs counter](packages/game-template/template/tests/hud.story.luau).
 2. Click **Add**, turn on **Double** and click again. The count goes from 1 to 3. Changing device restarts the story.
@@ -39,6 +31,23 @@ Allow time for the first build. It took about 18 minutes on the test machine. Se
 Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.story.ts` and `.story.tsx` modules under `src`. Use a UI Labs Vide table or a function that mounts the story on its target. The preview supports boolean, number and string controls.
 
 RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
+
+<details>
+<summary>Maintainers only · Rebuild the bundled renderer</summary>
+
+Normal builds and development use the prebuilt Windows x64 archive. To refresh it, install Rust 1.99.1, activate Emscripten 6.0.10 and set `EMSDK` to the SDK directory. From the repository root, run
+
+```sh
+rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native
+rustup target add wasm32-unknown-emscripten
+vp run prebuild:stories
+vp run installer
+vp run smoke:project --packaged --stories=dark
+```
+
+The prebuild pins the RUR checkout, adds Rojo support and UI Labs controls to the web build, and replaces Emscripten's dynamic time-zone lookup with a direct call. It packages the renderer, tools, data and notices. Never add a generated story bundle or Studio fonts to the archive.
+
+</details>
 
 ## Run agents in WSL2
 

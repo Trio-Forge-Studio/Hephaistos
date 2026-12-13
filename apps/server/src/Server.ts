@@ -68,7 +68,10 @@ export const layer = (
       const canLaunch = yield* Threads.launchGuard;
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
       const maps = MapEdits.make(dataDirectory, studio.connected);
-      const stories = yield* Stories.makeStories(dataDirectory);
+      const stories = yield* Stories.makeStories(
+        dataDirectory,
+        Path.resolve(migrationsFolder, "../../desktop/dist-electron/rur"),
+      );
       const approvals = yield* Approvals.make(dataDirectory);
       const branches = yield* BranchReview.make(dataDirectory);
       const memory = Memory.make(dataDirectory);

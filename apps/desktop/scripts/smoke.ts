@@ -44,6 +44,17 @@ const reportPath = NodePath.join(workDirectory, "report.json");
 if (packaged) {
   const app = NodePath.join(NodePath.dirname(electron), "resources/app");
   const runtime = createRequire(NodePath.join(app, "apps/desktop", desktop.main));
+  const rur = NodePath.join(app, "apps/desktop/dist-electron/rur");
+  for (const file of [
+    "rur-native.exe",
+    "native/web/rur-web.js",
+    "native/web/rur-web.gz.wasm",
+    "native/web/host.js",
+    "tools/web/bundle.mjs",
+  ]) {
+    if (!NodeFS.statSync(NodePath.join(rur, file)).size)
+      throw new Error("Missing packaged story renderer file " + file);
+  }
   const elevenLabs = runtime.resolve("@elevenlabs/cli-win32-x64");
   const version = NodeChildProcess.execFileSync(elevenLabs, ["--version"], {
     cwd: workDirectory,

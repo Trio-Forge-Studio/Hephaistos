@@ -5,7 +5,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
-import { storyTools, type Thread, type ThreadId } from "@hephaistos/contracts";
+import { type Thread, type ThreadId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as RcMap from "effect/RcMap";
@@ -76,13 +76,11 @@ return if type(story) == "table" and story.default then story.default else story
 });
 
 const run = promisify(execFile);
-const tool = join(homedir(), storyTools);
-const engine = join(
-  homedir(),
-  ".rokit/tool-storage/anime-vanguards/roblox-ui-renderer/0.20.0/roblox-ui-renderer.exe",
-);
-
-export const makeStories = Effect.fn("Stories.make")(function* (dataDirectory: string) {
+export const makeStories = Effect.fn("Stories.make")(function* (
+  dataDirectory: string,
+  tool: string,
+) {
+  const engine = join(tool, "rur-native.exe");
   const fs = yield* FileSystem.FileSystem;
   const gates = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
   const prepare = Effect.fn("Stories.prepare")(function* (
@@ -93,9 +91,7 @@ export const makeStories = Effect.fn("Stories.make")(function* (dataDirectory: s
     if (thread.paused) return yield* problem("Resume this thread to preview stories.");
     if (process.platform !== "win32") return yield* problem("Stories require the Windows engine.");
     if (!existsSync(engine))
-      return yield* problem(
-        "Install the story renderer with rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native.",
-      );
+      return yield* problem("The bundled story renderer is missing. Reinstall Hephaistos.");
     const { folder } = thread;
     if (!(yield* list(folder)).includes(story))
       return yield* problem("This story is no longer in the worktree.");
@@ -170,10 +166,6 @@ export const makeStories = Effect.fn("Stories.make")(function* (dataDirectory: s
     const entry = yield* prepare(thread, story, rebuild);
     const dir = yield* directory();
     const script = join(tool, "tools/web/bundle.mjs");
-    if (!existsSync(join(tool, ".cache/native-app/web/rur_web.wasm")))
-      return yield* problem(
-        "Set up RUR Web with vp run setup:stories from the Hephaistos repository.",
-      );
     yield* Effect.tryPromise({
       try: (signal) =>
         run(
@@ -181,7 +173,7 @@ export const makeStories = Effect.fn("Stories.make")(function* (dataDirectory: s
           [
             script,
             "--web",
-            join(tool, ".cache/native-app/web"),
+            join(tool, "native/web"),
             "--engine",
             engine,
             "--project",

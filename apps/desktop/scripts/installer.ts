@@ -53,6 +53,7 @@ function copyRuntime(app: string) {
   for (const file of [
     "apps/desktop/dist",
     "apps/desktop/dist-electron/main.cjs",
+    "apps/desktop/dist-electron/rur",
     "apps/desktop/dist-electron/preload.cjs",
     iconFile,
     "apps/desktop/resources/icon-dev.ico",

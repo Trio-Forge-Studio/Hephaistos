@@ -27,7 +27,7 @@ const loadScript = (file: string) =>
     script.addEventListener("load", () => resolve(), { once: true });
     script.addEventListener(
       "error",
-      () => reject(new Error("Could not load RUR Web. Run vp run setup:stories.")),
+      () => reject(new Error("Could not load the bundled RUR Web renderer.")),
       { once: true },
     );
     document.head.append(script);

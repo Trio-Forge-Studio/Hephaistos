@@ -1,15 +1,13 @@
 import * as Electron from "electron";
 import { readFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { storyTools } from "@hephaistos/contracts";
 
-export function storyResource(url: string) {
+export function storyResource(url: string, root: string) {
   const { protocol, host, pathname } = new URL(url);
   if (protocol !== "story:" || host !== "local") return undefined;
-  const root = join(homedir(), storyTools);
   if (pathname === "/host.js") return join(root, "native/web/host.js");
-  if (pathname === "/rur-web.js") return join(root, ".cache/native-app/web/rur-web.js");
+  if (pathname === "/rur-web.js") return join(root, "native/web/rur-web.js");
   const resource =
     /^\/(hephaistos-story-[a-f0-9-]{36}-[a-zA-Z0-9]{6})\/(bundle\.json|(?:rur-web|bundle\.\d+)\.gz\.wasm)$/.exec(
       pathname,
@@ -19,7 +17,7 @@ export function storyResource(url: string) {
 
 export function registerStories() {
   Electron.protocol.handle("story", async ({ url }) => {
-    const file = storyResource(url);
+    const file = storyResource(url, join(__dirname, "rur"));
     if (!file) return new Response(null, { status: 404 });
     const bytes = await readFile(file).catch(() => undefined);
     return new Response(bytes ? new Uint8Array(bytes) : null, {

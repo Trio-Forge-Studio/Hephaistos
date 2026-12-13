@@ -5,7 +5,7 @@
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
-    "build": "vp build && vp pack",
+    "build": "vp build && vp pack && node scripts/stories.ts",
     "dev": "node scripts/dev.ts",
     "smoke": "node scripts/smoke.ts",
     "start": "node scripts/start.ts",

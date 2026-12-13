@@ -22,4 +22,3 @@ export const StoryNode = Schema.Struct({
   props: Schema.optionalKey(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
 });
 export type StoryNode = typeof StoryNode.Type;
-export const storyTools = ".hephaistos-tools/rur-0.20.0";
