@@ -160,7 +160,7 @@ export const make = Effect.fn("Threads.make")(function* (
           const active: Record<ThreadId, ThreadActivity["threads"][ThreadId]> = {};
           const counts = new Map<ProjectId, Record<Activity["status"], number>>();
           for (const [id, { projectId, status }] of activity) {
-            if (status !== "done") active[id] = status;
+            active[id] = status;
             const totals = counts.get(projectId) ?? { working: 0, done: 0, waiting: 0 };
             totals[status]++;
             counts.set(projectId, totals);
