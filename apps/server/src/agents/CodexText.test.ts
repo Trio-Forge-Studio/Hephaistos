@@ -1,8 +1,9 @@
+import { titleRequest } from "./Agent.ts";
 import { PassThrough } from "node:stream";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 import { CodexError } from "./Codex.ts";
-import { generateTitle } from "./TitleCodex.ts";
+import { generateText } from "./CodexText.ts";
 
 const execFile = vi.hoisted(() =>
   vi.fn<
@@ -29,7 +30,9 @@ it("sends only redacted context on stdin to a separate, ephemeral Codex process"
     stdin.on("finish", () => finish(null, "Fix counter speed secret-key\n"));
     return { stdin };
   });
-  const title = await Effect.runPromise(generateTitle("home", "Counter", "Speed up secret-key"));
+  const title = await Effect.runPromise(
+    generateText("home", titleRequest("Counter", "Speed up secret-key")),
+  );
   expect(title).toBe("Fix counter speed [redacted]");
   expect(stdin.read().toString()).toBe(
     JSON.stringify({ project: "Counter", message: "Speed up [redacted]" }),
@@ -57,13 +60,31 @@ it("sends only redacted context on stdin to a separate, ephemeral Codex process"
     expect(command).toContain("--disable " + feature);
 });
 
+it("runs a tool-free non-title request without putting the prompt on the command line", async () => {
+  const stdin = new PassThrough();
+  execFile.mockImplementation((_file, _args, _options, finish) => {
+    stdin.on("finish", () => finish(null, "import bpy"));
+    return { stdin };
+  });
+  expect(
+    await Effect.runPromise(
+      generateText("home", { instructions: "Write Python", input: "tree", model: "custom" }),
+    ),
+  ).toBe("import bpy");
+  expect(stdin.read().toString()).toBe("tree");
+  const args = execFile.mock.calls[0]![1].join(" ");
+  expect(args).toContain("Write Python");
+  expect(args).toContain("--disable shell_tool");
+  expect(args).not.toMatch(/tree|thread_title/);
+});
+
 it("uses the chosen text model for the Codex title process", async () => {
   execFile.mockImplementation((_file, _args, _options, finish) => {
     finish(null, "New title");
     return { stdin: new PassThrough() };
   });
   await Effect.runPromise(
-    generateTitle("home", "Game", "Change score", "custom-codex", "persistent"),
+    generateText("home", titleRequest("Game", "Change score", "custom-codex", "persistent")),
   );
   const args = execFile.mock.calls[0]![1];
   expect(args[args.indexOf("--model") + 1]).toBe("custom-codex");
@@ -75,7 +96,9 @@ it("discards failed output and CLI diagnostics", async () => {
     finish(new Error("private diagnostic"), "private output");
     return { stdin: new PassThrough() };
   });
-  const failure = await Effect.runPromise(Effect.flip(generateTitle("home", "Counter", "Faster")));
+  const failure = await Effect.runPromise(
+    Effect.flip(generateText("home", titleRequest("Counter", "Faster"))),
+  );
   expect(failure).toBeInstanceOf(CodexError);
   expect(JSON.stringify(failure)).not.toContain("private");
 });
@@ -87,7 +110,7 @@ it("cancels the title process when the request is interrupted", async () => {
     return { stdin: new PassThrough() };
   });
   const controller = new AbortController();
-  const running = Effect.runPromise(generateTitle("home", "Counter", "Faster"), {
+  const running = Effect.runPromise(generateText("home", titleRequest("Counter", "Faster")), {
     signal: controller.signal,
   });
   const child = await started.promise;
