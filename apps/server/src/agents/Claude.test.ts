@@ -284,9 +284,9 @@ it.each([
   expect(close).toHaveBeenCalledOnce();
 });
 
-it("streams a text block once and redacts a credential across chunks", async () => {
+it("streams a text block once and holds the longest credential prefix across chunks", async () => {
   const { input, start, events } = fixture(async function* () {
-    for (const text of ["First " + token.slice(0, 5), token.slice(5) + " done"]) {
+    for (const text of ["First " + token.slice(0, 4), token.slice(4) + " done"]) {
       yield {
         type: "stream_event",
         event: { type: "content_block_delta", index: 1, delta: { type: "text_delta", text } },
