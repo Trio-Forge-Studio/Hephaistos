@@ -1,14 +1,14 @@
-import { FolderClosed, type icons } from "lucide-react";
+import { FolderClosed, type icons, type LucideIcon } from "lucide-react";
 import { dynamicIconImports } from "lucide-react/dynamic";
-import { lazy, Suspense } from "react";
+import { lazy, type LazyExoticComponent, Suspense } from "react";
 
-const symbols = Object.fromEntries(
+const loaders = new Map(
   Object.entries(dynamicIconImports).map(([id, load]) => [
     id
       .split("-")
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(""),
-    lazy(load),
+    load,
   ]),
 );
 const suggested = [
@@ -63,7 +63,14 @@ const suggested = [
   "WandSparkles",
   "Earth",
 ] satisfies (keyof typeof icons)[];
-const names = Array.from(new Set([...suggested, ...Object.keys(symbols)]));
+const names = Array.from(new Set([...suggested, ...loaders.keys()]));
+const symbols: Record<string, LazyExoticComponent<LucideIcon>> = Object.create(null);
+
+function ensureIcon(name: string) {
+  if (symbols[name]) return;
+  const load = loaders.get(name);
+  if (load) symbols[name] = lazy(load);
+}
 
 export function searchIcons(query: string) {
   const term = query.toLowerCase().replace(/[\s_-]/g, "");
@@ -83,6 +90,7 @@ export default function LucideMark({
   size: number;
   color: string;
 }) {
+  ensureIcon(name);
   const Icon = symbols[name] ?? FolderClosed;
   return (
     <Suspense
