@@ -138,9 +138,11 @@ export function startCreation(state: Creation, start: CreatorStart): Creation {
 }
 
 export function makeRequest(kind: AssetKind, session: CreationSession): AssetRequest {
+  const { generator } = session;
+  const selection =
+    generator === "agent" ? { kind: "model" as const, generator } : { kind, generator };
   return {
-    kind,
-    generator: session.generator,
+    ...selection,
     prompt: session.prompt.trim(),
     count: session.count,
     ...(session.reference &&

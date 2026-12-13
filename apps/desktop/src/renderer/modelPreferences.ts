@@ -25,6 +25,7 @@ export const ProviderSettings = Schema.Struct({
   codex: Preference,
   claude: Preference,
   textModel: Schema.optional(TextModel),
+  scriptModel: Schema.optional(TextModel),
   suggestNextPrompt: Schema.optional(Schema.Boolean),
   continueAfterRestart: Schema.optional(Schema.Boolean),
 });
@@ -57,7 +58,14 @@ export function visibleModels(pref: Preference) {
 }
 
 export function availableTextModel(settings: ProviderSettings) {
-  const choice = settings.textModel;
+  return availableModel(settings, settings.textModel);
+}
+
+export function availableScriptModel(settings: ProviderSettings) {
+  return availableModel(settings, settings.scriptModel);
+}
+
+function availableModel(settings: ProviderSettings, choice?: TextModel) {
   if (!choice) return undefined;
   const pref = settings[choice.provider];
   const model = visibleModels(pref).find(({ id }) => id === choice.model);

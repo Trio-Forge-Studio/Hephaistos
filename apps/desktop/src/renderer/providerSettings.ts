@@ -13,6 +13,7 @@ import {
   type Preference,
   ProviderSettings,
   availableTextModel,
+  availableScriptModel,
   defaults,
 } from "./modelPreferences.ts";
 
@@ -32,7 +33,11 @@ export function subscribe(listener: () => void) {
   };
 }
 function save(settings: ProviderSettings) {
-  const next = { ...settings, textModel: availableTextModel(settings) };
+  const next = {
+    ...settings,
+    textModel: availableTextModel(settings),
+    scriptModel: availableScriptModel(settings),
+  };
   localStorage.setItem(key, JSON.stringify(next));
   prefs = next;
   for (const fn of listeners) fn();
@@ -49,6 +54,9 @@ export function setContinueAfterRestart(continueAfterRestart: boolean) {
 export function setTextModel(textModel: TextModel | undefined) {
   save({ ...prefs, textModel });
 }
+export function setScriptModel(scriptModel: TextModel | undefined) {
+  save({ ...prefs, scriptModel });
+}
 export const usePreferences = () => useSyncExternalStore(subscribe, () => prefs);
 
 export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
@@ -64,6 +72,7 @@ export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
       continueAfterRestart: prefs.continueAfterRestart ?? true,
       providers: access(prefs),
       textModel: availableTextModel(prefs),
+      scriptModel: availableScriptModel(prefs),
     }),
   );
   yield* update;

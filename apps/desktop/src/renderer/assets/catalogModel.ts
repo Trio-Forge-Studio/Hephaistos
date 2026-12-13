@@ -85,6 +85,7 @@ export const generatorLabels = {
   local: "Local preset",
   chatgpt: "GPT Image · ChatGPT plan",
   openai: "GPT Image · API key",
+  agent: "Blender AI",
   blender: "Blender",
   meshy: "Meshy",
   elevenlabs: "ElevenLabs",

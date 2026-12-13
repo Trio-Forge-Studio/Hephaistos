@@ -63,6 +63,7 @@ type Props = {
 
 const labels = {
   ...generatorLabels,
+  agent: "Blender AI",
   blender: "Blender presets",
 } satisfies Record<AssetGenerator, string>;
 

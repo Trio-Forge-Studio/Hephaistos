@@ -1,15 +1,11 @@
 import * as Schema from "effect/Schema";
+import { TextModel } from "./providers.ts";
 import { ThreadId } from "./ipc.ts";
 
 export const AssetKind = Schema.Literals(["thumbnail", "icon", "image", "model", "sound", "music"]);
 export type AssetKind = typeof AssetKind.Type;
-export const AssetGenerator = Schema.Literals([
-  "local",
-  "chatgpt",
-  "openai",
-  "blender",
-  "elevenlabs",
-]);
+const generators = ["local", "chatgpt", "openai", "blender", "elevenlabs"] as const;
+export const AssetGenerator = Schema.Literals([...generators, "agent"]);
 export type AssetGenerator = typeof AssetGenerator.Type;
 export const AssetMime = Schema.Literals([
   "image/png",
@@ -36,13 +32,25 @@ export const AssetName = Schema.String.check(
   Schema.isMaxLength(96),
   Schema.isPattern(/^[^\r\n]+$/),
 );
-export const AssetRequest = Schema.Struct({
-  kind: AssetKind,
-  generator: AssetGenerator,
+const request = {
   prompt: AssetPrompt,
   count: Schema.Literals([1, 2, 4, 8]),
   reference: Schema.optionalKey(AssetId),
-});
+};
+export const AssetRequest = Schema.Union([
+  Schema.Struct({
+    ...request,
+    kind: Schema.Literal("model"),
+    generator: Schema.Literal("agent"),
+    model: Schema.optionalKey(TextModel),
+  }),
+  Schema.Struct({
+    ...request,
+    kind: AssetKind,
+    generator: Schema.Literals(generators),
+    model: Schema.optionalKey(Schema.Never),
+  }),
+]);
 export type AssetRequest = typeof AssetRequest.Type;
 export const AssetFile = Schema.Struct({ data: Schema.NonEmptyString, mime: AssetMime });
 export type AssetFile = typeof AssetFile.Type;

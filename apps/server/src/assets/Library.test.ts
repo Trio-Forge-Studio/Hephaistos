@@ -62,6 +62,20 @@ it("loads a catalog with a saved Meshy model after restart", async () => {
   expect(await run(restart().forProject(projectId).list)).toEqual([model]);
 });
 
+it("only accepts model selections on agent 3D requests", () => {
+  const decode = Schema.decodeUnknownSync(AssetRequest);
+  const agent = { ...request, kind: "model", generator: "agent" };
+  const model = { provider: "codex", model: "custom", effort: "medium" };
+  expect(decode(agent)).toEqual(agent);
+  expect(decode({ ...agent, model }).model).toEqual(model);
+  for (const invalid of [
+    { ...request, model },
+    { ...agent, generator: "blender", model },
+    { ...agent, kind: "icon" },
+  ])
+    expect(() => decode(invalid)).toThrow(Schema.SchemaError);
+});
+
 it("rejects new Meshy model requests", () => {
   const model = { ...request, kind: "model" };
   expect(Schema.is(AssetRequest)({ ...model, generator: "blender" })).toBe(true);

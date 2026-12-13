@@ -34,6 +34,9 @@ export function agentCatalog(discover = info) {
     get textModel() {
       return settings?.textModel;
     },
+    get scriptModel() {
+      return settings?.scriptModel;
+    },
     allows: (provider: Provider, model?: string) => {
       const access = settings?.providers[provider];
       return !!access?.enabled && (!model || !access.hidden.includes(model));
