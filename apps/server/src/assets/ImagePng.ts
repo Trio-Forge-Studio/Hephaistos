@@ -1,4 +1,5 @@
 import { crc32, deflateSync, inflateSync } from "node:zlib";
+import { packPng, pngSignature, rgbaHeader } from "../Png.ts";
 
 export interface Raster {
   readonly width: number;
@@ -7,16 +8,6 @@ export interface Raster {
 }
 
 export const maxImageBytes = 32 * 1024 * 1024;
-const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-function chunk(type: string, data: Uint8Array) {
-  const bytes = Buffer.allocUnsafe(data.length + 12);
-  bytes.writeUInt32BE(data.length, 0);
-  bytes.write(type, 4, "ascii");
-  bytes.set(data, 8);
-  bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4);
-  return bytes;
-}
 
 function paeth(left: number, above: number, corner: number) {
   const estimate = left + above - corner;
@@ -28,10 +19,7 @@ function paeth(left: number, above: number, corner: number) {
 }
 
 export function encodePng({ width, height, pixels }: Raster) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 6], 8);
+  const header = rgbaHeader(width, height);
   const stride = 4 * width;
   const filtered = Buffer.allocUnsafe((stride + 1) * height);
   for (let y = 0; y < height; y++) {
@@ -44,12 +32,7 @@ export function encodePng({ width, height, pixels }: Raster) {
       filtered[row + y + x + 1] = pixels[row + x]! - paeth(left, above, corner);
     }
   }
-  return Buffer.concat([
-    signature,
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(filtered, { level: 4 })),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
+  return packPng(header, deflateSync(filtered, { level: 4 }));
 }
 
 const formats: Partial<Record<number, { channels: number; depths: readonly number[] }>> = {
@@ -109,7 +92,7 @@ export function decodePng(bytes: Buffer): Raster | undefined {
   if (
     bytes.length < 45 ||
     bytes.length > maxImageBytes ||
-    !bytes.subarray(0, 8).equals(signature) ||
+    !bytes.subarray(0, 8).equals(pngSignature) ||
     bytes.readUInt32BE(8) !== 13 ||
     bytes.toString("ascii", 12, 16) !== "IHDR"
   )
