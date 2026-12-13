@@ -120,9 +120,9 @@
     & .file-icon {
       display: inline;
       width: 15px;
-      height: 15px;
+      height: 1lh;
       margin-right: 4px;
-      vertical-align: -3px;
+      vertical-align: top;
       color: var(--file-color, color-mix(in srgb, currentColor 70%, transparent));
     }
     &[data-file-type="typescript"],
