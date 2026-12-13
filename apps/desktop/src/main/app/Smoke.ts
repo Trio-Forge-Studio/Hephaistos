@@ -1090,6 +1090,14 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await checkMosaic();
     }
     await waitFor(() => inPanel(".thread-head h2")?.textContent === "Counter updates");
+    const heading = inPanel(".thread-head h2");
+    const rect = heading.getBoundingClientRect();
+    heading.dispatchEvent(new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2, clientX: rect.left, clientY: rect.top
+    }));
+    await waitFor(() => find(".panel-actions")?.checkVisibility() && find(".panel-actions").innerText.includes("Split right"));
+    find(".panel-actions").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(() => !find(".panel-actions"));
     const branch = inPanel(".thread-branch");
     if (!branch?.checkVisibility() || branch.innerText !== "hephaistos/counter-updates")
       throw new Error("Expected a branch from the generated title, got " + branch?.innerText);

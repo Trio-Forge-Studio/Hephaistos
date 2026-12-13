@@ -26,7 +26,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 
 import {
   changesAtom,
@@ -273,58 +273,85 @@ type PanelControls = {
   onHide: ((keep: boolean) => void) | undefined;
 };
 
-function PanelActions({
+type MenuAnchor = "trigger" | { x: number; y: number };
+
+function PanelHead({
+  children,
   controls,
   draft,
   busy,
 }: {
+  children: ReactNode;
   controls: PanelControls;
   draft?: DraftId;
   busy: boolean;
 }) {
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
+  const point = anchor && anchor !== "trigger" ? anchor : null;
   const label = controls.focused ? "Restore panels" : "Focus thread";
   const registry = useContext(RegistryContext);
   return (
-    <div className="flex shrink-0 items-center">
-      <button className="icon" aria-label={label} title={label} onClick={controls.onFocus}>
-        {controls.focused ? <Minimize size={15} /> : <Maximize size={15} />}
-      </button>
-      <Popover.Root>
-        <Popover.Trigger className="icon" aria-label="Panel actions" title="Panel actions">
-          <Ellipsis size={16} />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Positioner align="end" sideOffset={4} className="z-50">
-            <Popover.Popup
-              className="panel-actions dropdown-glass"
-              aria-label="Panel actions"
-              finalFocus={false}
+    <div
+      className="thread-head"
+      onContextMenu={(event) => {
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+        event.preventDefault();
+        setAnchor({ x: event.clientX, y: event.clientY });
+      }}
+    >
+      <GripVertical size={15} />
+      {children}
+      <div className="flex shrink-0 items-center">
+        <button className="icon" aria-label={label} title={label} onClick={controls.onFocus}>
+          {controls.focused ? <Minimize size={15} /> : <Maximize size={15} />}
+        </button>
+        <Popover.Root
+          open={anchor !== null}
+          onOpenChange={(open) => setAnchor(open ? "trigger" : null)}
+        >
+          <Popover.Trigger className="icon" aria-label="Panel actions" title="Panel actions">
+            <Ellipsis size={16} />
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Positioner
+              anchor={
+                point ? { getBoundingClientRect: () => new DOMRect(point.x, point.y) } : undefined
+              }
+              align={point ? "start" : "end"}
+              sideOffset={point ? 0 : 4}
+              className="z-50"
             >
-              <Popover.Close onClick={() => controls.onSplit("x")}>
-                <Columns2 size={15} />
-                Split right
-              </Popover.Close>
-              <Popover.Close onClick={() => controls.onSplit("y")}>
-                <Rows2 size={15} />
-                Split below
-              </Popover.Close>
-              {controls.onHide && (
-                <Popover.Close
-                  disabled={busy}
-                  onClick={() => {
-                    const keep = !!draft && !!registry.get(draftMessage(draft));
-                    if (draft && !keep) registry.set(draftSetup(draft), undefined);
-                    controls.onHide?.(keep);
-                  }}
-                >
-                  <X size={15} />
-                  Hide panel
+              <Popover.Popup
+                className="panel-actions dropdown-glass"
+                aria-label="Panel actions"
+                finalFocus={false}
+              >
+                <Popover.Close onClick={() => controls.onSplit("x")}>
+                  <Columns2 size={15} />
+                  Split right
                 </Popover.Close>
-              )}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
+                <Popover.Close onClick={() => controls.onSplit("y")}>
+                  <Rows2 size={15} />
+                  Split below
+                </Popover.Close>
+                {controls.onHide && (
+                  <Popover.Close
+                    disabled={busy}
+                    onClick={() => {
+                      const keep = !!draft && !!registry.get(draftMessage(draft));
+                      if (draft && !keep) registry.set(draftSetup(draft), undefined);
+                      controls.onHide?.(keep);
+                    }}
+                  >
+                    <X size={15} />
+                    Hide panel
+                  </Popover.Close>
+                )}
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      </div>
     </div>
   );
 }
@@ -383,11 +410,9 @@ function NewThread({
   const busy = request.waiting;
   return (
     <section className="thread-chat" aria-label="New thread">
-      <div className="thread-head">
-        <GripVertical size={15} />
+      <PanelHead controls={controls} draft={id} busy={busy}>
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">New thread</h2>
-        <PanelActions controls={controls} draft={id} busy={busy} />
-      </div>
+      </PanelHead>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <h1 className="my-auto flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
           <span>What should we build in</span>
@@ -704,8 +729,7 @@ function Chat({
   };
   return (
     <section className="thread-chat" aria-label="Conversation">
-      <div className="thread-head">
-        <GripVertical size={15} />
+      <PanelHead controls={controls} busy={pending}>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-semibold tracking-tight" title={thread.title}>
             {thread.title}
@@ -776,9 +800,8 @@ function Chat({
             />
           </div>
         </div>
-        <PanelActions controls={controls} busy={pending} />
         {showChanges && <Changes thread={thread} dismiss={() => setShowChanges(false)} />}
-      </div>
+      </PanelHead>
       {state && AsyncResult.isFailure(state) ? (
         <p role="alert" className="flex-1 p-5 text-danger">
           {describe(state.cause)}
