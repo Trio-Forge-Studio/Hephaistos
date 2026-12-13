@@ -261,10 +261,13 @@ export function synthesize(input: Input, kind: "sound" | "music") {
       ? synthesizeMusic(music, anchor, random)
       : synthesizeSound(sound.name, anchor, random);
   let peak = 0;
-  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  for (let index = 0; index < samples.length; index++) {
+    peak = Math.max(peak, Math.abs(samples[index]!));
+  }
   const pcm = Buffer.alloc(samples.length * 2);
   const gain = (0.82 * 32767) / peak;
-  for (const [index, sample] of samples.entries())
-    pcm.writeInt16LE(Math.round(sample * gain), index * 2);
+  for (let index = 0; index < samples.length; index++) {
+    pcm.writeInt16LE(Math.round(samples[index]! * gain), index * 2);
+  }
   return { pcm, name: kind === "music" ? `${music.name} Loop` : sound.name };
 }
