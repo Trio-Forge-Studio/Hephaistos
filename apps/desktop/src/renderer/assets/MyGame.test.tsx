@@ -2,6 +2,7 @@ import { ProjectId, type Project, type Thread, ThreadId } from "@hephaistos/cont
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
+import { ProjectMap } from "./ProjectMap.tsx";
 import { MyGame } from "./MyGame.tsx";
 
 const state = vi.hoisted(() => ({
@@ -66,15 +67,22 @@ beforeEach(() => {
   );
 });
 
-it("shows the requested project's empty map and actual library status", () => {
+it("shows the project library without requesting the map", () => {
   const html = renderToStaticMarkup(<MyGame project={project} />);
 
-  expect(state.gameMap).toHaveBeenCalledWith({ projectId: project.id });
+  expect(state.gameMap).not.toHaveBeenCalled();
+  expect(html).not.toContain("Game map");
   expect(html).toContain(project.name);
-  expect(html).toContain("No game map tags in this checkout");
   expect(html).toContain("0 saved");
   expect(html).toContain("Analytics");
   expect(html).toContain("Planned");
+});
+
+it("shows the empty project map separately from the library", () => {
+  const html = renderToStaticMarkup(<ProjectMap project={project} />);
+  expect(state.gameMap).toHaveBeenCalledWith({ projectId: project.id });
+  expect(html).toContain("No game map tags in this checkout");
+  expect(html).not.toContain("Project assets");
 });
 
 it("requests the chosen worktree and shows unresolved edges with local references", () => {
@@ -90,13 +98,25 @@ it("requests the chosen worktree and shows unresolved edges with local reference
     }),
   );
 
-  const html = renderToStaticMarkup(<MyGame project={project} />);
+  const html = renderToStaticMarkup(<ProjectMap project={project} />);
 
   expect(state.gameMap).toHaveBeenCalledWith({ projectId: project.id, threadId: thread.id });
   expect(html).toContain("<code>src/bag.ts:2</code>");
   expect(html).toContain("<code>src/bag.ts:4</code>");
   expect(html).toContain("<code>saves</code> (missing)");
   expect(html).toContain("The map may be incomplete");
+  expect(html).not.toContain("Publishing");
+});
+
+it("reviews the first thread until a worktree is chosen on the map", () => {
+  const other = { ...thread, id: ThreadId.make(crypto.randomUUID()), title: "Building" };
+  state.threads.mockReturnValue(AsyncResult.success([thread, other]));
+  expect(renderToStaticMarkup(<MyGame project={project} />)).toContain(thread.title);
+  state.selected = other.id;
+  const html = renderToStaticMarkup(<MyGame project={project} />);
+  expect(html).toContain(other.title);
+  expect(state.review).toHaveBeenLastCalledWith(other.id);
+  expect(state.gameMap).not.toHaveBeenCalled();
   expect(html).toContain("Staging v3");
   expect(html).toContain("No pending review evidence");
 });

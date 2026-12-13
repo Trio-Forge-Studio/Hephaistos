@@ -9,6 +9,7 @@ import {
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
+import type { ProjectView } from "./projectViews.tsx";
 import { readWorkspaceValue, workspaceValue } from "./workspaceStorage.ts";
 
 import {
@@ -28,7 +29,6 @@ export function isDraft(id: string): id is DraftId {
   return id.startsWith("draft:");
 }
 const Setup = Schema.Struct({ provider: Provider, settings: Schema.optionalKey(TurnOptions) });
-export type ProjectView = "agents" | "assets" | "game";
 export const projectView = Atom.family((_id: ProjectId | undefined) =>
   Atom.make<ProjectView>("agents").pipe(Atom.keepAlive),
 );

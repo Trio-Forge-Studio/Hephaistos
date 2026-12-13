@@ -1,10 +1,10 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtom } from "@effect/atom-react";
 import type { Asset, Project, ProjectId, ThreadId } from "@hephaistos/contracts";
-import type { ProjectView } from "../drafts.ts";
+import { projectViews, type ProjectView } from "../projectViews.tsx";
 import type { CreatorStart } from "./creatorState.ts";
 import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeft, Boxes, Gamepad2, MessagesSquare, Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { Creator } from "./Creator.tsx";
@@ -87,7 +87,8 @@ export function ProjectAssets({
     <Tabs.Root
       value={view}
       onValueChange={(next) => {
-        if (next === "agents" || next === "assets" || next === "game") onView(next);
+        const selectedView = projectViews.find(({ id }) => id === next);
+        if (selectedView) onView(selectedView.id);
       }}
       className="m5-project-views"
     >
@@ -105,27 +106,23 @@ export function ProjectAssets({
             ))}
         </div>
         <Tabs.List className="m5-project-tabs" aria-label="Project views">
-          <Tabs.Tab value="agents">
-            <MessagesSquare size={16} /> Agents
-          </Tabs.Tab>
-          <Tabs.Tab value="assets">
-            <Boxes size={16} /> Assets
-            {awaitingReview > 0 && (
-              <span
-                className="m5-catalog-review-count"
-                title={
-                  awaitingReview === 1
-                    ? "1 asset needs review"
-                    : `${awaitingReview} assets need review`
-                }
-              >
-                {awaitingReview}
-              </span>
-            )}
-          </Tabs.Tab>
-          <Tabs.Tab value="game">
-            <Gamepad2 size={16} /> My Game
-          </Tabs.Tab>
+          {projectViews.map(({ id, label, icon }) => (
+            <Tabs.Tab key={id} value={id}>
+              {icon} {label}
+              {id === "assets" && awaitingReview > 0 && (
+                <span
+                  className="m5-catalog-review-count"
+                  title={
+                    awaitingReview === 1
+                      ? "1 asset needs review"
+                      : `${awaitingReview} assets need review`
+                  }
+                >
+                  {awaitingReview}
+                </span>
+              )}
+            </Tabs.Tab>
+          ))}
         </Tabs.List>
         <div className="m5-project-toolbar-end">
           {view === "agents" && agentTools}

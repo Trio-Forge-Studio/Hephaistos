@@ -3,13 +3,10 @@ import { Dialog } from "@base-ui/react/dialog";
 import type { Project, ProjectId } from "@hephaistos/contracts";
 import {
   ArrowLeftRight,
-  Boxes,
   Calculator,
   ChartNoAxesColumn,
   ChevronRight,
   FolderOpen,
-  Gamepad2,
-  MessagesSquare,
   Plus,
   Search,
   Settings,
@@ -20,7 +17,7 @@ import { type ReactNode, useRef, useState } from "react";
 
 import { parseCalculation } from "./calculator.ts";
 import { CalculationResult } from "./CalculationResult.tsx";
-import type { ProjectView } from "./drafts.ts";
+import { projectViews, type ProjectView } from "./projectViews.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { Backdrop } from "./ui/backdrop.tsx";
 
@@ -129,26 +126,13 @@ export default function CommandPalette({
     groups.push({
       label: "Current project",
       items: [
-        {
-          label: "Agents",
-          icon: <MessagesSquare size={16} />,
-          keywords: "threads chat",
-          current: active.view === "agents",
-          run: () => active.switchView("agents"),
-        },
-        {
-          label: "Assets",
-          icon: <Boxes size={16} />,
-          keywords: "catalog",
-          current: active.view === "assets",
-          run: () => active.switchView("assets"),
-        },
-        {
-          label: "My Game",
-          icon: <Gamepad2 size={16} />,
-          current: active.view === "game",
-          run: () => active.switchView("game"),
-        },
+        ...projectViews.map(({ id, label, icon, keywords }) => ({
+          label,
+          icon,
+          keywords,
+          current: active.view === id,
+          run: () => active.switchView(id),
+        })),
         { label: "Project settings", icon: <SlidersHorizontal size={16} />, run: active.settings },
       ],
     });

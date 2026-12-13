@@ -29,7 +29,7 @@ vp run dev
 
 Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned game tools on first use.
 
-In **Agents**, click **New thread** to add a panel. Drag a header onto another panel to swap them, or drop it at an edge to split that panel. Drag a divider to resize. Double-click a header to focus one thread. Press Escape to restore the layout.
+In **Threads**, click **New thread** to add a panel. Drag a header onto another panel to swap them, or drop it at an edge to split that panel. Drag a divider to resize. Double-click a header to focus one thread. Press Escape to restore the layout.
 
 Hephaistos saves your layout and unsent messages on this device. After a restart, open **Thread history** to retrieve a hidden draft. Restoring a draft never sends it.
 
@@ -78,7 +78,9 @@ Agents can list revisions and propose local assets for human review. Start a new
 
 **Accept** approves just the current revision locally. **Upload to Roblox** uses the same encrypted project key as publishing. Grant that key Assets Read and Write for the intended creator. Confirm the user or group, file and version in the desktop dialog. The hub accepts PNG, MP3 and FBX up to 20 MB for upload. GLB results are available for download. If an upload cannot be confirmed, check Creator Dashboard before trying again. Uploading an image leaves the game page unchanged.
 
-**My Game** shows releases, review evidence, saved asset count and the game map for the project or a thread. Declare systems and dependencies in file header comments under `src/`. For example, put `// @game-system inventory Inventory` and `// @game-depends inventory -> player-saves` on separate lines. Use `--` in Lua and Luau.
+Open **Map** to see systems and dependencies in the project or a thread. Declare them in file header comments under `src/`. For example, put `// @game-system inventory Inventory` and `// @game-depends inventory -> player-saves` on separate lines. Use `--` in Lua and Luau.
+
+**My Game** shows releases, review evidence, and the number of saved assets.
 
 ## Review and publish a game
 

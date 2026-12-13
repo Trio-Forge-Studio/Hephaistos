@@ -69,7 +69,7 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 ### Desktop workspace
 
-The **Agents** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
+The **Threads** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
 
 Drag a header to swap panels or dock one at an edge. Drag a divider to resize the panels, or use the arrow keys while the divider has focus. Double-click a divider to balance the split. Double-click a header to focus a thread and use the tabs to switch threads. Escape restores the mosaic.
 
@@ -79,7 +79,7 @@ The local Electron profile stores panel positions, divider proportions, the acti
 
 The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
-Press Ctrl+K or Cmd+K to search for tools and destinations. Use the arrow keys to select a command and press Enter to run it. With a project open, you can jump to **Agents**, **Assets**, or **My Game**.
+Press Ctrl+K or Cmd+K to search for tools and destinations. Use the arrow keys to select a command and press Enter to run it. With a project open, you can jump to **Threads**, **Map**, **Assets**, or **My Game**.
 
 Type an expression such as `(120 + 30) * 4` or `200 * 15%` to calculate in the palette. Type `30000rbx to eur`, `$20 to GBP` or `50 EUR in Robux` to convert currencies. Change either currency or swap them in the result. Press Enter to copy the number.
 
@@ -415,7 +415,7 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 
 | Area          | Check                                                                                                                                                                                                                                                 | Evidence                                                      |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Project views | In Assets, create two local thumbnails, keep one, save it and accept v1. Revise it and restart. Only v2 is current and it needs fresh acceptance. My Game shows one saved asset and the starter's systems. Return to Agents and use the thread draft. | `vp run smoke:project`                                        |
+| Project views | In Assets, create two local thumbnails, keep one, save it and accept v1. Revise it and restart. Only v2 is current and needs fresh acceptance. Map shows the starter's systems. My Game shows one saved asset. Return to Threads and reuse the draft. | `vp run smoke:project`                                        |
 | Library       | Isolate projects, keep prior files and reference chains, record prompts, generator, model, seed, digest and author, reject stale writes and detect changed files. Only saved results persist in the catalog.                                          | Server library and agent tool tests                           |
 | Generators    | Decode local PNG and MP3 files. Check variation and reference handling. Generate FBX with Blender 5.3.0 and inspect the preview. Exercise OpenAI, ElevenLabs and Meshy requests with fixture responses.                                               | Asset tests with FFmpeg 9.0.1 and `HEPHAISTOS_TEST_BLENDER=1` |
 | Approval      | Agents can propose local assets. A review turn can only list them. Require acceptance of the current revision, then native confirmation of the exact digest and Roblox creator. Reject stale or duplicate requests. Save the returned ID.             | Desktop and server tests with a simulated Roblox API          |
