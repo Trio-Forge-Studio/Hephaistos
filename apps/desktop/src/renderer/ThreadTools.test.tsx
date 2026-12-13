@@ -1,6 +1,11 @@
+import { RegistryContext } from "@effect/atom-react";
 import { ProjectId, type StudioSession, type Thread, ThreadId } from "@hephaistos/contracts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { studioAtom } from "./atoms.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 
 vi.mock("./Dialogs.tsx", () => ({ Modal: () => null }));
@@ -23,17 +28,25 @@ function buttons(
   cleanupFailed = false,
   unknownTurn = false,
 ) {
+  const studio = sessions
+    ? AsyncResult.success({ sessions, availableBytes: 1024, launchWarning: "Low memory" })
+    : AsyncResult.initial();
+  const registry = AtomRegistry.make({
+    initialValues: [Atom.initialValue(studioAtom, studio, { skipInitialRun: true })],
+  });
+  onTestFinished(() => registry.dispose());
   const html = renderToStaticMarkup(
-    <ThreadTools
-      thread={{ ...thread, paused }}
-      host={sessions && { sessions, availableBytes: 1024, launchWarning: "Low memory" }}
-      running={unknownTurn ? undefined : false}
-      pending={false}
-      cleanupFailed={cleanupFailed}
-      onPause={() => {}}
-      onResume={() => {}}
-      onError={() => {}}
-    />,
+    <RegistryContext.Provider value={registry}>
+      <ThreadTools
+        thread={{ ...thread, paused }}
+        running={unknownTurn ? undefined : false}
+        pending={false}
+        cleanupFailed={cleanupFailed}
+        onPause={() => {}}
+        onResume={() => {}}
+        onError={() => {}}
+      />
+    </RegistryContext.Provider>,
   );
   return (name: string) => {
     const tag = html.match(new RegExp('<button[^>]*aria-label="' + name + '"[^>]*>'))?.[0];

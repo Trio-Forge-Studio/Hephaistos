@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { BranchReview, MapReview, StudioState, Thread } from "@hephaistos/contracts";
+import type { BranchReview, MapReview, Thread } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -23,6 +23,7 @@ import {
   mapReviewAtom,
   openStudioAtom,
   reviewAtom,
+  studioAtom,
 } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 
@@ -32,7 +33,6 @@ const ReviewDialog = lazy(() => import("./ReviewDialog.tsx"));
 
 export function ThreadTools({
   thread,
-  host,
   running,
   pending,
   cleanupFailed,
@@ -41,7 +41,6 @@ export function ThreadTools({
   onError,
 }: {
   readonly thread: Thread;
-  readonly host: StudioState | null;
   readonly running: boolean | undefined;
   readonly pending: boolean;
   readonly cleanupFailed: boolean;
@@ -50,6 +49,8 @@ export function ThreadTools({
   readonly onError: (text: string) => void;
 }) {
   const review = useAtomValue(reviewAtom(thread.id));
+  const studio = useAtomValue(studioAtom);
+  const host = AsyncResult.isSuccess(studio) ? studio.value : null;
   const open = useAtomSet(openStudioAtom(thread.id), { mode: "promiseExit" });
   const close = useAtomSet(closeStudioAtom(thread.id), { mode: "promiseExit" });
   const inspect = useAtomSet(branchReviewAtom(thread.id), { mode: "promiseExit" });

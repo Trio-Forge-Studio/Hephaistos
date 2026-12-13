@@ -776,10 +776,13 @@ function Chat({
   const [pauseRequest, pause] = useAtom(pauseThreadAtom(threadId));
   const pauseFailed = AsyncResult.isFailure(pauseRequest) && !pauseRequest.waiting;
   const resume = useAtomSet(resumeThreadAtom(threadId), { mode: "promiseExit" });
-  const studio = useAtomValue(studioAtom);
-  const host = AsyncResult.isSuccess(studio) ? studio.value : null;
-  const frozen = host?.sessions.some(
-    (session) => session.threadId === threadId && session.phase === "unresponsive",
+  const frozen = useAtomValue(
+    studioAtom,
+    (result) =>
+      AsyncResult.isSuccess(result) &&
+      result.value.sessions.some(
+        (session) => session.threadId === threadId && session.phase === "unresponsive",
+      ),
   );
   const draft = draftMessage(threadId);
   const setDraft = useAtomSet(draft);
@@ -855,7 +858,6 @@ function Chat({
             </button>
             <ThreadTools
               thread={thread}
-              host={host}
               running={state ? undefined : running}
               pending={pending}
               cleanupFailed={pauseFailed}
