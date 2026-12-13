@@ -7,15 +7,15 @@ export function branchLabel(thread: Thread) {
 }
 
 export function threadDays(threads: readonly Thread[], query: string, now: Date) {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
+  const midnight = new Date(now);
+  const today = midnight.setHours(0, 0, 0, 0);
+  const yesterday = midnight.setDate(midnight.getDate() - 1);
   const filter = query.trim().toLocaleLowerCase();
   const groups = new Map<string, Thread[]>();
-  for (const thread of threads.toReversed()) {
-    if (!thread.title.toLocaleLowerCase().includes(filter)) continue;
-    const date = new Date(thread.createdAt);
+  for (let i = threads.length - 1; i >= 0; i--) {
+    const thread = threads[i]!;
+    if (filter && !thread.title.toLocaleLowerCase().includes(filter)) continue;
+    const date = Date.parse(thread.createdAt);
     const label = date >= today ? "Today" : date >= yesterday ? "Yesterday" : "Earlier";
     const group = groups.get(label);
     if (group) group.push(thread);

@@ -51,6 +51,20 @@ it("filters titles without case and lists new threads first across local midnigh
   expect(threadDays(threads, "absent", now).size).toBe(0);
 });
 
+it("includes both local midnights in a blank search without changing the inputs", () => {
+  const now = new Date(2026, 10, 2, 12);
+  const yesterday = thread("Lobby", new Date(2026, 10, 1));
+  const today = thread("Coins", new Date(2026, 10, 2));
+  const latest = thread("Timer", now);
+  const threads = [yesterday, today, latest];
+  expect([...threadDays(threads, "  ", now)]).toEqual([
+    ["Today", [latest, today]],
+    ["Yesterday", [yesterday]],
+  ]);
+  expect(threads).toEqual([yesterday, today, latest]);
+  expect(now).toEqual(new Date(2026, 10, 2, 12));
+});
+
 it("keeps all tool calls in order and counts repeated edits to a file only once", () => {
   const edits = [
     { id: "1", kind: "tool", text: "Write" },
