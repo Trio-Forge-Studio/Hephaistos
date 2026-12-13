@@ -47,7 +47,6 @@
 @layer base {
   :root {
     color-scheme: light dark;
-    --sidebar-width: clamp(216px, 21vw, 264px);
     --glass-blur: blur(12px);
     --glass-saturation: saturate(1.14);
   }
@@ -244,13 +243,6 @@
   }
   .brand {
     @apply flex h-full shrink-0 items-center gap-2 px-4 text-sm font-semibold tracking-tight;
-    &[data-sidebar="true"] {
-      @apply border-r border-sidebar-line bg-sidebar text-sidebar-ink;
-      width: var(--sidebar-width);
-      .icon {
-        @apply text-sidebar-muted hover:bg-selection hover:text-selection-ink;
-      }
-    }
   }
   body:has([role="dialog"], dialog[open]) .titlebar,
   .titlebar button,
@@ -402,13 +394,13 @@
     @apply flex items-center justify-between gap-4 px-4 py-3;
   }
   .pref-line p {
-    @apply mt-0.5 text-xs leading-5 text-muted;
+    @apply mt-0.5 text-[0.8125rem] leading-5 text-muted;
   }
   .provider-detail .pref-line {
     @apply gap-2 border-b border-line px-4 py-3;
   }
   .provider-detail .pref-line p {
-    @apply mt-0.5 text-xs leading-[18px];
+    @apply leading-[18px];
   }
   .switch {
     @apply flex h-4.5 w-7.5 shrink-0 items-center rounded-full bg-muted p-0.5 data-checked:bg-ember;

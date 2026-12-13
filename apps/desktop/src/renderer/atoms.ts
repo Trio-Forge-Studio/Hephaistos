@@ -25,7 +25,7 @@ import * as Atom from "effect/reactivity/Atom";
 import type { UpdateState } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
 import { syncAgentModels } from "./providerSettings.ts";
-import { acceptStartedThread, selectedThread } from "./drafts.ts";
+import { acceptStartedThread, type DraftId } from "./drafts.ts";
 
 declare global {
   interface Window {
@@ -133,35 +133,37 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
     Session.use(({ client }) => client.readHistory({ threadId, ...input })),
   ),
 );
-export const startThreadAtom = Atom.family((projectId: ProjectId) =>
+export const startThreadAtom = Atom.family((id: DraftId) =>
   runtime
-    .fn((input: StartThreadInput, { registry }) =>
+    .fn((input: StartThreadInput & { projectId: ProjectId }, { registry }) =>
       Effect.gen(function* () {
-        registry.set(selectedThread(projectId), "draft");
         const { client } = yield* Session;
-        const thread = yield* client.startThread({ projectId, ...input });
-        acceptStartedThread(registry, thread, input);
+        const thread = yield* client.startThread(input);
+        acceptStartedThread(registry, id, thread, input);
       }),
     )
     .pipe(Atom.keepAlive),
 );
-export const sendMessageAtom = runtime.fn((input: TurnInput & { threadId: ThreadId }) =>
-  Session.use(({ client }) => client.sendMessage(input)),
+export const sendMessageAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((input: TurnInput) =>
+    Session.use(({ client }) => client.sendMessage({ threadId, ...input })),
+  ),
 );
-export const interruptAtom = runtime.fn((threadId: ThreadId) =>
-  Session.use(({ client }) => client.interrupt({ threadId })),
+export const interruptAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn(() => Session.use(({ client }) => client.interrupt({ threadId }))),
 );
 export const pauseThreadAtom = Atom.family((threadId: ThreadId) =>
   runtime
     .fn(() => Session.use(({ client }) => client.pauseThread({ threadId })))
     .pipe(Atom.keepAlive),
 );
-export const resumeThreadAtom = runtime.fn((threadId: ThreadId) =>
-  Session.use(({ client }) => client.resumeThread({ threadId })),
+export const resumeThreadAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn(() => Session.use(({ client }) => client.resumeThread({ threadId }))),
 );
-export const respondAtom = runtime.fn(
-  (input: { threadId: ThreadId; requestId: string; allow: boolean }) =>
-    Session.use(({ client }) => client.respond(input)),
+export const respondAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((input: { requestId: string; allow: boolean }) =>
+    Session.use(({ client }) => client.respond({ threadId, ...input })),
+  ),
 );
 
 export const studioPluginAtom = runtime.atom(Session.use(({ client }) => client.studioPlugin()));
@@ -175,18 +177,21 @@ export const setStudioPanelAtom = runtime.fn((open: boolean) =>
 export const studioAtom = runtime.atom(
   Stream.unwrap(Session.useSync(({ client }) => client.watchStudio())),
 );
-export const openStudioAtom = runtime.fn(
-  (input: { threadId: ThreadId; confirmLowMemory: boolean }) =>
-    Session.use(({ client }) => client.openStudio(input)),
+export const openStudioAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((confirmLowMemory: boolean) =>
+    Session.use(({ client }) => client.openStudio({ threadId, confirmLowMemory })),
+  ),
 );
-export const closeStudioAtom = runtime.fn((threadId: ThreadId) =>
-  Session.use(({ client }) => client.closeStudio({ threadId })),
+export const closeStudioAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn(() => Session.use(({ client }) => client.closeStudio({ threadId }))),
 );
-export const mapReviewAtom = runtime.fn((input: { threadId: ThreadId; action: MapAction }) =>
-  Session.use(({ client }) => client.mapReview(input)),
+export const mapReviewAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((action: MapAction) =>
+    Session.use(({ client }) => client.mapReview({ threadId, action })),
+  ),
 );
-export const branchReviewAtom = runtime.fn((threadId: ThreadId) =>
-  Session.use(({ client }) => client.branchReview({ threadId })),
+export const branchReviewAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn(() => Session.use(({ client }) => client.branchReview({ threadId }))),
 );
 export const mergeBranchAtom = runtime.fn(
   (input: Pick<BranchReview, "threadId" | "commit" | "baseCommit" | "baseBranch">) =>

@@ -69,8 +69,8 @@ const startAt = (directory?: string, git = false, verify: Effect.Effect<void> = 
                     : verify,
                 rename: (_, _thread, title, save) => save(title),
                 discard: () => Effect.void,
-                generateTitle: (provider, name, prompt, model) =>
-                  Effect.succeed([provider, model, name, prompt].filter(Boolean).join(" ")),
+                generateTitle: (provider, name, prompt, model, effort) =>
+                  Effect.succeed([provider, model, effort, name, prompt].filter(Boolean).join(" ")),
                 run: ({ emit, ask, sessionId, thread, model, effort, fast, onSession, prompt }) =>
                   Effect.promise(async () => {
                     if (prompt === "Interrupt this") {
@@ -355,17 +355,17 @@ it.live("routes permissions and interruptions only to the requesting turn", () =
       projectId: project.id,
       provider: "codex",
       prompt: "Update Codex",
-      textModel: { provider: "claude", model: "title-model" },
+      textModel: { provider: "claude", model: "title-model", effort: "low" },
       model: "local-test",
       effort: "high",
       fast: true,
     });
     const both = yield* Queue.take(threads).pipe(
       Effect.repeat({
-        until: (items) => items[1]?.title === "claude title-model Conversation Update Codex",
+        until: (items) => items[1]?.title === "claude title-model low Conversation Update Codex",
       }),
     );
-    assert.strictEqual(both[1]?.branch, "claude title-model Conversation Update Codex");
+    assert.strictEqual(both[1]?.branch, "claude title-model low Conversation Update Codex");
     assert.deepStrictEqual(both[1]?.initialOptions, {
       model: "local-test",
       effort: "high",
@@ -485,7 +485,7 @@ it.live(
           );
         const [done] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
         assert.deepEqual(done, {
-          threads: {},
+          threads: Object.fromEntries(pair.map((thread) => [thread.id, "done"])),
           projects: { [project.id]: { working: 0, done: 2, waiting: 0 } },
         });
         const { snapshot } = yield* Diagnostics;
@@ -574,16 +574,38 @@ it.live("keeps the game folder and snapshots settings only for new threads", () 
     const settings = {
       name: "Renamed",
       icon: { kind: "lucide", name: "FerrisWheel", color: "#8b5cf6" },
-      defaultModel: "sonnet",
+      defaultModel: { provider: "claude", model: "sonnet", effort: "high" },
     } as const;
     yield* client.updateProject({ projectId, settings: { name: settings.name } });
     yield* client.updateProject({ projectId, settings: { icon: settings.icon } });
     yield* client.updateProject({ projectId, settings: { defaultModel: settings.defaultModel } });
-    assert.deepStrictEqual(yield* client.listProjects(), [{ ...project, ...settings }]);
+    assert.deepStrictEqual(yield* client.listProjects(), [
+      {
+        ...project,
+        ...settings,
+        defaultModel: "sonnet",
+        defaultProvider: "claude",
+        defaultEffort: "high",
+      },
+    ]);
     const next = yield* client.createThread({ projectId, title: "Next" });
     assert.strictEqual(next.defaultModel, "sonnet");
+    assert.deepStrictEqual(next.initialOptions, { model: "sonnet", effort: "high" });
     const codex = yield* client.createThread({ projectId, title: "Codex", provider: "codex" });
     assert.strictEqual(codex.defaultModel, null);
+    yield* client.updateProject({
+      projectId,
+      settings: { defaultModel: { provider: "codex", model: "codex-custom" } },
+    });
+    const changed = (yield* client.listProjects())[0];
+    assert.strictEqual(changed?.defaultEffort, null);
+    assert.strictEqual(changed?.defaultProvider, "codex");
+    const selected = yield* client.createThread({
+      projectId,
+      title: "Selected",
+    });
+    assert.strictEqual(selected.provider, "codex");
+    assert.strictEqual(selected.defaultModel, "codex-custom");
     const emoji = { kind: "emoji", value: "👩🏽‍💻" } as const;
     yield* client.updateProject({ projectId, settings: { icon: emoji } });
     assert.deepStrictEqual((yield* client.listProjects())[0]?.icon, emoji);
@@ -712,7 +734,8 @@ it("rejects invalid names, model IDs, icon data, external logos and oversized im
     { name: "   " },
     { name: " Sky" },
     { name: "x".repeat(256) },
-    { defaultModel: "bad model" },
+    { defaultModel: { provider: "claude", model: "bad model" } },
+    { defaultModel: { provider: "codex", model: "custom", effort: "unknown" } },
   ])
     assert.isFalse(Schema.is(ProjectSettings)(settings));
   const valid = Schema.is(ProjectIcon);

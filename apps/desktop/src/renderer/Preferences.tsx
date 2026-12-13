@@ -5,8 +5,8 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
 import { type Project, type ProjectId, type Provider } from "@hephaistos/contracts";
-import { type Preference, availableTextModel, visibleModels } from "./modelPreferences.ts";
-import { Select } from "./ui/select.tsx";
+import { type Preference, availableTextModel } from "./modelPreferences.ts";
+import { ModelSetting } from "./ModelSetting.tsx";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -15,7 +15,6 @@ import {
   Boxes,
   KeyRound,
   FolderClosed,
-  ChevronRight,
   Info,
   ArrowUpRight,
   Check,
@@ -123,8 +122,6 @@ export function Preferences({
               </aside>
               <section className="flex min-w-0 flex-1 flex-col">
                 <div className="pref-head">
-                  <span className="text-muted">Settings</span>
-                  <ChevronRight size={13} className="text-muted" />
                   <strong className="mr-auto">{page}</strong>
                   <Close />
                 </div>
@@ -159,45 +156,19 @@ export function Preferences({
 }
 function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {
   const prefs = usePreferences();
-  const textModel = availableTextModel(prefs);
-  const options = ids
-    .filter((id) => prefs[id].enabled)
-    .flatMap((provider) =>
-      visibleModels(prefs[provider]).map(({ id, name }) => ({
-        value: provider + ":" + id,
-        label: displayName(provider, prefs[provider]) + " · " + name,
-        choice: { provider, model: id },
-      })),
-    );
   return (
     <div className="pref-content flex h-full flex-col !py-5">
-      <div className="mb-3 flex items-center justify-between">
-        <h2>Providers</h2>
-        <span className="text-xs text-muted">All projects · This device</span>
-      </div>
-      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
-        <div className="min-w-0">
+      <div className="pref-line mb-3 flex-wrap rounded-xl border border-line bg-panel/40">
+        <div className="min-w-0 flex-1 basis-52">
           <strong>Text model</strong>
-          <p>
-            Names threads and worktrees using the project name and first message. Automatic uses the
-            thread's provider.
-          </p>
+          <p>Names threads and worktrees across projects.</p>
         </div>
-        <div className="shrink-0">
-          <Select
-            label="Text model"
-            items={[{ value: "", label: "Automatic" }, ...options]}
-            value={textModel ? textModel.provider + ":" + textModel.model : ""}
-            onValueChange={(value) =>
-              setTextModel(options.find((item) => item.value === value)?.choice)
-            }
-          />
-        </div>
+        <ModelSetting scope="text" value={availableTextModel(prefs)} onChange={setTextModel} />
       </div>
       <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
         <div>
           <strong>Continue threads after restart</strong>
-          <p>Resume running agents when Hephaistos reopens. This can use model credits.</p>
+          <p>Resuming agents can use model credits.</p>
         </div>
         <Toggle
           label="Continue threads after restart"
@@ -259,11 +230,8 @@ function Status({ id }: { id: Provider }) {
   }, [info, pref.models, id]);
   return (
     <>
-      <div className="flex flex-wrap items-baseline gap-x-1.5">
-        <h3 className="truncate">{displayName(id, pref)}</h3>
-        {info?.version && <span className="font-mono text-[10px] text-muted">v{info.version}</span>}
-      </div>
-      <p className="mt-0.5 text-xs leading-[18px] text-muted">
+      <h3 className="truncate">{displayName(id, pref)}</h3>
+      <p role="status" className="mt-0.5 text-xs leading-[18px] text-muted">
         {info?.status === "connected"
           ? ["Connected", info.plan].filter(Boolean).join(" · ")
           : info?.status === "signedOut"
@@ -306,14 +274,11 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
   };
   return (
     <div className="provider-detail min-w-0 overflow-y-auto">
-      <div className="flex items-center gap-2 px-4 pt-3">
+      <div className="pref-line">
         <ProviderMark id={id} size={17} />
         <h3 className="truncate text-base">{displayName(id, pref)}</h3>
-        <span className="ml-auto font-mono text-xs text-muted">
-          {info?.version && "v" + info.version}
-        </span>
         <button
-          className="icon"
+          className="icon ml-auto"
           title="Refresh connection"
           aria-label="Refresh connection"
           disabled={loading || !!busy}
@@ -321,24 +286,6 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
         >
           <RefreshCw className={loading ? "animate-spin" : ""} size={14} />
         </button>
-      </div>
-      <div className="pref-line">
-        <div>
-          <strong>Status</strong>
-          <p role="status">
-            {busy === "login"
-              ? "Finish sign-in in your browser."
-              : busy === "logout"
-                ? "Signing out…"
-                : connected
-                  ? ["Authenticated", info.plan].filter(Boolean).join(" · ")
-                  : loading
-                    ? "Checking local sign-in…"
-                    : info?.status === "signedOut"
-                      ? "Signed out"
-                      : "Unable to check the local runtime."}
-          </p>
-        </div>
         <button
           className="toolbar"
           onClick={() => {
@@ -375,24 +322,21 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
       </div>
       <h3 className="px-4 pt-5 pb-1 text-base">Setup</h3>
       <div className="pref-line">
-        <div>
-          <strong>Runtime</strong>
-          <p>{names[id]} CLI managed by Hephaistos.</p>
-        </div>
-        <span className="text-xs text-muted">
-          {info?.version ? "Installed" : loading ? "Checking…" : "Unavailable"}
+        <strong>{names[id]} CLI</strong>
+        <span className="text-sm text-muted">
+          {info?.version ? "v" + info.version : loading ? "Checking…" : "Unavailable"}
         </span>
       </div>
       <div className="pref-line flex-wrap">
         <div className="min-w-0">
           <strong>Account</strong>
-          <p className="break-all">
-            {connected
-              ? info.account || info.plan || "Signed in locally"
-              : info?.status === "signedOut"
-                ? "Sign in with the provider CLI."
-                : "Local CLI account"}
-          </p>
+          {busy ? (
+            <p role="status">
+              {busy === "login" ? "Finish sign-in in your browser." : "Signing out…"}
+            </p>
+          ) : connected && info.account ? (
+            <p className="break-all">{info.account}</p>
+          ) : null}
         </div>
         <div className="ml-auto flex items-center gap-1">
           <button

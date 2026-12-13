@@ -50,11 +50,11 @@ export function ThreadTools({
   readonly onError: (text: string) => void;
 }) {
   const review = useAtomValue(reviewAtom(thread.id));
-  const open = useAtomSet(openStudioAtom, { mode: "promiseExit" });
-  const close = useAtomSet(closeStudioAtom, { mode: "promiseExit" });
-  const inspect = useAtomSet(branchReviewAtom, { mode: "promiseExit" });
+  const open = useAtomSet(openStudioAtom(thread.id), { mode: "promiseExit" });
+  const close = useAtomSet(closeStudioAtom(thread.id), { mode: "promiseExit" });
+  const inspect = useAtomSet(branchReviewAtom(thread.id), { mode: "promiseExit" });
   const [warning, setWarning] = useState(false);
-  const mapReview = useAtomSet(mapReviewAtom, { mode: "promiseExit" });
+  const mapReview = useAtomSet(mapReviewAtom(thread.id), { mode: "promiseExit" });
   const [map, setMap] = useState<MapReview | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [branch, setBranch] = useState<BranchReview>();
@@ -185,9 +185,7 @@ export function ThreadTools({
             setWarning(true);
             return;
           }
-          void action(
-            canClose ? close(thread.id) : open({ threadId: thread.id, confirmLowMemory: false }),
-          );
+          void action(canClose ? close(undefined) : open(false));
         }}
       >
         {starting ? (
@@ -211,9 +209,7 @@ export function ThreadTools({
         aria-label="Map edits"
         disabled={blocked || frozen}
         onClick={async () => {
-          const current = await action(
-            mapReview({ threadId: thread.id, action: { type: "read" } }),
-          );
+          const current = await action(mapReview({ type: "read" }));
           if (current !== undefined && (!current || !("warning" in current))) {
             setMap(current);
             setMapOpen(true);
@@ -240,7 +236,7 @@ export function ThreadTools({
         title="Review branch"
         disabled={busy}
         onClick={async () => {
-          const result = await action(inspect(thread.id));
+          const result = await action(inspect(undefined));
           if (result) setBranch(result);
         }}
       >
@@ -284,7 +280,7 @@ export function ThreadTools({
                 className="primary"
                 onClick={() => {
                   setWarning(false);
-                  void action(open({ threadId: thread.id, confirmLowMemory: true }));
+                  void action(open(true));
                 }}
               >
                 Open anyway

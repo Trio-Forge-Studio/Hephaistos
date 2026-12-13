@@ -1,6 +1,6 @@
 import { useState, type PointerEvent } from "react";
 import type { TurnOptions } from "@hephaistos/contracts";
-const efforts = [
+export const efforts = [
   { value: "auto", label: "Auto" },
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
-import type { Provider } from "@hephaistos/contracts";
+import type { Provider, ReasoningEffort } from "@hephaistos/contracts";
 import type { AgentAdapter } from "../agents/Agent.ts";
 import * as Codex from "../agents/Codex.ts";
 import * as TitleCodex from "../agents/TitleCodex.ts";
@@ -46,9 +46,11 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   if ((smoke === "1" || smoke === "reopen") && process.env.HEPHAISTOS_SMOKE_DIR) {
     return {
       ...worktrees,
-      generateTitle: (provider, _project, _prompt, model?: string) =>
+      generateTitle: (provider, _project, _prompt, model?: string, effort?: ReasoningEffort) =>
         Effect.succeed(
-          provider === "claude" && model === "smoke-claude" ? "Counter updates" : "Project default",
+          provider === "claude" && model === "smoke-claude" && effort === "low"
+            ? "Counter updates"
+            : "Project default",
         ),
       run: ({ ask, emit, onTool, thread, sessionId, onSession }) =>
         Effect.gen(function* () {
@@ -73,8 +75,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
   return {
     ...worktrees,
-    generateTitle: (provider, project, prompt, model?: string) =>
-      providers[provider].generateTitle(dataDirectory, project, prompt, model),
+    generateTitle: (provider, project, prompt, model?: string, effort?: ReasoningEffort) =>
+      providers[provider].generateTitle(dataDirectory, project, prompt, model, effort),
     run: ({
       thread,
       prompt,

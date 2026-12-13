@@ -81,6 +81,8 @@ export const create = Effect.fn("Projects.create")(
       folder,
       icon: { kind: "automatic" as const },
       defaultModel: null,
+      defaultProvider: null,
+      defaultEffort: null,
       createdAt: new Date().toISOString(),
     };
     yield* Effect.gen(function* () {

@@ -1,6 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
-import { ProjectIcon, projectNameLimit, type Project, type ProjectId } from "@hephaistos/contracts";
+import {
+  ProjectIcon,
+  projectModel,
+  projectNameLimit,
+  type Project,
+  type ProjectId,
+} from "@hephaistos/contracts";
 
 import * as Schema from "effect/Schema";
 import * as Exit from "effect/Exit";
@@ -8,8 +14,7 @@ import * as Cause from "effect/Cause";
 import { lazy, Suspense, useState, useRef } from "react";
 import { projectsAtom, projectUpdates } from "./atoms.ts";
 import { imageTypes, projectImage } from "./artworkImage.ts";
-import { visibleModels } from "./modelPreferences.ts";
-import { usePreferences } from "./providers.ts";
+import { ModelSetting } from "./ModelSetting.tsx";
 import { ArtworkPicker } from "./ProjectArtwork.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { Select } from "./ui/select.tsx";
@@ -29,36 +34,35 @@ export function ProjectPreferences({
   if (!project)
     return (
       <p className="pref-content text-muted">
-        Create a project to customize its name, icon, sidebar artwork and default model.
+        Create a project to customize its name, icon, thread history artwork and default model.
       </p>
     );
   return (
     <div className="pref-content @container max-w-[calc(740px+4rem)]">
-      <div className="mb-6 flex items-center gap-2 px-4 text-muted">
-        Settings for
-        <Select
-          label="Project"
-          value={project.id}
-          onValueChange={select}
-          items={projects.toReversed().map((p) => ({
-            value: p.id,
-            label: (
-              <span title={p.folder} className="flex items-center gap-2 text-ink">
-                <ProjectMark project={p} />
-                <span className="truncate">{p.name}</span>
-              </span>
-            ),
-          }))}
-        />
-      </div>
+      {projects.length > 1 && (
+        <div className="mb-4 flex items-center gap-2">
+          <Select
+            label="Project"
+            value={project.id}
+            onValueChange={select}
+            items={projects.toReversed().map((p) => ({
+              value: p.id,
+              label: (
+                <span title={p.folder} className="flex items-center gap-2 text-ink">
+                  <ProjectMark project={p} />
+                  <span className="truncate">{p.name}</span>
+                </span>
+              ),
+            }))}
+          />
+        </div>
+      )}
       <ProjectForm key={project.id} project={project} />
     </div>
   );
 }
 
 function ProjectForm({ project }: { project: Project }) {
-  const { claude } = usePreferences();
-  const models = visibleModels(claude);
   const fields = projectUpdates(project.id);
   const rename = useAtomSet(fields.name, { mode: "promiseExit" });
   const setIcon = useAtomSet(fields.icon, { mode: "promiseExit" });
@@ -66,8 +70,6 @@ function ProjectForm({ project }: { project: Project }) {
   const refresh = useAtomRefresh(projectsAtom);
   const [name, setName] = useState(project.name);
   const [error, setError] = useState("");
-  const model = project.defaultModel;
-  const unavailable = model && !models.some((m) => m.id === model);
 
   const save = async (update: Promise<Exit.Exit<void, unknown>>) => {
     setError("");
@@ -85,12 +87,9 @@ function ProjectForm({ project }: { project: Project }) {
     <>
       <section className="divide-y divide-line rounded-xl border border-line bg-panel/40">
         <div className="pref-line">
-          <div>
-            <label htmlFor="project-name" className="font-semibold">
-              Name
-            </label>
-            <p title={project.folder}>Renaming this project keeps its folder in place.</p>
-          </div>
+          <label htmlFor="project-name" className="font-semibold" title={project.folder}>
+            Name
+          </label>
           <input
             className="h-8 max-w-64 px-2 text-[13px]"
             id="project-name"
@@ -117,30 +116,12 @@ function ProjectForm({ project }: { project: Project }) {
         <IconPicker project={project} save={(icon) => save(setIcon(icon))} onError={setError} />
       </section>
       <ArtworkPicker projectId={project.id} />
-      <h3 className="mx-4 mt-7 mb-3 text-base">New threads</h3>
-      <div className="pref-line rounded-xl border border-line bg-panel/40">
-        <div>
-          <strong>Model</strong>
-          <p>
-            {!claude.enabled
-              ? "Enable Claude Code in Providers to choose a model."
-              : unavailable
-                ? "This model is unavailable. New threads will use the provider default."
-                : models.length
-                  ? "Default Claude Code model for new threads in this project."
-                  : "Manage visible Claude Code models in Providers."}
-          </p>
-        </div>
-        <Select
-          label="Default model"
-          disabled={!claude.enabled}
-          value={model ?? ""}
-          onValueChange={(id) => void save(setModel(id || null))}
-          items={[
-            { value: "", label: "Provider default" },
-            ...models.map((m) => ({ value: m.id, label: m.name })),
-            ...(unavailable ? [{ value: model, label: model + " · Unavailable" }] : []),
-          ]}
+      <div className="pref-line mt-3 flex-wrap rounded-xl border border-line bg-panel/40">
+        <strong>Model for new threads</strong>
+        <ModelSetting
+          scope="project"
+          value={projectModel(project)}
+          onChange={(choice) => void save(setModel(choice ?? null))}
         />
       </div>
       {error && (
@@ -168,18 +149,7 @@ function IconPicker({
   const icon = project.icon;
   return (
     <div className="pref-line flex-wrap">
-      <div>
-        <strong>Project icon</strong>
-        <p>
-          {icon.kind === "automatic"
-            ? "Default folder"
-            : icon.kind === "logo"
-              ? "Imported logo"
-              : icon.kind === "emoji"
-                ? "Emoji"
-                : icon.name}
-        </p>
-      </div>
+      <strong>Project icon</strong>
       <div className="flex items-center gap-2">
         <ProjectMark project={project} size={24} active />
         <Dialog.Root open={open} onOpenChange={setOpen}>

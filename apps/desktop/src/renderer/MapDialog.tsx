@@ -22,7 +22,7 @@ export default function MapDialog({
   readonly setReview: (next: MapReview | null) => void;
   readonly dismiss: () => void;
 }) {
-  const update = useAtomSet(mapReviewAtom, { mode: "promiseExit" });
+  const update = useAtomSet(mapReviewAtom(threadId), { mode: "promiseExit" });
   const refresh = useAtomRefresh(changesAtom(threadId));
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ export default function MapDialog({
     setBusy(true);
     setError("");
     setNotice("");
-    const result = await update({ threadId, action });
+    const result = await update(action);
     setBusy(false);
     if (Exit.isFailure(result)) {
       const reason = Cause.squash(result.cause);

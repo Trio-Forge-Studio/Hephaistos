@@ -1,0 +1,122 @@
+.thread-history {
+  width: min(340px, var(--available-width));
+  border-radius: 12px;
+  overflow: hidden;
+  color: var(--color-sidebar-ink);
+  background: var(--color-sidebar);
+  border: 1px solid var(--color-sidebar-line);
+  box-shadow: 0 12px 36px -8px rgb(0 0 0 / 35%);
+  font-size: 0.875rem;
+  outline: none;
+
+  & nav {
+    display: flex;
+    flex-direction: column;
+    padding-top: 8px;
+    max-height: min(580px, var(--available-height) - 2px);
+  }
+
+  & :where(.thread-list, .thread-search) button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-radius: 7px;
+    line-height: 1.35;
+
+    &:hover {
+      background: var(--color-sidebar-hover);
+    }
+  }
+}
+
+.thread-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  margin: 0 8px 6px;
+  height: 32px;
+  padding-inline: 10px 3px;
+  background: var(--color-sidebar-control);
+  box-shadow: inset 0 0 0 1px var(--color-sidebar-line);
+  border-radius: 7px;
+  font-weight: 530;
+  & button {
+    width: 30px;
+    height: 32px;
+  }
+  &:focus-within {
+    box-shadow: inset 0 0 0 1px var(--color-sidebar-muted);
+  }
+  & input {
+    min-width: 0;
+    flex: 1;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+    &::placeholder {
+      color: var(--color-sidebar-muted);
+    }
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+}
+
+.thread-list {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-sidebar-line) transparent;
+  min-height: 0;
+  padding: 0 8px;
+  & h3,
+  & p {
+    font-size: 0.75rem;
+    font-weight: 530;
+    color: var(--color-sidebar-muted);
+    margin: 10px 0 5px 10px;
+  }
+  & button {
+    justify-content: flex-start;
+    width: 100%;
+    height: var(--thread-height);
+    margin-bottom: 2px;
+    gap: 8px;
+    padding-inline: 10px;
+    font-weight: 460;
+  }
+  & time {
+    margin-left: auto;
+    font-size: 0.75rem;
+    font-weight: 450;
+    color: var(--color-sidebar-muted);
+  }
+  & button[aria-current="true"] {
+    color: var(--color-selection-ink);
+    background: var(--color-selection);
+    font-weight: 595;
+    & svg,
+    & time {
+      color: inherit;
+      opacity: 0.75;
+    }
+  }
+}
+
+.thread-list svg:where(:not(.text-warning)) {
+  color: var(--color-sidebar-muted);
+}
+
+.history-art {
+  container: history-art / size;
+  flex: 0 0 min(28vh, 200px);
+}
+
+@container history-art (aspect-ratio > 240 / 184) {
+  .art-castle,
+  .art-peaks {
+    mask-image: linear-gradient(transparent, black 30%);
+  }
+}
