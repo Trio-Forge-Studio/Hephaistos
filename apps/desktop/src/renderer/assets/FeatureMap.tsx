@@ -105,14 +105,18 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
   const selected = selection ? byId.get(selection) : undefined;
   const active = (hover && byId.get(hover)) || selected;
   const related = new Set<string>();
-  const links = map.links.flatMap(({ from, to }) => {
-    const a = byId.get(from);
-    const b = byId.get(to);
-    if (!a || !b) return [];
-    const lit = active?.id === from || active?.id === to;
-    if (lit) related.add(active?.id === from ? to : from);
-    return connections || lit ? [{ a, b, lit }] : [];
-  });
+  const links = [];
+  if (active || connections) {
+    for (const { from, to } of map.links) {
+      const lit = active?.id === from || active?.id === to;
+      if (!lit && !connections) continue;
+      const a = byId.get(from);
+      const b = byId.get(to);
+      if (!a || !b) continue;
+      if (lit) related.add(active?.id === from ? to : from);
+      links.push({ a, b, lit });
+    }
+  }
   const term = query.trim().toLowerCase();
   const matches = term
     ? nodes.filter((n) => n.kind !== "game" && n.name.toLowerCase().includes(term))
