@@ -603,9 +603,7 @@ function Home({
               ))}
           </div>
         ) : (
-          <p className="mb-6 text-[15px] text-muted">
-            Start a Roblox project with TypeScript, Rojo and Git.
-          </p>
+          <p className="mb-6 text-[15px] text-muted">Start a new Roblox project.</p>
         )}
         <div className="flex gap-2">
           {projects.length > 0 && (
