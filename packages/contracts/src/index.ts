@@ -193,6 +193,7 @@ export const UsageSummary = Schema.Struct({
 });
 export type UsageSummary = typeof UsageSummary.Type;
 export const Conversation = Schema.Struct({
+  activeToolIds: Schema.Array(Schema.String),
   earlierUsage: Schema.optionalKey(UsageSummary),
   ...ThreadHistory.fields,
   running: Schema.Boolean,

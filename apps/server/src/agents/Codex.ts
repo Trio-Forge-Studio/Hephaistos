@@ -289,6 +289,12 @@ export async function exchange(
           if (typeof path === "string") emit({ type: "file", path: clean(path), id: item.id });
         }
       }
+      if (
+        item.type === "fileChange" ||
+        item.type === "commandExecution" ||
+        item.type === "dynamicToolCall"
+      )
+        emit({ type: "toolCompleted", id: item.id });
     } else if (method === "turn/completed") {
       input.onSettled?.();
       flush();

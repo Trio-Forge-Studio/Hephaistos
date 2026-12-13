@@ -69,6 +69,23 @@ function fixture() {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+it("finishes a failed command without replaying it or its output", async () => {
+  const { events, run } = fixture();
+  const command = 'powershell.exe -Command "Resolve-Path ."';
+  const item = { id: "cmd", type: "commandExecution", command };
+  await run([
+    ...startup,
+    notify("item/started", { item }),
+    notify("item/completed", { item: { ...item, status: "failed", aggregatedOutput: token } }),
+    done,
+  ]);
+  expect(events).toEqual([
+    { type: "session", sessionId: threadId },
+    { type: "tool", tool: "Run command", id: "cmd", detail: command },
+    { type: "toolCompleted", id: "cmd" },
+  ]);
+});
+
 it("does not report a session until Codex accepts the prompt", async () => {
   const { run, events } = fixture();
   await expect(run([...startup.slice(0, -1), { id: 3, error: {} }])).rejects.toThrow("rejected");
@@ -95,6 +112,7 @@ it("binds tools to the active turn and streams without replaying the completed i
     { type: "text", text: "Hey " },
     { type: "text", text: "[redacted]" },
     { type: "file", path: "file.ts", id: "e" },
+    { type: "toolCompleted", id: "e" },
   ]);
   expect(ask).toHaveBeenCalledOnce();
   expect(fetch).toHaveBeenCalledTimes(2);

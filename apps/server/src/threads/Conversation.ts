@@ -18,6 +18,7 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import type { AgentEvent } from "../agents/Agent.ts";
 import { outcome } from "./Delegation.ts";
 
 export type Activity = {
@@ -43,6 +44,7 @@ export type Run = (
       readonly sessionId: string | undefined;
       readonly onSession?: (id: string) => void;
       readonly onSettled?: () => void;
+      readonly onTool: (event: Extract<AgentEvent, { type: "tool" | "toolCompleted" }>) => void;
       readonly emit: (message: Omit<Message, "id">) => void;
       readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
     },
@@ -62,6 +64,7 @@ export function conversation(
   let sessionId = previousSession;
   let state: Conversation = {
     messages: history,
+    activeToolIds: [],
     running: false,
     permission: null,
     before,
@@ -180,6 +183,7 @@ export function conversation(
       active = controller;
       if (previous && submitted !== generation) Deferred.doneUnsafe(controller, Effect.void);
       const receiving = () => active === controller && !Deferred.isDoneUnsafe(controller);
+      const calls = new Map<string, string>();
       const offset = state.messages.length + 1;
       const updateTurn = (patch: Partial<Conversation>, idle?: "done") => {
         update(patch);
@@ -223,6 +227,26 @@ export function conversation(
               onSettled: () => {
                 phase = "settled";
               },
+              onTool: (event) => {
+                if (!receiving()) return;
+                flush();
+                if (event.type === "toolCompleted") {
+                  if (calls.delete(event.id)) update({ activeToolIds: [...calls.values()] });
+                  return;
+                }
+                const id = randomUUID();
+                calls.set(event.id, id);
+                const message: Message = {
+                  id,
+                  kind: "tool",
+                  text: event.tool,
+                  ...(event.detail && { detail: event.detail }),
+                };
+                update({
+                  messages: [...state.messages, message],
+                  activeToolIds: [...calls.values()],
+                });
+              },
               emit: (message) => {
                 if (receiving()) emit(message);
               },
@@ -259,6 +283,7 @@ export function conversation(
             if (!Deferred.doneUnsafe(controller, Effect.void)) {
               emit({ kind: "notice", text: "Turn stopped." });
             }
+            if (calls.size) update({ activeToolIds: [] });
             const messages = state.messages.slice(offset);
             const completed = yield* save(
               messages,
