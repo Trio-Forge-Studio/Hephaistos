@@ -281,9 +281,13 @@ export function Timeline({
   useLayoutEffect(() => {
     const view = viewport.current;
     if (!view || !content.current) return undefined;
-    const resize = new ResizeObserver(() => {
+    const dock = view.nextElementSibling;
+    const resize = new ResizeObserver((entries) => {
+      const size = entries.find((entry) => entry.target === dock)?.borderBoxSize[0];
+      if (size) view.style.setProperty("--dock-height", size.blockSize + "px");
       if (pinnedRef.current) view.scrollTop = view.scrollHeight;
     });
+    if (dock) resize.observe(dock, { box: "border-box" });
     resize.observe(view);
     resize.observe(content.current);
     return () => resize.disconnect();
@@ -292,7 +296,7 @@ export function Timeline({
     <div
       role="log"
       ref={viewport}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      className="thread-log min-h-0 flex-1 overflow-y-auto overscroll-contain"
       onScroll={(event) => {
         const view = event.currentTarget;
         pinnedRef.current = view.scrollHeight - view.scrollTop - view.clientHeight < 60;

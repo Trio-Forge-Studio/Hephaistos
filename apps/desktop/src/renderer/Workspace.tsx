@@ -551,14 +551,11 @@ function Composer({
       }}
     >
       {pref.enabled && unavailable && (
-        <p role="status" className="text-xs text-warning">
+        <p role="status" className="surface-glass text-xs text-warning">
           The saved model is unavailable. Choose a different model or enable it in Settings.
         </p>
       )}
-      <div
-        ref={composer}
-        className="thread-composer grid min-w-0 gap-2 border bg-glass text-glass-ink backdrop-blur-md"
-      >
+      <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2">
         <Prompt draftKey={draftKey} name={name} pending={pending} promptRef={promptRef} />
         <div className="composer-controls flex items-center gap-1">
           {pref.enabled ? (
@@ -734,7 +731,7 @@ function Chat({
       )}
       <div className="thread-dock">
         {thread.paused ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <p role="status" className="surface-glass flex items-center gap-2 text-sm text-muted">
             <Pause size={15} className="shrink-0" />
             {pauseFailed
               ? "Thread paused. Retry cleanup to release its resources."
@@ -742,14 +739,14 @@ function Chat({
           </p>
         ) : (
           frozen && (
-            <p role="alert" className="flex items-center gap-2 text-sm text-warning">
+            <p role="alert" className="surface-glass flex items-center gap-2 text-sm text-warning">
               <TriangleAlert size={15} className="shrink-0" />
               Studio is not responding. Choose Close Studio, then Open Studio to reconnect.
             </p>
           )
         )}
         {permission && !thread.paused && (
-          <div className="thread-permission">
+          <div className="thread-permission dropdown-glass">
             <h3 className="flex items-center gap-2 font-medium">
               <ShieldQuestionMark size={17} className="text-ember" />
               Allow {name} to use {permission.tool}?
@@ -773,12 +770,12 @@ function Chat({
           </div>
         )}
         {pauseFailed && (
-          <p className="text-danger" role="alert">
+          <p className="surface-glass text-danger" role="alert">
             {describe(pauseRequest.cause)}
           </p>
         )}
         {error && (
-          <p className="text-danger" role="alert">
+          <p className="surface-glass text-danger" role="alert">
             {error}
           </p>
         )}

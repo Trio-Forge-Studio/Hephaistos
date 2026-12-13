@@ -46,7 +46,7 @@ export function Select<T extends string>({
         >
           <SelectPrimitive.Popup
             data-slot="select-content"
-            className="max-h-(--available-height) min-w-[max(10rem,var(--anchor-width))] overflow-y-auto rounded-lg border border-edge bg-panel p-1 text-[13px] text-panel-ink shadow-xl outline-none"
+            className="dropdown-glass max-h-(--available-height) min-w-[max(10rem,var(--anchor-width))] overflow-y-auto rounded-lg p-1 text-[13px] outline-none"
           >
             <SelectPrimitive.List>
               {items.map((item) => (

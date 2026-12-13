@@ -151,6 +151,7 @@
 
 .thread-chat {
   --gutter: 1.25rem;
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -190,8 +191,26 @@
   overflow-wrap: anywhere;
 }
 
+.thread-log {
+  scrollbar-gutter: stable both-edges;
+  scroll-padding-bottom: var(--dock-height);
+  mask-image: linear-gradient(
+    black calc(100% - var(--gutter) - 2rem),
+    transparent calc(100% - var(--gutter))
+  );
+}
+
+.thread-log + .thread-dock {
+  position: absolute;
+  inset: auto 0 0;
+  & p:is([role="status"], [role="alert"]) {
+    border-radius: 12px;
+    padding: 8px 12px;
+  }
+}
+
 .thread-transcript {
-  padding-block: 1.25rem 1rem;
+  padding-block: 1.25rem calc(1rem + var(--dock-height, 0px));
   & > * + * {
     margin-top: 1rem;
   }
@@ -294,8 +313,6 @@
 }
 
 .thread-permission {
-  background: var(--color-panel);
-  color: var(--color-panel-ink);
   border: 1px solid color-mix(in srgb, var(--color-ember) 50%, var(--color-line));
   border-radius: 12px;
   padding: 14px;
@@ -310,19 +327,12 @@
   }
 }
 
-.thread-chat:has(.model-control [aria-expanded="true"]) > h1 {
-  visibility: hidden;
-}
 .thread-composer {
   border-radius: 19px;
   padding: 14px 10px 10px;
-  border-color: color-mix(in srgb, currentColor 18%, transparent);
-  box-shadow:
-    0 4px 16px #0000000c,
-    0 1px 2px #0000000c;
   &:has(textarea:focus) {
     border-color: color-mix(in srgb, var(--color-ember) 60%, var(--color-edge));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ember) 12%, transparent);
+    outline: 3px solid color-mix(in srgb, var(--color-ember) 12%, transparent);
   }
   & textarea {
     display: block;

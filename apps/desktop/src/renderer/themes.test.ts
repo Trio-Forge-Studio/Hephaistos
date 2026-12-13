@@ -132,6 +132,7 @@ it("preserves surface colors and keeps labels readable across contrast settings"
         sidebar: p.sidebar,
         ember: p.accent,
         glass: p.panel + "66",
+        "glass-canvas": p.canvas + "66",
       });
       for (const surface of [c.canvas, c.panel, c.raised, c.chrome]) {
         if (p === custom && surface !== c.canvas) continue;
