@@ -326,7 +326,7 @@ function ProjectShell({
                   </ContextMenu.Trigger>
                   <ContextMenu.Portal>
                     <ContextMenu.Positioner className="isolate z-50">
-                      <ContextMenu.Popup className="min-w-40 rounded-lg border border-edge bg-panel p-1 text-[13px] text-panel-ink shadow-xl outline-none">
+                      <ContextMenu.Popup className="dropdown-glass min-w-40 rounded-lg p-1 text-[13px] outline-none">
                         <ContextMenu.Item
                           className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-raised data-highlighted:text-raised-ink"
                           onClick={() => setDialog({ projectSettings: id })}

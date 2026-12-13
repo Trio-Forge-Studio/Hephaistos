@@ -19,9 +19,9 @@
   --color-ink: light-dark(#181818, #f5f5f5);
   --color-muted: light-dark(#555, #818181);
   --color-brand: #ff8a4c;
-  --color-ember: light-dark(#ff8a4c, #346bf1);
+  --color-ember: var(--color-brand);
   --color-on-ember: #131313;
-  --color-mark: #ff8a4c;
+  --color-mark: var(--color-brand);
   --color-sidebar: light-dark(#f5f5f5, #000);
   --color-sidebar-ink: var(--color-ink);
   --color-sidebar-muted: var(--color-muted);
@@ -34,6 +34,7 @@
   --color-panel-muted: var(--color-muted);
   --color-raised-ink: var(--color-ink);
   --color-glass: var(--color-panel);
+  --color-glass-canvas: var(--color-canvas);
   --color-glass-ink: var(--color-ink);
   --color-code: var(--color-ink);
   --color-bubble: var(--color-panel);
@@ -47,6 +48,12 @@
   :root {
     color-scheme: light dark;
     --sidebar-width: clamp(216px, 21vw, 264px);
+    --glass-blur: blur(12px);
+    --glass-saturation: saturate(1.14);
+  }
+  :root[data-mode="dark"] {
+    --glass-blur: blur(16px);
+    --glass-saturation: saturate(1.08);
   }
   html,
   body,
@@ -260,15 +267,71 @@
       @apply bg-raised text-raised-ink inset-ring inset-ring-edge/50;
     }
   }
+  .surface-glass,
+  .composer-glass,
+  .dropdown-glass,
   .modal,
-  dialog {
-    @apply max-h-[90vh] max-w-[94vw] overflow-y-auto rounded-xl border border-edge bg-glass text-sm text-glass-ink shadow-2xl backdrop-blur-xl;
+  .preferences {
+    background-color: var(--color-glass-canvas);
+    backdrop-filter: var(--glass-blur) var(--glass-saturation);
+  }
+  .composer-glass,
+  .dropdown-glass {
+    background-color: var(--color-glass);
+    color: var(--color-glass-ink);
+    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .composer-glass {
+    box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+    [data-mode="dark"] & {
+      border-color: color-mix(in srgb, currentColor 6%, transparent);
+      box-shadow: inset 0 1px rgb(255 255 255 / 3%);
+    }
+  }
+  .dropdown-glass {
+    background-color: color-mix(in srgb, var(--color-panel) 18%, var(--color-glass));
+    backdrop-filter: var(--glass-blur);
+    box-shadow: 0 16px 40px -18px rgb(0 0 0 / 55%);
+    [data-mode="dark"] & {
+      box-shadow: 0 18px 44px -18px rgb(0 0 0 / 80%);
+    }
+  }
+  .dialog-backdrop {
+    @apply fixed inset-0 bg-canvas/60 backdrop-blur-xs;
+    [data-mode="dark"] & {
+      @apply bg-canvas/64;
+    }
+  }
+  .modal,
+  .preferences {
+    border: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+    box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+    [data-mode="dark"] & {
+      border-color: rgb(255 255 255 / 8%);
+      box-shadow:
+        inset 0 1px rgb(255 255 255 / 4%),
+        0 24px 72px -20px rgb(0 0 0 / 90%);
+    }
+  }
+  [data-opaque-glass] :is(.surface-glass, .composer-glass, .dropdown-glass, .modal, .preferences) {
+    backdrop-filter: none;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .surface-glass,
+    .modal,
+    .preferences {
+      background-color: var(--color-canvas);
+      backdrop-filter: none;
+    }
+    .composer-glass,
+    .dropdown-glass {
+      background-color: var(--color-panel);
+      color: var(--color-panel-ink);
+      backdrop-filter: none;
+    }
   }
   .modal {
-    @apply fixed top-1/2 left-1/2 -translate-1/2 outline-none;
-  }
-  dialog {
-    @apply m-auto backdrop:bg-black/55;
+    @apply fixed top-1/2 left-1/2 max-h-[90vh] max-w-[94vw] -translate-1/2 overflow-y-auto rounded-xl text-sm outline-none;
   }
   input,
   textarea {
@@ -281,7 +344,7 @@
 
 @layer components {
   .preferences {
-    @apply fixed top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-edge bg-canvas text-sm text-ink shadow-2xl outline-none;
+    @apply fixed top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl text-sm text-ink outline-none;
     width: min(1180px, calc(100vw - 64px));
     height: min(800px, calc(100vh - 88px));
   }

@@ -509,7 +509,7 @@ function Chart({ summary, metric }: { summary: SummaryData; metric: Metric }) {
       {chosen && (
         <div
           className={
-            "pointer-events-none absolute top-0 rounded-lg border border-edge bg-panel p-3 text-xs shadow-lg " +
+            "surface-glass pointer-events-none absolute top-0 rounded-lg border border-edge p-3 text-xs shadow-lg " +
             ((hover ?? 0) > buckets.length / 2 ? "left-0" : "right-0")
           }
         >

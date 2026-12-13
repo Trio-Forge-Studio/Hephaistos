@@ -26,9 +26,9 @@ let dialogs = 0;
 let symbols = "";
 
 function caption() {
-  const color = dialogs
-    ? "#d4d4d4"
-    : document.documentElement.style.getPropertyValue("--color-chrome-ink");
+  const color = document.documentElement.style.getPropertyValue(
+    dialogs ? "--color-ink" : "--color-chrome-ink",
+  );
   if (symbols !== color) {
     symbols = color;
     void window.hephaistos.setCaptionColor(color);
@@ -50,6 +50,7 @@ function apply() {
   const theme = themeFor(settings, mode);
   root.dataset.mode = mode;
   root.dataset.theme = theme.id;
+  root.toggleAttribute("data-opaque-glass", settings.opacity === 100);
   root.style.colorScheme = mode;
   const colors = paletteColors(theme[mode], settings.contrast, settings.opacity);
   for (const [role, value] of Object.entries(colors)) {

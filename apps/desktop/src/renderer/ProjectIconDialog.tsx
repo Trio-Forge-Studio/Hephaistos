@@ -88,11 +88,8 @@ export default function ProjectIconDialog({
     tab === "Emoji" ? { kind: "emoji", value } : { kind: "lucide", name, color };
   return (
     <Dialog.Portal>
-      <Dialog.Backdrop forceRender className="fixed inset-0 bg-black/60 backdrop-blur-xs" />
-      <Dialog.Popup
-        initialFocus={input}
-        className="modal flex w-[512px] flex-col !overflow-hidden !bg-canvas"
-      >
+      <Dialog.Backdrop forceRender className="dialog-backdrop" />
+      <Dialog.Popup initialFocus={input} className="modal flex w-[512px] flex-col !overflow-hidden">
         <div className="flex min-h-0 flex-col overflow-y-auto p-6">
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-xl font-semibold tracking-tight">

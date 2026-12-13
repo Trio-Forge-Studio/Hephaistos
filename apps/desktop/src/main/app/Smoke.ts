@@ -79,6 +79,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
   const artwork = 'button[aria-label="Edit project artwork"]';
   const root = document.documentElement;
+  const reducedTransparency = matchMedia("(prefers-reduced-transparency: reduce)").matches;
+  const checkGlass = element => {
+    const style = getComputedStyle(element);
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.fillStyle = style.backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    const alpha = ctx.getImageData(0, 0, 1, 1).data[3];
+    if (reducedTransparency ? alpha !== 255 : !(alpha > 0 && alpha < 255 && style.backdropFilter.includes("blur(")))
+      throw new Error("Unexpected glass on " + element.className + ": " + style.backgroundColor + " " + style.backdropFilter);
+  };
   const prompt = () => find('textarea[name="prompt"]');
   const typeMessage = text => fill(prompt(), text);
   const firstMessage = "Show the player a counter when they join.";
@@ -109,6 +119,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     for (const text of ["Plan the counter.", "Planning counter", "Plan complete"]) {
       if (plan.split(text).length !== 2) throw new Error("Missing or repeated after restart: " + text);
     }
+    const saved = find('[role="log"] details');
+    if (!saved || saved.open || saved.innerText.includes("Running") || saved.getAnimations({ subtree: true }).length)
+      throw new Error("Saved tool activity should be folded and idle");
+    saved.querySelector("summary").click();
+    if (!saved.innerText.includes("counter.ts") || !saved.innerText.includes("Resolve-Path"))
+      throw new Error("Reopening the thread lost tool activity");
     find('nav button[title="Counter updates"]').click();
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
       find('[role="log"]')?.textContent.includes("Counter ready"));
@@ -175,6 +191,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     for (const [label, expected] of [["Light","rgb(255, 255, 255)"],["Dark","rgb(0, 0, 0)"]]) {
       buttonWithText(label).click();
       await afterPaint();
+      checkGlass(find(modal));
+      checkGlass(find('[aria-label="Chat preview"] .composer-glass'));
       if (getComputedStyle(document.body).backgroundColor !== expected)
         throw new Error("Incorrect canvas for "+label);
       if(label==="Dark") {
@@ -481,6 +499,22 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
         !log.textContent.includes("Saved reply 119") || log.textContent.includes("First prompt") ||
         log.scrollHeight - log.clientHeight - log.scrollTop > 1)
       throw new Error("The saved conversation did not open on its latest page");
+    const composer = find(".thread-composer");
+    checkGlass(composer);
+    const checkClearance = () => {
+      const box = composer.getBoundingClientRect();
+      if (log.getBoundingClientRect().bottom < box.bottom ||
+          log.querySelector(".thread-transcript").lastElementChild.getBoundingClientRect().bottom > box.top ||
+          log.scrollHeight - log.clientHeight - log.scrollTop > 1)
+        throw new Error("The timeline should run behind the composer and keep the latest message above it");
+    };
+    checkClearance();
+    typeMessage("A longer draft\\n".repeat(6));
+    await afterPaint();
+    checkClearance();
+    typeMessage("");
+    await afterPaint();
+    checkClearance();
     if (log.querySelector("strong")?.textContent !== "Saved reply 119" ||
         log.querySelector("pre code")?.textContent.trim() !== "local counter = 1")
       throw new Error("The saved reply lost its Markdown formatting");
@@ -658,7 +692,31 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
           find('nav[aria-label="Threads"] button[aria-current="true"]')?.title === title &&
           find('[aria-label="Conversation"] h2')?.textContent === title), 120000);
         const log = find('[role="log"]');
-        if (find('[role="alert"]') || log?.querySelectorAll("[data-message]").length !== 2 ||
+        if (log?.innerText.includes(running ? "Claude Code" : "Codex"))
+          throw new Error("The transcript repeated the provider label beside a reply");
+        if (running) {
+          await waitFor(() => log.innerText.includes("Running Resolve-Path"));
+          const group = log.querySelector("details");
+          if (!group || group.open || log.innerText.includes("counter.ts"))
+            throw new Error("The running tool should be visible with earlier calls folded");
+          const summary = group.querySelector("summary");
+          const motion = matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)").matches;
+          const shimmers = node => node.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations === Infinity);
+          if (shimmers(summary).length !== Number(motion))
+            throw new Error("The active tool shimmer did not respect motion preferences");
+          summary.click();
+          await afterPaint();
+          if (!group.innerText.includes("counter.ts") || group.innerText.split("Resolve-Path").length !== 2 ||
+              shimmers(group).length !== Number(motion))
+            throw new Error("Expanding tool activity lost a call");
+          const command = [...group.querySelectorAll("li summary")].find(node => node.innerText.includes("Resolve-Path"));
+          command?.click();
+          if (!group.innerText.includes("Resolve-Path ."))
+            throw new Error("The full command should be available on demand");
+          summary.click();
+          if (group.open || group.innerText.includes("counter.ts")) throw new Error("The tool group did not fold");
+        }
+        if (find('[role="alert"]') || log?.querySelectorAll("[data-message]").length !== (running ? 4 : 2) ||
             !log.textContent.includes(message) || prompt()?.value !== "" || find('[aria-label="Provider and model"]'))
           throw new Error("First send failed: " + document.body.innerText.slice(0,400));
       };
@@ -680,6 +738,7 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await waitFor(search);
       await afterPaint();
       const pickerLeft = find('[aria-label="Model picker"]').getBoundingClientRect().left;
+      checkGlass(find('[aria-label="Model picker"]'));
       if (Math.abs(pickerLeft - prompt().form.getBoundingClientRect().left) > 1)
         throw new Error("The model picker and composer should share a left edge");
       find('[aria-label="Codex"]').click();

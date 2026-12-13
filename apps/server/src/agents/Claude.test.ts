@@ -179,6 +179,9 @@ it("resumes in the worktree and reports successful edits once in result order", 
     { type: "tool", tool: "Write", id: "a", detail: "a.ts" },
     { type: "tool", tool: "Edit", id: "b", detail: "b.ts" },
     { type: "file", path: "b.ts", id: "b" },
+    { type: "toolCompleted", id: "b" },
+    { type: "toolCompleted", id: "a" },
+    { type: "toolCompleted", id: "b" },
     { type: "usage", usage: { input: 9, cached: 41, written: 3, output: 7, usd: 0.125 } },
   ]);
   expect(close).toHaveBeenCalledOnce();
@@ -366,6 +369,7 @@ it("gives a Claude reviewer read access to memory and assets and refuses mutatio
         mode: "review",
         ask: approved,
         emit: () => {},
+        onTool: () => {},
       });
     }).pipe(Effect.scoped),
   );

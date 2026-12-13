@@ -140,6 +140,7 @@
 
 .thread-chat {
   --gutter: 1.25rem;
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -179,8 +180,26 @@
   overflow-wrap: anywhere;
 }
 
+.thread-log {
+  scrollbar-gutter: stable both-edges;
+  scroll-padding-bottom: var(--dock-height);
+  mask-image: linear-gradient(
+    black calc(100% - var(--gutter) - 2rem),
+    transparent calc(100% - var(--gutter))
+  );
+}
+
+.thread-log + .thread-dock {
+  position: absolute;
+  inset: auto 0 0;
+  & p:is([role="status"], [role="alert"]) {
+    border-radius: 12px;
+    padding: 8px 12px;
+  }
+}
+
 .thread-transcript {
-  padding-block: 1.25rem 1rem;
+  padding-block: 1.25rem calc(1rem + var(--dock-height, 0px));
   & > * + * {
     margin-top: 1rem;
   }
@@ -192,66 +211,110 @@
   text-wrap: pretty;
 }
 
-.thread-transcript > :is(.thread-reply, .thread-note, .thread-activity) + * > .thread-author {
-  display: none;
-}
-
 .thread-reply {
   line-height: 1.625;
   padding-inline: 0.25rem;
 }
 
-.thread-activity {
-  & details {
-    border: 1px solid var(--color-line);
-    border-radius: 10px;
-    background: var(--color-panel);
-    color: var(--color-panel-ink);
-    overflow: hidden;
+.thread-reply:has(+ .thread-activity) {
+  position: relative;
+  & .reply-markdown > button {
+    position: absolute;
+    inset: auto 100% 0 auto;
+    margin: 0;
+    width: var(--gutter);
+    opacity: 0;
   }
-  & summary,
-  & li {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 4px 12px;
+  &:is(:hover, :focus-within) .reply-markdown > button {
+    opacity: 1;
+  }
+}
+
+.thread-transcript
+  > :is(.thread-reply, .thread-activity)
+  + :is(.thread-activity, .thread-reply, .thread-thinking) {
+  margin-top: 0.5rem;
+}
+
+.thread-activity,
+.thread-thinking {
+  padding-inline: 0.25rem;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.thread-thinking,
+.thread-activity summary,
+.thread-activity li > div {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.5rem;
+}
+
+.thread-activity {
+  &:not([open]) > summary .tool-count,
+  &[open] > summary:has(.tool-count) .running {
+    display: none;
   }
   & summary {
-    min-height: 36px;
     cursor: pointer;
-    outline-offset: -2px;
     list-style: none;
-    font-size: 0.8125rem;
-    font-weight: 565;
     &:hover {
-      background: var(--color-raised);
-      color: var(--color-raised-ink);
-    }
-    & svg:first-child {
-      color: var(--color-code);
+      color: var(--color-ink);
     }
     & svg:last-child {
-      opacity: 0.75;
-      margin-left: auto;
+      opacity: 0.7;
+      margin-left: -0.25rem;
     }
   }
-  & details:not([open]) summary svg:last-child {
-    transform: rotate(-90deg);
+  &[open] > summary svg:last-child,
+  & details[open] > summary svg:last-child {
+    transform: rotate(90deg);
   }
   & ul {
     max-height: 30vh;
     overflow-y: auto;
-    padding-block: 4px;
-    border-top: 1px solid var(--color-line);
+    padding-left: 1.4rem;
   }
-  & li {
-    min-height: 28px;
-    & svg {
-      opacity: 0.75;
-    }
-    & code {
-      font: var(--code-size)/1.45 var(--font-mono);
-    }
+  & pre {
+    max-height: 11rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    font: var(--code-size)/1.45 var(--font-mono);
+    color: var(--color-ink);
+    margin: 0.2rem 0 0.4rem 0.45rem;
+    padding: 0.25rem 0.875rem;
+    border-left: 1px solid var(--color-edge);
+  }
+}
+
+.tool-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .thread-activity > summary .running,
+  .thread-activity[open] li .running {
+    background: linear-gradient(
+        105deg,
+        var(--color-muted) 40%,
+        var(--color-ink) 50%,
+        var(--color-muted) 60%
+      )
+      100% 0 / 250% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: tool-shimmer 2s linear infinite;
+  }
+}
+
+@keyframes tool-shimmer {
+  to {
+    background-position: 0 0;
   }
 }
 
@@ -283,8 +346,6 @@
 }
 
 .thread-permission {
-  background: var(--color-panel);
-  color: var(--color-panel-ink);
   border: 1px solid color-mix(in srgb, var(--color-ember) 50%, var(--color-line));
   border-radius: 12px;
   padding: 14px;
@@ -299,19 +360,12 @@
   }
 }
 
-.thread-chat:has(.model-control [aria-expanded="true"]) > h1 {
-  visibility: hidden;
-}
 .thread-composer {
   border-radius: 19px;
   padding: 14px 10px 10px;
-  border-color: color-mix(in srgb, currentColor 18%, transparent);
-  box-shadow:
-    0 4px 16px #0000000c,
-    0 1px 2px #0000000c;
   &:has(textarea:focus) {
     border-color: color-mix(in srgb, var(--color-ember) 60%, var(--color-edge));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ember) 12%, transparent);
+    outline: 3px solid color-mix(in srgb, var(--color-ember) 12%, transparent);
   }
   & textarea {
     display: block;

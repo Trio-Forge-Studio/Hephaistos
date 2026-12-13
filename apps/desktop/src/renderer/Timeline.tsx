@@ -3,20 +3,22 @@ import type {
   Message,
   PermissionMode,
   ProjectId,
-  Provider,
   ThreadHistory,
   ThreadId,
 } from "@hephaistos/contracts";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  ChevronDown,
+  Brain,
+  ChevronRight,
   CircleAlert,
   CircleCheck,
   FilePenLine,
-  Files,
+  FileText,
+  Hammer,
   Info,
-  Wrench,
+  Search,
+  Terminal,
 } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -24,62 +26,78 @@ import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { selectedThread } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
-import { activityTitle, messageRows, type StandaloneMessage } from "./threadRows.ts";
+import {
+  describeActivity,
+  messageRows,
+  type ActionLabel,
+  type StandaloneMessage,
+} from "./threadRows.ts";
 import { usageLabel } from "./threadUsage.ts";
 
-type AuthorProps = { readonly provider: Provider; readonly name: string };
+const icons = {
+  command: Terminal,
+  file: FilePenLine,
+  edit: FilePenLine,
+  read: FileText,
+  search: Search,
+  tool: Hammer,
+};
 
-function Author({ provider, name }: AuthorProps) {
+function ToolLabel({ kind, text, running }: ActionLabel & { running: boolean }) {
+  const Icon = icons[kind];
   return (
-    <div className="thread-author mb-1 flex items-center gap-1.5 font-semibold">
-      <ProviderMark id={provider} size={16} />
-      {name}
-    </div>
+    <>
+      <Icon size={15} />
+      <span className={running ? "tool-label running" : "tool-label"}>{text}</span>
+    </>
   );
 }
 
-function Activity({ events, ...author }: AuthorProps & { readonly events: readonly Message[] }) {
+function ToolDetail({ event }: { readonly event: Message }) {
+  return <pre title={event.text}>{event.detail || event.text}</pre>;
+}
+
+function Activity({
+  events,
+  activeToolIds,
+}: {
+  readonly events: readonly Message[];
+  readonly activeToolIds: readonly string[];
+}) {
+  const { items, title } = describeActivity(events, activeToolIds);
+  const single = events.length === 1 ? events[0] : undefined;
   return (
-    <div className="thread-activity">
-      <Author {...author} />
-      <details open>
-        <summary>
-          {events.some((event) => event.kind === "file") ? (
-            <Files size={16} />
-          ) : (
-            <Wrench size={16} />
-          )}
-          {activityTitle(events)}
-          <ChevronDown size={14} />
-        </summary>
+    <details className="thread-activity" data-message={single ? "" : undefined}>
+      <summary>
+        <ToolLabel {...title} />
+        {title.running && !single && <span className="tool-count">{items.length} actions</span>}
+        <ChevronRight size={13} />
+      </summary>
+      {single ? (
+        <ToolDetail event={single} />
+      ) : (
         <ul>
-          {events.map((event) => (
-            <li data-message key={event.id}>
-              {event.kind === "file" ? (
-                <FilePenLine size={14} aria-label="File changed" />
-              ) : (
-                <Wrench size={14} aria-label="Tool" />
-              )}
-              {event.kind === "tool" && event.detail ? (
-                <details className="min-w-0 flex-1">
-                  <summary>
-                    <code>{event.text.replace("mcp__hephaistos__", "")}</code>
-                    <ChevronDown size={14} />
-                  </summary>
-                  <pre className="max-h-44 overflow-auto border-t border-line p-3 whitespace-pre-wrap">
-                    {event.detail}
-                  </pre>
-                </details>
-              ) : (
-                <code>
-                  {event.kind === "tool" ? event.text.replace("mcp__hephaistos__", "") : event.text}
-                </code>
-              )}
-            </li>
-          ))}
+          {items.map(({ event, ...action }) => {
+            const label = <ToolLabel {...action} />;
+            return (
+              <li data-message key={event.id}>
+                {event.detail || event.kind === "file" ? (
+                  <details>
+                    <summary>
+                      {label}
+                      <ChevronRight size={13} />
+                    </summary>
+                    <ToolDetail event={event} />
+                  </details>
+                ) : (
+                  <div title={event.text}>{label}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
-      </details>
-    </div>
+      )}
+    </details>
   );
 }
 
@@ -87,15 +105,13 @@ function Reply({
   text,
   streaming = false,
   animate = false,
-  ...author
-}: AuthorProps & {
+}: {
   readonly text: string;
   readonly streaming?: boolean;
   readonly animate?: boolean;
 }) {
   return (
     <div data-message data-streaming={animate ? "" : undefined} className="thread-reply">
-      <Author {...author} />
       <MarkdownReply text={text} streaming={streaming} />
     </div>
   );
@@ -123,8 +139,10 @@ function Sender({ projectId, id }: { projectId: ProjectId; id: ThreadId }) {
 const MessageRow = memo(function MessageRow({
   message,
   projectId,
-  ...author
-}: AuthorProps & { readonly message: StandaloneMessage; readonly projectId: ProjectId }) {
+}: {
+  readonly message: StandaloneMessage;
+  readonly projectId: ProjectId;
+}) {
   const { kind, text } = message;
   switch (kind) {
     case "user":
@@ -142,7 +160,7 @@ const MessageRow = memo(function MessageRow({
         </p>
       );
     case "assistant":
-      return <Reply {...author} text={text} />;
+      return <Reply text={text} />;
     case "usage":
       return (
         <p data-message className="thread-note">
@@ -177,21 +195,21 @@ const MessageRow = memo(function MessageRow({
   }
 });
 const historyPage = 80;
+const nearBottom = (view: HTMLDivElement) =>
+  view.scrollHeight - view.scrollTop - view.clientHeight < 60;
 
 const History = memo(
   function History({
     messages,
+    activeToolIds,
     projectId,
-    provider,
-    name,
     older,
     start,
     end,
   }: {
     readonly messages: readonly Message[];
+    readonly activeToolIds: readonly string[];
     readonly projectId: ProjectId;
-    readonly provider: Provider;
-    readonly name: string;
     readonly older: readonly Message[] | undefined;
     readonly start: number;
     readonly end: number;
@@ -199,22 +217,16 @@ const History = memo(
     const recent = messages.slice(start, end);
     return messageRows(older ? older.concat(recent) : recent).map((message) =>
       message.kind === "activity" ? (
-        <Activity provider={provider} name={name} key={message.id} events={message.events} />
+        <Activity key={message.id} events={message.events} activeToolIds={activeToolIds} />
       ) : (
-        <MessageRow
-          projectId={projectId}
-          provider={provider}
-          name={name}
-          key={message.id}
-          message={message}
-        />
+        <MessageRow projectId={projectId} key={message.id} message={message} />
       ),
     );
   },
   (previous, next) =>
-    previous.name === next.name &&
-    previous.provider === next.provider &&
     previous.older === next.older &&
+    previous.activeToolIds.length === next.activeToolIds.length &&
+    previous.activeToolIds.every((id, i) => id === next.activeToolIds[i]) &&
     previous.start === next.start &&
     previous.end === next.end &&
     previous.messages[previous.end - 1] === next.messages[next.end - 1],
@@ -223,14 +235,10 @@ const History = memo(
 export function Timeline({
   threadId,
   projectId,
-  provider,
-  name,
   mode,
   working,
   pinnedRef,
 }: {
-  readonly provider: Provider;
-  readonly name: string;
   readonly mode: PermissionMode;
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
@@ -281,21 +289,34 @@ export function Timeline({
   useLayoutEffect(() => {
     const view = viewport.current;
     if (!view || !content.current) return undefined;
-    const resize = new ResizeObserver(() => {
+    const dock = view.nextElementSibling;
+    const resize = new ResizeObserver((entries) => {
+      const size = entries.find((entry) => entry.target === dock)?.borderBoxSize[0];
+      if (size) view.style.setProperty("--dock-height", size.blockSize + "px");
       if (pinnedRef.current) view.scrollTop = view.scrollHeight;
     });
+    const onToggle = ({ target }: Event) => {
+      if (!(target instanceof HTMLDetailsElement) || !target.closest(".thread-activity")) return;
+      if (target.open) target.scrollIntoView({ block: "nearest" });
+      pinnedRef.current = nearBottom(view);
+    };
+    view.addEventListener("toggle", onToggle, true);
+    if (dock) resize.observe(dock, { box: "border-box" });
     resize.observe(view);
     resize.observe(content.current);
-    return () => resize.disconnect();
+    return () => {
+      view.removeEventListener("toggle", onToggle, true);
+      resize.disconnect();
+    };
   }, [pinnedRef]);
   return (
     <div
       role="log"
       ref={viewport}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      className="thread-log min-h-0 flex-1 overflow-y-auto overscroll-contain"
       onScroll={(event) => {
         const view = event.currentTarget;
-        pinnedRef.current = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
+        pinnedRef.current = nearBottom(view);
         if (
           (start || before) &&
           !failed &&
@@ -327,17 +348,14 @@ export function Timeline({
             )}
             <History
               projectId={projectId}
-              provider={provider}
-              name={name}
               messages={messages}
+              activeToolIds={working ? conversation.activeToolIds : []}
               older={older?.messages}
               start={start}
               end={latest.kind === "assistant" ? messages.length - 1 : messages.length}
             />
             {latest.kind === "assistant" && (
               <Reply
-                provider={provider}
-                name={name}
                 key={latest.id}
                 text={latest.text}
                 streaming={working}
@@ -347,8 +365,7 @@ export function Timeline({
           </>
         ) : (
           <div className="thread-reply">
-            <Author provider={provider} name={name} />
-            <p>What should {name} work on?</p>
+            <p>What should we work on?</p>
             <p className="text-xs text-muted">
               {mode === "review"
                 ? "Review only · Edits and elevated commands are blocked."
@@ -356,9 +373,9 @@ export function Timeline({
             </p>
           </div>
         )}
-        {working && (
-          <p className="animate-pulse text-xs text-mark" role="status">
-            {name} is working…
+        {working && !conversation?.activeToolIds.length && (
+          <p className="thread-thinking" role="status">
+            <Brain size={15} /> Thinking
           </p>
         )}
       </div>

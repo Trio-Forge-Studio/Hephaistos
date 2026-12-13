@@ -74,7 +74,7 @@ export function InterfaceSettings() {
           name="opacity"
           min={40}
           max={100}
-          description="Adjust the composer and dialogs."
+          description="Adjust the composer, menus and dialogs."
         />
         <div className="pref-line">
           <div>
@@ -118,7 +118,7 @@ export function InterfaceSettings() {
           style={{ width: prefs.width === "Full" ? "100%" : "calc(var(--chat-width) / 2)" }}
         >
           <div className="mb-4 text-ink">The change is ready to review.</div>
-          <div className="flex items-center justify-between rounded-xl border border-edge bg-glass p-3 pl-4 text-glass-ink shadow-lg backdrop-blur-md">
+          <div className="composer-glass flex items-center justify-between rounded-xl p-3 pl-4">
             Message Claude…{" "}
             <ArrowUp className="rounded-full bg-ember p-1 text-on-ember" size={26} />
           </div>

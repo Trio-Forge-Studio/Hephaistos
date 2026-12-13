@@ -16,6 +16,7 @@ import {
 
 it("starts on the system scheme with a neutral canvas and allows independent choices", () => {
   expect(readAppearance(null)).toEqual(defaults);
+  expect(defaults.opacity).toBe(40);
   expect(themeFor(defaults, resolveMode(defaults, true)).dark.canvas).toBe("#000000");
   expect(themeFor(defaults, resolveMode(defaults, false)).light.canvas).toBe("#FFFFFF");
   const prefs = { ...defaults, light: "paper", dark: "indigo" };
@@ -24,6 +25,16 @@ it("starts on the system scheme with a neutral canvas and allows independent cho
   expect(resolveMode({ ...prefs, scheme: "light" }, true)).toBe("light");
   expect(resolveMode({ ...prefs, scheme: "dark" }, false)).toBe("dark");
   expect(themeFor({ ...prefs, light: "removed" }, "light")).toBe(builtins[0]);
+});
+
+it.each([
+  ["default", "#FF8A4C", "#FF8A4C"],
+  ["indigo", "#574BC6", "#A9A1F4"],
+  ["paper", "#914C60", "#E9A5AD"],
+])("uses the %s accents in light and dark mode", (id, light, dark) => {
+  const prefs = { ...defaults, light: id, dark: id };
+  expect(themeFor(prefs, "light").light.accent).toBe(light);
+  expect(themeFor(prefs, "dark").dark.accent).toBe(dark);
 });
 
 it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", () => {
@@ -46,8 +57,8 @@ it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", ()
     "sidebar-control": "#0A0A0A",
     "sidebar-line": "#141414",
     "sidebar-hover": "#131313",
-    ember: "#346BF1",
-    "on-ember": "#FFFFFF",
+    ember: "#FF8A4C",
+    "on-ember": "#131313",
   });
   const stronger = paletteColors(dark, 145, 100);
   expect(luminance(stronger.line)).toBeGreaterThan(luminance(colors.line));
@@ -121,6 +132,7 @@ it("preserves surface colors and keeps labels readable across contrast settings"
         sidebar: p.sidebar,
         ember: p.accent,
         glass: p.panel + "66",
+        "glass-canvas": p.canvas + "66",
       });
       for (const surface of [c.canvas, c.panel, c.raised, c.chrome]) {
         if (p === custom && surface !== c.canvas) continue;
