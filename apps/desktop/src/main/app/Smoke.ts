@@ -379,6 +379,11 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   }
   buttonWithText("Providers").click();
   await waitFor(()=>buttonWithText("Add custom model"));
+  const suggest = () => find(modal + ' [aria-label="Suggest next prompt"]');
+  if (suggest()?.getAttribute("aria-checked") !== (${reopen} ? "true" : "false"))
+    throw new Error("Unexpected prompt suggestion preference");
+  if (!${reopen}) suggest().click();
+  await waitFor(() => suggest()?.getAttribute("aria-checked") === "true");
   const resumeThreads = () => find(modal + ' [aria-label="Continue threads after restart"]');
   if (resumeThreads()?.getAttribute("aria-checked") !== "true")
     throw new Error("Threads should resume after restart by default");
@@ -972,6 +977,31 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       }
       await checkReviewSettings();
       await sendFirst(firstMessage, "Counter updates");
+      const hint = "Test the counter.";
+      const useHint = () => inPanel('[aria-label="Use suggested prompt"]');
+      const offered = () => prompt().placeholder === hint && useHint()?.innerText === "Tab";
+      await waitFor(offered);
+      typeMessage(" ");
+      await waitFor(() => !useHint() && prompt().placeholder !== hint);
+      if (!press(prompt(), "Tab") || prompt().value !== " ") throw new Error("Tab replaced a draft");
+      typeMessage("");
+      await waitFor(offered);
+      if (prompt().value || press(prompt(), "Tab")) throw new Error("Tab did not accept the hint");
+      await waitFor(() => prompt().value === hint && !offered());
+      typeMessage("My own draft");
+      await afterPaint();
+      if (!press(prompt(), "Tab") || prompt().value !== "My own draft" || prompt().readOnly ||
+          inPanel('[role="log"]').textContent.includes(hint))
+        throw new Error("The hint was sent or overwrote the draft");
+      typeMessage("");
+      await waitFor(offered);
+      useHint().click();
+      await waitFor(() => prompt().value === hint && document.activeElement === prompt());
+      typeMessage("");
+      await waitFor(offered);
+      if (press(prompt(), "Escape")) throw new Error("Escape did not dismiss the hint");
+      await waitFor(() => !offered() && !prompt().value);
+      if (!press(prompt(), "Tab")) throw new Error("Dismissed hint captured Tab");
       await waitFor(() => agentCount("running") && agentCount("done this session"));
       await checkMosaic();
     }

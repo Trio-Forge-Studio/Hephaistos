@@ -25,6 +25,7 @@ export const ProviderSettings = Schema.Struct({
   codex: Preference,
   claude: Preference,
   textModel: Schema.optional(TextModel),
+  suggestNextPrompt: Schema.optional(Schema.Boolean),
   continueAfterRestart: Schema.optional(Schema.Boolean),
 });
 export type ProviderSettings = typeof ProviderSettings.Type;

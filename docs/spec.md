@@ -93,6 +93,10 @@ A new project and the **New thread** button open a composer. Click the model nam
 
 The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
 
+**Settings > Providers > Suggest next prompt** is off by default. When you turn it on, Claude or Codex can predict your next message after a successful turn. Each prediction makes an extra request that counts toward your plan. Claude skips the first turn. You can send another message while a prediction is pending.
+
+The suggestion appears in the empty composer. Press Tab to put it in your draft, then edit or send it as usual. Press Escape to dismiss it. Typing hides the suggestion. The hub keeps suggestions out of the saved conversation and saves the text as a draft only after you accept it.
+
 Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model, you can also set its reasoning effort. The selected provider receives the project name and first message for naming. The coding agent keeps its own model and effort. Hiding or removing the selected model or disabling its provider restores **Automatic**.
 
 The first turn starts on a temporary branch such as `hephaistos/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `hephaistos/counter-updates`. If that name is taken, the server tries `hephaistos/counter-updates-2`, then `hephaistos/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
