@@ -805,13 +805,16 @@ export const make = Effect.fn("Threads.make")(function* (
       status: paused ? "paused" : (activeStatus(id) ?? "idle"),
     }));
   });
+  const taskResult = sql<
+    string | null
+  >`CASE WHEN ${turns.taskState} = 'waiting' THEN NULL ELSE ${turns.result} END`;
   const taskStatus = Effect.fn("Threads.taskStatus")(function* (
     projectId: ProjectId,
     parent: ThreadId,
     child: ThreadId,
   ) {
     const [task] = yield* database
-      .select({ result: turns.result, taskState: turns.taskState })
+      .select({ result: taskResult })
       .from(turns)
       .innerJoin(threads, eq(threads.id, turns.threadId))
       .where(
@@ -825,7 +828,7 @@ export const make = Effect.fn("Threads.make")(function* (
       .limit(1)
       .pipe(Effect.mapError(storageError));
     if (!task) return yield* problem("No delegated task with that ID belongs to this thread.");
-    if (task.result === null || task.taskState === "waiting")
+    if (task.result === null)
       return { status: tasks.has(child) ? (activeStatus(child) ?? "working") : "interrupted" };
     return outcome(yield* decodeTurn(task.result).pipe(Effect.mapError(storageError)));
   });
