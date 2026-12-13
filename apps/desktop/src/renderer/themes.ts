@@ -162,7 +162,7 @@ const Appearance = Schema.Struct({
 export type Appearance = typeof Appearance.Type;
 export const layoutDefaults = {
   contrast: 100,
-  opacity: 92,
+  opacity: 40,
   width: "Comfortable",
   rows: "Standard",
   branch: true,

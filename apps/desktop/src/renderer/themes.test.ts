@@ -16,6 +16,7 @@ import {
 
 it("starts on the system scheme with a neutral canvas and allows independent choices", () => {
   expect(readAppearance(null)).toEqual(defaults);
+  expect(defaults.opacity).toBe(40);
   expect(themeFor(defaults, resolveMode(defaults, true)).dark.canvas).toBe("#000000");
   expect(themeFor(defaults, resolveMode(defaults, false)).light.canvas).toBe("#FFFFFF");
   const prefs = { ...defaults, light: "paper", dark: "indigo" };
