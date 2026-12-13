@@ -281,6 +281,11 @@ it("uses the original audio as a comparison without offering to save it again", 
     asset: asset(source, 2),
   });
   registry.set(atom, revision);
+  expect(sessionFor(revision)).toMatchObject({
+    generator: "elevenlabs",
+    count: 1,
+    reference: null,
+  });
   expect(render()).toContain("Original · Local preset · MP3");
   expect(render()).not.toContain("Save revision");
   const next = { ...source, id: crypto.randomUUID() };

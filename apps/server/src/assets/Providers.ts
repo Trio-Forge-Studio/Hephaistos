@@ -1,7 +1,7 @@
 import type { AssetGenerator, ProjectId } from "@hephaistos/contracts";
 import { generationKey } from "./GenerationKeys.ts";
 import { problem } from "../threads/Conversation.ts";
-import { localAudio, elevenLabsAudio } from "./Audio.ts";
+import { elevenLabsAudio } from "./Audio.ts";
 import { chatGPTImage, localImage, openAIImage } from "./Images.ts";
 import { blenderModel } from "./Models.ts";
 import type { Input, Output } from "./Generate.ts";
@@ -15,7 +15,6 @@ export async function generate(
   if (kind === "model") {
     if (generator === "blender") return blenderModel(input, signal);
   } else if (kind === "sound" || kind === "music") {
-    if (generator === "local") return localAudio(input, signal);
     if (generator === "elevenlabs")
       return elevenLabsAudio(await generationKey(projectId, generator, signal), input, signal);
   } else {

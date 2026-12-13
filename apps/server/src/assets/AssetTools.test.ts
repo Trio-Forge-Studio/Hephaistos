@@ -23,7 +23,12 @@ async function fixture() {
       name: assetName,
       model,
       bytes: Buffer.from("asset bytes"),
-      mime: input.kind === "model" ? "model/fbx" : "image/png",
+      mime:
+        input.kind === "model"
+          ? "model/fbx"
+          : input.kind === "sound" || input.kind === "music"
+            ? "audio/mpeg"
+            : "image/png",
       preview,
     } satisfies Output),
   );
@@ -148,7 +153,7 @@ it("lists bounded revision metadata, including older uploads, within the grant's
   });
 });
 
-it("stages one local asset for the generating thread and rejects overrides", async () => {
+it("stages assets for the generating thread and rejects overrides", async () => {
   const { check, generate, upload, store, projectId, threadId, folder } = await fixture();
   await check(async (gateway) => {
     const writer = gateway.issue({ projectId, threadId, folder });
@@ -195,12 +200,16 @@ it("stages one local asset for the generating thread and rejects overrides", asy
     };
     await stage(image, "local");
     await stage({ kind: "model", prompt: "A wooden hammer" }, "blender");
-    expect(generate).toHaveBeenCalledTimes(2);
+    await stage({ kind: "sound", prompt: "Bell" }, "elevenlabs");
+    await stage({ kind: "music", prompt: "Bright theme" }, "elevenlabs");
+    expect(generate).toHaveBeenCalledTimes(4);
     expect(upload).not.toHaveBeenCalled();
     expect(await call(writer, "asset_list", { status: "review" })).toMatchObject({
       result: {
         structuredContent: {
           revisions: [
+            { kind: "music", provenance: { threadId } },
+            { kind: "sound", provenance: { threadId } },
             { kind: "model", provenance: { threadId } },
             { kind: "icon", provenance: { threadId } },
           ],

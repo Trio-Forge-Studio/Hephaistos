@@ -804,11 +804,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                   {kind === "model" ? "FBX" : kind === "thumbnail" ? "16:9 · PNG" : "Square · PNG"}
                 </span>
               )}
-              {kind === "music" && (
-                <span>
-                  {session.generator === "elevenlabs" ? "12 s instrumental loop" : "4-bar loop"}
-                </span>
-              )}
+              {kind === "music" && <span>12 s instrumental loop</span>}
             </div>
             <textarea
               ref={field}

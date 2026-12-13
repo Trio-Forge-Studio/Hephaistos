@@ -58,7 +58,7 @@ Windows is the default. To run agents, Git and game builds in a Linux filesystem
 3. Stop active agents, close managed Studio sessions and choose **Use Debian**. The first launch downloads verified Linux tools. **Settings > Providers** shows how to sign in with each Linux CLI.
 4. Create games under `~/Hephaistos`. Windows mounts such as `/mnt/d` can miss file changes. Each environment keeps separate projects, threads and sign-ins. Select **Use Windows** to reopen your Windows projects.
 
-Hephaistos remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/hephaistos`. For Play films and local audio generation, install FFmpeg and ffprobe 9.0.1 on the Linux PATH.
+Hephaistos remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/hephaistos`. For Play films, install FFmpeg and ffprobe 9.0.1 on the Linux PATH.
 
 ## Run from source
 
@@ -102,10 +102,10 @@ Run `pnpm run verify:depth` for the audits, viewport checks and pause cleanup. R
 
 Open **Assets → Create asset**. Choose a type and generator, describe the result and select **Generate**. Compare variations in the filmstrip or grid. **Keep** shortlists a result for this session. **Save to catalog** stores the selected files in the project's local library. Use **Revise** to make a new version while retaining previous files and their prompts.
 
-| Output                 | Local generation                                                                | Optional online provider                    |
+| Output                 | Local generation                                                                | Online provider                             |
 | ---------------------- | ------------------------------------------------------------------------------- | ------------------------------------------- |
 | Thumbnail, icon, image | Illustrated PNG presets with seeded colors and composition                      | ChatGPT plan through Codex or OpenAI Images |
-| Sound, music           | Synthesized MP3 effects and loops with FFmpeg 9.0.1 on PATH                     | ElevenLabs                                  |
+| Sound, music           | —                                                                               | ElevenLabs                                  |
 | 3D                     | Blender 5.3.0 on PATH. Try a crate, pine, mushroom, crystal, barrel or boulder. | —                                           |
 
 For **GPT Image · ChatGPT plan**, sign in to Codex with ChatGPT under **Settings → Providers → Codex**. This uses the local Codex account and its plan limits. If access fails or a limit is reached, generation stops. The hub never switches to API billing. Codex chooses the image resolution. The hub crops the center to 16:9 for thumbnails or square for icons and images when needed.
@@ -116,7 +116,7 @@ For ElevenLabs, choose **Connect with ElevenLabs → Continue in browser** in ei
 
 The hub encrypts these keys on this device. Changes take effect on the next request. If you previously used environment variables for asset generation, enter the keys in Settings once. The hub no longer reads or imports those variables for generation.
 
-Agents can list revisions and propose local assets for human review. Start a new Codex thread if an older session does not list the asset tools.
+Agents can list revisions and propose assets for human review. Start a new Codex thread if an older session does not list the asset tools.
 
 **Accept** approves just the current revision locally. **Upload to Roblox** uses the same encrypted project key as publishing. Grant that key Assets Read and Write for the intended creator. Confirm the user or group, file and version in the desktop dialog. The hub accepts PNG, MP3 and FBX up to 20 MB for upload. GLB results are available for download. If an upload cannot be confirmed, check Creator Dashboard before trying again. Uploading an image leaves the game page unchanged.
 

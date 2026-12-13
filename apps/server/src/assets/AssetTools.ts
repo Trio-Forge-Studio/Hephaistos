@@ -103,12 +103,22 @@ export function assetTools(library: ReturnType<typeof make>): Tool[] {
     ),
     tool(
       "asset_generate",
-      "Create one local asset for human review in this project. Models use Blender. Other assets use built-in presets.",
+      "Create one asset for human review using local image presets, Blender for models or ElevenLabs for sound and music. Sound and music require a saved ElevenLabs key.",
       { kind: AssetKind, prompt: AssetPrompt },
       (store, { kind, prompt }, threadId) =>
         Effect.gen(function* () {
           const [sample] = yield* store.generate(
-            { kind, prompt, generator: kind === "model" ? "blender" : "local", count: 1 },
+            {
+              kind,
+              prompt,
+              generator:
+                kind === "model"
+                  ? "blender"
+                  : kind === "sound" || kind === "music"
+                    ? "elevenlabs"
+                    : "local",
+              count: 1,
+            },
             threadId,
           );
           if (!sample) return yield* problem("No asset was generated.");

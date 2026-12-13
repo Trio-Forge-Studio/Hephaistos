@@ -20,8 +20,8 @@ export const generators = {
   icon: ["local", "chatgpt", "openai"],
   image: ["local", "chatgpt", "openai"],
   model: ["blender"],
-  sound: ["local", "elevenlabs"],
-  music: ["local", "elevenlabs"],
+  sound: ["elevenlabs"],
+  music: ["elevenlabs"],
 } as const satisfies Record<AssetKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
 
 type Revision = { previous: AssetRef; source: AssetRevision; name: string };
@@ -62,8 +62,7 @@ export const creatorState = Atom.family((_id: ProjectId) =>
 );
 
 export function canReference(kind: AssetKind, generator: AssetGenerator) {
-  if (kind === "model") return false;
-  if (kind === "sound" || kind === "music") return generator === "local";
+  if (kind === "model" || kind === "sound" || kind === "music") return false;
   return generator === "local" || generator === "chatgpt" || generator === "openai";
 }
 

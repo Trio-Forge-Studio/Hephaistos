@@ -20,7 +20,7 @@ Run `film` to record a camera move. Add one standalone `film = { seconds = 3 }` 
 
 Run the relevant scenarios again on the clean commit intended for review. The hub attaches verdicts, screenshots and films only to the matching thread, commit and device or player count.
 
-Use `asset_list` to find project assets and their uploaded Roblox IDs. Filter by asset kind, status, name or prompt. When the user asks for an asset, use `asset_generate` with its kind and prompt to stage one local asset for review. The hub uses Blender for models and built-in presets for other assets. A human accepts and uploads assets from the library. Use an uploaded revision's Roblox ID when referencing it in the game.
+Use `asset_list` to find project assets and their uploaded Roblox IDs. Filter by asset kind, status, name or prompt. When the user asks for an asset, use `asset_generate` with its kind and prompt to stage one asset for review. The hub uses local presets for images and Blender for models. Sound and music require a saved ElevenLabs key. A human accepts and uploads assets from the library. Use an uploaded revision's Roblox ID when referencing it in the game.
 
 Keep the **Map** tab current when you add, change or remove a game feature. Declare each feature once in a file header under `src/`, before any code. Use `//` in TypeScript or `--` in Luau.
 
