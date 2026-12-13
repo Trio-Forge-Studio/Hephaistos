@@ -1,4 +1,22 @@
-import type { Message, TurnUsage, UsageSummary } from "@hephaistos/contracts";
+import type { Conversation, Message, TurnUsage, UsageSummary } from "@hephaistos/contracts";
+import * as Stream from "effect/Stream";
+
+type UsageState = { count: number; usage: UsageSummary | undefined };
+
+export const withThreadUsage = Stream.mapAccum(
+  (): UsageState | undefined => undefined,
+  (previous, conversation: Conversation) => {
+    const { messages, earlierUsage } = conversation;
+    const count = messages.length;
+    if (previous?.count === count) {
+      return [previous, [{ ...conversation, usage: previous.usage }]];
+    }
+    const usage = previous
+      ? threadUsage(messages.slice(previous.count), previous.usage)
+      : threadUsage(messages, earlierUsage);
+    return [{ count, usage }, [{ ...conversation, usage }]];
+  },
+);
 
 export function threadUsage(messages: readonly Message[], earlier?: UsageSummary) {
   let {
@@ -28,6 +46,12 @@ export function threadUsage(messages: readonly Message[], earlier?: UsageSummary
     }
   }
   if (!tokenTurns && !costTurns) return undefined;
+  if (
+    tokenTurns === earlier?.tokenTurns &&
+    costTurns === earlier.costTurns &&
+    earlier.usd === (costTurns ? usd : undefined)
+  )
+    return earlier;
   return { input, cached, written, output, tokenTurns, costTurns, ...(costTurns ? { usd } : {}) };
 }
 
