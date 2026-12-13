@@ -59,6 +59,17 @@ async function* readChunks(path: string, size: number, signal: AbortSignal) {
 const lineFeed = 10;
 const carriageReturn = 13;
 const otherSeparators = /[\r\u2028\u2029]/;
+
+function includesMarker(marker: string) {
+  const bytes = Buffer.from(marker);
+  return (line: Buffer | string) =>
+    typeof line === "string" ? line.includes(marker) : line.includes(bytes);
+}
+const hasTokenCount = includesMarker('"token_count"');
+const hasTurnContext = includesMarker('"turn_context"');
+const hasUsage = includesMarker('"usage"');
+const hasAssistant = includesMarker('"assistant"');
+
 async function readUsageLines(
   chunks: AsyncIterable<Buffer>,
   provider: Provider,
@@ -66,8 +77,8 @@ async function readUsageLines(
 ) {
   const relevant = (line: Buffer | string) =>
     provider === "codex"
-      ? line.includes('"token_count"') || line.includes('"turn_context"')
-      : line.includes('"usage"') && line.includes('"assistant"');
+      ? hasTokenCount(line) || hasTurnContext(line)
+      : hasUsage(line) && hasAssistant(line);
   function consume(bytes: Buffer) {
     if (!relevant(bytes)) return;
     const end = bytes.at(-1) === carriageReturn ? bytes.length - 1 : bytes.length;
