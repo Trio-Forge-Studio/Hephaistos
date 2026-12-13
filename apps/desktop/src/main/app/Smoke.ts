@@ -596,6 +596,14 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     if (find('[aria-label="Toggle sidebar"]') || !find('button[aria-label="Settings"]') ||
       !find('button[aria-label="Usage"]')) throw new Error("Assets must keep the title bar utilities accessible");
     const card = () => find(".m5-catalog-card-main");
+    const openCard = async (expectedPreview) => {
+      const cover = () => card()?.querySelector("img");
+      await waitFor(() => cover() && (!expectedPreview || cover().src === expectedPreview));
+      const image = cover();
+      await image.decode();
+      card().click();
+      return image.src;
+    };
     const createVariation = async (text, save) => {
       const field = () => find('[aria-label="Generation prompt"]');
       await waitFor(() => field()?.checkVisibility());
@@ -615,16 +623,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       const expected = save === "Save revision" ? 3 : 2;
       await waitFor(() => action("Keep") && find('[aria-label="Variation filmstrip"]')?.children.length === expected);
       const original = () => find(".creator-media img");
-      await waitFor(() => original()?.src !== find('[aria-label="Variation filmstrip"] [aria-pressed="true"] img')?.src);
+      const preview = find('[aria-label="Variation filmstrip"] [aria-pressed="true"] img').src;
+      await waitFor(() => original()?.src && original().src !== preview);
       await original().decode();
       if (original().naturalWidth !== 1280 || original().naturalHeight !== 720) throw new Error("The focused thumbnail is not the full image");
       action("Keep").click();
       await waitFor(() => action(save));
       action(save).click();
-      await waitFor(card);
-      await card().querySelector("img").decode();
-      card().click();
+      return openCard(preview);
     };
+    let savedPreview;
     if (parent) {
       await waitFor(() => action("Create asset"));
       action("Create asset").click();
@@ -634,13 +642,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       action("Accept v1").click();
       await waitFor(() => action("Upload to Roblox"));
       action("Revise").click();
-      await createVariation("Sunset over a blue mountain lake", "Save revision");
+      savedPreview = await createVariation("Sunset over a blue mountain lake", "Save revision");
     } else {
-      await waitFor(card);
-      card().click();
+      savedPreview = await openCard();
     }
     await waitFor(() => action("Accept v2"));
-    await find(".m5-revision-preview img").decode();
+    const savedImage = () => find(".m5-revision-preview img");
+    await waitFor(() => savedImage()?.src && savedImage().src !== savedPreview);
+    await savedImage().decode();
+    if (savedImage().naturalWidth !== 1280 || savedImage().naturalHeight !== 720)
+      throw new Error("The saved revision is not the full thumbnail");
     if (action("Upload to Roblox") || !action("v1")) throw new Error("Revision history or approval isolation failed");
     projectView("My Game").click();
     await waitFor(() => find('[aria-label="Game map"]')?.innerText.includes("Counter service") &&
