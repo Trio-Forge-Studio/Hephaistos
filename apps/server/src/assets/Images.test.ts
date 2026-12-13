@@ -16,6 +16,26 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
+it("decodes opaque 8-bit RGB rows with an Up filter on the second row", () => {
+  const rgb = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGPgEpHTMLJhYmRkZGJiAgAIJQDemX4bXgAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  expect(decodePng(rgb)?.pixels).toEqual(
+    new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255, 11, 21, 31, 255, 42, 52, 62, 255]),
+  );
+});
+
+it("applies transparency only to matching 8-bit RGB pixels", () => {
+  const transparentRgb = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAABnRSTlMACgAUAB7FNin/AAAAD0lEQVR4nGPgEpHTMLIBAAI3ANNbVlHYAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  expect(decodePng(transparentRgb)?.pixels).toEqual(
+    new Uint8Array([10, 20, 30, 0, 40, 50, 60, 255]),
+  );
+});
+
 it.each([
   ["thumbnail", 1280, 720],
   ["icon", 512, 512],
