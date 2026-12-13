@@ -75,10 +75,11 @@ export async function fingerprint(folder: string, rojo: string): Promise<readonl
       checkPath(root, canonical);
       const text = await readFile(canonical, "utf8");
       const sha256 = createHash("sha256").update(text.replaceAll("\r\n", "\n")).digest("hex");
-      return { path, className, sha256 };
+      return { pathKey: JSON.stringify(path), hash: { path, className, sha256 } };
     }),
   );
-  return hashes.toSorted((a, b) => (JSON.stringify(a.path) < JSON.stringify(b.path) ? -1 : 1));
+  hashes.sort((a, b) => (a.pathKey < b.pathKey ? -1 : 1));
+  return hashes.map(({ hash }) => hash);
 }
 
 export function mismatches(
