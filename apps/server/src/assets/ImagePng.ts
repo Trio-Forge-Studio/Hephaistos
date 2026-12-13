@@ -219,7 +219,10 @@ export function decodePng(bytes: Buffer): Raster | undefined {
           pixels[offset + 2] = palette[paletteOffset + 2]!;
           alpha = transparent?.[first] ?? 255;
         } else if (type === 0 || type === 4) {
-          pixels.fill(Math.round(first * scale), offset, offset + 3);
+          const gray = Math.round(first * scale);
+          pixels[offset] = gray;
+          pixels[offset + 1] = gray;
+          pixels[offset + 2] = gray;
           if (type === 4) alpha = Math.round(sample(row, index + 1, depth) * scale);
           if (first === transparentGray) alpha = 0;
         } else {
