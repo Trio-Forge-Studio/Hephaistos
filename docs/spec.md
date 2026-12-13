@@ -182,6 +182,10 @@ Use `thread_launch` for independent work and `delegate_task` for a subagent. Bot
 
 Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `message`. An idle recipient starts a new turn. A busy recipient handles messages in order after its current turn. Each turn uses the recipient's own session and last saved permissions. A message to a thread with Full access can run commands and edit files without another prompt. Open a thread with a pause icon to answer its permission request.
 
+Call `thread_read` with `threadId` to read another thread's saved transcript on the same project. A page holds 20 turns, newest last. Pass the returned `before` to read earlier turns. The result omits tool calls and usage, and a running turn appears once it finishes.
+
+Type `@` in a composer to mention another thread on the project and pick its title from the list. The transcript and the agent's prompt keep `@<title>` as typed. The hub appends the thread ID of each mention to the prompt the agent receives. Select a mention in a sent message to open that thread.
+
 The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. The hub never replays queued messages on restart.
 
 By default, when you close Hephaistos during a turn, the server saves the partial reply and the provider session ID. On the next launch, the hub checks the worktree and provider settings. It asks the same agent to continue and check what already ran before repeating an action. The new turn keeps the model and permission mode and can use model credits. To disable this behavior, turn off **Settings > Providers > Continue threads after restart**.
@@ -238,7 +242,8 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 | `asset_list`, `asset_generate`   | Lists project revisions or proposes a locally generated asset for human review.      | No           |
 | `orchestrator_capabilities`      | Lists available providers and models for the caller.                                 | No           |
 | `thread_launch`, `delegate_task` | Starts an independent thread or a subagent.                                          | No           |
-| `thread_list`, `thread_send`     | Finds threads and sends messages within the project.                                 | No           |
+| `thread_list`, `thread_read`     | Finds threads and reads their transcripts within the project.                        | No           |
+| `thread_send`                    | Sends a message to a thread within the project.                                      | No           |
 | `task_status`                    | Returns the status and result of a task to its parent.                               | No           |
 | `html_preview`                   | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
 | `html_render`                    | Attaches an interactive HTML page to the current thread for inline display.          | No           |

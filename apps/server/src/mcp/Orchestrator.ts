@@ -110,6 +110,12 @@ export function make(catalog: {
         api.listAgents(projectId).pipe(Effect.map((threads) => ({ threads }))),
     ),
     tool(
+      "thread_read",
+      "Read the transcript of a thread on this project, 20 turns per page, newest last. Pass the returned before to read earlier turns.",
+      { threadId: ThreadId, before: Schema.optionalKey(text) },
+      (caller, { threadId, before }) => caller.api.readThread(caller.projectId, threadId, before),
+    ),
+    tool(
       "task_status",
       "Read the original task status and full reply of a subagent you started. Completion wakes you automatically.",
       { threadId: ThreadId },

@@ -1,4 +1,9 @@
-import type { Message, ThreadId } from "@hephaistos/contracts";
+import {
+  threadMentions,
+  type Mentionable,
+  type Message,
+  type ThreadId,
+} from "@hephaistos/contracts";
 
 export function outcome(messages: readonly Message[]) {
   const end = messages.findLast(
@@ -11,6 +16,17 @@ export function outcome(messages: readonly Message[]) {
     status: "completed",
     result: messages.findLast((m) => m.kind === "assistant")?.text ?? null,
   } as const;
+}
+
+export function withMentions(prompt: string, peers: readonly Mentionable[]) {
+  const mentioned = new Map(
+    threadMentions(prompt, peers).flatMap(({ threads }) =>
+      threads.map(({ id, title }) => [id, title] as const),
+    ),
+  );
+  if (!mentioned.size) return prompt;
+  const lines = Array.from(mentioned, ([id, title]) => `- @${title}: ${id}`);
+  return `${prompt}\n\nMentioned threads. Read one with thread_read and its threadId:\n${lines.join("\n")}`;
 }
 
 const inlineBytes = 16_000;

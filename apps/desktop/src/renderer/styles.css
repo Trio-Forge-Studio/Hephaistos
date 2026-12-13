@@ -106,6 +106,13 @@
     }
   }
 
+  .thread-mention {
+    border-radius: 4px;
+    font-weight: 500;
+    color: var(--color-ember);
+    background: color-mix(in srgb, var(--color-ember) 10%, transparent);
+  }
+
   .file-chip {
     display: inline-block;
     max-width: 100%;

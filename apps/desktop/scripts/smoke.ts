@@ -98,7 +98,11 @@ function addHistory() {
   for (let index = 0; index < 120; index++) {
     insert.run(
       "turn-" + index,
-      index === 0 ? "First prompt" : "Prompt " + index,
+      index === 0
+        ? "First prompt"
+        : index === 119
+          ? "Compare with @Project default"
+          : "Prompt " + index,
       new Date(index).toISOString(),
       JSON.stringify([
         {

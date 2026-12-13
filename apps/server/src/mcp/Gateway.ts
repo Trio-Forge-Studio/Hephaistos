@@ -40,6 +40,7 @@ const reviewTools = new Set([
   "memory_search",
   "orchestrator_capabilities",
   "thread_list",
+  "thread_read",
   "task_status",
 ]);
 export function reviewTool(name: string) {
