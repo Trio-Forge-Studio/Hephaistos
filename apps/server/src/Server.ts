@@ -81,12 +81,8 @@ export const layer = (
           [...studio.tools, approvals.tool, ...orchestrator.tools, ...assetTools(library)],
           memory,
         ).pipe(Effect.orDie));
-      const { verified, getProject, agents, syncRestarts, ...threads } = yield* Threads.make(
-        services,
-        catalog.allows,
-        approvals.pendingThreads,
-        studio.release,
-      );
+      const { verified, verifiedWorkspace, getProject, agents, syncRestarts, ...threads } =
+        yield* Threads.make(services, catalog.allows, approvals.pendingThreads, studio.release);
       yield* orchestrator.bind(agents);
       yield* Approvals.listen(approvals, verified);
       const assets = (id: Parameters<typeof getProject>[0]) =>
@@ -161,13 +157,13 @@ export const layer = (
           verified(threadId).pipe(Effect.flatMap((thread) => approvals.request(thread, target))),
         branchReview: ({ threadId }) =>
           Effect.gen(function* () {
-            const thread = yield* verified(threadId);
-            return yield* branches.review(thread, yield* getProject(thread.projectId));
+            const { thread, project } = yield* verifiedWorkspace(threadId);
+            return yield* branches.review(thread, project);
           }),
         mergeBranch: (input) =>
           Effect.gen(function* () {
-            const thread = yield* verified(input.threadId);
-            yield* branches.merge(thread, yield* getProject(thread.projectId), input);
+            const { thread, project } = yield* verifiedWorkspace(input.threadId);
+            yield* branches.merge(thread, project, input);
           }),
         reviewFilm: ({ threadId, commit, round }) =>
           verified(threadId).pipe(
