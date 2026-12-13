@@ -17,7 +17,7 @@ export const ServerInfo = Schema.Struct({
 export const ProjectId = Schema.String.pipe(Schema.brand("ProjectId"));
 export type ProjectId = typeof ProjectId.Type;
 
-export const generationProviders = ["openai", "elevenlabs", "meshy"] as const;
+export const generationProviders = ["openai", "elevenlabs"] as const;
 export const GenerationProvider = Schema.Literals(generationProviders);
 export type GenerationProvider = typeof GenerationProvider.Type;
 const keyProject = ProjectId.check(Schema.isUUID());

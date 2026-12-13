@@ -32,7 +32,6 @@ export const settings = Effect.fnUntraced(
     const sources = yield* Effect.all({
       openai: source("openai"),
       elevenlabs: source("elevenlabs"),
-      meshy: source("meshy"),
     });
     return { ok: true, sources } satisfies ApiKeyStatus;
   },

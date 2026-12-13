@@ -51,18 +51,17 @@ it("inherits per-provider defaults, isolates overrides and returns only status t
   expect(await read(a)).toBeNull();
   expect(await set(null, "default-secret")).toEqual({
     ok: true,
-    sources: { openai: "default", meshy: "missing", elevenlabs: "missing" },
+    sources: { openai: "default", elevenlabs: "missing" },
   });
   expect(await read(a)).toBe("default-secret");
   expect(await set(a, "override-secret")).toEqual({
     ok: true,
-    sources: { openai: "override", meshy: "missing", elevenlabs: "missing" },
+    sources: { openai: "override", elevenlabs: "missing" },
   });
   await set(null, "new-default");
   expect(await read(a)).toBe("override-secret");
   expect(await read(b)).toBe("new-default");
   expect(await run(resolveKey(home, a, "elevenlabs"))).toBeNull();
-  expect(await run(resolveKey(home, a, "meshy"))).toBeNull();
   await set(a, "new-override");
   expect(await read(a)).toBe("new-override");
   const dir = join(home, "generation-keys");
@@ -80,7 +79,7 @@ it("inherits per-provider defaults, isolates overrides and returns only status t
 it("keeps the previous key after a failed rotation and never bills a default for a corrupt override", async () => {
   const { dataDirectory: home } = fixture();
   const projectId = ProjectId.make(randomUUID());
-  const change = { provider: "meshy", apiKey: "project-secret" } as const;
+  const change = { provider: "elevenlabs", apiKey: "project-secret" } as const;
   const run = Effect.runPromise;
   await run(settings(home, { projectId, change }));
   const dir = join(home, "generation-keys");
@@ -92,14 +91,16 @@ it("keeps the previous key after a failed rotation and never bills a default for
   expect(
     await run(settings(home, { projectId, change: { ...change, apiKey: "replacement" } })),
   ).toEqual({ ok: false });
-  expect(await run(resolveKey(home, projectId, "meshy"))).toBe(change.apiKey);
+  expect(await run(resolveKey(home, projectId, "elevenlabs"))).toBe(change.apiKey);
   writeFileSync(join(dir, file!), "invalid");
-  expect(await run(Effect.flip(resolveKey(home, projectId, "meshy")))).toBeInstanceOf(KeyError);
+  expect(await run(Effect.flip(resolveKey(home, projectId, "elevenlabs")))).toBeInstanceOf(
+    KeyError,
+  );
   expect(await run(settings(home, { projectId }))).toMatchObject({
-    sources: { meshy: "override" },
+    sources: { elevenlabs: "override" },
   });
   await run(settings(home, { projectId, change: { ...change, apiKey: null } }));
-  expect(await run(resolveKey(home, projectId, "meshy"))).toBe("default-secret");
+  expect(await run(resolveKey(home, projectId, "elevenlabs"))).toBe("default-secret");
 });
 
 it("stores only the encrypted value and binds it to its project", async () => {

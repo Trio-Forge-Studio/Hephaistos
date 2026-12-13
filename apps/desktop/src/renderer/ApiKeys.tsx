@@ -11,7 +11,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const providers = {
   openai: ["OpenAI", "Thumbnails, icons and images"],
   elevenlabs: ["ElevenLabs", "Sound effects and music"],
-  meshy: ["Meshy", "3D models"],
 } as const;
 const changes = new EventTarget();
 

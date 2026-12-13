@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, ThreadId, type Asset } from "@hephaistos/contracts";
+import { AssetRequest, ProjectId, ThreadId, type Asset } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { make } from "./Library.ts";
 
@@ -46,6 +47,26 @@ async function setup() {
   }
   return { projectId, store, hub, scope, upload, restart, draft, propose };
 }
+
+it("loads a catalog with a saved Meshy model after restart", async () => {
+  const { draft, scope, restart, projectId } = await setup();
+  const asset = await draft();
+  const model = {
+    ...asset,
+    kind: "model",
+    revisions: [
+      { ...asset.revisions[0], kind: "model", generator: "meshy", mime: "model/gltf-binary" },
+    ],
+  };
+  await writeFile(join(scope, "catalog.json"), JSON.stringify([model]));
+  expect(await run(restart().forProject(projectId).list)).toEqual([model]);
+});
+
+it("rejects new Meshy model requests", () => {
+  const model = { ...request, kind: "model" };
+  expect(Schema.is(AssetRequest)({ ...model, generator: "blender" })).toBe(true);
+  expect(Schema.is(AssetRequest)({ ...model, generator: "meshy" })).toBe(false);
+});
 
 it("saves only kept variations, records the author and retains referenced files on restart", async () => {
   const { store, restart, projectId, scope } = await setup();

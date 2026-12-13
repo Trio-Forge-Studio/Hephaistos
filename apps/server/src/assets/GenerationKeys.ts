@@ -25,7 +25,7 @@ export async function generationKey(
   const unavailable = () =>
     reject(
       problem(
-        "Could not read the saved API key. Check Settings → API keys and the project override.",
+        "Could not read the saved API key. Check Settings → Connectors and the project override.",
       ),
     );
   const receive = (message: unknown) => {

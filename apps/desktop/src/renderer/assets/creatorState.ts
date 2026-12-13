@@ -19,9 +19,9 @@ export const generators = {
   thumbnail: ["local", "chatgpt", "openai"],
   icon: ["local", "chatgpt", "openai"],
   image: ["local", "chatgpt", "openai"],
-  model: ["blender", "meshy"],
-  sound: ["local", "elevenlabs"],
-  music: ["local", "elevenlabs"],
+  model: ["blender"],
+  sound: ["elevenlabs"],
+  music: ["elevenlabs"],
 } as const satisfies Record<AssetKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
 
 type Revision = { previous: AssetRef; source: AssetRevision; name: string };
@@ -62,8 +62,7 @@ export const creatorState = Atom.family((_id: ProjectId) =>
 );
 
 export function canReference(kind: AssetKind, generator: AssetGenerator) {
-  if (kind === "model") return false;
-  if (kind === "sound" || kind === "music") return generator === "local";
+  if (kind === "model" || kind === "sound" || kind === "music") return false;
   return generator === "local" || generator === "chatgpt" || generator === "openai";
 }
 
@@ -102,8 +101,7 @@ export function sessionFor(state: Creation, key = sessionKey(state)): CreationSe
   const { kind, revision } = state;
   const source = revision?.source;
   const choices: readonly AssetGenerator[] = generators[kind];
-  const generator =
-    source && choices.includes(source.generator) ? source.generator : generators[kind][0];
+  const generator = choices.find((choice) => choice === source?.generator) ?? generators[kind][0];
   return (
     state.sessions[key] ?? {
       prompt: source?.prompt ?? "",

@@ -1,16 +1,7 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
-
-import { encodeRgbaPng } from "../Png.ts";
 import { problem } from "../threads/Conversation.ts";
-import { sampleRate, synthesize } from "./AudioSynthesis.ts";
 import type { Input, Output } from "./Generate.ts";
 
-const execute = promisify(execFile);
-const ffmpegVersion = "9.0.1";
+const sampleRate = 44_100;
 const maxBytes = 32 * 1024 * 1024;
 const mime = "audio/mpeg";
 
@@ -23,95 +14,6 @@ function audioKind(input: Input) {
 
 function checkCancelled(signal?: AbortSignal) {
   if (signal?.aborted) throw problem("Audio generation was cancelled.");
-}
-
-async function encodeMp3(pcm: Buffer, signal?: AbortSignal) {
-  const tool = await execute("ffmpeg", ["-version"], {
-    windowsHide: true,
-    timeout: 5000,
-    signal,
-  }).catch(() => undefined);
-  checkCancelled(signal);
-  if (tool?.stdout.split(/[\s-]/)[2] !== ffmpegVersion) {
-    throw problem(`Install FFmpeg ${ffmpegVersion} on PATH to generate local audio.`);
-  }
-
-  try {
-    const cwd = await mkdtemp(join(tmpdir(), "hephaistos-audio-"));
-    try {
-      await writeFile(join(cwd, "samples.pcm"), pcm, { flag: "wx", mode: 0o600, signal });
-      await execute(
-        "ffmpeg",
-        [
-          "-nostdin",
-          "-v",
-          "error",
-          "-xerror",
-          "-n",
-          "-f",
-          "s16le",
-          "-ar",
-          String(sampleRate),
-          "-ac",
-          "1",
-          "-i",
-          "samples.pcm",
-          "-c:a",
-          "libmp3lame",
-          "-b:a",
-          "128k",
-          "-write_xing",
-          "1",
-          "audio.mp3",
-        ],
-        { cwd, windowsHide: true, timeout: 30_000, signal },
-      );
-      return await readFile(join(cwd, "audio.mp3"), { signal });
-    } finally {
-      await rm(cwd, { force: true, recursive: true, maxRetries: 3 });
-    }
-  } catch {
-    checkCancelled(signal);
-    throw problem("FFmpeg could not encode the local audio as MP3.");
-  }
-}
-
-async function waveform(pcm: Buffer) {
-  const width = 256;
-  const height = 64;
-  const frames = pcm.length / 2;
-  const rgba = Buffer.alloc(width * height * 4);
-  for (let x = 0; x < width; x++) {
-    const start = Math.floor((x * frames) / width);
-    const end = Math.floor(((x + 1) * frames) / width);
-    let min = 0;
-    let max = 0;
-    for (let frame = start; frame < end; frame++) {
-      const sample = pcm.readInt16LE(frame * 2);
-      min = Math.min(min, sample);
-      max = Math.max(max, sample);
-    }
-    const center = height / 2;
-    const top = center - Math.round((max * (center - 3)) / 32768);
-    const bottom = center - Math.round((min * (center - 3)) / 32768);
-    for (let y = top; y <= bottom; y++) rgba.writeUInt32BE(0x43b98bff, (y * width + x) * 4);
-  }
-  const png = await encodeRgbaPng(width, height, rgba);
-  return `data:image/png;base64,${png.toString("base64")}`;
-}
-
-export async function localAudio(input: Input, signal?: AbortSignal): Promise<Output> {
-  const kind = audioKind(input);
-  checkCancelled(signal);
-  if (input.reference && input.reference.mime !== mime && input.reference.mime !== "audio/wav") {
-    throw problem("Local audio needs a sound or music reference.");
-  }
-  const { pcm, name } = synthesize(input, kind);
-  const bytes = await encodeMp3(pcm, signal);
-  if (bytes.length > maxBytes || !isMp3(bytes)) throw problem("FFmpeg did not return a valid MP3.");
-  const preview = await waveform(pcm).catch(() => "");
-  checkCancelled(signal);
-  return { bytes, mime, preview, name, model: "local-audio-v1" };
 }
 
 const bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
@@ -177,7 +79,7 @@ export async function elevenLabsAudio(
   if (input.reference) throw problem("ElevenLabs sound and music generation use a text prompt.");
   if (!key)
     throw problem(
-      "Add an ElevenLabs API key in Settings → API keys or override it in Settings → Projects.",
+      "Add an ElevenLabs API key in Settings → Connectors or override it in Settings → Projects.",
     );
 
   const model = kind === "music" ? "music_v1" : "eleven_text_to_sound_v3";

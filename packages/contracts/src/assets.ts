@@ -8,7 +8,6 @@ export const AssetGenerator = Schema.Literals([
   "chatgpt",
   "openai",
   "blender",
-  "meshy",
   "elevenlabs",
 ]);
 export type AssetGenerator = typeof AssetGenerator.Type;
@@ -52,7 +51,7 @@ export const AssetSample = Schema.Struct({
   kind: AssetKind,
   name: AssetName,
   prompt: AssetPrompt,
-  generator: AssetGenerator,
+  generator: Schema.Union([AssetGenerator, Schema.Literal("meshy")]),
   model: Schema.String,
   seed: Schema.Int,
   mime: AssetMime,
