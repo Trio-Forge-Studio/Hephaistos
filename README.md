@@ -29,7 +29,11 @@ vp run dev
 
 Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned game tools on first use.
 
-Ask an agent to start an independent thread, delegate a task to a subagent, or message another thread in the same game. For example, try "Launch a Codex thread to plan the lobby. Delegate a review of the spawn rules to Claude and ask it to send its findings to the lobby thread." Each agent gets a separate worktree. The sidebar shows which threads need approval. Open a subagent and click **Subagent of** to return to its parent.
+In **Agents**, click **New thread** to add a panel. Drag a header onto another panel to swap them, or drop it at an edge to split that panel. Drag a divider to resize. Double-click a header to focus one thread. Press Escape to restore the layout.
+
+Hephaistos saves your layout and unsent messages on this device. After a restart, open **Thread history** to retrieve a hidden draft. Restoring a draft never sends it.
+
+Ask an agent to start an independent thread, delegate a task to a subagent, or message another thread in the same game. For example, try "Launch a Codex thread to plan the lobby. Delegate a review of the spawn rules to Claude and ask it to send its findings to the lobby thread." Each agent gets a separate worktree. Open **Thread history** to find threads that need approval. Open a subagent and click **Subagent of** to return to its parent.
 
 When a subagent finishes, its result automatically starts a new turn in the parent thread. If the parent is busy, the result waits in its queue. **Stop** on the parent prevents outstanding subagents from waking it again.
 

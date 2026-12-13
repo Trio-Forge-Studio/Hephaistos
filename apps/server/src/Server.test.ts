@@ -485,7 +485,7 @@ it.live(
           );
         const [done] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
         assert.deepEqual(done, {
-          threads: {},
+          threads: Object.fromEntries(pair.map((thread) => [thread.id, "done"])),
           projects: { [project.id]: { working: 0, done: 2, waiting: 0 } },
         });
         const { snapshot } = yield* Diagnostics;

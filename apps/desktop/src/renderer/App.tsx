@@ -13,7 +13,6 @@ import {
   Settings,
   ChevronDown,
   FolderClosed,
-  PanelLeft,
   Plus,
   X,
   LoaderCircle,
@@ -34,7 +33,6 @@ import {
 } from "react";
 
 import { Anvil } from "./Anvil.tsx";
-import { projectView } from "./drafts.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { createProjectAtom, projectsAtom, threadActivityAtom, updateAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
@@ -132,7 +130,6 @@ function ProjectShell({
   const create = useAtomSet(createProjectAtom, { mode: "promiseExit" });
   const newProject = creation?.status === "preparing" ? undefined : () => setDialog("new");
   const autoOpen = useRef(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
   const deferredDialog = useDeferredValue(dialog);
   const picker = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLElement>(null);
@@ -141,8 +138,6 @@ function ProjectShell({
   const initialTabs = useRef(tabs);
   const byId = new Map(projects.map((game) => [game.id, game]));
   const current = tabs.active ? byId.get(tabs.active) : undefined;
-  const view = useAtomValue(projectView(current?.id));
-  const hasSidebar = !!current && view === "agents";
   const hasCurrent = Boolean(current);
   const dismiss = () => setDialog(undefined);
   const open = (id: ProjectId) => {
@@ -245,20 +240,9 @@ function ProjectShell({
   return (
     <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
       <header className="titlebar">
-        <div className="brand" data-sidebar={hasSidebar && sidebarOpen}>
+        <div className="brand">
           <Anvil dev={import.meta.env.DEV} size={20} />
           <span>Hephaistos</span>
-          {hasSidebar && (
-            <button
-              className="icon ml-auto"
-              title="Toggle sidebar"
-              aria-label="Toggle sidebar"
-              aria-expanded={sidebarOpen}
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-            >
-              <PanelLeft size={16} />
-            </button>
-          )}
         </div>
         <button
           ref={picker}
@@ -364,30 +348,26 @@ function ProjectShell({
               <RefreshCw size={15} /> Restart to update
             </button>
           )}
-          {(!hasSidebar || !sidebarOpen) && (
-            <>
-              <button
-                className="icon"
-                aria-label="Usage"
-                title="Usage (Ctrl+Shift+U)"
-                aria-keyshortcuts="Control+Shift+U"
-                aria-haspopup="dialog"
-                onClick={() => setDialog("usage")}
-              >
-                <ChartNoAxesColumn size={17} />
-              </button>
-              <button
-                className="icon"
-                aria-label="Settings"
-                title="Settings (Ctrl+,)"
-                aria-keyshortcuts="Control+,"
-                aria-haspopup="dialog"
-                onClick={() => setDialog("settings")}
-              >
-                <Settings size={16} />
-              </button>
-            </>
-          )}
+          <button
+            className="icon"
+            aria-label="Usage"
+            title="Usage (Ctrl+Shift+U)"
+            aria-keyshortcuts="Control+Shift+U"
+            aria-haspopup="dialog"
+            onClick={() => setDialog("usage")}
+          >
+            <ChartNoAxesColumn size={17} />
+          </button>
+          <button
+            className="icon"
+            aria-label="Settings"
+            title="Settings (Ctrl+,)"
+            aria-keyshortcuts="Control+,"
+            aria-haspopup="dialog"
+            onClick={() => setDialog("settings")}
+          >
+            <Settings size={16} />
+          </button>
         </div>
       </header>
       {creation && (
@@ -438,9 +418,6 @@ function ProjectShell({
             <WorkspaceSlot
               key={current.id}
               project={current}
-              sidebarOpen={sidebarOpen}
-              onUsage={() => setDialog("usage")}
-              onSettings={() => setDialog("settings")}
               onProjects={() => setDialog({ projectSettings: current.id })}
             />
           </Tabs.Panel>

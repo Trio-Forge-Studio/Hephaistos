@@ -43,7 +43,7 @@ export function ProjectArtwork({
   if (!AsyncResult.isSuccess(result) || result.value.hidden || result.value.kind === "none")
     return null;
   return (
-    <div className="sidebar-art flex min-h-0 flex-1 items-end overflow-hidden">
+    <div className="history-art flex min-h-0 items-end overflow-hidden">
       <button
         className="group relative flex max-h-full w-full justify-center -outline-offset-2"
         aria-label="Edit project artwork"
@@ -72,7 +72,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
   if (AsyncResult.isFailure(result))
     return (
       <p className="pref-line text-danger" role="alert">
-        Could not load sidebar artwork.
+        Could not load thread history artwork.
         <button className="secondary" onClick={refresh}>
           Retry
         </button>
@@ -85,7 +85,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
   if (kind === "none" && !choosing)
     return (
       <div className="pref-line mt-3 rounded-xl border border-line bg-panel/40">
-        <strong>Sidebar artwork</strong>
+        <strong>Thread history artwork</strong>
         <button className="secondary" onClick={() => setChoosing(true)}>
           Choose artwork
         </button>
@@ -112,7 +112,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
             })
           : choice;
       const saved = await update(artwork);
-      if (Exit.isFailure(saved)) setError("Could not save sidebar artwork. Try again.");
+      if (Exit.isFailure(saved)) setError("Could not save thread history artwork. Try again.");
       else {
         if (artwork.kind === "none") setChoosing(false);
         refresh();
@@ -125,9 +125,9 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
   };
 
   return (
-    <section aria-label="Sidebar artwork">
+    <section aria-label="Thread history artwork">
       <div className="mx-4 mt-7 mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-base">Sidebar artwork</h3>
+        <h3 className="text-base">Thread history artwork</h3>
         <button className="secondary" disabled={busy} onClick={() => file.current?.click()}>
           <Upload size={15} /> Import image
         </button>
@@ -135,7 +135,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
           hidden
           ref={file}
           type="file"
-          aria-label="Import sidebar artwork"
+          aria-label="Import thread history artwork"
           accept={imageTypes.join(",")}
           onChange={(event) => {
             const picked = event.target.files?.[0];
@@ -174,9 +174,9 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
       )}
       {kind !== "none" && (
         <div className="pref-line mt-3 rounded-xl border border-line bg-panel/40">
-          <strong>Show sidebar artwork</strong>
+          <strong>Show thread history artwork</strong>
           <Toggle
-            label="Show sidebar artwork"
+            label="Show thread history artwork"
             checked={!hidden}
             disabled={busy}
             set={(visible) => void save({ ...result.value, hidden: !visible })}

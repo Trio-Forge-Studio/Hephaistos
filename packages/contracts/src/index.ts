@@ -224,7 +224,7 @@ export const Conversation = Schema.Struct({
 });
 export type Conversation = typeof Conversation.Type;
 export const ThreadActivity = Schema.Struct({
-  threads: Schema.Record(ThreadId, Schema.Literals(["working", "waiting"])),
+  threads: Schema.Record(ThreadId, Schema.Literals(["working", "waiting", "done"])),
   projects: Schema.Record(
     ProjectId,
     Schema.Struct({ working: Schema.Int, done: Schema.Int, waiting: Schema.Int }),

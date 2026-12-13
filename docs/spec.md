@@ -69,6 +69,14 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 ### Desktop workspace
 
+The **Agents** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
+
+Drag a header to swap panels or dock one at an edge. Drag a divider to resize the panels, or use the arrow keys while the divider has focus. Double-click a divider to balance the split. Double-click a header to focus a thread and use the tabs to switch threads. Escape restores the mosaic.
+
+**Panel actions** lets you split right, split below or hide a panel. Hiding a panel leaves the agent running. **Thread history** lists saved threads and hidden drafts and opens **Project memory**.
+
+The local Electron profile stores panel positions, divider proportions, the active panel, focus mode, composer settings and unsent text. Reopening the app restores hidden drafts and unsent replies without sending them. Clearing a composer or successfully sending its message removes the saved text. Drafts use the profile's local storage and have no separate encryption.
+
 The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
 Each project tab counts agents that are running, waiting for permission, or done. Each thread counts once, including subagents. A successful turn counts as done until the next turn starts or the server restarts. Failed and stopped turns leave the counts.
@@ -91,7 +99,7 @@ The server owns product operations. UI requests and agent tools use the same ser
 
 **Settings > Appearance** follows the system light or dark mode by default. The Default theme uses Hephaistos orange for controls in both modes, with a white transcript in light mode and a black workspace in dark mode. Indigo uses violet accents and Paper uses rose accents. Select a theme card for both modes or a single swatch for one mode. Create or duplicate a theme to change its colors. Import and export use JSON containing the name and both palettes. The desktop stores appearance preferences and custom themes on this device.
 
-Scroll down in **Appearance** to **Interface** for contrast, glass opacity, chat width, sidebar row spacing and branch visibility. Glass opacity defaults to 40% in both modes. Messages scroll behind the frosted composer, with room for the latest reply above it. Menus use a slightly stronger tint for readability. Set opacity to 100% or enable reduced transparency in the operating system for solid surfaces.
+Scroll down in **Appearance** to **Interface** for contrast, glass opacity, chat width, thread history row spacing and branch visibility. Glass opacity defaults to 40% in both modes. Messages scroll behind the frosted composer, with room for the latest reply above it. Menus use a slightly stronger tint for readability. Set opacity to 100% or enable reduced transparency in the operating system for solid surfaces.
 
 **Typography** controls the interface and monospace fonts, sizes and code wrapping. The default 16 px interface base gives messages and prompts 14 px text and the Comfortable chat column a maximum width of 736 px. Code defaults to 13 px. Each section has its own live preview and reset button.
 
@@ -112,7 +120,7 @@ A project is one game. It has:
 
 Open **Settings > Projects** to change a project's display name or icon. Renaming a project leaves its folder and thread worktrees in place. In **Choose icon**, search the Lucide catalog and select a preset color or use the last swatch for a custom color. You can also choose an emoji from the grid or paste one. **Save icon** applies the preview. **Choose file** imports a logo and saves a copy with the project record. **Reset** restores the folder icon.
 
-New projects have no sidebar artwork. In **Settings > Projects**, click **Choose artwork** to pick Sky castle, Alpine lake, or a PNG, JPEG, or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. Turn off **Show sidebar artwork** to hide the image without losing the selection. Choose **None** to clear the selection.
+New projects have no thread history artwork. In **Settings > Projects**, click **Choose artwork** to pick Sky castle, Alpine lake, or a PNG, JPEG, or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. Turn off **Show thread history artwork** to hide the image without losing the selection. Choose **None** to clear the selection.
 
 Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows an effort picker beside the model. **Auto** lets the provider choose the effort. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
 
@@ -179,7 +187,7 @@ Each project has a memory that both agents read and write. It uses the same shap
 
 - **Storage.** The files live in the hub's data folder for the project, not in the game repository, so private notes never reach a public repo.
 - **Reading.** Each turn receives the most recent 8,000 characters of index entries, newest first. The index contains titles, kinds and IDs. Agents request individual notes with `memory_read` and search titles and content with `memory_search`. The pinned Codex CLI registers tools at session creation. Codex sessions started before Wave 2 receive the index but need a new thread for the new tools.
-- **Writing.** The server takes the project from the active thread credential. An agent requests approval for `memory_write`, and the thread records a successful update. In Project memory, the user can search, add, edit and delete facts. The sidebar dialog shows the latest author and time. Updates and deletes require the current revision so concurrent writers cannot silently replace each other's changes. Each fact lives in a Markdown file under `projects/<project-id>/memory` in the app data folder. The server regenerates `MEMORY.md` from the facts.
+- **Writing.** The server takes the project from the active thread credential. An agent requests approval for `memory_write`, and the thread records a successful update. In Project memory, the user can search, add, edit and delete facts. The Project memory dialog shows the latest author and time. Updates and deletes require the current revision so concurrent writers cannot silently replace each other's changes. Each fact lives in a Markdown file under `projects/<project-id>/memory` in the app data folder. The server regenerates `MEMORY.md` from the facts.
 - **Kinds.** Decisions about the game, conventions, lessons from failed checks, and pointers to external resources.
 
 ### Tool gateway
@@ -366,7 +374,7 @@ After M3, Hephaistos catches up with the rest of Vibestarter, in this order:
 2. **Assets (M5).** An asset library per project with revisions and provenance, image and icon generation, sound and music, 3D through Blender and remote generation, an Accept before anything uploads, and a game map.
 3. **Go live (M6).** The game page (title, description, thumbnails, icon), thumbnail generation, a release history with rollback, server restarts, a maintenance fix, scheduled releases, and several places per game.
 4. **After launch (M7).** Analytics with an event plan, and community tools such as a Discord setup and a wiki.
-5. **Comfort.** Voice dictation, a pane grid with tabs per project, notifications for questions only, and a docs tool for agents.
+5. **Comfort.** Voice dictation, notifications for questions only, and a docs tool for agents.
 
 ## Roadmap
 
