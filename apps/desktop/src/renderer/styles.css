@@ -302,9 +302,12 @@
     overscroll-behavior-x: contain;
   }
   .project-tab {
-    @apply flex h-7 w-full min-w-0 items-center gap-2 rounded-md pr-9 pl-2.5 text-[0.8125rem] font-medium text-chrome-ink/75 outline-offset-[-3px] group-hover:bg-raised group-hover:text-raised-ink;
+    @apply relative flex h-7 w-full min-w-0 items-center gap-2 rounded-md text-[0.8125rem] font-medium text-chrome-ink/75 outline-offset-[-3px] group-hover:bg-raised group-hover:text-raised-ink;
+    &:not([data-active]) {
+      @apply w-7 justify-center px-0;
+    }
     &[data-active] {
-      @apply bg-raised text-raised-ink inset-ring inset-ring-edge/50;
+      @apply bg-raised pr-9 pl-2.5 text-raised-ink inset-ring inset-ring-edge/50;
     }
   }
   .surface-glass,
