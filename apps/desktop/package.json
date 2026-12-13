@@ -14,6 +14,9 @@
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
+    "@codemirror/commands": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
     "@effect/atom-react": "catalog:",
     "@effect/platform-node": "catalog:",
     "@fontsource-variable/inter": "catalog:",

@@ -106,6 +106,47 @@
     }
   }
 
+  .file-chip {
+    display: inline-block;
+    max-width: 100%;
+    padding: 1px 5px 1px 4px;
+    border-radius: 5px;
+    font-weight: 500;
+    line-height: 1.28;
+    word-break: break-all;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
+
+    & .file-icon {
+      display: inline;
+      width: 15px;
+      height: 15px;
+      margin-right: 4px;
+      vertical-align: -3px;
+      color: var(--file-color, color-mix(in srgb, currentColor 70%, transparent));
+    }
+    &[data-file-type="typescript"],
+    &[data-file-type="markdown"] {
+      --file-color: light-dark(#1766bd, #70b5ff);
+    }
+    &[data-file-type="react"],
+    &[data-file-type="css"] {
+      --file-color: light-dark(#067c92, #5ed8eb);
+    }
+    &[data-file-type="javascript"],
+    &[data-file-type="json"],
+    &[data-file-type="yml"] {
+      --file-color: light-dark(#976000, #efbf63);
+    }
+    &[data-file-type="npm"],
+    &[data-file-type="html"] {
+      --file-color: light-dark(#c13f2e, #ff8977);
+    }
+    &[data-file-type="image"],
+    &[data-file-type="svg"] {
+      --file-color: light-dark(#8050b7, #c59aff);
+    }
+  }
   .reply-markdown {
     @apply leading-relaxed wrap-anywhere;
     & .reply-diagram {

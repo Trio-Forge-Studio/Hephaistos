@@ -26,7 +26,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type RefObject, useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 
 import {
   changesAtom,
@@ -84,7 +84,7 @@ import {
 } from "lucide-react";
 import { Modal } from "./Dialogs.tsx";
 import { Diff } from "./Diff.tsx";
-import { DraftFiles } from "./FileChip.tsx";
+import { PromptEditor } from "./PromptEditor.tsx";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
@@ -120,8 +120,8 @@ export function Workspace({
     setView("agents");
     setPanels((state) => state && openPanel(state, id, axis));
     window.requestAnimationFrame(() => {
-      const field = workspace.current?.querySelector<HTMLTextAreaElement>(
-        '.mosaic-panel[data-active="true"] textarea[name="prompt"]',
+      const field = workspace.current?.querySelector<HTMLElement>(
+        '.mosaic-panel[data-active="true"] .thread-composer [role="textbox"]',
       );
       field?.focus();
     });
@@ -373,7 +373,6 @@ function NewThread({
   readonly id: DraftId;
   readonly controls: PanelControls;
 }) {
-  const promptRef = useRef<HTMLTextAreaElement>(null);
   const [setup = { provider: "claude" }, setSetup] = useAtom(draftSetup(id));
   const [request, start] = useAtom(startThreadAtom(id));
   const prefs = usePreferences();
@@ -403,7 +402,6 @@ function NewThread({
           <div className="space-y-3">
             <Composer
               draftKey={id}
-              promptRef={promptRef}
               provider={provider}
               defaults={provider === choice?.provider ? choice : undefined}
               settings={provider === setup.provider ? (setup.settings ?? {}) : {}}
@@ -514,99 +512,6 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
   );
 }
 
-const dismissedSuggestion = Atom.family((_id: DraftKey) =>
-  Atom.make<string | undefined>(undefined),
-);
-
-function Prompt({
-  name,
-  draftKey,
-  pending,
-  promptRef,
-  suggestion,
-}: {
-  suggestion: Conversation["suggestion"];
-  name: string;
-  readonly draftKey: DraftKey;
-  readonly pending: boolean;
-  readonly promptRef: RefObject<HTMLTextAreaElement | null> | undefined;
-}) {
-  const [draft, setDraft] = useAtom(draftMessage(draftKey));
-  const [dismissed, dismiss] = useAtom(dismissedSuggestion(draftKey));
-  const hint = !draft && suggestion?.turnId !== dismissed ? suggestion : undefined;
-  const chatRef = useRef<HTMLTextAreaElement>(null);
-  const fieldRef = promptRef ?? chatRef;
-  const accept = () => {
-    if (!hint || fieldRef.current?.value) return;
-    setDraft((current) => current || hint.text);
-    fieldRef.current?.focus({ preventScroll: true });
-  };
-  useLayoutEffect(() => {
-    const field = fieldRef.current;
-    if (
-      !field ||
-      !field.closest('.mosaic-panel[data-active="true"]') ||
-      (!promptRef && document.activeElement !== document.body)
-    )
-      return;
-    field.focus({ preventScroll: true });
-    field.setSelectionRange(field.value.length, field.value.length);
-  }, [fieldRef, promptRef]);
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-y-1">
-      <textarea
-        className="min-w-0"
-        ref={fieldRef}
-        rows={1}
-        name="prompt"
-        aria-label={"Message " + name}
-        value={draft ?? ""}
-        readOnly={pending}
-        onChange={(event) => setDraft(event.target.value || undefined)}
-        onKeyDown={(event) => {
-          if (
-            hint &&
-            !event.currentTarget.value &&
-            !event.nativeEvent.isComposing &&
-            !event.shiftKey &&
-            !event.altKey &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            (event.key === "Tab" || event.key === "Escape")
-          ) {
-            event.preventDefault();
-            event.stopPropagation();
-            if (event.key === "Tab") accept();
-            else dismiss(hint.turnId);
-            return;
-          }
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
-        aria-description={hint && "Tab to insert the suggested prompt. Escape to dismiss."}
-        placeholder={
-          hint?.text ?? (promptRef ? "Describe what to build or change…" : "Message " + name + "…")
-        }
-      />
-      {hint && (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label="Use suggested prompt"
-          className="text-muted hover:text-ink"
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={accept}
-        >
-          <kbd>Tab</kbd>
-        </button>
-      )}
-      <DraftFiles text={draft ?? ""} />
-    </div>
-  );
-}
-
 function Composer({
   draftKey,
   provider,
@@ -620,7 +525,6 @@ function Composer({
   onProviderChange,
   onSend,
   onStop,
-  promptRef,
 }: {
   onProviderChange?: ((provider: Provider, settings: TurnOptions) => void) | undefined;
   draftKey: DraftKey;
@@ -634,7 +538,6 @@ function Composer({
   delegated?: boolean;
   onSend: (input: TurnInput) => void;
   onStop?: (() => void) | undefined;
-  promptRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   const prefs = usePreferences();
   const names = useProviderNames();
@@ -683,12 +586,11 @@ function Composer({
         </p>
       )}
       <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2">
-        <Prompt
+        <PromptEditor
           suggestion={idle && suggest ? suggestion : undefined}
           draftKey={draftKey}
           name={name}
           pending={pending}
-          promptRef={promptRef}
         />
         <div className="composer-controls flex items-center gap-1">
           {pref.enabled ? (

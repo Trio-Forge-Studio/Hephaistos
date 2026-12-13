@@ -224,30 +224,29 @@
 .thread-composer {
   border-radius: 19px;
   padding: 14px 10px 10px;
-  &:has(textarea:focus) {
+  &:has(.cm-focused) {
     border-color: color-mix(in srgb, var(--color-ember) 60%, var(--color-edge));
     outline: 3px solid color-mix(in srgb, var(--color-ember) 12%, transparent);
   }
-  & textarea {
-    display: block;
-    width: 100%;
-    min-height: 47px;
-    max-height: 20vh;
-    field-sizing: content;
-    resize: none;
-    padding: 0 6px;
-    color: inherit;
+  & .cm-editor {
     font-size: 0.875rem;
-    border: 0;
     outline: none;
-    background: transparent;
-    line-height: 1.45;
-    &:has(+ .draft-files) {
-      min-height: 1lh;
-    }
-    &::placeholder {
-      color: var(--color-panel-muted);
-    }
+  }
+  & .cm-scroller {
+    max-height: 20vh;
+    font-family: inherit;
+    line-height: 1.6;
+  }
+  & .cm-editor .cm-content {
+    min-height: 47px;
+    padding: 0;
+    caret-color: currentColor;
+  }
+  & .cm-line {
+    padding: 0 6px;
+  }
+  & .cm-placeholder {
+    color: var(--color-panel-muted);
   }
 }
 
@@ -433,9 +432,11 @@
     border-radius: 14px;
     gap: 4px;
   }
-  .thread-composer textarea {
-    min-height: 32px;
+  .thread-composer .cm-scroller {
     max-height: min(96px, 23cqh);
+  }
+  .thread-composer .cm-editor .cm-content {
+    min-height: 32px;
   }
   .thread-send {
     width: 28px;
@@ -480,7 +481,7 @@
   .thread-permission button {
     height: 26px;
   }
-  .thread-composer textarea {
+  .thread-composer .cm-editor .cm-content {
     min-height: 24px;
   }
 }

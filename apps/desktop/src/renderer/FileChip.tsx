@@ -8,22 +8,23 @@ export function FileIconSprite() {
   return <div hidden dangerouslySetInnerHTML={sprite} />;
 }
 
-function fileIcon(path: string) {
+export function fileIcon(path: string) {
   return icons.resolveIcon("file-tree-icon-file", path.replaceAll("\\", "/"));
 }
 
 export function FileChip({ children }: { children: string }) {
+  const icon = fileIcon(children);
   return (
-    <code className="inline-block max-w-full shrink-0 rounded bg-current/10 px-1 align-baseline wrap-anywhere">
-      <svg aria-hidden="true" className="mr-1 inline size-[1.1em] align-[-0.2em]">
-        <use href={"#" + fileIcon(children).name} />
+    <span className="file-chip" data-file-type={icon.token}>
+      <svg aria-hidden="true" className="file-icon">
+        <use href={"#" + icon.name} />
       </svg>
       {children}
-    </code>
+    </span>
   );
 }
 
-function fileMatches(text: string) {
+export function fileMatches(text: string) {
   const paths =
     /(?<=^|[\s(`'"[])(?:[a-z]:)?[\p{L}\p{N}_.\\/-]*\.[\w-]+(?=$|[\s)`'"\],;:!?]|\.(?=\s|$))/giu;
   return Array.from(text.matchAll(paths)).filter(
@@ -49,16 +50,4 @@ export function MessageText({ text }: { text: string }) {
     start = match.index + match[0].length;
   }
   return [...parts, text.slice(start)];
-}
-
-export function DraftFiles({ text }: { text: string }) {
-  const files = new Set(fileMatches(text).map(([path]) => path));
-  if (!files.size) return null;
-  return (
-    <div className="draft-files col-span-full flex min-w-0 gap-1.5 overflow-x-auto px-1.5 text-panel-ink">
-      {Array.from(files, (path) => (
-        <FileChip key={path}>{path}</FileChip>
-      ))}
-    </div>
-  );
 }
