@@ -1,6 +1,8 @@
+import { blenderScript } from "./BlenderScript.ts";
+
 export const blenderVersion = "5.3.0";
 
-export const blenderProp = String.raw`
+const setup = String.raw`
 import math
 import os
 import random
@@ -32,6 +34,26 @@ def material(name, hex_color, metallic=0.0):
     return mat
 
 
+def finish(name, mat):
+    obj = bpy.context.object
+    obj.name = name
+    obj.data.materials.append(mat)
+    return obj
+
+
+def box(name, pos, size, mat, bevel=0.035):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=pos)
+    obj = finish(name, mat)
+    obj.scale = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    edge = obj.modifiers.new("Chamfer", "BEVEL")
+    edge.width = bevel
+    edge.segments = 1
+    return obj
+
+
+`;
+const presets = String.raw`
 palette = {
     "amber": ("dc984d", "a76135", "facb70"),
     "green": ("4d9870", "29644d", "a6ca71"),
@@ -57,24 +79,6 @@ wood = material("Dark wood", "674638")
 steel = material("Forged metal", "44586a", 0.42)
 brass = material("Hardware", "cfab68", 0.48)
 ivory = material("Ivory", "efd1a5")
-
-
-def finish(name, mat):
-    obj = bpy.context.object
-    obj.name = name
-    obj.data.materials.append(mat)
-    return obj
-
-
-def box(name, pos, size, mat, bevel=0.035):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=pos)
-    obj = finish(name, mat)
-    obj.scale = size
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    edge = obj.modifiers.new("Chamfer", "BEVEL")
-    edge.width = bevel
-    edge.segments = 1
-    return obj
 
 
 def cone(name, pos, bottom, top, depth, sides, mat):
@@ -208,7 +212,35 @@ def rock():
 {"crate": crate, "barrel": barrel, "pine": pine, "mushroom": mushroom,
  "crystal": crystal, "rock": rock}[preset]()
 
-meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+`;
+
+const validate = String.raw`
+def validate():
+    meshes = list(bpy.context.scene.objects)
+    if not meshes or any(obj.type != "MESH" or obj.parent or not obj.visible_get() or obj.hide_render for obj in meshes):
+        raise ValueError("Create at least one visible mesh and only unparented mesh objects.")
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.convert(target="MESH")
+    meshes = list(bpy.context.scene.objects)
+    for obj in meshes:
+        triangles = len(obj.data.loop_triangles)
+        if not 0 < triangles <= 20000:
+            raise ValueError(f"{obj.name} has {triangles} triangles. Each mesh needs 1 to 20000.")
+    return meshes
+
+
+try:
+    if not preset:
+        build_script()
+    meshes = validate()
+except Exception as error:
+    with open(os.path.join(output, "error.txt"), "w", encoding="utf-8") as file:
+        file.write(f"{type(error).__name__}: {error}"[:1500])
+    os._exit(79)
+`;
+
+const render = String.raw`
 bpy.context.view_layer.update()
 bounds = [obj.matrix_world @ vertex.co for obj in meshes for vertex in obj.data.vertices]
 bottom = min(corner.z for corner in bounds)
@@ -261,3 +293,7 @@ scene.render.image_settings.color_mode = "RGB"
 scene.render.filepath = os.path.join(output, "preview.png")
 bpy.ops.render.render(write_still=True)
 `;
+
+export function blenderProp(script: boolean) {
+  return setup + (script ? blenderScript : presets) + validate + render;
+}

@@ -37,7 +37,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
     switch (method) {
       case "blender": {
         const { prompt, seed } = blenderInput(args[0]);
-        const output = await blenderModel({ kind: "model", prompt, seed });
+        const output = await blenderModel({ type: "preset", prompt, seed });
         return { ...output, bytes: output.bytes.toString("base64") };
       }
       case "plugin":
