@@ -186,16 +186,18 @@ export function ProjectAssets({
               onDismissNotice={() => setCatalog((state) => ({ ...state, notice: "" }))}
             />
           ))}
-        <div className="m5-creator-host" style={{ display: creating ? undefined : "none" }}>
-          <Creator
-            key={project.id}
-            project={project}
-            api={api}
-            active={creating}
-            start={start}
-            onCatalog={showCatalog}
-          />
-        </div>
+        {catalog.nonce > 0 && (
+          <div className="m5-creator-host" style={{ display: creating ? undefined : "none" }}>
+            <Creator
+              key={project.id}
+              project={project}
+              api={api}
+              active={creating}
+              start={start}
+              onCatalog={showCatalog}
+            />
+          </div>
+        )}
       </Tabs.Panel>
     </Tabs.Root>
   );
