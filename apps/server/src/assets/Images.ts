@@ -127,7 +127,7 @@ export async function openAIImage(
   checkCancelled(signal);
   if (!key)
     throw problem(
-      "Add an OpenAI API key in Settings → API keys or override it in Settings → Projects.",
+      "Add an OpenAI API key in Settings → Connectors or override it in Settings → Projects.",
     );
   const width = kind === "thumbnail" ? 1536 : 1024;
   const height = kind === "thumbnail" ? 864 : 1024;

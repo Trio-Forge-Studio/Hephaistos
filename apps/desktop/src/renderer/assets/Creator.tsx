@@ -899,7 +899,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                   ? "Checking API keys…"
                   : !keys.ok
                     ? "Could not read the API key settings."
-                    : "Add a key in Settings → API keys or set an override in Settings → Projects."}
+                    : "Add a key in Settings → Connectors or set an override in Settings → Projects."}
               </p>
             ) : (
               online(session.generator) && (

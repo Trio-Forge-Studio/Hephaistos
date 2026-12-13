@@ -56,7 +56,7 @@ const sections = [
   ["Appearance", Palette],
   ["Environment", Terminal],
   ["Providers", Boxes],
-  ["API keys", KeyRound],
+  ["Connectors", KeyRound],
   ["Projects", FolderClosed],
   ["Studio Plugin", Plug],
   ["About", Info],
@@ -144,7 +144,7 @@ export function Preferences({
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
                     <ProjectPreferences projects={projects} active={active} />
-                  ) : page === "API keys" ? (
+                  ) : page === "Connectors" ? (
                     <ApiKeys />
                   ) : page === "Environment" ? (
                     <EnvironmentSettings creating={creating} />

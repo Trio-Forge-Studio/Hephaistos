@@ -73,7 +73,7 @@ it.each([
       provider,
     });
     reply(0, { ok: true, apiKey: null });
-    await expect(missing).rejects.toThrow("Settings → API keys");
+    await expect(missing).rejects.toThrow("Settings → Connectors");
     expect(fetch).not.toHaveBeenCalled();
     const rejected = run();
     reply(1, { ok: true, apiKey: "saved-key" });

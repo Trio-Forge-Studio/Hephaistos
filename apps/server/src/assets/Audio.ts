@@ -79,7 +79,7 @@ export async function elevenLabsAudio(
   if (input.reference) throw problem("ElevenLabs sound and music generation use a text prompt.");
   if (!key)
     throw problem(
-      "Add an ElevenLabs API key in Settings → API keys or override it in Settings → Projects.",
+      "Add an ElevenLabs API key in Settings → Connectors or override it in Settings → Projects.",
     );
 
   const model = kind === "music" ? "music_v1" : "eleven_text_to_sound_v3";

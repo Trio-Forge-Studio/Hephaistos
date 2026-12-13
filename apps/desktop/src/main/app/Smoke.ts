@@ -442,7 +442,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     await waitFor(() => keyStatus() === expected && !buttonWithText("Save key"));
   };
   if (windows) {
-    buttonWithText("API keys").click();
+    buttonWithText("Connectors").click();
     await waitFor(() => keyStatus() === (${reopen} ? "Default saved" : "No key"));
     await checkConnect("default");
     if (!${reopen}) await setKey("Add key", "Default saved");

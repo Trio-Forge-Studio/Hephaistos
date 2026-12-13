@@ -241,7 +241,7 @@ it("reports missing credentials and discards private provider errors", async () 
   vi.stubGlobal("fetch", fetchMock);
   const input = { kind: "image", prompt, seed } as const;
   await expect(openAIImage("", input)).rejects.toMatchObject({
-    reason: "Add an OpenAI API key in Settings → API keys or override it in Settings → Projects.",
+    reason: "Add an OpenAI API key in Settings → Connectors or override it in Settings → Projects.",
   });
   expect(fetchMock).not.toHaveBeenCalled();
   fetchMock.mockResolvedValue(
