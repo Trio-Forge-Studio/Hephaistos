@@ -294,13 +294,14 @@ function downsample(source: Raster, width: number, height: number): Raster {
 }
 
 export function imagePreview(source: Raster) {
+  const prefix = "data:image/png;base64,";
   const maxEdge = Math.max(source.width, source.height);
   for (let edge = 256; ; edge = Math.floor(edge * 0.75)) {
     const scale = Math.min(1, edge / maxEdge);
     const width = Math.max(1, Math.round(source.width * scale));
     const height = Math.max(1, Math.round(source.height * scale));
     const preview = encodePng(downsample(source, width, height));
-    const url = "data:image/png;base64," + preview.toString("base64");
-    if (url.length <= 80 * 1024) return url;
+    const urlLength = prefix.length + 4 * Math.ceil(preview.length / 3);
+    if (urlLength <= 80 * 1024) return prefix + preview.toString("base64");
   }
 }
