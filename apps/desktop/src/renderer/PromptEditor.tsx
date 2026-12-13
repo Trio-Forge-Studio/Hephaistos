@@ -214,7 +214,7 @@ export function PromptEditor({
     if (view && view.state.doc.toString() !== draft) view.setState(initialState());
   }, [draft]);
   return (
-    <div className="flex min-w-0 items-start">
+    <div data-prompt-editor className="flex min-w-0 items-start">
       <input type="hidden" name="prompt" value={draft} />
       <div className="min-w-0 flex-1" ref={host} />
       {hint && (

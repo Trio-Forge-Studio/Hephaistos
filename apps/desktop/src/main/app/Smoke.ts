@@ -843,7 +843,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     if (order !== "Threads / Map / Assets / My Game") throw new Error("Unexpected project tabs: " + order);
     const openProjectView = async (label) => {
       if (parent) return projectView(label).click();
-      const search = await openPalette({ metaKey: true });
+      const search = await openPalette({ ctrlKey: true });
       fill(search, label.toLowerCase());
       await afterPaint();
       search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
