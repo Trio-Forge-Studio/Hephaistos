@@ -229,10 +229,12 @@ function meshyDownloadUrl(value: unknown, extension: string) {
   return url;
 }
 
-export async function meshyModel(input: Input, signal?: AbortSignal): Promise<Output> {
+export async function meshyModel(key: string, input: Input, signal?: AbortSignal): Promise<Output> {
   checkModelInput(input, "Meshy", signal);
-  const key = process.env.MESHY_API_KEY?.trim();
-  if (!key) throw problem("Set MESHY_API_KEY to generate models with Meshy.");
+  if (!key)
+    throw problem(
+      "Add a Meshy API key in Settings → API keys or override it in Settings → Projects.",
+    );
   if (!input.prompt.trim() || Array.from(input.prompt).length > 800) {
     throw problem("Meshy needs a model prompt of 1–800 characters.");
   }

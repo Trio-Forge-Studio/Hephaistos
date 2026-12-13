@@ -26,7 +26,7 @@ import type { uploadRobloxAsset } from "./RobloxAssets.ts";
 type Providers = {
   generate: (
     generator: AssetRequest["generator"],
-    input: Input,
+    input: Input & { projectId: ProjectId },
     signal: AbortSignal,
   ) => Promise<Output>;
   upload: typeof uploadRobloxAsset;
@@ -167,7 +167,7 @@ function open(
             const seed = randomInt(1, 2 ** 31);
             const output = await providers.generate(
               generator,
-              { kind, prompt, seed, ...input },
+              { projectId, kind, prompt, seed, ...input },
               signal,
             );
             const { bytes: data, model, mime, preview, name } = output;

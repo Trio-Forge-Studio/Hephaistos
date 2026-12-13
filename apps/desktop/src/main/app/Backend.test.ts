@@ -13,8 +13,16 @@ import { vi } from "vitest";
 
 import * as AppPaths from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
+import { settings } from "./GenerationKeys.ts";
 
 vi.mock("node:child_process", { spy: true });
+vi.mock("electron", () => ({
+  safeStorage: {
+    isAsyncEncryptionAvailable: async () => true,
+    encryptStringAsync: async (value: string) => Buffer.from(value),
+    decryptStringAsync: async (bytes: Buffer) => ({ result: bytes.toString() }),
+  },
+}));
 
 const fixture = Effect.fnUntraced(function* (script: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -161,6 +169,43 @@ it.live("publication approvals correlate replies and release their child listene
         assert.deepStrictEqual(listeners(), baseline);
       }),
     ).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("routes generation keys over private IPC to the requesting child only", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make(randomUUID());
+    const { layer, home } = yield* fixture(`
+      const {randomUUID}=require("node:crypto");
+      process.on("message", message => {
+        if (message.type !== "publish") return;
+        const nonce = randomUUID();
+        process.once("message", reply => {
+          const ok = reply.type === "generation-key-result" && reply.nonce === nonce &&
+            reply.result.ok && reply.result.apiKey === "project-fixture" &&
+            !Object.values(process.env).includes(reply.result.apiKey);
+          process.send({type:"result",nonce:message.nonce,result:{ok:true,version:ok ? 1 : 0}});
+        });
+        process.send({type:"generation-key",nonce,projectId:message.input.projectId,provider:"openai"});
+      });
+      process.send({port:1,token:"a".repeat(64)});
+    `);
+    yield* settings(home, { projectId, change: { provider: "openai", apiKey: "project-fixture" } });
+    const result = yield* Backend.supervise((ready) =>
+      Effect.flatMap(ready, (server) =>
+        server.publish({
+          projectId,
+          target: "staging",
+          threadId: ThreadId.make(randomUUID()),
+          commit: "1".repeat(40),
+          requestId: randomUUID(),
+          universeId: "1",
+          placeId: "2",
+          apiKey: "",
+        }),
+      ),
+    ).pipe(Effect.provide(layer));
+    assert.deepStrictEqual(result, { ok: true, version: 1 });
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 

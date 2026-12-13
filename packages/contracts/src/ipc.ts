@@ -16,6 +16,41 @@ export const ServerInfo = Schema.Struct({
 export const ProjectId = Schema.String.pipe(Schema.brand("ProjectId"));
 export type ProjectId = typeof ProjectId.Type;
 
+export const generationProviders = ["openai", "elevenlabs", "meshy"] as const;
+export const GenerationProvider = Schema.Literals(generationProviders);
+export type GenerationProvider = typeof GenerationProvider.Type;
+const keyProject = ProjectId.check(Schema.isUUID());
+const secret = Schema.String.check(Schema.isPattern(/^[!-~]+$/), Schema.isMaxLength(4096));
+export const ApiKeySettings = Schema.Struct({
+  projectId: Schema.NullOr(keyProject),
+  change: Schema.optionalKey(
+    Schema.Struct({
+      provider: GenerationProvider,
+      apiKey: Schema.NullOr(secret),
+    }),
+  ),
+});
+export type ApiKeySettings = typeof ApiKeySettings.Type;
+export type KeySource = "default" | "override" | "missing";
+export type ApiKeyStatus =
+  | { ok: true; sources: Record<GenerationProvider, KeySource> }
+  | { ok: false };
+
+export const GenerationKeyRequest = Schema.Struct({
+  type: Schema.Literal("generation-key"),
+  nonce: Schema.String.check(Schema.isUUID()),
+  projectId: keyProject,
+  provider: GenerationProvider,
+});
+export const GenerationKeyReply = Schema.Struct({
+  type: Schema.Literal("generation-key-result"),
+  nonce: Schema.String.check(Schema.isUUID()),
+  result: Schema.Union([
+    Schema.Struct({ ok: Schema.Literal(true), apiKey: Schema.NullOr(secret) }),
+    Schema.Struct({ ok: Schema.Literal(false) }),
+  ]),
+});
+
 export const ThreadId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("ThreadId"));
 export type ThreadId = typeof ThreadId.Type;
 

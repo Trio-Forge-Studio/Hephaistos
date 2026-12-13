@@ -405,7 +405,9 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 
 Asset files live in the hub profile under `projects/<projectId>/assets`. The catalog is shared across worktrees. A new generation session reclaims unkept samples while retaining sources of saved revisions. The board and its shortlist are session state. Uploading creates an inventory asset. Applying thumbnails to the game page belongs to M6.
 
-For images, icons and thumbnails the creator chooses a local preset, the signed-in ChatGPT plan through Codex, or the OpenAI Images API. Preserve that choice on each revision. Verify with fixtures that a signed-out or API-key Codex session cannot submit the prompt in ChatGPT mode, and that reaching a plan limit never triggers an API request. Provider environment variables are shared by all projects in one hub process. The encrypted Roblox key stays per project.
+For images, icons and thumbnails the creator chooses a local preset, the signed-in ChatGPT plan through Codex, or the OpenAI Images API. Preserve that choice on each revision. Verify with fixtures that a signed-out or API-key Codex session cannot submit the prompt in ChatGPT mode, and that reaching a plan limit never triggers an API request.
+
+**Settings → API keys** manages encrypted device defaults for OpenAI Images, ElevenLabs and Meshy. **Settings → Projects** can override each provider independently. Only a missing override inherits the default. A decryption failure or provider rejection stops generation. The desktop returns only key status to the renderer. The server requests the effective key over private parent-child IPC for each API generation. Asset generation ignores provider environment variables. The encrypted Roblox key stays per project.
 
 Track live provider generation and a real Roblox creator upload separately from automated coverage. They require credentials and explicit authorization for charges or external writes.
 

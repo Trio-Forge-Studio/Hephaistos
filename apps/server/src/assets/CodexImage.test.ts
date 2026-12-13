@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { ProjectId } from "@hephaistos/contracts";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { decodePng, encodePng } from "./ImagePng.ts";
 import { generate } from "./Providers.ts";
@@ -13,7 +14,12 @@ vi.mock("node:child_process", async (importOriginal) => ({
   spawn,
 }));
 
-const input = { kind: "thumbnail", prompt: "Rose garden", seed: 1 } as const;
+const input = {
+  projectId: ProjectId.make(crypto.randomUUID()),
+  kind: "thumbnail",
+  prompt: "Rose garden",
+  seed: 1,
+} as const;
 const png = encodePng({
   width: 32,
   height: 24,

@@ -25,7 +25,6 @@ afterEach(() => {
 });
 
 it("polls Meshy v2 and downloads FBX and PNG directly from the asset host", async () => {
-  vi.stubEnv("MESHY_API_KEY", "fixture-key");
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
@@ -39,7 +38,7 @@ it("polls Meshy v2 and downloads FBX and PNG directly from the asset host", asyn
     .mockResolvedValueOnce(new Response(Buffer.from(png, "base64")));
   vi.stubGlobal("fetch", request);
 
-  await expect(meshyModel(input)).resolves.toMatchObject({
+  await expect(meshyModel("fixture-key", input)).resolves.toMatchObject({
     bytes: fbxBytes,
     mime: "model/fbx",
     model: "meshy-t2.5 / meshy-7",
@@ -81,14 +80,13 @@ it("polls Meshy v2 and downloads FBX and PNG directly from the asset host", asyn
 });
 
 it("keeps a GLB result when the optional preview is not a PNG", async () => {
-  vi.stubEnv("MESHY_API_KEY", "fixture-key");
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(completed({ model_urls: { glb }, thumbnail_url: thumbnail }))
     .mockResolvedValueOnce(new Response(glbBytes))
     .mockResolvedValueOnce(new Response("<svg/>"));
   vi.stubGlobal("fetch", request);
-  await expect(meshyModel(input)).resolves.toMatchObject({
+  await expect(meshyModel("fixture-key", input)).resolves.toMatchObject({
     bytes: glbBytes,
     mime: "model/gltf-binary",
     preview: "",
@@ -103,19 +101,17 @@ it.each([
   "https://127.0.0.1/model.fbx",
   "blob:https://assets.meshy.ai/model.fbx",
 ])("blocks a Meshy download from %s before issuing a request", async (url) => {
-  vi.stubEnv("MESHY_API_KEY", "fixture-key");
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(completed({ model_urls: { fbx: url } }));
   vi.stubGlobal("fetch", request);
-  await expect(meshyModel(input)).rejects.toMatchObject({
+  await expect(meshyModel("fixture-key", input)).rejects.toMatchObject({
     reason: "Meshy returned an unsafe download URL.",
   });
   expect(request).toHaveBeenCalledTimes(1);
 });
 
 it("stops an oversized streamed model and cancels its response body", async () => {
-  vi.stubEnv("MESHY_API_KEY", "fixture-key");
   const chunk = new Uint8Array(1024 * 1024);
   const cancel = vi.fn();
   vi.stubGlobal(
@@ -127,28 +123,26 @@ it("stops an oversized streamed model and cancels its response body", async () =
         new Response(new ReadableStream({ pull: (stream) => stream.enqueue(chunk), cancel })),
       ),
   );
-  await expect(meshyModel(input)).rejects.toMatchObject({
+  await expect(meshyModel("fixture-key", input)).rejects.toMatchObject({
     reason: "Meshy output exceeds the size limit.",
   });
   expect(cancel).toHaveBeenCalledOnce();
 });
 
 it("stops Meshy polling when generation is cancelled", async () => {
-  vi.stubEnv("MESHY_API_KEY", "fixture-key");
   const controller = new AbortController();
   const request = vi.fn<typeof fetch>().mockImplementationOnce(async () => {
     controller.abort();
     return Response.json({ id: "fixture-42", status: "PENDING" });
   });
   vi.stubGlobal("fetch", request);
-  await expect(meshyModel(input, controller.signal)).rejects.toMatchObject({
+  await expect(meshyModel("fixture-key", input, controller.signal)).rejects.toMatchObject({
     reason: "Meshy generation was cancelled.",
   });
   expect(request).toHaveBeenCalledTimes(1);
 });
 
 it("rejects terminal task failures without exposing provider details", async () => {
-  vi.stubEnv("MESHY_API_KEY", "fixture-key");
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>().mockResolvedValueOnce(
@@ -159,17 +153,16 @@ it("rejects terminal task failures without exposing provider details", async () 
       }),
     ),
   );
-  await expect(meshyModel(input)).rejects.toMatchObject({
+  await expect(meshyModel("fixture-key", input)).rejects.toMatchObject({
     reason: "Meshy could not generate the model.",
   });
 });
 
 it("reports a missing Meshy API key before making a request", async () => {
-  vi.stubEnv("MESHY_API_KEY", "");
   const request = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch", request);
-  await expect(meshyModel(input)).rejects.toMatchObject({
-    reason: "Set MESHY_API_KEY to generate models with Meshy.",
+  await expect(meshyModel("", input)).rejects.toMatchObject({
+    reason: "Add a Meshy API key in Settings → API keys or override it in Settings → Projects.",
   });
   expect(request).not.toHaveBeenCalled();
 });

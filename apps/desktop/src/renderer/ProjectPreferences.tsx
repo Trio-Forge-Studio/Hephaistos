@@ -13,6 +13,7 @@ import { usePreferences } from "./providers.ts";
 import { ArtworkPicker } from "./ProjectArtwork.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { Select } from "./ui/select.tsx";
+import { ApiKeys } from "./ApiKeys.tsx";
 
 const ProjectIconDialog = lazy(() => import("./ProjectIconDialog.tsx"));
 
@@ -147,6 +148,7 @@ function ProjectForm({ project }: { project: Project }) {
           {error}
         </p>
       )}
+      <ApiKeys projectId={project.id} />
     </>
   );
 }

@@ -193,7 +193,7 @@ it("stages one local asset for the generating thread and rejects review writes a
       });
       expect(generate).toHaveBeenLastCalledWith(
         generator,
-        { ...request, seed: expect.any(Number) },
+        { projectId, ...request, seed: expect.any(Number) },
         expect.any(AbortSignal),
       );
     };

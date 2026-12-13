@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { formats, generatorLabels, kindIcons, kindLabels } from "./catalogModel.ts";
+import { useApiKeyStatus } from "../ApiKeys.tsx";
 import {
   type CreationSession,
   type CreatorStart,
@@ -184,6 +185,15 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
   const { kind, revision, tray } = state;
   const key = sessionKey(state);
   const session = sessionFor(state);
+  const provider =
+    session.generator === "openai" ||
+    session.generator === "meshy" ||
+    session.generator === "elevenlabs"
+      ? session.generator
+      : null;
+  const keys = useApiKeyStatus(project.id, !!provider && active);
+  const source = provider && keys?.ok ? keys.sources[provider] : undefined;
+  const needsKey = !!provider && (!source || source === "missing");
   const { prompt, batches, kept, pending, reference, board } = session;
   const results = batches.flatMap((batch) => batch.results);
   const variations = revision ? [revision.source, ...results] : results;
@@ -262,7 +272,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
     if (sessionKey(current) !== key) return;
     const from = sessionFor(current);
     const request = makeRequest(current.kind, from);
-    if (!request.prompt || from.pending) return;
+    if (!request.prompt || from.pending || needsKey) return;
     writeSession(key, (old) => ({ ...old, pending: "generate", error: "" }));
     const { results: samples, error } = await generateBatch(request, api.generate);
     const first = samples[0];
@@ -632,7 +642,12 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                   const choices: readonly AssetGenerator[] = generators[kind];
                   const generator = choices.find((value) => value === event.target.value);
                   if (generator)
-                    edit({ generator, reference: null, count: online(generator) ? 1 : 4 });
+                    edit({
+                      generator,
+                      reference: null,
+                      count: online(generator) ? 1 : 4,
+                      error: "",
+                    });
                 }}
               >
                 {generators[kind].map((generator) => (
@@ -662,7 +677,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 className="creator-primary"
                 title="Generate (Ctrl+Enter)"
                 aria-keyshortcuts="Control+Enter Meta+Enter"
-                disabled={!!pending || !prompt.trim()}
+                disabled={!!pending || !prompt.trim() || needsKey}
               >
                 {pending === "generate" ? (
                   <LoaderCircle className="animate-spin" size={15} />
@@ -672,17 +687,27 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 {pending === "generate" ? "Generating…" : "Generate"}
               </button>
             </div>
-            {online(session.generator) && (
-              <p className="creator-subtle mt-2">
-                {session.generator === "openai" || session.generator === "chatgpt"
-                  ? "OpenAI"
-                  : labels[session.generator]}{" "}
-                will receive your prompt
-                {reference ? " and selected reference" : ""}.{" "}
-                {session.generator === "chatgpt"
-                  ? "Uses your ChatGPT plan through Codex. Plan limits apply. No API key fallback."
-                  : `Charges may apply for ${session.count} ${session.count === 1 ? "result" : "results"}.`}
+            {needsKey ? (
+              <p className="creator-subtle mt-2" role="status">
+                {!keys
+                  ? "Checking API keys…"
+                  : !keys.ok
+                    ? "Could not read the API key settings."
+                    : "Add a key in Settings → API keys or set an override in Settings → Projects."}
               </p>
+            ) : (
+              online(session.generator) && (
+                <p className="creator-subtle mt-2">
+                  {session.generator === "openai" || session.generator === "chatgpt"
+                    ? "OpenAI"
+                    : labels[session.generator]}{" "}
+                  will receive your prompt
+                  {reference ? " and selected reference" : ""}.{" "}
+                  {session.generator === "chatgpt"
+                    ? "Uses your ChatGPT plan through Codex. Plan limits apply. No API key fallback."
+                    : `Using the ${source === "override" ? "project" : "default"} API key. Charges may apply for ${session.count} ${session.count === 1 ? "result" : "results"}.`}
+                </p>
+              )
             )}
             {session.error && (
               <p className="creator-error" role="alert">

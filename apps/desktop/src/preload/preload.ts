@@ -7,6 +7,7 @@ import {
   CHOOSE_FOLDER,
   ACCEPT_PUBLICATION,
   ACCEPT_ASSET_UPLOAD,
+  API_KEY_SETTINGS,
   SET_CAPTION_COLOR,
 } from "../shared/channels.ts";
 
@@ -26,6 +27,7 @@ contextBridge.exposeInMainWorld("hephaistos", {
     ipcRenderer.invoke(ACCEPT_PUBLICATION, input),
   acceptAssetUpload: (input: unknown): Promise<unknown> =>
     ipcRenderer.invoke(ACCEPT_ASSET_UPLOAD, input),
+  apiKeySettings: (input: unknown): Promise<unknown> => ipcRenderer.invoke(API_KEY_SETTINGS, input),
   chooseFolder: (): Promise<string | undefined> => ipcRenderer.invoke(CHOOSE_FOLDER),
   bootstrap: () => ipcRenderer.invoke(BOOTSTRAP),
 });

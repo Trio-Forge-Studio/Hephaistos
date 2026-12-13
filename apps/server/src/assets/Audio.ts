@@ -167,12 +167,18 @@ async function readAudio(response: Response) {
   return Buffer.concat(chunks, size);
 }
 
-export async function elevenLabsAudio(input: Input, signal?: AbortSignal): Promise<Output> {
+export async function elevenLabsAudio(
+  key: string,
+  input: Input,
+  signal?: AbortSignal,
+): Promise<Output> {
   const kind = audioKind(input);
   checkCancelled(signal);
   if (input.reference) throw problem("ElevenLabs sound and music generation use a text prompt.");
-  const key = process.env.ELEVENLABS_API_KEY?.trim();
-  if (!key) throw problem("Set ELEVENLABS_API_KEY to generate audio with ElevenLabs.");
+  if (!key)
+    throw problem(
+      "Add an ElevenLabs API key in Settings → API keys or override it in Settings → Projects.",
+    );
 
   const model = kind === "music" ? "music_v1" : "eleven_text_to_sound_v3";
   const path = kind === "music" ? "music" : "sound-generation";

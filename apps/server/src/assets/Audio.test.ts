@@ -119,17 +119,17 @@ it("honors pre-cancellation before working or contacting ElevenLabs", async () =
   const request = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected request"));
   const signal = AbortSignal.abort();
   await expect(localAudio(sound, signal)).rejects.toThrow("Audio generation was cancelled.");
-  await expect(elevenLabsAudio(music, signal)).rejects.toThrow("Audio generation was cancelled.");
+  await expect(elevenLabsAudio(key, music, signal)).rejects.toThrow(
+    "Audio generation was cancelled.",
+  );
   expect(request).not.toHaveBeenCalled();
 });
 
 it("requires an opted-in ElevenLabs key and rejects references before making a request", async () => {
-  vi.stubEnv("ELEVENLABS_API_KEY", " ");
   const request = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected request"));
-  await expect(elevenLabsAudio(sound)).rejects.toThrow("Set ELEVENLABS_API_KEY");
-  vi.stubEnv("ELEVENLABS_API_KEY", key);
+  await expect(elevenLabsAudio("", sound)).rejects.toThrow("Add an ElevenLabs API key");
   await expect(
-    elevenLabsAudio({
+    elevenLabsAudio(key, {
       ...sound,
       reference: { ...sound, mime: "audio/mpeg", bytes: Buffer.alloc(0) },
     }),
@@ -143,14 +143,13 @@ it.skipIf(!tools)(
     const bytes = (await localAudio(sound)).bytes;
     const response = () =>
       new Response(new Uint8Array(bytes), { headers: { "content-type": "audio/mpeg" } });
-    vi.stubEnv("ELEVENLABS_API_KEY", ` ${key} `);
     const request = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(response())
       .mockResolvedValueOnce(response());
     const loopSound = { ...sound, prompt: "Seamless rain loop" };
-    const generatedSound = await elevenLabsAudio(loopSound);
-    const generatedMusic = await elevenLabsAudio(music);
+    const generatedSound = await elevenLabsAudio(key, loopSound);
+    const generatedMusic = await elevenLabsAudio(key, music);
     expect(generatedSound).toEqual({
       name: loopSound.prompt,
       bytes,
@@ -200,24 +199,22 @@ it.skipIf(!tools)(
 );
 
 it("sanitizes ElevenLabs request failures and rejects invalid MP3 data", async () => {
-  vi.stubEnv("ELEVENLABS_API_KEY", key);
   const request = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValueOnce(new Error(key))
     .mockResolvedValueOnce(new Response(key, { status: 403 }))
     .mockResolvedValueOnce(new Response("ID3", { headers: { "content-type": "audio/mpeg" } }));
-  await expect(elevenLabsAudio(sound)).rejects.toMatchObject({
+  await expect(elevenLabsAudio(key, sound)).rejects.toMatchObject({
     reason: "Could not retrieve audio from ElevenLabs.",
   });
-  await expect(elevenLabsAudio(sound)).rejects.toMatchObject({
+  await expect(elevenLabsAudio(key, sound)).rejects.toMatchObject({
     reason: "ElevenLabs audio generation failed (HTTP 403).",
   });
-  await expect(elevenLabsAudio(sound)).rejects.toThrow("did not return a valid MP3");
+  await expect(elevenLabsAudio(key, sound)).rejects.toThrow("did not return a valid MP3");
   expect(request).toHaveBeenCalledTimes(3);
 });
 
 it("cancels the ElevenLabs stream when it exceeds the upload limit", async () => {
-  vi.stubEnv("ELEVENLABS_API_KEY", key);
   const chunk = new Uint8Array(1024 * 1024);
   const cancel = vi.fn();
   const stream = new ReadableStream<Uint8Array>({
@@ -227,6 +224,6 @@ it("cancels the ElevenLabs stream when it exceeds the upload limit", async () =>
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
     new Response(stream, { headers: { "content-type": "audio/mpeg" } }),
   );
-  await expect(elevenLabsAudio(sound)).rejects.toThrow("within 32 MiB");
+  await expect(elevenLabsAudio(key, sound)).rejects.toThrow("within 32 MiB");
   expect(cancel).toHaveBeenCalledOnce();
 });

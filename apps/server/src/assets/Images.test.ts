@@ -132,13 +132,12 @@ function providerResponse(width: number, height: number) {
   const png = encodePng({ width, height, pixels });
   fetchMock.mockResolvedValue(Response.json({ data: [{ b64_json: png.toString("base64") }] }));
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubEnv("OPENAI_API_KEY", "fixture-key");
   return png;
 }
 
 it("requests one 16:9 PNG on the pinned OpenAI generation endpoint", async () => {
   const png = providerResponse(1536, 864);
-  const generated = await openAIImage({ kind: "thumbnail", prompt, seed });
+  const generated = await openAIImage("fixture-key", { kind: "thumbnail", prompt, seed });
   const [url, options] = fetchMock.mock.calls[0]!;
   expect(url).toBe("https://api.openai.com/v1/images/generations");
   expect(options).toMatchObject({
@@ -164,7 +163,7 @@ it("requests one 16:9 PNG on the pinned OpenAI generation endpoint", async () =>
 it("sends the reference PNG as multipart data to the OpenAI edits endpoint", async () => {
   providerResponse(1024, 1024);
   const asset = reference(false, [255, 200, 80]);
-  await openAIImage({ kind: "icon", prompt, seed, reference: asset });
+  await openAIImage("fixture-key", { kind: "icon", prompt, seed, reference: asset });
   const [url, options] = fetchMock.mock.calls[0]!;
   expect(url).toBe("https://api.openai.com/v1/images/edits");
   expect(options?.headers).toEqual({ Authorization: "Bearer fixture-key" });
@@ -179,31 +178,28 @@ it("sends the reference PNG as multipart data to the OpenAI edits endpoint", asy
 
 it("rejects provider output at unexpected dimensions", async () => {
   providerResponse(180, 90);
-  await expect(openAIImage({ kind: "icon", prompt, seed })).rejects.toMatchObject({
+  await expect(openAIImage("fixture-key", { kind: "icon", prompt, seed })).rejects.toMatchObject({
     reason: "OpenAI did not return a PNG at the requested size.",
   });
 });
 
 it("reports missing credentials and discards private provider errors", async () => {
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubEnv("OPENAI_API_KEY", undefined);
   const input = { kind: "image", prompt, seed } as const;
-  await expect(openAIImage(input)).rejects.toMatchObject({
-    reason: "Set OPENAI_API_KEY to generate images with OpenAI.",
+  await expect(openAIImage("", input)).rejects.toMatchObject({
+    reason: "Add an OpenAI API key in Settings → API keys or override it in Settings → Projects.",
   });
   expect(fetchMock).not.toHaveBeenCalled();
-  vi.stubEnv("OPENAI_API_KEY", "fixture-key");
   fetchMock.mockResolvedValue(
     new Response("Private upstream diagnostic with fixture-key", { status: 401 }),
   );
-  await expect(openAIImage(input)).rejects.toMatchObject({
+  await expect(openAIImage("fixture-key", input)).rejects.toMatchObject({
     reason: "OpenAI rejected the API key or model access.",
   });
 });
 
 it("propagates cancellation to the provider request and sanitizes its reason", async () => {
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubEnv("OPENAI_API_KEY", "fixture-key");
   fetchMock.mockImplementation(
     (_url, options) =>
       new Promise((_resolve, reject) => {
@@ -213,7 +209,7 @@ it("propagates cancellation to the provider request and sanitizes its reason", a
       }),
   );
   const controller = new AbortController();
-  const response = openAIImage({ kind: "image", prompt, seed }, controller.signal);
+  const response = openAIImage("fixture-key", { kind: "image", prompt, seed }, controller.signal);
   controller.abort(new Error("private cancellation details"));
   expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   await expect(response).rejects.toMatchObject({ reason: "Image generation was cancelled." });

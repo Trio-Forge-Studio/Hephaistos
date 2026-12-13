@@ -34,6 +34,9 @@ declare global {
       readonly checkUpdate: () => Promise<void>;
       readonly restartUpdate: () => Promise<void>;
       readonly setCaptionColor: (color: string) => Promise<void>;
+      readonly apiKeySettings: (
+        input: import("@hephaistos/contracts/ipc").ApiKeySettings,
+      ) => Promise<import("@hephaistos/contracts/ipc").ApiKeyStatus>;
       readonly acceptPublication: (
         input: import("@hephaistos/contracts").PublishInput,
       ) => Promise<unknown>;

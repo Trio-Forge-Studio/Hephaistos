@@ -117,11 +117,17 @@ async function readEncodedImage(response: Response) {
   return undefined;
 }
 
-export async function openAIImage(input: Input, signal?: AbortSignal): Promise<Output> {
+export async function openAIImage(
+  key: string,
+  input: Input,
+  signal?: AbortSignal,
+): Promise<Output> {
   const kind = imageKind(input.kind);
   checkCancelled(signal);
-  const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key) throw problem("Set OPENAI_API_KEY to generate images with OpenAI.");
+  if (!key)
+    throw problem(
+      "Add an OpenAI API key in Settings → API keys or override it in Settings → Projects.",
+    );
   const width = kind === "thumbnail" ? 1536 : 1024;
   const height = kind === "thumbnail" ? 864 : 1024;
   const fields = {

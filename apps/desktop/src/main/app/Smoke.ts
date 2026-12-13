@@ -215,6 +215,21 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     autoPanel().click();
     await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="false" && !autoPanel().disabled);
   }
+  const keyStatus = () => find(modal + ' [aria-label="OpenAI key status"]')?.textContent;
+  const setKey = async (action, expected) => {
+    find(modal + ' [aria-label="' + action + ' for OpenAI"]').click();
+    await waitFor(() => buttonWithText("Save key"));
+    const field = find(modal + ' [aria-label="OpenAI API key"]');
+    if (field.type !== "password" || field.value) throw new Error("Expected an empty, masked API key field");
+    fill(field, "smoke-test-only-" + action.replaceAll(" ", "-"));
+    buttonWithText("Save key").click();
+    await waitFor(() => keyStatus() === expected && !buttonWithText("Save key"));
+  };
+  if (windows) {
+    buttonWithText("API keys").click();
+    await waitFor(() => keyStatus() === (${reopen} ? "Default saved" : "No key"));
+    if (!${reopen}) await setKey("Add key", "Default saved");
+  }
   buttonWithText("Providers").click();
   await waitFor(()=>buttonWithText("Add custom model"));
   const resumeThreads = () => find(modal + ' [aria-label="Continue threads after restart"]');
@@ -430,6 +445,18 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(settingsItem);
     settingsItem().click();
     await waitFor(() => find("#project-name")?.value === game);
+    if (windows) {
+      if (parent) {
+        await waitFor(() => keyStatus() === "Using default");
+        await setKey("Override", "Project key");
+      } else {
+        await waitFor(() => keyStatus() === "Project key");
+        find(modal + ' [aria-label="Remove OpenAI key"]').click();
+        await waitFor(() => buttonWithText("Confirm removal"));
+        buttonWithText("Confirm removal").click();
+        await waitFor(() => keyStatus() === "Using default");
+      }
+    }
     await closeDialog();
   }
   if (game && !parent) {
@@ -526,7 +553,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     const createVariation = async (text, save) => {
       const field = () => find('[aria-label="Generation prompt"]');
       await waitFor(() => field()?.checkVisibility());
-      if (find('[aria-label="Generator"]').value !== "local") throw new Error("Expected offline generation");
+      const generator = find('[aria-label="Generator"]');
+      if (generator.value !== "local") throw new Error("Expected offline generation");
+      if (windows) {
+        generator.value = "openai";
+        generator.dispatchEvent(new Event("change", { bubbles: true }));
+        await waitFor(() => document.body.innerText.includes("Using the project API key"));
+        generator.value = "local";
+        generator.dispatchEvent(new Event("change", { bubbles: true }));
+        await waitFor(() => !document.body.innerText.includes("Using the project API key") && generator.value === "local");
+      }
       const count = find('[aria-label="Batch size"]');
       count.value = "2";
       count.dispatchEvent(new Event("change", { bubbles: true }));

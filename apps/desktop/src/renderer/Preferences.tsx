@@ -3,6 +3,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
+import { ApiKeys } from "./ApiKeys.tsx";
 import { type Project, type ProjectId, type Provider } from "@hephaistos/contracts";
 import { type Preference, availableTextModel, visibleModels } from "./modelPreferences.ts";
 import { Select } from "./ui/select.tsx";
@@ -12,6 +13,7 @@ import {
   Activity,
   ArrowDown,
   Boxes,
+  KeyRound,
   FolderClosed,
   ChevronRight,
   Info,
@@ -51,6 +53,7 @@ import { useAppearanceSaveError } from "./appearance.ts";
 const sections = [
   ["Appearance", Palette],
   ["Providers", Boxes],
+  ["API keys", KeyRound],
   ["Projects", FolderClosed],
   ["Studio Plugin", Plug],
   ["About", Info],
@@ -138,6 +141,8 @@ export function Preferences({
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
                     <ProjectPreferences projects={projects} active={active} />
+                  ) : page === "API keys" ? (
+                    <ApiKeys />
                   ) : page === "Studio Plugin" ? (
                     <StudioPluginSettings />
                   ) : (

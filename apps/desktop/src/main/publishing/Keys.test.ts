@@ -13,6 +13,7 @@ import { app, safeStorage } from "electron";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { KeyError, readKey, writeKey } from "./Keys.ts";
+import { resolveKey, settings } from "../app/GenerationKeys.ts";
 import {
   assetConfirmation,
   confirmation,
@@ -38,6 +39,68 @@ function fixture() {
   onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true }));
   return { dataDirectory, projectId: "../project", apiKey: "synthetic-test-value" };
 }
+
+it("inherits per-provider defaults, isolates overrides and returns only status to settings", async () => {
+  const { dataDirectory: home } = fixture();
+  const a = ProjectId.make(randomUUID());
+  const b = ProjectId.make(randomUUID());
+  const run = Effect.runPromise;
+  const set = (projectId: ProjectId | null, apiKey: string | null) =>
+    run(settings(home, { projectId, change: { provider: "openai", apiKey } }));
+  const read = (id: ProjectId) => run(resolveKey(home, id, "openai"));
+  expect(await read(a)).toBeNull();
+  expect(await set(null, "default-secret")).toEqual({
+    ok: true,
+    sources: { openai: "default", meshy: "missing", elevenlabs: "missing" },
+  });
+  expect(await read(a)).toBe("default-secret");
+  expect(await set(a, "override-secret")).toEqual({
+    ok: true,
+    sources: { openai: "override", meshy: "missing", elevenlabs: "missing" },
+  });
+  await set(null, "new-default");
+  expect(await read(a)).toBe("override-secret");
+  expect(await read(b)).toBe("new-default");
+  expect(await run(resolveKey(home, a, "elevenlabs"))).toBeNull();
+  expect(await run(resolveKey(home, a, "meshy"))).toBeNull();
+  await set(a, "new-override");
+  expect(await read(a)).toBe("new-override");
+  const dir = join(home, "generation-keys");
+  const files = readdirSync(dir);
+  expect(files).toHaveLength(2);
+  for (const file of files) expect(readFileSync(join(dir, file)).includes("new-")).toBe(false);
+  expect(await set(a, null)).toMatchObject({ sources: { openai: "default" } });
+  expect(await read(a)).toBe("new-default");
+  await set(a, "retained");
+  await set(null, null);
+  expect(await read(a)).toBe("retained");
+  expect(await read(b)).toBeNull();
+});
+
+it("keeps the previous key after a failed rotation and never bills a default for a corrupt override", async () => {
+  const { dataDirectory: home } = fixture();
+  const projectId = ProjectId.make(randomUUID());
+  const change = { provider: "meshy", apiKey: "project-secret" } as const;
+  const run = Effect.runPromise;
+  await run(settings(home, { projectId, change }));
+  const dir = join(home, "generation-keys");
+  const [file] = readdirSync(dir);
+  await run(settings(home, { projectId: null, change: { ...change, apiKey: "default-secret" } }));
+  vi.spyOn(safeStorage, "encryptStringAsync").mockRejectedValueOnce(
+    new Error("private diagnostic"),
+  );
+  expect(
+    await run(settings(home, { projectId, change: { ...change, apiKey: "replacement" } })),
+  ).toEqual({ ok: false });
+  expect(await run(resolveKey(home, projectId, "meshy"))).toBe(change.apiKey);
+  writeFileSync(join(dir, file!), "invalid");
+  expect(await run(Effect.flip(resolveKey(home, projectId, "meshy")))).toBeInstanceOf(KeyError);
+  expect(await run(settings(home, { projectId }))).toMatchObject({
+    sources: { meshy: "override" },
+  });
+  await run(settings(home, { projectId, change: { ...change, apiKey: null } }));
+  expect(await run(resolveKey(home, projectId, "meshy"))).toBe("default-secret");
+});
 
 it("stores only the encrypted value and binds it to its project", async () => {
   const input = fixture();
