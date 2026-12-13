@@ -206,6 +206,17 @@ export function decodePng(bytes: Buffer): Raster | undefined {
         pixels.set(row, y * width * 4);
         continue;
       }
+      if (type === 2 && depth === 8 && interlace === 0 && !transparentRgb) {
+        let offset = y * width * 4;
+        for (let index = 0; index < row.length; index += 3) {
+          pixels[offset] = row[index]!;
+          pixels[offset + 1] = row[index + 1]!;
+          pixels[offset + 2] = row[index + 2]!;
+          pixels[offset + 3] = 255;
+          offset += 4;
+        }
+        continue;
+      }
       for (let x = 0; x < pass.columns; x++) {
         const index = x * channels;
         const offset = ((pass.y + y * pass.dy) * width + pass.x + x * pass.dx) * 4;
