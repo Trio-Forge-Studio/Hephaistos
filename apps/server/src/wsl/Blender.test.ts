@@ -34,20 +34,41 @@ it("accepts only a prompt and seed for a Windows render without a Studio session
     const windows = await windowsHost(home, home, home);
     const render = (arg: unknown) =>
       windows.handle(
-        Schema.decodeUnknownSync(HostRequest)({
+        HostRequest.make({
           type: "host",
           id: randomUUID(),
           method: "blender",
           args: [arg],
         }),
       );
-    await expect(render({ ...request, seed: "7" })).rejects.toThrow();
-    await expect(render({ ...request, path: "other.py" })).rejects.toThrow();
+    await expect(render({ ...request, seed: "7" })).rejects.toThrow(Schema.SchemaError);
+    await expect(render({ ...request, path: "other.py" })).rejects.toThrow(Schema.SchemaError);
     vi.mocked(blenderModel).mockResolvedValueOnce(output);
     await expect(render(request)).resolves.toEqual({ ...output, bytes: "AID/" });
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+
+it("sends only the prompt and seed and recovers the binary model", async () => {
+  vi.mocked(host).mockImplementationOnce(async (schema, method, args) => {
+    expect(method).toBe("blender");
+    expect(args).toEqual([request]);
+    return Schema.decodeSync(schema)({ ...output, bytes: "AID/" });
+  });
+  await expect(generate("blender", input, new AbortController().signal)).resolves.toEqual(output);
+});
+
+it("keeps cancelled requests and unsupported references off the Windows channel", async () => {
+  vi.mocked(host).mockClear();
+  await expect(generate("blender", input, AbortSignal.abort())).rejects.toThrow(
+    "Blender generation was cancelled.",
+  );
+  const reference = { ...request, bytes: output.bytes, mime: output.mime };
+  await expect(
+    generate("blender", { ...input, reference }, new AbortController().signal),
+  ).rejects.toThrow("Blender model generation requires a text prompt alone.");
+  expect(host).not.toHaveBeenCalled();
 });
 
 it("preserves the Windows installation advice as a thread error", async () => {
