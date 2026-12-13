@@ -188,12 +188,16 @@ function synthesizeMusic(
     const root = tonic + degree;
     const third = scale.includes((degree + 4) % 12) ? 4 : 3;
     const chord = [root, root + third, root + 7];
-    for (const note of chord) {
-      const angle = tau * frequency(note);
-      mix(start, 5 * beat, 0.1, (time, age) => {
-        const swell = Math.sin(Math.PI * age) ** 2;
-        return swell * (Math.sin(angle * time) + 0.27 * Math.sin(angle * 2.004 * time));
-      });
+    const angles = chord.map((note) => tau * frequency(note));
+    const length = 5 * beat;
+    for (let offset = 0; offset < length; offset++) {
+      const time = offset / sampleRate;
+      const swell = Math.sin(Math.PI * (offset / length)) ** 2;
+      const index = (start + offset) % buffer.length;
+      for (const angle of angles) {
+        const tone = swell * (Math.sin(angle * time) + 0.27 * Math.sin(angle * 2.004 * time));
+        buffer[index] = buffer[index]! + 0.1 * tone;
+      }
     }
 
     for (let step = 0; step < 8; step++) {
