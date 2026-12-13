@@ -109,6 +109,17 @@ function Activity({
   );
 }
 
+const ActivityGroup = memo(
+  Activity,
+  (previous, next) =>
+    previous.events.length === next.events.length &&
+    previous.events.every(
+      (event, i) =>
+        event === next.events[i] &&
+        previous.activeToolIds.includes(event.id) === next.activeToolIds.includes(event.id),
+    ),
+);
+
 function Reply({
   text,
   streaming = false,
@@ -225,7 +236,7 @@ const History = memo(
     const recent = messages.slice(start, end);
     return messageRows(older ? older.concat(recent) : recent).map((message) =>
       message.kind === "activity" ? (
-        <Activity key={message.id} events={message.events} activeToolIds={activeToolIds} />
+        <ActivityGroup key={message.id} events={message.events} activeToolIds={activeToolIds} />
       ) : (
         <MessageRow projectId={projectId} key={message.id} message={message} />
       ),
