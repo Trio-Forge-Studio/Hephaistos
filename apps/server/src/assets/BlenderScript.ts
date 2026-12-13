@@ -21,7 +21,8 @@ def build_script():
     forbidden = forbidden_calls | set("""
         wm utils app path msgbus script text texts libraries preferences handlers driver_namespace
         filepath render render_engine images sounds fonts movies movieclips cache_files volumes
-        addons window_manager load save reload write pack unpack as_pointer from_address
+        addons window_manager blend_data load save reload write pack unpack as_pointer from_address
+        path_resolve path_from_id bl_rna rna_type socket connect urlopen system popen
         driver_add animation_data_create keyframe_insert format format_map
         gi_frame gi_code cr_frame ag_frame f_globals f_builtins f_locals tb_frame
     """.split())
@@ -49,13 +50,16 @@ def build_script():
             allowed_import(node.module or "", fromlist=[alias.name for alias in node.names], level=node.level)
         elif isinstance(node, ast.Attribute):
             check(node.attr)
-        elif isinstance(node, ast.Name) and node.id in forbidden_calls:
+        elif isinstance(node, ast.Name) and (node.id in forbidden_calls or node.id.startswith("__")):
             check(node.id)
+        elif isinstance(node, ast.MatchClass):
+            for name in node.kwd_attrs:
+                check(name)
         elif isinstance(node, ast.ClassDef):
             raise ValueError("Classes are not allowed")
 
     safe = {name: getattr(builtins, name) for name in """
-        abs all any bool dict enumerate filter float int len list map max min pow range reversed
+        abs all any bool dict divmod enumerate filter float int len list map max min pow range reversed
         round set slice sorted str sum tuple zip isinstance Exception ValueError RuntimeError
     """.split()}
     safe["__import__"] = allowed_import

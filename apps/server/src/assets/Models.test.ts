@@ -56,6 +56,8 @@ blender(
           ["import bpy\nbpy.ops.wm.save_as_mainfile(filepath=" + file + ")", "Forbidden name:"],
           ["().__class__", "Forbidden name: __class__"],
           ["from bpy import app", "Forbidden name: app"],
+          ["__builtins__", "Forbidden name: __builtins__"],
+          ["match 1:\n    case int(__class__=x): pass", "Forbidden name: __class__"],
         ] as const,
         async ([source, reason]) => {
           await expect(blenderModel({ type: "script", seed: 7, script: source })).rejects.toThrow(
@@ -83,7 +85,9 @@ blender(
       ),
     ).rejects.toThrow("20000");
     await expect(
-      render("import random\nbpy.ops.mesh.primitive_cube_add(size=random.uniform(1,2))"),
+      render(
+        "import random\nbpy.ops.mesh.primitive_cube_add(size=random.uniform(1,divmod(5,2)[0]))",
+      ),
     ).resolves.toMatchObject({
       mime: "model/fbx",
       preview: expect.stringMatching(/^data:image\/png/),
