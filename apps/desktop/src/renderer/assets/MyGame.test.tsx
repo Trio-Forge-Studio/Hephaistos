@@ -63,7 +63,7 @@ beforeEach(() => {
     }),
   );
   state.gameMap.mockReturnValue(
-    AsyncResult.success({ systems: [], dependencies: [], incomplete: false }),
+    AsyncResult.success({ features: [], links: [], incomplete: false }),
   );
 });
 
@@ -81,20 +81,18 @@ it("shows the project library without requesting the map", () => {
 it("shows the empty project map separately from the library", () => {
   const html = renderToStaticMarkup(<ProjectMap project={project} />);
   expect(state.gameMap).toHaveBeenCalledWith({ projectId: project.id });
-  expect(html).toContain("No systems or dependencies found.");
+  expect(html).toContain("No features on the map yet");
   expect(html).not.toContain("Source tags");
   expect(html).not.toContain("Project assets");
 });
 
-it("requests the chosen worktree and shows unresolved edges with local references", () => {
+it("shows the chosen thread's features and warns about incomplete maps", () => {
   state.selected = thread.id;
   state.threads.mockReturnValue(AsyncResult.success([thread]));
   state.gameMap.mockReturnValue(
     AsyncResult.success({
-      systems: [{ id: "inventory", name: "Inventory", sources: [{ path: "src/bag.ts", line: 2 }] }],
-      dependencies: [
-        { from: "inventory", to: "saves", sources: [{ path: "src/bag.ts", line: 4 }] },
-      ],
+      features: [{ id: "inventory", group: "Equipment", name: "Backpack", description: "" }],
+      links: [],
       incomplete: true,
     }),
   );
@@ -102,10 +100,9 @@ it("requests the chosen worktree and shows unresolved edges with local reference
   const html = renderToStaticMarkup(<ProjectMap project={project} />);
 
   expect(state.gameMap).toHaveBeenCalledWith({ projectId: project.id, threadId: thread.id });
-  expect(html).toContain("<code>src/bag.ts:2</code>");
-  expect(html).toContain("<code>src/bag.ts:4</code>");
-  expect(html).toContain("<code>saves</code> (missing)");
-  expect(html).toContain("The map may be incomplete");
+  expect(html).toContain('aria-label="Equipment"');
+  expect(html).toContain('aria-label="Backpack"');
+  expect(html).toContain("Some features may be missing.");
   expect(html).not.toContain("Publishing");
 });
 

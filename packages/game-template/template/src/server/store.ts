@@ -1,6 +1,5 @@
-// @game-system counter-service Counter service
-// @game-depends counter-service -> counter-network
-// @game-depends counter-service -> player-saves
+// @game-feature purchase-rewards Economy | Purchase rewards | Purchases can add points to a player's score. No products are set up yet.
+// @game-depends purchase-rewards -> duplicate-protection
 
 import { Service, type OnStart } from "@flamework/core";
 import { atom, type Atom } from "@rbxts/charm";

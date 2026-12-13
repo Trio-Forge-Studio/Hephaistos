@@ -1,4 +1,4 @@
-# Hephaistos game pack 1.2.0
+# Hephaistos game pack 1.3.0
 
 Work in this thread's Git worktree. Keep these instructions and the project skills at their committed version unless the user asks for an update. Keep credentials, private notes and Studio screenshots out of Git.
 
@@ -22,7 +22,14 @@ Run the relevant scenarios again on the clean commit intended for review. The hu
 
 Use `asset_list` to find project assets and their uploaded Roblox IDs. Filter by asset kind, status, name or prompt. When the user asks for an asset, use `asset_generate` with its kind and prompt to stage one local asset for review. The hub uses Blender for models and built-in presets for other assets. A human accepts and uploads assets from the library. Use an uploaded revision's Roblox ID when referencing it in the game.
 
-Keep the My Game map current when adding or moving systems. Use file-header comments under `src/` such as `// @game-system inventory Inventory` and `// @game-depends inventory -> player-saves`. Use lowercase identifiers with hyphens and declare the system at the file that implements it.
+Keep the **Map** tab current when you add, change or remove a game feature. Declare each feature once in a file header under `src/`, before any code. Use `//` in TypeScript or `--` in Luau.
+
+```ts
+// @game-feature tap Gameplay | Tap to count | Players tap Add to increase their score.
+// @game-depends tap -> saved-progress
+```
+
+Give each feature a stable lowercase ID with hyphens between words. After the ID, write the group, name and description separated by `|`. Describe what players do or see. Keep class names and paths out of the map. A link points to a feature the first feature needs. Declare both IDs and remove obsolete links.
 
 Only propose staging through `publish_request` when asked. A human approves staging and separately decides whether to promote the staged build to live. Never upload, publish live or handle keys.
 

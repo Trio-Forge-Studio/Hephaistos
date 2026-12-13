@@ -38,7 +38,7 @@ try {
   ]);
   run("git", ["worktree", "add", "--detach", "thread"]);
   assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
-  assert.match(read("thread/AGENTS.md"), /^# Hephaistos game pack 1\.2\.0\r?\n/);
+  assert.match(read("thread/AGENTS.md"), /^# Hephaistos game pack 1\.3\.0\r?\n/);
   const skills = [
     "game-engineering",
     "game-verification",

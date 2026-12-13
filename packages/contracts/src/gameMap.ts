@@ -1,20 +1,19 @@
 import * as Schema from "effect/Schema";
 
-const Source = Schema.Struct({ path: Schema.String, line: Schema.Int });
-const System = Schema.Struct({
+const Feature = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  sources: Schema.Array(Source),
+  group: Schema.String,
+  description: Schema.String,
 });
-const Dependency = Schema.Struct({
+const Link = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
-  sources: Schema.Array(Source),
 });
 
 export const GameMap = Schema.Struct({
-  systems: Schema.Array(System),
-  dependencies: Schema.Array(Dependency),
+  features: Schema.Array(Feature),
+  links: Schema.Array(Link),
   incomplete: Schema.Boolean,
 });
 export type GameMap = typeof GameMap.Type;

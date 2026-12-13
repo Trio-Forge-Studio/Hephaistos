@@ -78,7 +78,9 @@ Agents can list revisions and propose local assets for human review. Start a new
 
 **Accept** approves just the current revision locally. **Upload to Roblox** uses the same encrypted project key as publishing. Grant that key Assets Read and Write for the intended creator. Confirm the user or group, file and version in the desktop dialog. The hub accepts PNG, MP3 and FBX up to 20 MB for upload. GLB results are available for download. If an upload cannot be confirmed, check Creator Dashboard before trying again. Uploading an image leaves the game page unchanged.
 
-Open **Map** to see the game's systems and how they depend on each other. Choose the project or a thread to see its map.
+Open **Map** to explore the game's features in the project or a thread. Each colored branch groups related features. Select a feature to see what players can do, what it uses, and which other features use it. Turn on **Connections** to show all links between features.
+
+Search for a feature and press Enter to jump to it. Drag the background to pan, drag a node to move it, and scroll to zoom. **Fit map** restores the original layout.
 
 **My Game** shows releases, review evidence, and the number of saved assets.
 
