@@ -62,12 +62,20 @@ export function layoutFeatures(features: GameMap["features"], name: string) {
 }
 
 export function graphBounds(nodes: readonly Point[]) {
-  const xs = nodes.map((n) => n.x);
-  const ys = nodes.map((n) => n.y);
-  const left = Math.min(...xs) - 93;
-  const right = Math.max(...xs) + 93;
-  const top = Math.min(...ys) - 42;
-  const bottom = Math.max(...ys) + 68;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const { x, y } of nodes) {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  const left = minX - 93;
+  const right = maxX + 93;
+  const top = minY - 42;
+  const bottom = maxY + 68;
   return {
     width: right - left,
     height: bottom - top,

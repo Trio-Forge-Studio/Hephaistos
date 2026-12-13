@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { layoutFeatures, zoomAt } from "./featureGraph.ts";
+import { graphBounds, layoutFeatures, zoomAt } from "./featureGraph.ts";
 
 it.each([
   [1, 1],
@@ -29,6 +29,15 @@ it.each([
       nodes.some((other) => other !== node && Math.hypot(node.x - other.x, node.y - other.y) < 48),
     ).toBe(false);
   }
+});
+
+it("fits an off-center graph with extra space below the nodes", () => {
+  const bounds = graphBounds([
+    { x: 120, y: -50 },
+    { x: 20, y: -80 },
+    { x: 60, y: -10 },
+  ]);
+  expect(bounds).toEqual({ width: 286, height: 180, center: { x: 70, y: -32 } });
 });
 
 it("keeps the feature under the pointer while zooming a panned graph", () => {
