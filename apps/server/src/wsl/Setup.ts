@@ -1,0 +1,130 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import * as Schema from "effect/Schema";
+
+export class WslError extends Schema.TaggedError<WslError>()("WslError", {
+  message: Schema.String,
+}) {}
+
+export const wslExecutable = () =>
+  join(process.env.SystemRoot ?? "C:\\Windows", "System32", "wsl.exe");
+export const profileId = (home: string) =>
+  createHash("sha256").update(home.toLowerCase()).digest("hex").slice(0, 24);
+
+const setup = `set -eu
+umask 077
+fail() { echo "Hephaistos: $1" >&2; exit 1; }
+[ "$(id -u)" != 0 ] || fail "Set a non-root default user in your WSL distribution first."
+[ "$(uname -m)" = x86_64 ] || fail "Hephaistos needs an x86-64 Linux distribution."
+for tool in git curl tar xz unzip sha256sum openssl; do
+  command -v "$tool" >/dev/null || fail "Install git, curl, ca-certificates, tar, xz-utils, unzip and openssl in the distribution."
+done
+root="$HOME/.local/share/hephaistos"
+profile="$root/profiles/$2"
+mkdir -p "$profile" "$HOME/Hephaistos"
+cd "$root"
+case "$(stat -f -c %T .)" in 9p|drvfs|ntfs*) fail "Use a Linux home directory for WSL projects.";; esac
+tools="$root/runtime-24.23.0-0.177.1-0.3.341"
+stage=$(mktemp -d "$root/install.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+download() {
+  curl -fsSL --retry 2 --max-time 180 "$1" -o "$stage/archive" || fail "Download failed. Check your Linux network and certificates."
+}
+package() {
+  download "https://registry.npmjs.org/$1/-/$2.tgz"
+  [ "$(openssl dgst -sha512 -binary "$stage/archive" | openssl base64 -A)" = "$3" ] || fail "Provider archive checksum mismatch."
+  mkdir -p "$stage/tools/node_modules/$1"
+  tar xzf "$stage/archive" --strip-components=1 -C "$stage/tools/node_modules/$1"
+}
+if [ ! -d "$tools" ]; then
+  mkdir "$stage/tools"
+  download https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.xz
+  echo "2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369  $stage/archive" | sha256sum -c --status || fail "Node archive checksum mismatch."
+  tar xf "$stage/archive" --strip-components=2 -C "$stage/tools" node-v24.23.0-linux-x64/bin/node
+  package @anthropic-ai/claude-agent-sdk claude-agent-sdk-0.3.341 '9GtZkaI4F8a9l9PwbpVuVge9APCz60EfLYSHCeVH8QaBq9WYtvPlLRasBFqTrD7MetGCnQQgf0uuHCaFA0n4nA=='
+  package @anthropic-ai/claude-agent-sdk-linux-x64 claude-agent-sdk-linux-x64-0.3.341 '7gEHGizE/TRsx8PBGa3IPx0ix+ClA57l/dBkz1SPRvJHsvTZE5ShvmGuyro2uHxgjh3nNZn2/BK4Y+LvwaOdfA=='
+  package @openai/codex codex-0.177.1-linux-x64 'Mc+UOWLJuphmX1b19+VbfEF1nGslYIhrI5Rpn69LRFDmadZiC3GyfcV76y7VbT/7mh8/Kvkz9RRvtkceho5VGQ=='
+  mv -T "$stage/tools" "$tools" || [ -d "$tools" ]
+fi
+[ "$("$tools/node" --version)" = v24.23.0 ] || fail "Unexpected Linux Node version."
+app="$profile/app"
+mkdir "$stage/app"
+cat > "$stage/bundle"
+echo "$1  $stage/bundle" | sha256sum -c --status || fail "Could not transfer the server to Linux."
+tar -xzf "$stage/bundle" -C "$stage/app"
+ln -s "$tools/node_modules" "$stage/app/node_modules"
+if [ -d "$app" ]; then mv "$app" "$stage/previous"; fi
+mv "$stage/app" "$app"
+printf '%s\\n' "$tools/node" "$profile"
+`;
+
+export async function prepareLinux(
+  distro: string,
+  root: string,
+  home: string,
+  signal: AbortSignal,
+) {
+  const exec = promisify(execFile);
+  const options = { windowsHide: true, signal, env: { ...process.env, WSL_UTF8: "1" } };
+  const probe = exec(wslExecutable(), ["-d", distro, "--cd", "~", "--exec", "uname", "-r"], {
+    ...options,
+    timeout: 45000,
+  });
+  probe.child.stdin?.end();
+  const version = await probe.then(
+    ({ stdout }) => stdout,
+    () => "",
+  );
+  if (!/microsoft.*wsl2/i.test(version))
+    throw new WslError({
+      message: "Start this WSL2 distribution in a terminal and finish Linux setup first.",
+    });
+  const { stdout: bundle } = await exec(
+    join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"),
+    [
+      "-czf",
+      "-",
+      "--exclude=node_modules",
+      "--exclude=.git",
+      "--exclude=.forge",
+      "--exclude=out",
+      "--exclude=include",
+      "apps/server/dist/server.cjs",
+      "apps/server/drizzle",
+      "packages/game-template/template",
+    ],
+    {
+      cwd: root,
+      signal,
+      windowsHide: true,
+      timeout: 30000,
+      encoding: "buffer",
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  );
+  const digest = createHash("sha256").update(bundle).digest("hex");
+  const task = exec(
+    wslExecutable(),
+    ["-d", distro, "--cd", "~", "--exec", "sh", "-c", setup, "hephaistos", digest, profileId(home)],
+    { ...options, timeout: 480000 },
+  );
+  task.child.stdin?.on("error", () => {}).end(bundle);
+  const { stdout } = await task.catch((cause: unknown) => {
+    const stderr = cause instanceof Error && "stderr" in cause ? String(cause.stderr) : "";
+    throw new WslError({
+      message:
+        /Hephaistos: (.+)/.exec(stderr)?.[1] ??
+        "Could not prepare WSL. Finish Linux setup in your terminal, check the network and retry.",
+    });
+  });
+  const [node, profile] = stdout.trim().split(/\r?\n/);
+  if (
+    !node?.startsWith("/") ||
+    !profile?.startsWith("/") ||
+    !profile.endsWith("/" + profileId(home))
+  )
+    throw new WslError({ message: "Invalid WSL runtime location." });
+  return { node, profile };
+}

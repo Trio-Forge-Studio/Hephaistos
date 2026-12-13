@@ -1,3 +1,5 @@
+import { inLinuxEngine } from "../wsl/Channel.ts";
+import * as Linux from "../wsl/LinuxStudio.ts";
 import { freemem } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -37,7 +39,7 @@ export const launchWarning = (availableBytes: number) =>
     ? "Studio needs about 3 GiB. Free some memory to leave 1.5 GiB for Windows."
     : null;
 const execute = promisify(execFile);
-async function workingSets(pids: number[]) {
+export async function workingSets(pids: number[]) {
   const result = new Map<number, number>();
   if (!pids.length || process.platform !== "win32") return result;
   const { stdout } = await execute(
@@ -69,7 +71,9 @@ export const make = Effect.fn("StudioHost.make")(function* (
     desktop?: "user" | "hidden";
   } = {},
 ) {
-  const { available = freemem, sample = workingSets } = options;
+  if (inLinuxEngine) yield* io(Linux.sample).pipe(Effect.orDie);
+  const available = options.available ?? (inLinuxEngine ? Linux.available : freemem);
+  const sample = options.sample ?? workingSets;
   const guard = yield* Semaphore.make(1);
   let multiplayer: Session | undefined;
   const authorizeMultiplayer = Effect.fn("StudioHost.multiplayer")(function* (session: Session) {
@@ -77,6 +81,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
     if (live.get(session.threadId)?.session !== session || session.exited() || unavailable(session))
       return yield* problem("The multiplayer Studio is no longer available.");
     if (multiplayer) return yield* problem("Another multiplayer test is running.");
+    if (inLinuxEngine) yield* io(Linux.sample);
     if (available() < 4.5 * gib)
       return yield* problem(
         "Two-player Play requires 4.5 GiB free after opening Studio. Close another session first.",
@@ -193,6 +198,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
           "Wait for the multiplayer test to finish before opening another Studio.",
         );
       yield* recover.pipe(report);
+      if (inLinuxEngine) yield* io(Linux.sample);
       const warning = snapshot().launchWarning;
       if (warning && !confirmLowMemory) return yield* problem(warning);
       sessions.set(threadId, { threadId, phase: "starting" });
@@ -204,7 +210,9 @@ export const make = Effect.fn("StudioHost.make")(function* (
         if (compiled.isError) return yield* problem("Fix the build errors before opening Studio.");
         const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
         const session = yield* io(() =>
-          createStudio(studioOptions(workspace, env), compilers.get(threadId)),
+          inLinuxEngine
+            ? Linux.linuxStudio(studioOptions(workspace, env), confirmLowMemory)
+            : createStudio(studioOptions(workspace, env), compilers.get(threadId)),
         );
         live.set(threadId, { session, folder: workspace.folder });
         yield* active.open;
@@ -283,9 +291,16 @@ export const make = Effect.fn("StudioHost.make")(function* (
   );
   yield* Effect.gen(function* () {
     const pids = Array.from(live.values(), (entry) => entry.session.studio.pid);
-    const sizes = yield* io(() => sample(pids)).pipe(
-      Effect.orElseSucceed(() => new Map<number, number>()),
-    );
+    const sizes = yield* io(async () => {
+      if (!inLinuxEngine) return sample(pids);
+      const hostState = await Linux.sample();
+      const hostSizes = new Map<number, number>();
+      for (const { session } of live.values()) {
+        const entry = hostState.sessions.find((s) => s.session === session.sessionId);
+        if (entry) hostSizes.set(session.studio.pid, entry.memory);
+      }
+      return hostSizes;
+    }).pipe(Effect.orElseSucceed(() => new Map<number, number>()));
     for (const [id, entry] of sessions) {
       const memoryBytes = entry.pid && sizes.get(entry.pid);
       if (memoryBytes) sessions.set(id, { ...entry, memoryBytes });

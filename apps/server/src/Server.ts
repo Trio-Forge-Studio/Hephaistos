@@ -1,3 +1,7 @@
+import { homedir } from "node:os";
+import { host, inLinuxEngine } from "./wsl/Channel.ts";
+import * as Schema from "effect/Schema";
+import { StudioPlugin } from "@hephaistos/contracts";
 import * as MapEdits from "./threads/MapEdits.ts";
 import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
@@ -185,9 +189,14 @@ export const layer = (
           ),
         threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),
         studioPlugin: () =>
-          pluginAction(() => studioPlugin(dataDirectory, bundledPlugin(), process.env)),
+          pluginAction(() =>
+            inLinuxEngine
+              ? host(StudioPlugin, "plugin")
+              : studioPlugin(dataDirectory, bundledPlugin(), process.env),
+          ),
         installStudioPlugin: () =>
           pluginAction(async () => {
+            if (inLinuxEngine) return host(Schema.Void, "repair");
             const source = bundledPlugin();
             await installPlugin(source, process.env);
             const info = await studioPlugin(dataDirectory, source, process.env);
@@ -197,7 +206,10 @@ export const layer = (
                   "Could not finish installing the Studio plugin. Check folder permissions and try again.",
               });
           }),
-        setStudioPanel: ({ open }) => pluginAction(() => setOpenPanel(dataDirectory, open)),
+        setStudioPanel: ({ open }) =>
+          pluginAction(() =>
+            inLinuxEngine ? host(Schema.Void, "panel", [open]) : setOpenPanel(dataDirectory, open),
+          ),
         watchStudio: () => studio.watch,
         openStudio: ({ threadId, confirmLowMemory }) =>
           canLaunch(threadId).pipe(
@@ -224,6 +236,7 @@ export const layer = (
               sqliteVersion: rows[0]?.version ?? "unknown",
               dataDirectory,
               databasePath,
+              ...(inLinuxEngine ? { linuxProjects: Path.join(homedir(), "Hephaistos") } : {}),
             };
           }),
       };
@@ -253,9 +266,15 @@ export const listen = Effect.gen(function* () {
     token: Crypto.randomBytes(32).toString("hex"),
   };
 
+  const identity = Crypto.createHash("sha256").update(connection.token).digest("hex");
   yield* server.serve(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
+      if (inLinuxEngine && request.method === "HEAD" && request.url === "/wsl-ready")
+        return HttpServerResponse.empty({
+          status: 204,
+          headers: { "x-hephaistos-server": identity },
+        });
       if (
         request.url !== RPC_PATH ||
         request.method !== "GET" ||

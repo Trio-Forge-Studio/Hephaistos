@@ -135,6 +135,22 @@ type Command =
   | { kind: "confirmPart"; nonce: string; finish: boolean }
   | { kind: "screenshot" };
 
+export const studioResults = {
+  query: Result,
+  run: Output,
+  play: running,
+  playResult,
+  logs: Logs,
+  fingerprint: Schema.Struct({ scripts }),
+  capturePart: Result,
+  confirmPart: Schema.Boolean,
+  screenshot: Schema.Struct({
+    width: Schema.Int,
+    height: Schema.Int,
+    data: Schema.String,
+    mimeType: Schema.Literal("image/png"),
+  }),
+};
 export const companionVersion = "1.6.0";
 
 interface Launch {

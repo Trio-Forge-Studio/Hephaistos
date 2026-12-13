@@ -11,6 +11,7 @@ export const ServerInfo = Schema.Struct({
   sqliteVersion: Schema.String,
   dataDirectory: Schema.String,
   databasePath: Schema.String,
+  linuxProjects: Schema.optionalKey(Schema.String),
 });
 
 export const ProjectId = Schema.String.pipe(Schema.brand("ProjectId"));

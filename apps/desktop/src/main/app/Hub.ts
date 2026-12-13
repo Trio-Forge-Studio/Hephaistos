@@ -12,6 +12,8 @@ import {
   confirmUpload,
   uploadWithProjectKey,
 } from "../publishing/Approval.ts";
+import * as Deferred from "effect/Deferred";
+import * as Engines from "./Engines.ts";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
@@ -24,6 +26,8 @@ import {
   UPDATE_STATE,
   CHECK_UPDATE,
   RESTART_UPDATE,
+  LIST_WSL,
+  SWITCH_ENGINE,
   BOOTSTRAP,
   CHOOSE_FOLDER,
   ACCEPT_PUBLICATION,
@@ -41,8 +45,13 @@ import { settings as apiKeySettings } from "./GenerationKeys.ts";
 import { makeConnection } from "./ElevenLabs.ts";
 import * as Smoke from "./Smoke.ts";
 
-const run = Backend.supervise((ready) =>
+const run = (
+  ready: Effect.Effect<Backend.Server, Backend.ServerError>,
+  distro: string | null,
+  engineError: string | null,
+) =>
   Effect.gen(function* () {
+    const next = yield* Deferred.make<string | null>();
     const app = yield* ElectronApp;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
@@ -71,6 +80,8 @@ const run = Backend.supervise((ready) =>
       );
     const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
+      distro,
+      engineError,
       appVersion: app.version,
       electronVersion: app.versions.electron,
       chromeVersion: app.versions.chrome,
@@ -97,6 +108,25 @@ const run = Backend.supervise((ready) =>
               detail: "Wait for the upload to finish, then try again.",
             });
           }
+        });
+        Electron.ipcMain.handle(LIST_WSL, (event) => {
+          if (!mainWindow.isTrustedSender(event)) return [];
+          return runWithContext(Engines.distributions.pipe(Effect.orElseSucceed(() => [])));
+        });
+        Electron.ipcMain.handle(SWITCH_ENGINE, (event, target: unknown) => {
+          if (!mainWindow.isTrustedSender(event) || uploads > 0 || elevenLabs.busy()) return false;
+          return runWithContext(
+            Effect.gen(function* () {
+              if (target !== null) {
+                const names = yield* Engines.distributions.pipe(
+                  Effect.orElseSucceed(() => Array<string>()),
+                );
+                if (typeof target !== "string" || !names.includes(target)) return false;
+              }
+              if (uploads || elevenLabs.busy()) return false;
+              return yield* Deferred.succeed(next, target);
+            }),
+          );
         });
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
@@ -214,6 +244,8 @@ const run = Backend.supervise((ready) =>
           Electron.ipcMain.removeHandler(UPDATE_STATE);
           Electron.ipcMain.removeHandler(CHECK_UPDATE);
           Electron.ipcMain.removeHandler(RESTART_UPDATE);
+          Electron.ipcMain.removeHandler(LIST_WSL);
+          Electron.ipcMain.removeHandler(SWITCH_ENGINE);
           Electron.ipcMain.removeHandler(BOOTSTRAP);
           Electron.ipcMain.removeHandler(ACCEPT_PUBLICATION);
           Electron.ipcMain.removeHandler(ACCEPT_ASSET_UPLOAD);
@@ -231,17 +263,40 @@ const run = Backend.supervise((ready) =>
       yield* Smoke.checkSplash(window, smoke.value);
       yield* splash.open;
       const { pid } = yield* ready;
+      const target = process.env.HEPHAISTOS_SMOKE_WSL;
+      if (target && !distro && !engineError) {
+        yield* Smoke.selectEngine(window, target);
+        return yield* Deferred.await(next);
+      }
       return yield* Smoke.run(window, smoke.value, pid);
     }
-    return yield* Effect.never;
-  }),
-);
+    return yield* Deferred.await(next);
+  });
+
+const workspace = Effect.gen(function* () {
+  const settings = yield* Engines.preferences;
+  let distro = settings.saved;
+  let error: string | null = null;
+  while (true) {
+    const next = yield* Backend.supervise((ready) => run(ready, distro, error), distro).pipe(
+      Effect.catchTag("ServerError", (cause) => {
+        if (!distro) return Effect.fail(cause);
+        error = "Could not open " + distro + ". " + cause.reason + " Using Windows.";
+        return Effect.succeed(null);
+      }),
+    );
+    if (next === undefined) return;
+    if (next !== null || distro === null) error = null;
+    distro = next;
+    yield* settings.write(distro);
+  }
+});
 
 export const program = Effect.gen(function* () {
   const app = yield* ElectronApp;
   const mainWindow = yield* MainWindow;
   yield* app.onSecondInstance(mainWindow.focus);
   const updates = yield* DesktopUpdates;
-  yield* run.pipe(Effect.raceFirst(app.allWindowsClosed));
+  yield* workspace.pipe(Effect.raceFirst(app.allWindowsClosed));
   updates.afterShutdown();
 }).pipe(Effect.scoped);

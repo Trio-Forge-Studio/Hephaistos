@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp } from "node:fs/promises";
+import { inLinuxEngine } from "../wsl/Channel.ts";
+import { cp, statfs } from "node:fs/promises";
 import * as Path from "node:path";
 import { promisify } from "node:util";
 
@@ -39,6 +40,16 @@ export const create = Effect.fn("Projects.create")(
     if (!Path.isAbsolute(input.parentFolder))
       return yield* error("Choose an existing parent folder.");
     const parent = yield* fs.realPath(input.parentFolder);
+    if (inLinuxEngine) {
+      const disk = yield* Effect.tryPromise({
+        try: () => statfs(parent),
+        catch: () => error("Choose a Linux directory."),
+      });
+      if (/^\/mnt\/[a-z](?:\/|$)/i.test(parent) || disk.type === 0x01021997)
+        return yield* error(
+          "Choose a directory on the Linux filesystem. Windows mounts can miss edits.",
+        );
+    }
     const folder = Path.join(parent, name);
     if (yield* fs.exists(folder))
       return yield* error("That folder already exists. Choose another name.");

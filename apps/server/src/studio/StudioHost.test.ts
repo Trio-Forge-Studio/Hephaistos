@@ -13,7 +13,8 @@ const compiler = vi.hoisted(() => vi.fn());
 const pending = vi.hoisted(() => vi.fn(async () => false));
 const recover = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("./Ownership.ts", () => ({ hasOwner: pending }));
-vi.mock("./Studio.ts", () => ({
+vi.mock("./Studio.ts", async (original) => ({
+  ...(await original<typeof import("./Studio.ts")>()),
   createStudio: launch,
   recoverStudio: recover,
   startCompiler: compiler,

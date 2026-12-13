@@ -6,7 +6,6 @@ import * as Schema from "effect/Schema";
 import { build } from "../mcp/Build.ts";
 import type { Tool, Workspace } from "../mcp/Gateway.ts";
 import type { PlayReport } from "../studio/Companion.ts";
-import { captureClient } from "../studio/ClientWindows.ts";
 import { encodePng } from "../studio/Screenshot.ts";
 import type { createStudio } from "../studio/Studio.ts";
 import { provision } from "../toolchain/Toolchain.ts";
@@ -20,7 +19,10 @@ import { decide, type Reason } from "./Verdict.ts";
 type Session = Pick<
   Awaited<ReturnType<typeof createStudio>>,
   "fingerprint" | "play" | "playResult" | "buildStamp" | "run"
-> & { exited?: () => boolean; studio?: { pid: number } };
+> & {
+  exited?: () => boolean;
+  captureClient?: Awaited<ReturnType<typeof createStudio>>["captureClient"];
+};
 
 const issue =
   (code: Reason["code"]) =>
@@ -182,16 +184,16 @@ const replay = Effect.fn("Playtest.replay")(function* (
       if (report.status === "running") yield* Effect.sleep("250 millis");
       if (report.status === "window") {
         const target = targets[windows.length];
-        const pid = session.studio?.pid;
+        const capture = session.captureClient;
         if (
           scenario.players !== 2 ||
-          !pid ||
+          !capture ||
           !target ||
           report.durationMs !== ("player" in target ? durationMs : 0) ||
           windows.some((window) => window.marker === report.marker)
         )
           return yield* captureFailure("Unexpected multiplayer capture request.");
-        const take = yield* io("studio-tool-failed", () => captureClient(pid, report));
+        const take = yield* io("studio-tool-failed", () => capture(report));
         if ("player" in target) {
           if (
             take.length < 2 ||

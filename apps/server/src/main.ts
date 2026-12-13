@@ -1,3 +1,5 @@
+import { launchLinux, linuxLauncher } from "./wsl/Launcher.ts";
+import { WslError } from "./wsl/Setup.ts";
 import * as Path from "node:path";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -52,9 +54,30 @@ const program = Effect.gen(function* () {
   yield* log("server.disconnected");
 });
 
-program.pipe(
-  Effect.scoped,
-  Effect.tapCause(logFailure("server.failed")),
-  Effect.provide(Diagnostics.layer),
-  NodeRuntime.runMain({ disableErrorReporting: true }),
-);
+const distro = process.env.HEPHAISTOS_WSL_DISTRO;
+const startLinux = Effect.gen(function* () {
+  const home = yield* Config.NonEmptyString("HEPHAISTOS_HOME");
+  yield* Effect.tryPromise({
+    try: () => launchLinux(distro ?? "", home, Path.resolve(__dirname, "../../..")),
+    catch: (cause) =>
+      cause instanceof WslError
+        ? cause
+        : new WslError({ message: "Could not start the Linux server." }),
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        if (process.connected)
+          process.send?.({ wslError: error.message }, () => process.disconnect());
+      }),
+    ),
+  );
+});
+if (process.platform === "linux" && process.argv[2] === "--wsl-launch" && process.argv[3])
+  linuxLauncher(process.argv[3]);
+else
+  (process.platform === "win32" && distro ? startLinux : program).pipe(
+    Effect.scoped,
+    Effect.tapCause(logFailure("server.failed")),
+    Effect.provide(Diagnostics.layer),
+    NodeRuntime.runMain({ disableErrorReporting: true }),
+  );

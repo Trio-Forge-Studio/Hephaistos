@@ -47,6 +47,8 @@ declare global {
         input: import("@hephaistos/contracts/ipc").AssetUploadInput,
       ) => Promise<import("@hephaistos/contracts/ipc").AssetUploadResult>;
       readonly chooseFolder: () => Promise<string | undefined>;
+      readonly listWsl: () => Promise<string[]>;
+      readonly switchEngine: (distro: string | null) => Promise<boolean>;
       readonly bootstrap: () => Promise<unknown>;
     };
   }
@@ -89,6 +91,7 @@ export const appInfoAtom = runtime
   )
   .pipe(Atom.keepAlive);
 
+export const engineAtom = runtime.atom(Session.useSync(({ desktop }) => desktop));
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
 
 export const exchangeRatesAtom = runtime

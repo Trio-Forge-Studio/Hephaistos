@@ -1,3 +1,4 @@
+import { syncBuild } from "../wsl/LinuxStudio.ts";
 import { execFile } from "node:child_process";
 
 import * as Effect from "effect/Effect";
@@ -91,6 +92,14 @@ export const build = Effect.fn("Build.build")(function* (dataDirectory: string, 
     !errors.some((e) => e.stage === "compile")
   )
     errors.push({ stage: "compile", message: "Compilation failed without a diagnostic." });
+  if (!errors.length)
+    yield* Effect.tryPromise({
+      try: () => syncBuild(folder),
+      catch: () =>
+        new Toolchain.ToolchainError({
+          message: "Studio sync failed. Check the build and reopen Studio.",
+        }),
+    });
   return {
     isError: errors.length > 0,
     structuredContent: { ok: errors.length === 0, filesLinted: report.number_of_files, errors },

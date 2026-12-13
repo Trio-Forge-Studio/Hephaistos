@@ -3,6 +3,8 @@ import {
   UPDATE_STATE,
   CHECK_UPDATE,
   RESTART_UPDATE,
+  LIST_WSL,
+  SWITCH_ENGINE,
   BOOTSTRAP,
   CHOOSE_FOLDER,
   ACCEPT_PUBLICATION,
@@ -32,5 +34,7 @@ contextBridge.exposeInMainWorld("hephaistos", {
   connectElevenLabs: (input: unknown): Promise<unknown> =>
     ipcRenderer.invoke(CONNECT_ELEVENLABS, input),
   chooseFolder: (): Promise<string | undefined> => ipcRenderer.invoke(CHOOSE_FOLDER),
+  listWsl: () => ipcRenderer.invoke(LIST_WSL),
+  switchEngine: (distro: string | null) => ipcRenderer.invoke(SWITCH_ENGINE, distro),
   bootstrap: () => ipcRenderer.invoke(BOOTSTRAP),
 });

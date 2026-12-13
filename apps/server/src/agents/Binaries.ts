@@ -31,6 +31,17 @@ export function claudeEnvironment() {
 
 export function binary(provider: Provider) {
   const local = createRequire(typeof __filename === "string" ? __filename : import.meta.url);
+  if (process.platform === "linux") {
+    if (provider === "claude")
+      return local.resolve("@anthropic-ai/claude-agent-sdk-linux-x64/claude");
+    return join(
+      dirname(local.resolve("@openai/codex/package.json")),
+      "vendor",
+      "x86_64-unknown-linux-musl",
+      "bin",
+      "codex",
+    );
+  }
   if (provider === "claude") {
     const sdk = createRequire(local.resolve("@anthropic-ai/claude-agent-sdk"));
     return sdk.resolve("@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe");

@@ -20,7 +20,9 @@ import {
 
 const create = process.argv.includes("--create");
 const headed = process.argv.includes("--headed");
-const TIMEOUT_MS = create ? 330_000 : 60_000;
+const distro = process.argv.find((arg) => arg.startsWith("--wsl="))?.slice(6);
+if (distro && create) throw new Error("Run the WSL switch and project smoke checks separately.");
+const TIMEOUT_MS = distro ? 600_000 : create ? 330_000 : 60_000;
 
 const installed = process.argv
   .find((arg) => arg.startsWith("--packaged="))
@@ -123,6 +125,7 @@ function launch(first: boolean) {
     stdio: "inherit",
     env: electronEnvironment({
       HEPHAISTOS_HOME: home,
+      HEPHAISTOS_SMOKE_WSL: distro ?? "",
       HEPHAISTOS_SMOKE_DIR: workDirectory,
       HEPHAISTOS_SMOKE_CREATE: create ? (first ? "1" : "reopen") : "0",
     }),
@@ -178,8 +181,22 @@ function launch(first: boolean) {
             "set .node-version and engines.node to the Node inside Electron",
         );
       }
-      if (info.dataDirectory !== home) failures.push(`data folder is ${info.dataDirectory}`);
-      if (!NodeFS.existsSync(info.databasePath)) failures.push("the database file was not created");
+      if (distro) {
+        if (
+          !info.dataDirectory.startsWith("/") ||
+          NodeFS.readFileSync(NodePath.join(home, "wsl-distro"), "utf8") !== distro ||
+          NodeChildProcess.spawnSync(
+            "wsl.exe",
+            ["-d", distro, "--exec", "test", "-f", info.databasePath],
+            { windowsHide: true },
+          ).status !== 0
+        )
+          failures.push("the window did not switch to the Linux database");
+      } else {
+        if (info.dataDirectory !== home) failures.push(`data folder is ${info.dataDirectory}`);
+        if (!NodeFS.existsSync(info.databasePath))
+          failures.push("the database file was not created");
+      }
       if (create) {
         const folder = NodePath.join(workDirectory, "Smoke Game");
         if (
