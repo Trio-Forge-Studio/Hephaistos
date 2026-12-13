@@ -136,7 +136,7 @@ export default function CommandPalette({
         { label: "Project settings", icon: <SlidersHorizontal size={16} />, run: active.settings },
       ],
     });
-  if (projects.length) {
+  if (!calculation && projects.length) {
     const matches = query.trim() ? projects : projects.slice(-5);
     groups.push({
       label: "Projects",
