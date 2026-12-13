@@ -725,8 +725,6 @@ function Chat({
         <Timeline
           threadId={threadId}
           projectId={thread.projectId}
-          provider={thread.provider}
-          name={name}
           working={running && !permission && !thread.paused}
           pinnedRef={pinned}
           mode={mode}

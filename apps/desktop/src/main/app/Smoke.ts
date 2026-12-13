@@ -109,6 +109,12 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     for (const text of ["Plan the counter.", "Planning counter", "Plan complete"]) {
       if (plan.split(text).length !== 2) throw new Error("Missing or repeated after restart: " + text);
     }
+    const saved = find('[role="log"] details');
+    if (!saved || saved.open || saved.innerText.includes("Running") || saved.getAnimations({ subtree: true }).length)
+      throw new Error("Saved tool activity should be folded and idle");
+    saved.querySelector("summary").click();
+    if (!saved.innerText.includes("counter.ts") || !saved.innerText.includes("Resolve-Path"))
+      throw new Error("Reopening the thread lost tool activity");
     find('nav button[title="Counter updates"]').click();
     await waitFor(() => find('[aria-label="Conversation"] h2')?.textContent === "Counter updates" &&
       find('[role="log"]')?.textContent.includes("Counter ready"));
@@ -558,7 +564,31 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
           find('nav[aria-label="Threads"] button[aria-current="true"]')?.title === title &&
           find('[aria-label="Conversation"] h2')?.textContent === title), 120000);
         const log = find('[role="log"]');
-        if (find('[role="alert"]') || log?.querySelectorAll("[data-message]").length !== 2 ||
+        if (log?.innerText.includes(running ? "Claude Code" : "Codex"))
+          throw new Error("The transcript repeated the provider label beside a reply");
+        if (running) {
+          await waitFor(() => log.innerText.includes("Running Resolve-Path"));
+          const group = log.querySelector("details");
+          if (!group || group.open || log.innerText.includes("counter.ts"))
+            throw new Error("The running tool should be visible with earlier calls folded");
+          const summary = group.querySelector("summary");
+          const motion = matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)").matches;
+          const shimmers = node => node.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations === Infinity);
+          if (shimmers(summary).length !== Number(motion))
+            throw new Error("The active tool shimmer did not respect motion preferences");
+          summary.click();
+          await afterPaint();
+          if (!group.innerText.includes("counter.ts") || group.innerText.split("Resolve-Path").length !== 2 ||
+              shimmers(group).length !== Number(motion))
+            throw new Error("Expanding tool activity lost a call");
+          const command = [...group.querySelectorAll("li summary")].find(node => node.innerText.includes("Resolve-Path"));
+          command?.click();
+          if (!group.innerText.includes("Resolve-Path ."))
+            throw new Error("The full command should be available on demand");
+          summary.click();
+          if (group.open || group.innerText.includes("counter.ts")) throw new Error("The tool group did not fold");
+        }
+        if (find('[role="alert"]') || log?.querySelectorAll("[data-message]").length !== (running ? 4 : 2) ||
             !log.textContent.includes(message) || prompt()?.value !== "" || find('[aria-label="Provider and model"]'))
           throw new Error("First send failed: " + document.body.innerText.slice(0,400));
       };
