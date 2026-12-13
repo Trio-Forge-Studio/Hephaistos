@@ -230,6 +230,14 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     await waitFor(() => inPanel(".thread-head h2")?.textContent === "Project default" &&
       inPanel('[role="log"]')?.textContent.includes("Plan complete") && !inPanel('[aria-label="Stop"]'));
     await waitFor(() => agentCount("done this session") && !agentCount("running"));
+    prompt().focus();
+    document.execCommand("insertText", false, "Compare @coun");
+    await waitFor(() => find(".cm-tooltip-autocomplete li[aria-selected]")?.textContent === "@Counter updates");
+    editorKey("Enter");
+    await waitFor(() => promptValue() === "Compare @Counter updates " &&
+      inPanel(".thread-composer .thread-mention")?.textContent === "@Counter updates" &&
+      !find(".cm-tooltip-autocomplete"));
+    typeMessage("");
     const plan = inPanel('[role="log"]').textContent;
     for (const text of ["Plan the counter.", "Planning counter", "Plan complete"]) {
       if (plan.split(text).length !== 2) throw new Error("Missing or repeated after restart: " + text);
@@ -723,6 +731,8 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
         !log.textContent.includes("Saved reply 119") || log.textContent.includes("First prompt") ||
         log.scrollHeight - log.clientHeight - log.scrollTop > 1)
       throw new Error("The saved conversation did not open on its latest page");
+    if (log.querySelector('.thread-user button.thread-mention[title^="Open thread"]')?.textContent !== "@Project default")
+      throw new Error("A saved thread mention should link to its thread");
     const composer = inPanel(".thread-composer");
     checkGlass(composer);
     const checkClearance = () => {

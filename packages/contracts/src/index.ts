@@ -35,6 +35,7 @@ export {
   ThreadId,
 } from "./ipc.ts";
 export * from "./providers.ts";
+export { threadMentions, type Mentionable, type ThreadMention } from "./threadMentions.ts";
 export { worktreeSlug } from "./worktreeSlug.ts";
 export * from "./assets.ts";
 export * from "./gameMap.ts";

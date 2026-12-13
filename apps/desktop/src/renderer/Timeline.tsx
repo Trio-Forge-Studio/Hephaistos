@@ -1,10 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  Message,
-  PermissionMode,
-  ProjectId,
-  ThreadHistory,
-  ThreadId,
+import {
+  threadMentions,
+  type Message,
+  type PermissionMode,
+  type ProjectId,
+  type ThreadHistory,
+  type ThreadId,
 } from "@hephaistos/contracts";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -20,7 +21,7 @@ import {
   Search,
   Terminal,
 } from "lucide-react";
-import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
@@ -156,6 +157,36 @@ function Sender({ projectId, id }: { projectId: ProjectId; id: ThreadId }) {
   );
 }
 
+function UserText({ projectId, text }: { projectId: ProjectId; text: string }) {
+  const threads = useAtomValue(threadsAtom(projectId), (state) =>
+    AsyncResult.isSuccess(state) ? state.value : undefined,
+  );
+  const select = useAtomSet(projectPanels(projectId));
+  const parts: ReactNode[] = [];
+  let start = 0;
+  for (const {
+    index,
+    length,
+    threads: [thread],
+  } of threadMentions(text, threads ?? [])) {
+    if (!thread) continue;
+    parts.push(
+      <MessageText key={start} text={text.slice(start, index)} />,
+      <button
+        key={index}
+        type="button"
+        className="thread-mention hover:underline"
+        title={"Open thread · " + thread.id}
+        onClick={() => select((state) => state && openPanel(state, thread.id))}
+      >
+        {text.slice(index, index + length)}
+      </button>,
+    );
+    start = index + length;
+  }
+  return [...parts, <MessageText key={start} text={text.slice(start)} />];
+}
+
 const MessageRow = memo(function MessageRow({
   message,
   projectId,
@@ -176,7 +207,7 @@ const MessageRow = memo(function MessageRow({
           ) : (
             <span className="sr-only">You </span>
           )}
-          <MessageText text={text} />
+          <UserText projectId={projectId} text={text} />
         </p>
       );
     case "assistant":

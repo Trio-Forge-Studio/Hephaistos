@@ -248,6 +248,27 @@
   & .cm-placeholder {
     color: var(--color-panel-muted);
   }
+  & .cm-tooltip.cm-tooltip-autocomplete {
+    overflow: hidden;
+    padding: 4px;
+    border-radius: 10px;
+    background-color: var(--color-panel);
+    color: var(--color-panel-ink);
+    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+    box-shadow: 0 16px 40px -18px rgb(0 0 0 / 55%);
+    & > ul {
+      max-height: 14rem;
+      font-family: inherit;
+    }
+    & > ul > li {
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    & > ul > li[aria-selected] {
+      background: color-mix(in srgb, var(--color-ember) 16%, transparent);
+      color: inherit;
+    }
+  }
 }
 
 .thread-send {

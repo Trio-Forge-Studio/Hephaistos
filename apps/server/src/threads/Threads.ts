@@ -34,7 +34,7 @@ import * as Struct from "effect/Struct";
 import { Database } from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
 import { conversation, problem, promptMessage, type Activity, type Run } from "./Conversation.ts";
-import { completionPrompt, delegations, outcome, type Task } from "./Delegation.ts";
+import { completionPrompt, delegations, outcome, withMentions, type Task } from "./Delegation.ts";
 
 type Restart = {
   id: string;
@@ -86,6 +86,8 @@ const decodeWorkspace = Schema.decodeUnknownEffect(
 );
 const decodeTurn = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Message)));
 const pageTurns = 20;
+const stoppedEarly = "The server stopped before this turn finished.";
+const transcriptKinds = new Set<Message["kind"]>(["user", "assistant", "file", "error", "notice"]);
 const storageError = () => problem("Could not read or save this conversation.");
 const workspaceError = (error: Error) => problem(error.message);
 
@@ -263,7 +265,7 @@ export const make = Effect.fn("Threads.make")(function* (
         messages.push({
           id: row.id + "-notice",
           kind: "notice",
-          text: "The server stopped before this turn finished.",
+          text: stoppedEarly,
         });
       else messages.push(...(yield* decodeTurn(row.result)));
     }
@@ -500,12 +502,20 @@ export const make = Effect.fn("Threads.make")(function* (
               Effect.flatMap((recipient) => {
                 if (!permitted() || (restart && !continueAfterRestart))
                   return Effect.fail(disabled());
-                return services.run({
-                  ...input,
-                  thread: recipient,
-                  ...options,
-                  sessionId: restart?.sessionId ?? input.sessionId,
-                });
+                const mentionable = input.prompt.includes("@")
+                  ? listThreads(recipient)
+                  : Effect.succeed([]);
+                return mentionable.pipe(
+                  Effect.flatMap((peers) =>
+                    services.run({
+                      ...input,
+                      prompt: withMentions(input.prompt, peers),
+                      thread: recipient,
+                      ...options,
+                      sessionId: restart?.sessionId ?? input.sessionId,
+                    }),
+                  ),
+                );
               }),
             );
           },
@@ -809,6 +819,22 @@ export const make = Effect.fn("Threads.make")(function* (
       status: paused ? "paused" : (activeStatus(id) ?? "idle"),
     }));
   });
+  const readThread = Effect.fn("Threads.readThread")(function* (
+    projectId: ProjectId,
+    id: ThreadId,
+    before?: string,
+  ) {
+    const thread = yield* getThread(id, projectId);
+    const page = yield* history(id, before);
+    const status = thread.paused ? "paused" : (activeStatus(id) ?? "idle");
+    const messages = page.messages.flatMap(({ kind, text, senderThreadId }) =>
+      transcriptKinds.has(kind) ? [{ kind, text, ...(senderThreadId && { senderThreadId }) }] : [],
+    );
+    const last = messages.at(-1);
+    if (!before && status !== "idle" && status !== "paused" && last?.text === stoppedEarly)
+      messages[messages.length - 1] = { kind: "notice", text: "This turn is still running." };
+    return { threadId: id, title: thread.title, status, messages, before: page.before };
+  });
   const taskResult = sql<
     string | null
   >`CASE WHEN ${turns.taskState} = 'waiting' THEN NULL ELSE ${turns.result} END`;
@@ -871,6 +897,7 @@ export const make = Effect.fn("Threads.make")(function* (
       launch: (input: FirstTurn, launch: Launch) => prepareThread(input, launch),
       sendFromThread,
       listAgents,
+      readThread,
       taskStatus,
     },
     watchThreads,

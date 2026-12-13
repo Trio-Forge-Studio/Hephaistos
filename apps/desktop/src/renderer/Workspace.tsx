@@ -15,6 +15,7 @@ import {
 } from "@effect/atom-react";
 import type {
   Project,
+  ProjectId,
   TurnInput,
   Conversation,
   Thread,
@@ -428,6 +429,7 @@ function NewThread({
         <div className="thread-dock">
           <div className="space-y-3">
             <Composer
+              projectId={project.id}
               draftKey={id}
               provider={provider}
               defaults={provider === choice?.provider ? choice : undefined}
@@ -529,6 +531,7 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
 }
 
 function Composer({
+  projectId,
   draftKey,
   provider,
   defaults,
@@ -543,6 +546,7 @@ function Composer({
   onStop,
 }: {
   onProviderChange?: ((provider: Provider, settings: TurnOptions) => void) | undefined;
+  projectId: ProjectId;
   draftKey: DraftKey;
   provider: Provider;
   defaults: TurnOptions | undefined;
@@ -604,6 +608,7 @@ function Composer({
       <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2">
         <PromptEditor
           suggestion={idle && suggest ? suggestion : undefined}
+          projectId={projectId}
           draftKey={draftKey}
           name={name}
           pending={pending}
@@ -859,6 +864,7 @@ function Chat({
           </p>
         )}
         <Composer
+          projectId={thread.projectId}
           draftKey={threadId}
           provider={thread.provider}
           defaults={thread.defaultModel ? { model: thread.defaultModel } : undefined}

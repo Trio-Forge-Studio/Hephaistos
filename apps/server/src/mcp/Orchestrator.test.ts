@@ -597,3 +597,65 @@ it("stops queued deliveries too and keeps the original task outcome after later 
       expect(received).toEqual([target.task, "Resume"]);
     }).pipe(Effect.scoped, Effect.provide(database)),
   ));
+
+it("resolves thread mentions for the agent and reads a project thread's transcript", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const prompts: string[] = [];
+      const { caller, threads, call } = yield* setup(({ emit, prompt }) =>
+        Effect.sync(() => {
+          prompts.push(prompt);
+          emit({ kind: "assistant", text: "Reply to " + prompt.split("\n")[0] });
+          emit({ kind: "usage", text: "usage" });
+          return "session";
+        }),
+      );
+      const counter = yield* threads.createThread({ projectId, title: "Counter" });
+      const updates = yield* threads.createThread({ projectId, title: "Counter updates" });
+      const elsewhere = yield* threads.createThread({ projectId: other, title: "Elsewhere" });
+      yield* threads.sendMessage({ threadId: updates.id, prompt: "Count clicks" });
+      yield* idle(threads, updates.id);
+      yield* threads.sendMessage({
+        threadId: caller.id,
+        prompt: "Compare @Counter updates with @Counter, not me@Counter or @Elsewhere.",
+      });
+      yield* idle(threads, caller.id);
+      expect(prompts.at(-1)).toBe(
+        "Compare @Counter updates with @Counter, not me@Counter or @Elsewhere.\n\n" +
+          "Mentioned threads. Read one with thread_read and its threadId:\n" +
+          `- @Counter updates: ${updates.id}\n- @Counter: ${counter.id}`,
+      );
+      expect(yield* call("thread_read", { threadId: caller.id })).toMatchObject({
+        result: {
+          structuredContent: {
+            messages: [
+              {
+                kind: "user",
+                text: "Compare @Counter updates with @Counter, not me@Counter or @Elsewhere.",
+              },
+              { kind: "assistant" },
+            ],
+          },
+        },
+      });
+      expect(yield* call("thread_read", { threadId: updates.id })).toEqual({
+        jsonrpc: "2.0",
+        id: 1,
+        result: expect.objectContaining({
+          structuredContent: {
+            threadId: updates.id,
+            title: "Counter updates",
+            status: "idle",
+            messages: [
+              { kind: "user", text: "Count clicks" },
+              { kind: "assistant", text: "Reply to Count clicks" },
+            ],
+            before: null,
+          },
+        }),
+      });
+      expect(yield* call("thread_read", { threadId: elsewhere.id })).toMatchObject({
+        result: { isError: true },
+      });
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  ));

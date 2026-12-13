@@ -1,3 +1,4 @@
+import { autocompletion, completionStatus, type CompletionContext } from "@codemirror/autocomplete";
 import {
   history,
   historyKeymap,
@@ -7,10 +8,17 @@ import {
 } from "@codemirror/commands";
 import { EditorState, StateEffect } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, placeholder } from "@codemirror/view";
-import { useAtom } from "@effect/atom-react";
-import type { Conversation } from "@hephaistos/contracts";
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import {
+  threadMentions,
+  type Conversation,
+  type ProjectId,
+  type Thread,
+} from "@hephaistos/contracts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffectEvent, useLayoutEffect, useMemo, useRef } from "react";
+import { threadsAtom } from "./atoms.ts";
 import { fileIcon, fileMatches } from "./FileChip.tsx";
 import { draftMessage, isDraft, type DraftKey } from "./drafts.ts";
 
@@ -55,21 +63,65 @@ const files = EditorView.decorations.compute(["doc"], (state) =>
   ),
 );
 
+function mentions(threads: readonly Thread[]) {
+  return [
+    EditorView.decorations.compute(["doc"], (state) =>
+      Decoration.set(
+        threadMentions(state.doc.toString(), threads).map(({ index, length }) =>
+          Decoration.mark({ class: "thread-mention" }).range(index, index + length),
+        ),
+      ),
+    ),
+    autocompletion({
+      icons: false,
+      aboveCursor: true,
+      interactionDelay: 0,
+      override: [
+        (context: CompletionContext) => {
+          const typed = context.matchBefore(/(?<=^|[\s([{"'`])@[^\n@]{0,80}/u);
+          if (!typed) return null;
+          const query = typed.text.slice(1).toLowerCase();
+          const options = threads
+            .filter(({ title }) => title.toLowerCase().includes(query))
+            .toSorted(
+              (a, b) =>
+                Number(!a.title.toLowerCase().startsWith(query)) -
+                Number(!b.title.toLowerCase().startsWith(query)),
+            )
+            .map(({ title }) => ({ label: "@" + title, apply: "@" + title + " " }));
+          return options.length ? { from: typed.from, options, filter: false } : null;
+        },
+      ],
+    }),
+  ];
+}
+
+const noThreads: readonly Thread[] = [];
+
 const dismissedSuggestion = Atom.family((_id: DraftKey) =>
   Atom.make<string | undefined>(undefined),
 );
 
 export function PromptEditor({
   name,
+  projectId,
   draftKey,
   pending,
   suggestion,
 }: {
   suggestion: Conversation["suggestion"];
   name: string;
+  readonly projectId: ProjectId;
   readonly draftKey: DraftKey;
   readonly pending: boolean;
 }) {
+  const threads = useAtomValue(threadsAtom(projectId), (state) =>
+    AsyncResult.isSuccess(state) ? state.value : noThreads,
+  );
+  const others = useMemo(
+    () => threads.filter(({ id, title }) => id !== draftKey && title.trim()),
+    [threads, draftKey],
+  );
   const [draft = "", setDraft] = useAtom(draftMessage(draftKey));
   const [dismissed, dismiss] = useAtom(dismissedSuggestion(draftKey));
   const hint = !draft && suggestion?.turnId !== dismissed ? suggestion : undefined;
@@ -108,6 +160,7 @@ export function PromptEditor({
       EditorView.domEventHandlers({
         keydown(event, view) {
           if (event.isComposing || view.compositionStarted) return false;
+          if (completionStatus(view.state) === "active") return false;
           if (event.key === "Enter") {
             if (event.shiftKey) insertNewline(view);
             else view.dom.closest("form")?.requestSubmit();
@@ -131,8 +184,9 @@ export function PromptEditor({
         },
       }),
       keymap.of([...historyKeymap, ...standardKeymap]),
+      mentions(others),
     ],
-    [pending, label, prompt, hint, setDraft, dismiss],
+    [pending, label, prompt, hint, setDraft, dismiss, others],
   );
   const initialState = useEffectEvent(() =>
     EditorState.create({ doc: draft, selection: { anchor: draft.length }, extensions }),
