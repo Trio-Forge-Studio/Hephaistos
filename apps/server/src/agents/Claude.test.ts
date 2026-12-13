@@ -91,10 +91,11 @@ it("sends the title request only to the chosen provider and model", async () => 
       const services = yield* makeServices("home", []);
       expect(yield* services.generateTitle("codex", "Game", "Codex task")).toBe("Codex session");
       expect(start).not.toHaveBeenCalled();
-      expect(yield* services.generateTitle("claude", "Game", "Claude task", "custom-claude")).toBe(
-        "Claude session",
-      );
+      expect(
+        yield* services.generateTitle("claude", "Game", "Claude task", "custom-claude", "medium"),
+      ).toBe("Claude session");
       expect(start.mock.calls[0]?.[0].options.model).toBe("custom-claude");
+      expect(start.mock.calls[0]?.[0].options.effort).toBe("medium");
       expect(start.mock.calls[0]?.[0].prompt).toBe(
         JSON.stringify({ project: "Game", message: "Claude task" }),
       );

@@ -157,6 +157,20 @@
   & > :not(.model-list) {
     flex: none;
   }
+  &[data-context="settings"] {
+    width: min(320px, var(--available-width));
+    & .model-list {
+      height: auto;
+      max-height: 238px;
+      padding-bottom: 6px;
+    }
+    & .model-list:has(.model-picker-row) {
+      min-height: 34px;
+    }
+    & .model-picker-row {
+      grid-template-columns: minmax(0, 1fr) 27px;
+    }
+  }
 }
 .model-search {
   display: flex;

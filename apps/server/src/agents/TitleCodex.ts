@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
+import type { ReasoningEffort } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import { redactor, titleInput, titleInstructions } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 import { CodexError } from "./Codex.ts";
 
-const args = (model: string) => [
+const args = (model: string, effort?: ReasoningEffort) => [
   "exec",
   "--ephemeral",
   "--thread-source",
@@ -16,6 +17,7 @@ const args = (model: string) => [
   "read-only",
   "--model",
   model,
+  ...(effort ? ["-c", "model_reasoning_effort=" + JSON.stringify(effort)] : []),
   "-c",
   'approval_policy="never"',
   "-c",
@@ -50,6 +52,7 @@ export const generateTitle = (
   project: string,
   prompt: string,
   model = "gpt-5.6-luna",
+  effort?: ReasoningEffort,
 ) =>
   Effect.tryPromise({
     try: (signal) => {
@@ -57,7 +60,7 @@ export const generateTitle = (
       return new Promise<string>((resolve, reject) => {
         const child = execFile(
           binary("codex"),
-          args(model),
+          args(model, effort),
           { cwd: dataDirectory, env: environment("codex"), signal, windowsHide: true },
           (error, stdout) => {
             if (error) reject(error);

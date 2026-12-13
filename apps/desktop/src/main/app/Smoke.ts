@@ -267,9 +267,24 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
   resumeThreads().click();
   await waitFor(() => resumeThreads()?.getAttribute("aria-checked") === "false");
   const textModel = () => find('[aria-label="Text model"]')?.innerText;
-  const chosenTextModel = "Claude Code · smoke-claude";
+  const chosenTextModel = "smoke-claude";
+  const pickModel = async (label, model) => {
+    const trigger = () => find(modal + ' [aria-label="' + label + '"]');
+    trigger().click();
+    const search = () => find('[aria-label="Search models"]');
+    await waitFor(search);
+    if (find('[aria-label="Model picker"] [aria-label="Permission mode"]'))
+      throw new Error("Settings should not change thread permissions");
+    fill(search(), model);
+    const choice = () => [...document.querySelectorAll(".model-choice")].find(b => b.textContent === model);
+    await waitFor(choice);
+    choice().click();
+    await waitFor(() => !search() && trigger()?.textContent.includes(model));
+  };
   if (textModel() !== (${reopen} ? chosenTextModel : "Automatic"))
     throw new Error("Unexpected text model in provider settings: " + textModel());
+  if (${reopen} && find('[aria-label="Text model effort"]')?.innerText !== "Low")
+    throw new Error("The text model lost its effort after restart");
   const addModel = async (id) => {
     buttonWithText("Add custom model").click();
     await waitFor(()=>find('[aria-label="Model ID"]'));
@@ -283,7 +298,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("The model switch is on a different line than its favorite button");
   };
   await addModel("smoke-custom");
-  await choose("Text model", "Codex · smoke-custom");
+  await pickModel("Text model", "smoke-custom");
+  await choose("Text model effort", "High");
   find('[aria-label="Favorite smoke-custom"]').click();
   await waitFor(()=>find('[aria-label="Favorite smoke-custom"][aria-pressed="true"]'));
   const modelSwitch = () => find('[aria-label="Enable smoke-custom"]');
@@ -296,7 +312,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       throw new Error("Toggling a model moved its switch");
   };
   await checkSwitch(false);
-  if (textModel() !== "Automatic") throw new Error("Hidden text model stayed selected");
+  if (textModel() !== "Automatic" || find('[aria-label="Text model effort"]'))
+    throw new Error("Hidden text model or its effort stayed selected");
   await checkSwitch(true);
   await checkSwitch(false);
   buttonWithText("About").click();
@@ -307,9 +324,14 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     throw new Error("Provider edits reset the restart preference");
   resumeThreads().click();
   await waitFor(() => resumeThreads()?.getAttribute("aria-checked") === "true");
-  const runtimeVersion = name => [...document.querySelectorAll(modal + " button[aria-pressed] h3")]
-    .find(h => h.textContent === name)?.nextElementSibling?.textContent ?? "";
-  await waitFor(()=>["Claude Code", "Codex"].every(name => /^v\\d+\\.\\d+\\.\\d+$/.test(runtimeVersion(name))), 30000);
+  for (const name of ["Claude Code", "Codex"]) {
+    const tab = [...document.querySelectorAll(modal + " button[aria-pressed] h3")]
+      .find(h => h.textContent === name);
+    tab.closest("button").click();
+    const runtimeVersion = () => [...document.querySelectorAll(modal + " strong")]
+      .find(label => label.textContent === name + " CLI")?.nextElementSibling?.textContent ?? "";
+    await waitFor(() => /^v\\d+\\.\\d+\\.\\d+$/.test(runtimeVersion()), 30000);
+  }
   await checkSwitch(true);
   await checkSwitch(false);
   find('[aria-label="Remove smoke-custom"]').click();
@@ -388,9 +410,15 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     claude.closest("button").click();
     await waitFor(() => find('[aria-label="Default model"]'));
     await addModel("smoke-claude");
+    await pickModel("Default model", "smoke-claude");
+    await choose("Default model effort", "Low");
     const projects = buttonWithText("Projects");
     if (!projects) throw new Error("Missing Projects in Settings");
     projects.click();
+    await waitFor(() => buttonWithText("Choose artwork"));
+    if (find(artwork) || buttonWithText("Sky castle"))
+      throw new Error("Artwork should be opt-in");
+    buttonWithText("Choose artwork").click();
     await waitFor(() => buttonWithText("Sky castle"));
     if(buttonWithText("None").getAttribute("aria-pressed")!=="true" || find(artwork))
       throw new Error("New projects should start without artwork");
@@ -459,10 +487,8 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     upload.files = transfer.files;
     upload.dispatchEvent(new Event("change", { bubbles: true }));
     await waitFor(() => find(active + " img"));
-    find(modal + ' [aria-label="Default model"]').click();
-    await waitFor(() => optionNamed("smoke-claude"));
-    optionNamed("smoke-claude").click();
-    await waitFor(() => find(modal + ' [aria-label="Default model"]').textContent.includes("smoke-claude"));
+    await pickModel("Default model", "smoke-claude");
+    await choose("Default model effort", "Medium");
     await closeDialog();
   }
   const game = projectName();
@@ -731,14 +757,15 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
             !log.textContent.includes(message) || prompt()?.value !== "" || find('[aria-label="Provider and model"]'))
           throw new Error("First send failed: " + document.body.innerText.slice(0,400));
       };
-      await waitFor(()=>find('[aria-label="Provider and model"]')?.innerText.includes("smoke-claude"));
+      await waitFor(()=>find('[aria-label="Provider and model"]')?.innerText.includes("smoke-claude") && effortIs("Medium"));
       await sendFirst("Plan the counter.", "Project default", true);
       await waitFor(()=>find('[aria-label="Claude Code model"]')?.innerText.includes("smoke-claude"),120000);
       openSettings();
       await waitFor(() => buttonWithText("Providers"));
       buttonWithText("Providers").click();
       await waitFor(textModel);
-      await choose("Text model", chosenTextModel);
+      await pickModel("Text model", chosenTextModel);
+      await choose("Text model effort", "Low");
       await closeDialog();
       find('button[aria-label="New thread"]').click();
       await checkDraft();
