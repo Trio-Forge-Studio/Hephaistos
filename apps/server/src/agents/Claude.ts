@@ -1,5 +1,6 @@
 import type { CanUseTool, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import {
@@ -146,15 +147,13 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
             else emit({ type: "text", text: clean(block.text) });
           }
           if (block.type !== "tool_use") continue;
-          const args = block.input;
+          const args = Predicate.isObject(block.input) ? block.input : {};
           const detail =
-            typeof args === "object" && args !== null
-              ? "command" in args
-                ? args.command
-                : "file_path" in args
-                  ? args.file_path
-                  : undefined
-              : undefined;
+            block.name === "ToolSearch"
+              ? args.query
+              : block.name === "Glob" || block.name === "Grep"
+                ? args.pattern
+                : (args.command ?? args.file_path);
           emit({
             type: "tool",
             tool: clean(block.name),
@@ -163,9 +162,6 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
           });
           if (
             (block.name === "Write" || block.name === "Edit") &&
-            typeof args === "object" &&
-            args !== null &&
-            "file_path" in args &&
             typeof args.file_path === "string"
           ) {
             edits.set(block.id, args.file_path);
@@ -180,6 +176,7 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
           edits.delete(block.tool_use_id);
           if (path && !block.is_error)
             emit({ type: "file", path: clean(path), id: clean(block.tool_use_id) });
+          emit({ type: "toolCompleted", id: clean(block.tool_use_id) });
         }
         break;
       case "result":

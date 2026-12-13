@@ -53,14 +53,102 @@ export function messageRows(messages: readonly Message[]) {
   return rows;
 }
 
-export function activityTitle(events: readonly Message[]) {
-  const tools = events.filter((event) => event.kind === "tool").length;
-  const files = new Set(events.filter((event) => event.kind === "file").map((event) => event.text))
-    .size;
-  return [
-    files && (files === 1 ? "1 file changed" : files + " files changed"),
-    tools && (tools === 1 ? "1 tool call" : tools + " tool calls"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+function commandName(command: string) {
+  const script = command.replace(
+    /^.*?\b(?:pwsh|powershell|bash|zsh|sh|cmd)(?:\.exe)?["']?\s+(?:-\w+\s+)*?(?:-command|-lc|-c|\/c)\s+/i,
+    "",
+  );
+  return (
+    script
+      .trim()
+      .replace(/^["'&\s]+/, "")
+      .split(/[\s;"'|]+/)[0]
+      ?.split(/[\\/]/)
+      .at(-1) || "command"
+  );
+}
+
+export type ActionLabel = {
+  kind: "command" | "file" | "read" | "edit" | "search" | "tool";
+  text: string;
+};
+
+function toolLabel(event: Message, running: boolean): ActionLabel {
+  const detail = event.detail?.trim() ?? "";
+  const file = (event.kind === "file" ? event.text : detail).split(/[\\/]/).at(-1) || "file";
+  if (event.kind === "file") return { kind: "file", text: "Changed " + file };
+  switch (event.text) {
+    case "Bash":
+    case "PowerShell":
+    case "Run command":
+      return {
+        kind: "command",
+        text: (running ? "Running " : "Ran ") + commandName(detail),
+      };
+    case "Read":
+      return { kind: "read", text: (running ? "Reading " : "Read ") + file };
+    case "Edit":
+    case "Write":
+    case "Edit files":
+      return {
+        kind: "edit",
+        text:
+          (running ? "Editing " : "Requested edits to ") +
+          (event.text === "Edit files" ? "files" : file),
+      };
+    case "ToolSearch":
+    case "Glob":
+    case "Grep": {
+      const area = event.text === "ToolSearch" ? "tools" : event.text === "Glob" ? "files" : "code";
+      return {
+        kind: "search",
+        text: (running ? "Searching " : "Searched ") + area + (detail ? " for " + detail : ""),
+      };
+    }
+    default: {
+      const name = event.text.replace(/^mcp__.+?__/, "").replaceAll("_", " ");
+      return { kind: "tool", text: (running ? "Calling " : "Called ") + name };
+    }
+  }
+}
+
+const list = new Intl.ListFormat("en");
+
+export function describeActivity(events: readonly Message[], activeToolIds: readonly string[]) {
+  const items = events.map((event) => {
+    const running = activeToolIds.includes(event.id);
+    return { event, running, ...toolLabel(event, running) };
+  });
+  const live = items.findLast((item) => item.running);
+  if (live || items.length === 1) return { items, title: live ?? items[0]! };
+  const changed = new Set<string>();
+  const counts = { command: 0, read: 0, search: 0, edit: 0, tool: 0 };
+  for (const { kind, event } of items) {
+    if (kind === "file") changed.add(event.text);
+    else counts[kind]++;
+  }
+  const { command, read, search, edit, tool } = counts;
+  const files = changed.size;
+  const parts: string[] = [];
+  if (command) parts.push("ran " + command + (command === 1 ? " command" : " commands"));
+  if (files) parts.push("changed " + files + (files === 1 ? " file" : " files"));
+  let others = tool + (files ? 0 : edit);
+  if (command && files) others += read + search;
+  else {
+    if (read) parts.push("read " + read + (read === 1 ? " file" : " files"));
+    if (search) parts.push("ran " + search + (search === 1 ? " search" : " searches"));
+  }
+  if (others)
+    parts.push(
+      "performed " +
+        others +
+        (parts.length ? " other" : "") +
+        (others === 1 ? " action" : " actions"),
+    );
+  const text = list.format(parts);
+  const kind = parts.length === 1 && !others ? items.at(-1)!.kind : "tool";
+  return {
+    items,
+    title: { kind, text: text.charAt(0).toUpperCase() + text.slice(1), running: false },
+  };
 }

@@ -1,7 +1,7 @@
 import { ProjectId, ThreadId, type Thread } from "@hephaistos/contracts";
 import { expect, it } from "vitest";
 
-import { activityTitle, branchLabel, messageRows, threadAge, threadDays } from "./threadRows.ts";
+import { describeActivity, branchLabel, messageRows, threadAge, threadDays } from "./threadRows.ts";
 
 it.each([
   ["Fix the underwater shell counter and add a timer", "fix-the-underwater-shell-counter"],
@@ -67,6 +67,57 @@ it("keeps all tool calls in order and counts repeated edits to a file only once"
     { id: "6", kind: "activity", events: [retry] },
     response,
   ]);
-  expect(activityTitle(edits)).toBe("1 file changed · 2 tool calls");
-  expect(activityTitle([retry])).toBe("1 tool call");
+  expect(describeActivity(edits, []).title.text).toBe("Changed 1 file");
+  expect(describeActivity([retry], []).title.text).toBe("Requested edits to file");
+});
+
+it("summarizes reads and searches even when older tool calls lack arguments", () => {
+  const events = [
+    "ToolSearch",
+    "Glob",
+    "mcp__hephaistos__orchestrator_capabilities",
+    "Read",
+    "Read",
+  ].map((text, index) => ({ id: String(index), kind: "tool" as const, text }));
+  expect(describeActivity(events, []).title.text).toBe(
+    "Read 2 files, ran 2 searches, and performed 1 other action",
+  );
+});
+
+it("uses the last still-running call and then summarizes the finished work", () => {
+  const commands = Array.from(
+    { length: 7 },
+    (_, i) => ({ id: String(i), kind: "tool", text: "Bash", detail: "git status" }) as const,
+  );
+  const events = [
+    ...commands,
+    { id: "read", kind: "tool", text: "Read", detail: "D:\\game\\src\\counter.ts" },
+    { id: "edit", kind: "tool", text: "Edit files" },
+    { id: "a", kind: "file", text: "src/counter.ts" },
+    { id: "b", kind: "file", text: "src/config.ts" },
+    { id: "search", kind: "tool", text: "ToolSearch" },
+  ] as const;
+  expect(describeActivity(events, ["0", "read"]).title.text).toBe("Reading counter.ts");
+  expect(describeActivity(events, ["0"]).title.text).toBe("Running git");
+  expect(describeActivity(events, []).title.text).toBe(
+    "Ran 7 commands, changed 2 files, and performed 2 other actions",
+  );
+});
+
+it.each([
+  [
+    "Run command",
+    '"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Resolve-Path ."',
+    "Running Resolve-Path",
+    "Ran Resolve-Path",
+  ],
+  ["Bash", "bash -lc 'ls src'", "Running ls", "Ran ls"],
+  ["Read", "src/counter.ts", "Reading counter.ts", "Read counter.ts"],
+  ["Glob", "**/*.ts", "Searching files for **/*.ts", "Searched files for **/*.ts"],
+  ["ToolSearch", "", "Searching tools", "Searched tools"],
+  ["mcp__hephaistos__studio_query", "", "Calling studio query", "Called studio query"],
+])("labels active and completed %s calls", (text, detail, live, past) => {
+  const events = [{ id: "call", kind: "tool", text, detail }] as const;
+  expect(describeActivity(events, ["call"]).title).toMatchObject({ text: live, running: true });
+  expect(describeActivity(events, ["other"]).title).toMatchObject({ text: past, running: false });
 });

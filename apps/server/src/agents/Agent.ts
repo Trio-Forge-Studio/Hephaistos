@@ -4,6 +4,7 @@ export type AgentEvent =
   | { type: "session"; sessionId: string }
   | { type: "text"; text: string }
   | { type: "tool"; tool: string; id: string; detail?: string }
+  | { type: "toolCompleted"; id: string }
   | { type: "file"; path: string; id: string }
   | { type: "usage"; usage: TurnUsage };
 

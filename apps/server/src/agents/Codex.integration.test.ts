@@ -140,6 +140,9 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
             effort: "high",
             model: "gpt-5.4",
             ask: approved,
+            onTool: (event) => {
+              if (event.type === "tool") messages.push({ kind: "tool", text: event.tool });
+            },
             emit: (message) => {
               const last = messages.at(-1);
               if (last?.kind === "assistant" && message.kind === "assistant") {
