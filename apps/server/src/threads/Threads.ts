@@ -312,7 +312,7 @@ export const make = Effect.fn("Threads.make")(function* (
       Effect.scoped,
     );
 
-  const verified = Effect.fn("Threads.verified")(
+  const verifiedWorkspace = Effect.fn("Threads.verified")(
     function* (threadId: ThreadId, projectId?: ProjectId) {
       const [row] = yield* database
         .select({ thread: threads, project: projects })
@@ -326,12 +326,16 @@ export const make = Effect.fn("Threads.make")(function* (
         )
         .pipe(Effect.mapError(storageError));
       if (!row) return yield* problem("This thread no longer exists.");
-      const { thread, project } = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
-      yield* services.verify(project, thread).pipe(Effect.mapError(workspaceError));
-      return thread;
+      const workspace = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
+      yield* services
+        .verify(workspace.project, workspace.thread)
+        .pipe(Effect.mapError(workspaceError));
+      return workspace;
     },
     (action, threadId, _projectId?: ProjectId) => withBranch(threadId, action),
   );
+  const verified = (threadId: ThreadId, projectId?: ProjectId) =>
+    verifiedWorkspace(threadId, projectId).pipe(Effect.map(({ thread }) => thread));
   const runs = yield* Scope.fork(lifetime, "parallel");
   let blockedAtShutdown: Set<string> | undefined;
   let continueAfterRestart = true;
@@ -852,6 +856,7 @@ export const make = Effect.fn("Threads.make")(function* (
     getProject,
     syncRestarts,
     verified,
+    verifiedWorkspace,
     createThread: (input: PreparedThread) => prepareThread(input),
     listThreads,
     startThread: (input: FirstTurn) => prepareThread(input),
