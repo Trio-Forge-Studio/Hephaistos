@@ -64,18 +64,16 @@ async function sourceFile(path: string, limit: number) {
     const opened = await file.stat({ bigint: true });
     if (!opened.isFile() || opened.dev !== entry.dev || opened.ino !== entry.ino) return undefined;
     if (opened.size > limit) return undefined;
-    const stream = file.createReadStream({ start: 0, end: Number(opened.size), autoClose: false });
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream) {
-      if (!Buffer.isBuffer(chunk)) return undefined;
-      chunks.push(chunk);
+    const expected = Number(opened.size);
+    const buffer = Buffer.allocUnsafe(expected + 1);
+    let bytes = 0;
+    while (bytes < buffer.length) {
+      // eslint-disable-next-line no-await-in-loop -- The previous read determines the next offset.
+      const { bytesRead } = await file.read(buffer, bytes, buffer.length - bytes, bytes);
+      if (bytesRead === 0) break;
+      bytes += bytesRead;
     }
-    const buffer = Buffer.concat(chunks);
-    return {
-      text: buffer.toString("utf8"),
-      bytes: buffer.length,
-      changed: buffer.length !== Number(opened.size),
-    };
+    return { text: buffer.toString("utf8", 0, bytes), bytes, changed: bytes !== expected };
   } finally {
     await file.close();
   }
