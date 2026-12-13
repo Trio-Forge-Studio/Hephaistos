@@ -238,6 +238,7 @@ export type ThreadActivity = typeof ThreadActivity.Type;
 
 const ConversationUpdate = Schema.Struct({
   ...Conversation.fields,
+  before: Schema.optionalKey(Conversation.fields.before),
   append: Schema.String,
 });
 
@@ -497,7 +498,7 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("watchThread", {
-    payload: thread,
+    payload: { ...thread, initialHistoryOnly: Schema.optionalKey(Schema.Boolean) },
     success: ConversationUpdate,
     stream: true,
     error: ThreadError,

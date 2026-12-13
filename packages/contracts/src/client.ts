@@ -4,7 +4,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 import * as Stream from "effect/Stream";
 
-import { type Connection, type Conversation, Hub, type Message, rpcUrl } from "./index.ts";
+import { type Connection, type Conversation, Hub, rpcUrl } from "./index.ts";
 
 const protocol = (connection: Connection) =>
   RpcClient.layerProtocolSocket().pipe(
@@ -16,11 +16,15 @@ const protocol = (connection: Connection) =>
 export const connect = Effect.fn("Hub.connect")(function* (connection: Connection) {
   const services = yield* Layer.build(protocol(connection));
   const client = yield* RpcClient.make(Hub).pipe(Effect.provide(services));
-  const watchThread = (...args: Parameters<typeof client.watchThread<false>>) =>
-    client.watchThread(...args).pipe(
+  const watchThread = (...[input, options]: Parameters<typeof client.watchThread<false>>) =>
+    client.watchThread({ ...input, initialHistoryOnly: true }, options).pipe(
       Stream.mapAccum(
-        (): ReadonlyArray<Message> => [],
-        (previous, { append, messages, ...state }) => {
+        (): Pick<Conversation, "messages" | "before" | "earlierUsage"> => ({
+          messages: [],
+          before: null,
+        }),
+        (snapshot, { append, messages, ...state }) => {
+          const previous = snapshot.messages;
           const last = previous.at(-1);
           const updated =
             append && last
@@ -31,8 +35,8 @@ export const connect = Effect.fn("Hub.connect")(function* (connection: Connectio
             : messages.length
               ? updated.concat(messages)
               : updated;
-          const conversation: Conversation = { ...state, messages: next };
-          return [next, [conversation]];
+          const conversation: Conversation = { ...snapshot, ...state, messages: next };
+          return [conversation, [conversation]];
         },
       ),
     );

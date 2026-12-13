@@ -96,6 +96,15 @@ export const layer = (
       );
       return {
         ...threads,
+        watchThread: ({ threadId, initialHistoryOnly }) => {
+          const updates = threads.watchThread({ threadId });
+          if (!initialHistoryOnly) return updates;
+          return Stream.map(updates, (update, index) => {
+            if (index === 0) return update;
+            const { before: _before, earlierUsage: _earlierUsage, ...delta } = update;
+            return delta;
+          });
+        },
         setAgentModels: (input) =>
           catalog
             .setAgentModels(input)
