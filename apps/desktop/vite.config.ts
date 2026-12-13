@@ -28,6 +28,11 @@ const contentSecurityPolicy = (): Plugin => ({
   ],
 });
 
+const lucideIcons = {
+  test: /lucide-react\/dist\/esm\/icons\//,
+  includeDependenciesRecursively: false,
+};
+
 export default defineConfig({
   // The built page is loaded from a file URL, so asset paths must be relative.
   base: "./",
@@ -40,17 +45,11 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            { ...lucideIcons, name: "lucide-entry", tags: ["$initial"], priority: 2 },
+            { ...lucideIcons, name: "lucide-shared", minShareCount: 2, priority: 1 },
             {
-              name: "lucide-shared",
-              test: /lucide-react\/dist\/esm\/icons\//,
-              minShareCount: 2,
-              includeDependenciesRecursively: false,
-              priority: 1,
-            },
-            {
+              ...lucideIcons,
               debugName: "lucide-catalog",
-              test: /lucide-react\/dist\/esm\/icons\//,
-              includeDependenciesRecursively: false,
               name(id) {
                 return "lucide-" + id.split("/").at(-1)?.charAt(0);
               },
