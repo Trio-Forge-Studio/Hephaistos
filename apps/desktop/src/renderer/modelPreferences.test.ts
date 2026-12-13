@@ -123,6 +123,14 @@ it("keeps effort with its model when overriding or falling back to provider defa
   expect(threadModel([], provider, project, {})).toEqual({ model: "", effort: undefined });
 });
 
+it("names the provider's default model when nothing else picks one", () => {
+  const unset = { ...pref, preferred: "" };
+  const models = visibleModels(unset);
+  expect(threadModel(models, unset, undefined, {}).model).toBe("a");
+  const flagged = [...models, { id: "e", name: "e", default: true }];
+  expect(threadModel(flagged, unset, undefined, {}).model).toBe("e");
+});
+
 it("preserves supported effort, replaces stale effort and omits unsupported levels", () => {
   const astra = {
     id: "astra",

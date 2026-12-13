@@ -31,6 +31,7 @@ export const Model = Schema.Struct({
   autoMode: Schema.optional(Schema.Boolean),
   efforts: Schema.optional(Schema.Array(ReasoningEffort)),
   defaultEffort: Schema.optional(ReasoningEffort),
+  default: Schema.optional(Schema.Boolean),
 });
 export type Model = typeof Model.Type;
 export function modelEffort(
