@@ -91,6 +91,10 @@ export const appInfoAtom = runtime
 
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
 
+export const exchangeRatesAtom = runtime
+  .atom(Session.use(({ client }) => client.exchangeRates()))
+  .pipe(Atom.setIdleTTL("1 hour"), Atom.swr({ staleTime: "15 minutes" }));
+
 export const artworkAtom = Atom.family((projectId: ProjectId) =>
   runtime.atom(Session.use(({ client }) => client.getProjectArtwork({ projectId }))),
 );

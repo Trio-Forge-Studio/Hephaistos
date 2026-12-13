@@ -355,11 +355,23 @@ export const MapReview = Schema.Struct({
   diff: Schema.NullOr(Schema.String),
 });
 export type MapReview = typeof MapReview.Type;
+
+export const ExchangeQuote = Schema.Struct({
+  rate: Schema.Finite.check(Schema.isGreaterThan(0)),
+  date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
+});
+export const ExchangeRates = Schema.Struct({
+  quotes: Schema.Record(Schema.String, ExchangeQuote),
+  offline: Schema.Boolean,
+});
+export type ExchangeRates = typeof ExchangeRates.Type;
+
 const thread = { threadId: ThreadId };
 const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
   ...providerCalls,
+  Rpc.make("exchangeRates", { success: ExchangeRates }),
   Rpc.make("gameMap", {
     payload: { ...project, threadId: Schema.optionalKey(ThreadId) },
     success: GameMap,

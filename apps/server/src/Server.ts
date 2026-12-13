@@ -19,6 +19,7 @@ import { bundledPlugin, installPlugin, studioPlugin, setOpenPanel } from "./stud
 import * as Providers from "./providers/Providers.ts";
 import * as Orchestrator from "./mcp/Orchestrator.ts";
 import { makeUsage } from "./providers/Usage.ts";
+import { makeExchangeRates } from "./ExchangeRates.ts";
 import * as Approvals from "./publishing/Approvals.ts";
 import { makeServices } from "./threads/Runtime.ts";
 import * as StudioHost from "./threads/StudioHost.ts";
@@ -139,6 +140,7 @@ export const layer = (
         providerLogin: ({ provider }) => Providers.login(provider),
         providerLogout: ({ provider }) => Providers.logout(provider),
         providerUsage: makeUsage(),
+        exchangeRates: makeExchangeRates(),
         declineReview: approvals.decline,
         watchReview: ({ threadId }) =>
           Stream.unwrap(verified(threadId).pipe(Effect.map(approvals.watch))),
