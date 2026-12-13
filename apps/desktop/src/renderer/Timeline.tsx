@@ -58,6 +58,28 @@ function ToolDetail({ event }: { readonly event: Message }) {
   return <pre title={event.text}>{event.detail || event.text}</pre>;
 }
 
+const ActivityItem = memo(function ActivityItem({
+  event,
+  ...action
+}: ActionLabel & { readonly event: Message; readonly running: boolean }) {
+  const label = <ToolLabel {...action} />;
+  return (
+    <li data-message>
+      {event.detail || event.kind === "file" ? (
+        <details>
+          <summary>
+            {label}
+            <ChevronRight size={13} />
+          </summary>
+          <ToolDetail event={event} />
+        </details>
+      ) : (
+        <div title={event.text}>{label}</div>
+      )}
+    </li>
+  );
+});
+
 function Activity({
   events,
   activeToolIds,
@@ -78,24 +100,9 @@ function Activity({
         <ToolDetail event={single} />
       ) : (
         <ul>
-          {items.map(({ event, ...action }) => {
-            const label = <ToolLabel {...action} />;
-            return (
-              <li data-message key={event.id}>
-                {event.detail || event.kind === "file" ? (
-                  <details>
-                    <summary>
-                      {label}
-                      <ChevronRight size={13} />
-                    </summary>
-                    <ToolDetail event={event} />
-                  </details>
-                ) : (
-                  <div title={event.text}>{label}</div>
-                )}
-              </li>
-            );
-          })}
+          {items.map((item) => (
+            <ActivityItem key={item.event.id} {...item} />
+          ))}
         </ul>
       )}
     </details>
