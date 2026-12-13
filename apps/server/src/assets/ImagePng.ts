@@ -205,8 +205,11 @@ export function decodePng(bytes: Buffer): Raster | undefined {
         const first = sample(row, index, depth);
         let alpha = 255;
         if (type === 3) {
-          if (!palette || first * 3 + 2 >= palette.length) return undefined;
-          pixels.set(palette.subarray(first * 3, first * 3 + 3), offset);
+          const paletteOffset = first * 3;
+          if (!palette || paletteOffset + 2 >= palette.length) return undefined;
+          pixels[offset] = palette[paletteOffset]!;
+          pixels[offset + 1] = palette[paletteOffset + 1]!;
+          pixels[offset + 2] = palette[paletteOffset + 2]!;
           alpha = transparent?.[first] ?? 255;
         } else if (type === 0 || type === 4) {
           pixels.fill(Math.round(first * scale), offset, offset + 3);

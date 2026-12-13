@@ -52,6 +52,22 @@ it("repeats a seed and varies art with prompt and seed", async () => {
   expect(otherPrompt.bytes.equals(original.bytes)).toBe(false);
 });
 
+it("decodes colors and alpha from a 1-bit indexed PNG", () => {
+  const palette = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABAQMAAADO7O3JAAAABlBMVEUMIjhOWng4tTmEAAAAAnRSTlMAscr1TiIAAAAKSURBVHicY3AAAABCAEEpN/TvAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  expect(decodePng(palette)?.pixels).toEqual(new Uint8Array([12, 34, 56, 0, 78, 90, 120, 177]));
+});
+
+it("rejects an indexed PNG that references a missing palette entry", () => {
+  const invalidPalette = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABAQMAAADO7O3JAAAAA1BMVEUMIjgh0DoAAAAAAXRSTlMAQObYZgAAAApJREFUeJxjcAAAAEIAQSk39O8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  expect(decodePng(invalidPalette)).toBeUndefined();
+});
+
 function reference(
   right: boolean,
   color: readonly [number, number, number],
