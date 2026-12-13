@@ -30,7 +30,7 @@ export function ModelSetting({
   );
   const label = scope === "script" ? "3D model" : scope === "text" ? "Text model" : "Default model";
   const resetLabel =
-    scope === "script" ? "No model" : scope === "text" ? "Automatic" : "Provider default";
+    scope === "script" ? "Blender presets" : scope === "text" ? "Automatic" : "Provider default";
   const provider = value?.provider ?? providers[0];
   if (!provider) return <span className="shrink-0 text-xs text-muted">No providers enabled</span>;
   const selected = providers.includes(provider)

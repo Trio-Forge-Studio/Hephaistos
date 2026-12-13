@@ -42,6 +42,7 @@ import {
   generators,
   generateBatch,
   online,
+  type SessionGenerator,
   makeRequest,
   maxKept,
   saveItems,
@@ -174,8 +175,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
   const key = sessionKey(state);
   const session = sessionFor(state);
   const scriptModel = availableScriptModel(usePreferences());
-  const agent = session.generator === "agent";
-  const needsModel = agent && !scriptModel;
+  const agent = kind === "model" && !!scriptModel;
   const provider =
     session.generator === "openai" || session.generator === "elevenlabs" ? session.generator : null;
   const keys = useApiKeyStatus(project.id, !!provider && active);
@@ -266,7 +266,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
     if (sessionKey(current) !== key) return;
     const from = sessionFor(current);
     const request = makeRequest(current.kind, from, scriptModel);
-    if (!request.prompt || from.pending || needsKey || needsModel) return;
+    if (!request.prompt || from.pending || needsKey) return;
     writeSession(key, (old) => ({ ...old, pending: "generate", error: "" }));
     const { results: samples, error } = await generateBatch(request, api.generate);
     const first = samples[0];
@@ -859,26 +859,27 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 </button>
               )}
               <div className="creator-grow" />
-              <Select<AssetGenerator>
-                label="Generator"
-                disabled={!!pending}
-                value={session.generator}
-                items={generators[kind].map((value) => ({ value, label: labels[value] }))}
-                onValueChange={(generator) =>
-                  edit({
-                    generator,
-                    reference: null,
-                    count: online(generator) ? 1 : 4,
-                    error: "",
-                  })
-                }
-              />
-              {agent && (
+              {kind === "model" ? (
                 <ModelSetting
                   scope="script"
                   value={scriptModel}
                   onChange={setScriptModel}
                   disabled={!!pending}
+                />
+              ) : (
+                <Select<SessionGenerator>
+                  label="Generator"
+                  disabled={!!pending}
+                  value={session.generator}
+                  items={generators[kind].map((value) => ({ value, label: labels[value] }))}
+                  onValueChange={(generator) =>
+                    edit({
+                      generator,
+                      reference: null,
+                      count: online(generator) ? 1 : 4,
+                      error: "",
+                    })
+                  }
                 />
               )}
               <Select
@@ -899,7 +900,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 className="creator-primary"
                 title="Generate (Ctrl+Enter)"
                 aria-keyshortcuts="Control+Enter Meta+Enter"
-                disabled={!!pending || !prompt.trim() || needsKey || needsModel}
+                disabled={!!pending || !prompt.trim() || needsKey}
               >
                 {pending === "generate" ? (
                   <LoaderCircle className="animate-spin" size={15} />
@@ -909,13 +910,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 {pending === "generate" ? "Generating…" : "Generate"}
               </button>
             </div>
-            {agent ? (
-              <p className="creator-subtle mt-2" role="status">
-                {needsModel
-                  ? "Choose a 3D model to generate, or switch to Blender presets."
-                  : "This model is the default for threads. It receives your prompt and writes a script that Blender runs locally. Plan limits apply."}
-              </p>
-            ) : needsKey ? (
+            {needsKey ? (
               <p className="creator-subtle mt-2" role="status">
                 {!keys
                   ? "Checking API keys…"

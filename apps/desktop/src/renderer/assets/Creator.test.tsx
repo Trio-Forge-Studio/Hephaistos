@@ -345,7 +345,7 @@ it("reserves the interactive model viewer for the focused variation", () => {
   expect(api.file).not.toHaveBeenCalled();
 });
 
-it("offers one AI result, requires a model and sends it only for agent generation", () => {
+it("picks the 3D generator from the model picker alone and offers one result", () => {
   const { atom, registry, render } = setup();
   const source = sample({ kind: "model", generator: "agent", mime: "model/fbx" });
   const state = startCreation(registry.get(atom), {
@@ -357,13 +357,16 @@ it("offers one AI result, requires a model and sends it only for agent generatio
   expect(session.count).toBe(1);
   registry.set(atom, state);
   const html = render();
-  expect(html).toContain("Choose a 3D model");
   expect(html).toContain('aria-label="3D model"');
-  expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>/);
-  expect(html).not.toContain("Describe a crate");
+  expect(html).not.toContain('aria-label="Generator"');
+  expect(html).toContain("Describe a crate");
+  expect(html).not.toContain("default for threads");
   const model = { provider: "claude", model: "custom", effort: "high" } as const;
   expect(makeRequest("model", session, model)).toMatchObject({ model, generator: "agent" });
-  expect(makeRequest("model", { ...session, generator: "blender" }, model)).not.toHaveProperty(
+  const presets = makeRequest("model", session);
+  expect(presets).toMatchObject({ generator: "blender" });
+  expect(presets).not.toHaveProperty("model");
+  expect(makeRequest("sound", { ...session, generator: "elevenlabs" }, model)).not.toHaveProperty(
     "model",
   );
 });
