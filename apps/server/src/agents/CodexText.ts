@@ -1,15 +1,13 @@
 import { execFile } from "node:child_process";
-import type { ReasoningEffort } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
-import { redactor, titleInput, titleInstructions } from "./Agent.ts";
+import { redactor, type TextRequest } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 import { CodexError } from "./Codex.ts";
 
-const args = (model: string, effort?: ReasoningEffort) => [
+const args = ({ instructions, model = "gpt-5.6-luna", effort, title }: TextRequest) => [
   "exec",
   "--ephemeral",
-  "--thread-source",
-  "thread_title",
+  ...(title ? ["--thread-source", "thread_title"] : []),
   "--ignore-user-config",
   "--ignore-rules",
   "--skip-git-repo-check",
@@ -29,7 +27,7 @@ const args = (model: string, effort?: ReasoningEffort) => [
   "-c",
   "features.skip_host_skill_discovery=true",
   "-c",
-  "developer_instructions=" + JSON.stringify(titleInstructions + " Do not use tools."),
+  "developer_instructions=" + JSON.stringify(instructions + " Do not use tools."),
   ...[
     "hooks",
     "apps",
@@ -47,28 +45,22 @@ const args = (model: string, effort?: ReasoningEffort) => [
   "-",
 ];
 
-export const generateTitle = (
-  dataDirectory: string,
-  project: string,
-  prompt: string,
-  model = "gpt-5.6-luna",
-  effort?: ReasoningEffort,
-) =>
+export const generateText = (dataDirectory: string, request: TextRequest) =>
   Effect.tryPromise({
     try: (signal) => {
       const clean = redactor([process.env.OPENAI_API_KEY]);
       return new Promise<string>((resolve, reject) => {
         const child = execFile(
           binary("codex"),
-          args(model, effort),
+          args(request),
           { cwd: dataDirectory, env: environment("codex"), signal, windowsHide: true },
           (error, stdout) => {
             if (error) reject(error);
             else resolve(clean(stdout.trim()));
           },
         );
-        child.stdin?.on("error", () => child.kill()).end(titleInput(project, prompt, clean));
+        child.stdin?.on("error", () => child.kill()).end(clean(request.input));
       });
     },
-    catch: () => new CodexError({ message: "Codex could not name the thread." }),
+    catch: () => new CodexError({ message: "Codex could not generate text." }),
   });

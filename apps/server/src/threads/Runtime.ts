@@ -3,19 +3,12 @@ import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
-import type { Provider, ReasoningEffort } from "@hephaistos/contracts";
-import type { AgentAdapter } from "../agents/Agent.ts";
-import * as Codex from "../agents/Codex.ts";
-import * as TitleCodex from "../agents/TitleCodex.ts";
-import * as Claude from "../agents/Claude.ts";
+import type { ReasoningEffort } from "@hephaistos/contracts";
+import { titleRequest } from "../agents/Agent.ts";
+import { providers } from "../agents/Adapters.ts";
 import * as Worktrees from "../worktrees/Worktrees.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 import type { Services } from "./Threads.ts";
-
-const providers: Record<Provider, AgentAdapter> = {
-  claude: Claude,
-  codex: { run: Codex.run, generateTitle: TitleCodex.generateTitle },
-};
 
 export const makeServices = Effect.fn("Threads.services")(function* (
   dataDirectory: string,
@@ -77,7 +70,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   return {
     ...worktrees,
     generateTitle: (provider, project, prompt, model?: string, effort?: ReasoningEffort) =>
-      providers[provider].generateTitle(dataDirectory, project, prompt, model, effort),
+      providers[provider].generateText(dataDirectory, titleRequest(project, prompt, model, effort)),
     run: ({
       thread,
       prompt,

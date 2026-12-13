@@ -113,6 +113,8 @@ The suggestion appears in the empty composer. Press Tab to put it in your draft,
 
 Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model, you can also set its reasoning effort. The selected provider receives the project name and first message for naming. The coding agent keeps its own model and effort. Hiding or removing the selected model or disabling its provider restores **Automatic**.
 
+**Settings > Providers > 3D model** and the 3D model picker in Assets share one model and reasoning effort. Threads that call `asset_generate` for a 3D asset can override the default with `model` containing `provider`, `model`, and optional `effort`. Without either selection, threads use the six offline **Blender presets**. The creator has no generator menu for 3D. A selected model writes the script, and no model means presets. The server checks the choice against connected, enabled providers and visible models, including custom IDs.
+
 The first turn starts on a temporary branch such as `hephaistos/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `hephaistos/counter-updates`. If that name is taken, the server tries `hephaistos/counter-updates-2`, then `hephaistos/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
 
 Older threads keep their UUID branches. The conversation header shows a label such as **Worktree · test-thread** for these threads. Hover over the label to see the actual branch name and worktree folder.
@@ -449,6 +451,10 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 | Game map      | Show the game, groups, and features in a graph for the project or a verified thread. Search, zoom, and follow a link. Flag incomplete scans and missing links.                                                                                       | Starter scan, map tests and project smoke            |
 
 Asset files live in the hub profile under `projects/<projectId>/assets`. The catalog is shared across worktrees. A new generation session reclaims unkept samples while retaining sources of saved revisions. The board and its shortlist are session state. Uploading creates an inventory asset. Applying thumbnails to the game page belongs to M6.
+
+Blender 5.3.0 exports an FBX and renders a PNG preview for both 3D generators. **Blender presets** selects a crate, pine, mushroom, crystal, barrel, or boulder from the prompt. With a model selected, the hub sends the prompt and seed to a tool-free Claude or Codex call. In WSL2 the call runs in Linux. Only the preset or script job crosses to Windows.
+
+The server accepts one script up to 64 KiB. Blender checks the Python syntax tree and limits imports, builtins, and operators before execution. These checks do not sandbox generated code. Both generators must produce visible meshes with [at most 20,000 triangles per mesh](https://create.roblox.com/docs/art/modeling/specifications) after modifiers. Both use the same grounding, export, lighting, and preview steps. A script error allows one repair by the same model. Each model call has 180 seconds and each render has 45 seconds. Revisions record the Blender version and the provider and model that wrote the script.
 
 For images, icons and thumbnails the creator chooses a local preset, the signed-in ChatGPT plan through Codex, or the OpenAI Images API. Preserve that choice on each revision. Verify with fixtures that a signed-out or API-key Codex session cannot submit the prompt in ChatGPT mode, and that reaching a plan limit never triggers an API request.
 

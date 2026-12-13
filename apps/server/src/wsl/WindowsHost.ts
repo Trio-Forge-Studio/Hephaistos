@@ -3,7 +3,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { copyFile, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { AssetPrompt, StudioMemoryThresholdGiB } from "@hephaistos/contracts";
+import { StudioMemoryThresholdGiB } from "@hephaistos/contracts";
+import { BlenderJob } from "../assets/Script.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { blenderModel } from "../assets/Models.ts";
@@ -18,27 +19,36 @@ import { WslError } from "./Setup.ts";
 
 type Session = Awaited<ReturnType<typeof createStudio>>;
 const failure = (message: string) => new WslError({ message });
-const blenderInput = Schema.decodeUnknownSync(
-  Schema.Struct({ prompt: AssetPrompt, seed: Schema.Int }),
-  { onExcessProperty: "error" },
-);
+const blenderInput = Schema.decodeUnknownSync(Schema.Tuple([BlenderJob]), {
+  onExcessProperty: "error",
+});
 
 export async function windowsHost(home: string, root: string, desktopHome: string) {
   const pluginSource = join(root, "apps/studio-plugin/Companion.lua");
   const template = join(root, "packages/game-template/template");
   const sessions = new Map<string, Session>();
+  const renders = new Map<string, AbortController>();
   const pending = new Set<Promise<unknown>>();
   await mkdir(home, { recursive: true });
   if (await hasOwner(home)) {
     const { env } = await Effect.runPromise(provision(desktopHome));
     await recoverStudio(home, env);
   }
-  async function handle({ method, thread, session, args }: HostRequest) {
+  async function handle({ id, method, thread, session, args }: HostRequest) {
     switch (method) {
+      case "cancelBlender":
+        if (typeof args[0] === "string") renders.get(args[0])?.abort();
+        return undefined;
       case "blender": {
-        const { prompt, seed } = blenderInput(args[0]);
-        const output = await blenderModel({ kind: "model", prompt, seed });
-        return { ...output, bytes: output.bytes.toString("base64") };
+        const [job] = blenderInput(args);
+        const controller = new AbortController();
+        renders.set(id, controller);
+        try {
+          const output = await blenderModel(job, controller.signal);
+          return { ...output, bytes: output.bytes.toString("base64") };
+        } finally {
+          renders.delete(id);
+        }
       }
       case "plugin":
         return studioPlugin(home, pluginSource, process.env);
@@ -123,6 +133,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
       return task;
     },
     async close() {
+      for (const controller of renders.values()) controller.abort();
       await Promise.allSettled(pending);
       await Promise.all([...sessions.values()].map((s) => s.close()));
     },

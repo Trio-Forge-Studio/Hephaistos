@@ -8,9 +8,9 @@ import {
   type AgentInput,
   output,
   redactor,
+  claudeCredentials,
   runWithSuggestion,
-  titleInput,
-  titleInstructions,
+  type TextRequest,
   validGateway,
 } from "./Agent.ts";
 import { claudeEnvironment } from "./Binaries.ts";
@@ -18,12 +18,6 @@ export class ClaudeError extends Schema.TaggedError<ClaudeError>()("ClaudeError"
   reason: Schema.Literals(["cancelled", "gateway", "authentication", "turn", "sdk"]),
   message: Schema.String,
 }) {}
-
-const credentials = () => [
-  process.env.ANTHROPIC_API_KEY,
-  process.env.ANTHROPIC_AUTH_TOKEN,
-  process.env.CLAUDE_CODE_OAUTH_TOKEN,
-];
 
 const supportsEffort = Schema.is(Schema.Literals(["low", "medium", "high", "xhigh", "max"]));
 const reasoning = (effort?: ReasoningEffort) => (supportsEffort(effort) ? { effort } : {});
@@ -42,21 +36,18 @@ const policies = {
   { permissionMode: Options["permissionMode"]; ask: readonly string[] }
 >;
 
-export const generateTitle = (
+export const generateText = (
   cwd: string,
-  project: string,
-  prompt: string,
-  model = "claude-haiku-5-5",
-  effort?: ReasoningEffort,
+  { instructions, input, model = "claude-haiku-5-5", effort }: TextRequest,
 ) =>
   Effect.tryPromise({
     try: async (signal) => {
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
       signal.throwIfAborted();
-      const clean = redactor(credentials());
+      const clean = redactor(claudeCredentials());
       const abortController = new AbortController();
       const stream = query({
-        prompt: titleInput(project, prompt, clean),
+        prompt: clean(input),
         options: {
           cwd,
           env: claudeEnvironment(),
@@ -71,7 +62,7 @@ export const generateTitle = (
           tools: [],
           strictMcpConfig: true,
           mcpServers: {},
-          systemPrompt: titleInstructions,
+          systemPrompt: instructions,
         },
       });
       const cancel = () => abortController.abort();
@@ -82,13 +73,13 @@ export const generateTitle = (
           if (frame.subtype === "success" && !frame.is_error) return clean(frame.result);
           break;
         }
-        return "";
+        throw new ClaudeError({ reason: "sdk", message: "Claude returned no result." });
       } finally {
         signal.removeEventListener("abort", cancel);
         stream.close();
       }
     },
-    catch: () => new ClaudeError({ reason: "sdk", message: "Claude could not name the thread." }),
+    catch: () => new ClaudeError({ reason: "sdk", message: "Claude could not generate text." }),
   });
 
 function permissions(
@@ -233,7 +224,7 @@ export const run = (input: AgentInput) =>
       }
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
       signal.throwIfAborted();
-      const streamOutput = output(input, credentials());
+      const streamOutput = output(input, claudeCredentials());
       const { clean } = streamOutput;
       const abortController = new AbortController();
       const cancel = () => abortController.abort();

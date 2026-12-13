@@ -10,13 +10,15 @@ import {
   ReasoningEffort,
   modelEffort,
   ProviderError,
-  type Provider,
+  Provider,
+  type TextModel,
   type ProviderInfo,
   type PlanLimit,
 } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { problem } from "../threads/Conversation.ts";
 import { binary, environment } from "../agents/Binaries.ts";
 
 export function agentCatalog(discover = info) {
@@ -34,6 +36,27 @@ export function agentCatalog(discover = info) {
     get textModel() {
       return settings?.textModel;
     },
+    get scriptModel() {
+      return settings?.scriptModel;
+    },
+    resolveScriptModel: Effect.fn("Providers.resolveScriptModel")(function* (
+      requested?: TextModel,
+    ) {
+      const choice = requested ?? settings?.scriptModel;
+      if (!choice)
+        return yield* problem("Choose a 3D model in the asset creator or Settings → Providers.");
+      const available = yield* models(choice.provider);
+      if (available.some((m) => m.id === choice.model)) return choice;
+      const options = yield* Effect.forEach(Provider.literals, (provider) =>
+        Effect.gen(function* () {
+          const list = provider === choice.provider ? available : yield* models(provider);
+          return list.map((m) => provider + "/" + m.id);
+        }),
+      );
+      return yield* problem(
+        `Unavailable 3D model ${choice.provider}/${choice.model}. Available models: ${options.flat().join(", ") || "none. Enable a provider and sign in under Settings → Providers."}`,
+      );
+    }),
     allows: (provider: Provider, model?: string) => {
       const access = settings?.providers[provider];
       return !!access?.enabled && (!model || !access.hidden.includes(model));

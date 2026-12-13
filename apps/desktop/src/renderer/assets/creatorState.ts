@@ -8,6 +8,7 @@ import type {
   AssetSample,
   AssetSave,
   ProjectId,
+  TextModel,
 } from "@hephaistos/contracts";
 import * as Atom from "effect/reactivity/Atom";
 
@@ -23,13 +24,14 @@ export const generators = {
   sound: ["elevenlabs"],
   music: ["elevenlabs"],
 } as const satisfies Record<AssetKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
+export type SessionGenerator = (typeof generators)[AssetKind][number];
 
 type Revision = { previous: AssetRef; source: AssetRevision; name: string };
 type Batch = { prompt: string; results: readonly AssetSample[] };
 
 export type CreationSession = {
   prompt: string;
-  generator: AssetGenerator;
+  generator: SessionGenerator;
   count: AssetRequest["count"];
   reference: AssetSample | null;
   batches: readonly Batch[];
@@ -100,13 +102,13 @@ export function sessionKey({ kind, revision }: Creation) {
 export function sessionFor(state: Creation, key = sessionKey(state)): CreationSession {
   const { kind, revision } = state;
   const source = revision?.source;
-  const choices: readonly AssetGenerator[] = generators[kind];
+  const choices: readonly SessionGenerator[] = generators[kind];
   const generator = choices.find((choice) => choice === source?.generator) ?? generators[kind][0];
   return (
     state.sessions[key] ?? {
       prompt: source?.prompt ?? "",
       generator,
-      count: online(generator) ? 1 : 4,
+      count: kind === "model" || online(generator) ? 1 : 4,
       reference: source && generator === "local" && canReference(kind, generator) ? source : null,
       batches: [],
       selected: source?.id ?? null,
@@ -137,10 +139,19 @@ export function startCreation(state: Creation, start: CreatorStart): Creation {
   };
 }
 
-export function makeRequest(kind: AssetKind, session: CreationSession): AssetRequest {
+export function makeRequest(
+  kind: AssetKind,
+  session: CreationSession,
+  model?: TextModel,
+): AssetRequest {
+  const selection =
+    kind !== "model"
+      ? { kind, generator: session.generator }
+      : model
+        ? { kind, generator: "agent" as const, model }
+        : { kind, generator: "blender" as const };
   return {
-    kind,
-    generator: session.generator,
+    ...selection,
     prompt: session.prompt.trim(),
     count: session.count,
     ...(session.reference &&

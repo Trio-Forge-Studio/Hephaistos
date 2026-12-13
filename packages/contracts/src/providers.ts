@@ -55,6 +55,7 @@ export type AgentModels = typeof AgentModels.Type;
 export const AgentModelSettings = Schema.Struct({
   providers: AgentModels,
   textModel: Schema.optional(TextModel),
+  scriptModel: Schema.optional(TextModel),
   continueAfterRestart: Schema.optional(Schema.Boolean),
 });
 export type AgentModelSettings = typeof AgentModelSettings.Type;

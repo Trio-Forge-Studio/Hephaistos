@@ -1,3 +1,4 @@
+import { titleRequest } from "./Agent.ts";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,12 +10,12 @@ import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import { expect, it, vi, onTestFinished } from "vitest";
 
-import { ClaudeError, generateTitle, run } from "./Claude.ts";
+import { ClaudeError, generateText, run } from "./Claude.ts";
 import type { AgentEvent, AgentInput } from "./Agent.ts";
 
 const query = vi.hoisted(() => vi.fn<(params: { prompt: string; options: Options }) => unknown>());
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({ query }));
-vi.mock("./TitleCodex.ts", () => ({ generateTitle: () => Effect.succeed("Codex session") }));
+vi.mock("./CodexText.ts", () => ({ generateText: () => Effect.succeed("Codex session") }));
 const result = {
   type: "result",
   subtype: "success",
@@ -51,13 +52,42 @@ function fixture(frames: (options: Options) => AsyncIterable<unknown>) {
   return { input, controller, start, close, events };
 }
 
+it("runs a single tool-free text request with the supplied instructions", async () => {
+  const { start } = fixture(async function* () {
+    yield { ...result, result: "import bpy" };
+  });
+  expect(
+    await Effect.runPromise(
+      generateText("home", {
+        instructions: "Write Python",
+        input: "tree",
+        model: "custom",
+        effort: "high",
+      }),
+    ),
+  ).toBe("import bpy");
+  expect(start).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      prompt: "tree",
+      options: expect.objectContaining({
+        tools: [],
+        systemPrompt: "Write Python",
+        model: "custom",
+        effort: "high",
+      }),
+    }),
+  );
+});
+
 it("names the conversation separately without tools, credentials in the prompt or a saved session", async () => {
   const { start, close } = fixture(async function* () {
     yield { ...result, result: "Counter speed " + token };
   });
   vi.stubEnv("ANTHROPIC_API_KEY", token);
   try {
-    const title = await Effect.runPromise(generateTitle("home", "Counter", "Speed up " + token));
+    const title = await Effect.runPromise(
+      generateText("home", titleRequest("Counter", "Speed up " + token)),
+    );
     expect(title).toBe("Counter speed [redacted]");
     const request = start.mock.calls[0]?.[0];
     expect(request).toMatchObject({
@@ -112,7 +142,7 @@ it("interrupting title generation cancels the SDK and closes its stream", async 
     yield result;
   });
   const controller = new AbortController();
-  const running = Effect.runPromise(generateTitle("home", "Counter", "Speed up"), {
+  const running = Effect.runPromise(generateText("home", titleRequest("Counter", "Speed up")), {
     signal: controller.signal,
   });
   const sdk = await started.promise;
@@ -406,8 +436,10 @@ it("filters Codex-only effort on Claude turns and title requests", async () => {
     yield { ...result, result: "Title" };
   });
   await Effect.runPromise(run({ ...input, effort: "ultra" }));
-  await Effect.runPromise(generateTitle("home", "Game", "Task", "custom", "persistent"));
-  await Effect.runPromise(generateTitle("home", "Game", "Task", "custom", "xhigh"));
+  await Effect.runPromise(
+    generateText("home", titleRequest("Game", "Task", "custom", "persistent")),
+  );
+  await Effect.runPromise(generateText("home", titleRequest("Game", "Task", "custom", "xhigh")));
   expect(start.mock.calls.map(([request]) => request.options.effort)).toEqual([
     undefined,
     undefined,

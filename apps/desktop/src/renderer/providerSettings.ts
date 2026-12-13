@@ -3,6 +3,7 @@ import {
   AgentModels,
   type AgentModelSettings,
   type Provider,
+  type Model,
   type TextModel,
 } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
@@ -13,6 +14,7 @@ import {
   type Preference,
   ProviderSettings,
   availableTextModel,
+  availableScriptModel,
   defaults,
 } from "./modelPreferences.ts";
 
@@ -32,7 +34,11 @@ export function subscribe(listener: () => void) {
   };
 }
 function save(settings: ProviderSettings) {
-  const next = { ...settings, textModel: availableTextModel(settings) };
+  const next = {
+    ...settings,
+    textModel: availableTextModel(settings),
+    scriptModel: availableScriptModel(settings),
+  };
   localStorage.setItem(key, JSON.stringify(next));
   prefs = next;
   for (const fn of listeners) fn();
@@ -49,7 +55,20 @@ export function setContinueAfterRestart(continueAfterRestart: boolean) {
 export function setTextModel(textModel: TextModel | undefined) {
   save({ ...prefs, textModel });
 }
-export const usePreferences = () => useSyncExternalStore(subscribe, () => prefs);
+export function setScriptModel(scriptModel: TextModel | undefined, models?: readonly Model[]) {
+  const provider = scriptModel?.provider;
+  save({
+    ...prefs,
+    ...(provider && models && { [provider]: { ...prefs[provider], models } }),
+    scriptModel,
+  });
+}
+export const usePreferences = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => prefs,
+    () => prefs,
+  );
 
 export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
   sync: (input: AgentModelSettings) => Effect.Effect<void, Error>,
@@ -64,6 +83,7 @@ export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
       continueAfterRestart: prefs.continueAfterRestart ?? true,
       providers: access(prefs),
       textModel: availableTextModel(prefs),
+      scriptModel: availableScriptModel(prefs),
     }),
   );
   yield* update;

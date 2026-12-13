@@ -1,6 +1,7 @@
 import { AssetName } from "@hephaistos/contracts";
 import * as Schema from "effect/Schema";
-import type { Input, Output } from "../assets/Generate.ts";
+import type { BlenderJob } from "../assets/Script.ts";
+import type { Output } from "../assets/Generate.ts";
 import { problem } from "../threads/Conversation.ts";
 import { host } from "./Channel.ts";
 import { WslError } from "./Setup.ts";
@@ -13,11 +14,9 @@ const blenderOutput = Schema.Struct({
   name: AssetName,
 });
 
-export async function linuxBlender(input: Input, signal: AbortSignal): Promise<Output> {
-  const { prompt, seed, reference } = input;
+export async function linuxBlender(job: BlenderJob, signal: AbortSignal): Promise<Output> {
   if (signal.aborted) throw problem("Blender generation was cancelled.");
-  if (reference) throw problem("Blender model generation requires a text prompt alone.");
-  const output = await host(blenderOutput, "blender", [{ prompt, seed }]).catch(
+  const output = await host(blenderOutput, "blender", [job], undefined, undefined, signal).catch(
     (error: unknown) => {
       throw problem(
         error instanceof WslError ? error.message : "Blender could not generate the model files.",

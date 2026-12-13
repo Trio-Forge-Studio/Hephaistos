@@ -344,3 +344,29 @@ it("reserves the interactive model viewer for the focused variation", () => {
   expect(render()).not.toContain("<canvas");
   expect(api.file).not.toHaveBeenCalled();
 });
+
+it("picks the 3D generator from the model picker alone and offers one result", () => {
+  const { atom, registry, render } = setup();
+  const source = sample({ kind: "model", generator: "agent", mime: "model/fbx" });
+  const state = startCreation(registry.get(atom), {
+    kind: "model",
+    nonce: 1,
+    asset: asset(source, 1),
+  });
+  const session = sessionFor(state);
+  expect(session.count).toBe(1);
+  registry.set(atom, state);
+  const html = render();
+  expect(html).toContain('aria-label="3D model"');
+  expect(html).not.toContain('aria-label="Generator"');
+  expect(html).toContain("Describe a crate");
+  expect(html).not.toContain("default for threads");
+  const model = { provider: "claude", model: "custom", effort: "high" } as const;
+  expect(makeRequest("model", session, model)).toMatchObject({ model, generator: "agent" });
+  const presets = makeRequest("model", session);
+  expect(presets).toMatchObject({ generator: "blender" });
+  expect(presets).not.toHaveProperty("model");
+  expect(makeRequest("sound", { ...session, generator: "elevenlabs" }, model)).not.toHaveProperty(
+    "model",
+  );
+});

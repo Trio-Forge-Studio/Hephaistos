@@ -7,7 +7,8 @@ import { ThreadError } from "@hephaistos/contracts";
 
 import { problem } from "../threads/Conversation.ts";
 import { blenderProp, blenderVersion } from "./BlenderProp.ts";
-import type { Input, Output } from "./Generate.ts";
+import type { BlenderJob } from "./Script.ts";
+import type { Output } from "./Generate.ts";
 
 const modelLimit = 32 * 1024 * 1024;
 const previewPrefix = "data:image/png;base64,";
@@ -110,26 +111,36 @@ async function localFile(path: string, maxBytes: number) {
   return readFile(path);
 }
 
-export async function blenderModel(input: Input, signal?: AbortSignal): Promise<Output> {
+export async function blenderModel(job: BlenderJob, signal?: AbortSignal): Promise<Output> {
   if (signal?.aborted) throw problem("Blender generation was cancelled.");
-  if (input.kind !== "model") throw problem("Blender generates 3D models.");
-  if (input.reference) throw problem("Blender model generation requires a text prompt alone.");
-  if (!Number.isInteger(input.seed) || input.seed < 1 || input.seed > 0x7fff_ffff) {
-    throw problem("Blender needs a positive 31-bit seed.");
-  }
   if (blenderBusy) throw problem("Blender is already generating a model.");
-  const preset = presets.find((option) => option.pattern.test(input.prompt)) ?? crate;
-  const color = colors.find((option) => option.pattern.test(input.prompt))?.id ?? "";
+  const preset =
+    job.type === "preset"
+      ? (presets.find((option) => option.pattern.test(job.prompt)) ?? crate)
+      : undefined;
+  const color =
+    job.type === "preset"
+      ? (colors.find((option) => option.pattern.test(job.prompt))?.id ?? "")
+      : "";
   const deadline = AbortSignal.timeout(45_000);
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
   blenderBusy = true;
   let directory: string | undefined;
   try {
     directory = await mkdtemp(join(tmpdir(), "hephaistos-blender-"));
-    await writeFile(join(directory, "prop.py"), blenderProp, { flag: "wx" });
-    const code = await renderBlender(directory, preset.id, color, input.seed, stop);
+    if (job.type === "script")
+      await writeFile(join(directory, "mesh.py"), job.script, { flag: "wx", signal: stop });
+    await writeFile(join(directory, "prop.py"), blenderProp(job.type === "script"), {
+      flag: "wx",
+      signal: stop,
+    });
+    const code = await renderBlender(directory, preset?.id ?? "", color, job.seed, stop);
     stop.throwIfAborted();
     if (code === 78) throw problem(`Blender ${blenderVersion} is required.`);
+    if (code === 79)
+      throw problem(
+        "Blender script: " + (await localFile(join(directory, "error.txt"), 8192)).toString("utf8"),
+      );
     if (code !== 0) throw problem("Blender could not render the model.");
     const [bytes, png] = await Promise.all([
       localFile(join(directory, "model.fbx"), modelLimit),
@@ -143,8 +154,8 @@ export async function blenderModel(input: Input, signal?: AbortSignal): Promise<
       bytes,
       mime: "model/fbx",
       preview,
-      model: `Blender ${blenderVersion} · ${preset.name} preset`,
-      name: preset.name,
+      model: `Blender ${blenderVersion}` + (preset ? ` · ${preset.name} preset` : ""),
+      name: preset?.name ?? "3D model",
     };
   } catch (error) {
     if (signal?.aborted) throw problem("Blender generation was cancelled.");

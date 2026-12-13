@@ -78,7 +78,7 @@ export const layer = (
       const catalog = Providers.agentCatalog();
       const lifetime = yield* Effect.scope;
       const orchestrator = Orchestrator.make(catalog);
-      const library = Library.make(dataDirectory, { generate, upload: uploadRobloxAsset });
+      const library = Library.make(dataDirectory, { catalog, generate, upload: uploadRobloxAsset });
       const services =
         injected.threads ??
         (yield* makeServices(

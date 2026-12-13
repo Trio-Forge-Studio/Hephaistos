@@ -4,6 +4,7 @@ import {
   AssetPrompt,
   AssetRevision,
   ThreadId,
+  TextModel,
   type Asset,
   type ThreadError,
 } from "@hephaistos/contracts";
@@ -103,22 +104,25 @@ export function assetTools(library: ReturnType<typeof make>): Tool[] {
     ),
     tool(
       "asset_generate",
-      "Create one asset for human review using local image presets, Blender for models or ElevenLabs for sound and music. Sound and music require a saved ElevenLabs key.",
-      { kind: AssetKind, prompt: AssetPrompt },
-      (store, { kind, prompt }, threadId) =>
+      "Stage one asset for review. Only kind=model accepts model {provider, model, effort?} to write a Blender script. Omit it for the default 3D model or offline Blender presets if unset. An unavailable choice returns available provider/model IDs. Images use local presets. Sound and music require a saved ElevenLabs key.",
+      { kind: AssetKind, prompt: AssetPrompt, model: Schema.optionalKey(TextModel) },
+      (store, { kind, prompt, model }, threadId) =>
         Effect.gen(function* () {
+          if (model && kind !== "model") return yield* problem("Only 3D assets accept a model.");
           const [sample] = yield* store.generate(
-            {
-              kind,
-              prompt,
-              generator:
-                kind === "model"
-                  ? "blender"
-                  : kind === "sound" || kind === "music"
-                    ? "elevenlabs"
-                    : "local",
-              count: 1,
-            },
+            kind === "model" && (model || library.scriptModel)
+              ? { kind, prompt, count: 1, generator: "agent", ...(model && { model }) }
+              : {
+                  kind,
+                  prompt,
+                  count: 1,
+                  generator:
+                    kind === "model"
+                      ? "blender"
+                      : kind === "sound" || kind === "music"
+                        ? "elevenlabs"
+                        : "local",
+                },
             threadId,
           );
           if (!sample) return yield* problem("No asset was generated.");

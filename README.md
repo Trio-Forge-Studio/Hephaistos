@@ -102,11 +102,17 @@ Run `pnpm run verify:depth` for the audits, viewport checks and pause cleanup. R
 
 Open **Assets → Create asset**. Choose a type and generator, describe the result and select **Generate**. Compare variations in the filmstrip or grid. **Keep** shortlists a result for this session. **Save to catalog** stores the selected files in the project's local library. Use **Revise** to make a new version while retaining previous files and their prompts.
 
-| Output                 | Local generation                                                                | Online provider                             |
-| ---------------------- | ------------------------------------------------------------------------------- | ------------------------------------------- |
-| Thumbnail, icon, image | Illustrated PNG presets with seeded colors and composition                      | ChatGPT plan through Codex or OpenAI Images |
-| Sound, music           | —                                                                               | ElevenLabs                                  |
-| 3D                     | Blender 5.3.0 on PATH. Try a crate, pine, mushroom, crystal, barrel or boulder. | —                                           |
+| Output                 | Local generation                                                              | Online provider                             |
+| ---------------------- | ----------------------------------------------------------------------------- | ------------------------------------------- |
+| Thumbnail, icon, image | Illustrated PNG presets with seeded colors and composition                    | ChatGPT plan through Codex or OpenAI Images |
+| Sound, music           | —                                                                             | ElevenLabs                                  |
+| 3D                     | Blender presets for crates, pines, mushrooms, crystals, barrels, and boulders | A Claude or Codex model writes the script   |
+
+For **3D**, install Blender 5.3.0 on Windows and add `blender` to PATH. Both engines use Windows Blender to export an FBX and render a PNG preview. With no model selected, **Blender presets** works offline for free. For other objects, select a model in the 3D model picker and describe the shape and materials. The provider receives your prompt and writes a Python script. If validation or execution fails, the hub asks the same model for one correction. Both calls count toward your plan.
+
+The picker also sets **Settings → Providers → 3D model**. Threads can override it with the `model` argument to `asset_generate`. Choose **Blender presets** to restore offline presets for threads that omit the argument.
+
+**Blender runs generated Python on your computer.** The hub checks the script size, imports, and attributes, restricts builtins and Blender operations, and stops long renders. These checks provide defense in depth. They do not sandbox Python or prevent all file access, network access, or resource exhaustion.
 
 For **GPT Image · ChatGPT plan**, sign in to Codex with ChatGPT under **Settings → Providers → Codex**. This uses the local Codex account and its plan limits. If access fails or a limit is reached, generation stops. The hub never switches to API billing. Codex chooses the image resolution. The hub crops the center to 16:9 for thumbnails or square for icons and images when needed.
 

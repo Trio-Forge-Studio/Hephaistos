@@ -20,15 +20,13 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { problem } from "../threads/Conversation.ts";
-import type { Input, Output } from "./Generate.ts";
+import type { agentCatalog } from "../providers/Providers.ts";
+import type { generate } from "./Providers.ts";
 import type { uploadRobloxAsset } from "./RobloxAssets.ts";
 
 type Providers = {
-  generate: (
-    generator: AssetRequest["generator"],
-    input: Input & { projectId: ProjectId },
-    signal: AbortSignal,
-  ) => Promise<Output>;
+  generate: typeof generate;
+  catalog: Pick<ReturnType<typeof agentCatalog>, "resolveScriptModel" | "scriptModel">;
   upload: typeof uploadRobloxAsset;
 };
 const decodeCatalog = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Asset)));
@@ -147,73 +145,82 @@ function open(
   }).pipe(Effect.uninterruptible, lock.withPermits(1));
 
   const generate = (request: AssetRequest, threadId?: ThreadId) =>
-    collect.pipe(
-      Effect.andThen(
-        attempt(async (signal) => {
-          const { generator, kind, prompt, reference, count } = request;
-          const source = reference ? await metadata(reference) : undefined;
-          const input = source
-            ? {
-                reference: {
-                  prompt: source.prompt,
-                  seed: source.seed,
-                  mime: source.mime,
-                  bytes: await bytes(source),
-                },
-              }
-            : {};
-          return Array.fromAsync({ length: count }, async () => {
-            signal.throwIfAborted();
-            const seed = randomInt(1, 2 ** 31);
-            const output = await providers.generate(
-              generator,
-              { projectId, kind, prompt, seed, ...input },
-              signal,
-            );
-            const { bytes: data, model, mime, preview, name } = output;
-            const valid =
-              kind === "model"
-                ? mime === "model/fbx" || mime === "model/gltf-binary"
-                : kind === "music" || kind === "sound"
-                  ? mime === "audio/mpeg" || mime === "audio/wav"
-                  : mime === "image/png";
-            if (
-              !valid ||
-              !data.length ||
-              data.length > maxBytes ||
-              preview.length > 160 * 1024 ||
-              (preview && !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(preview))
-            )
-              throw problem("The generator returned an invalid file or preview.");
-            const id = randomUUID();
-            const sample = AssetSample.make({
-              id,
-              name,
+    Effect.gen(function* () {
+      const choice =
+        request.generator === "agent"
+          ? yield* providers.catalog.resolveScriptModel(request.model)
+          : undefined;
+      yield* collect;
+      return yield* attempt(async (signal) => {
+        const { generator, kind, prompt, reference, count } = request;
+        const source = reference ? await metadata(reference) : undefined;
+        const input = source
+          ? {
+              reference: {
+                prompt: source.prompt,
+                seed: source.seed,
+                mime: source.mime,
+                bytes: await bytes(source),
+              },
+            }
+          : {};
+        return Array.fromAsync({ length: count }, async () => {
+          signal.throwIfAborted();
+          const seed = randomInt(1, 2 ** 31);
+          const output = await providers.generate(
+            generator,
+            {
+              projectId,
               kind,
               prompt,
               seed,
-              generator,
-              mime,
-              model,
-              preview,
-              sha256: digest(data),
-              bytes: data.length,
-              createdAt: new Date().toISOString(),
-              ...(threadId ? { threadId } : {}),
-              ...(reference ? { reference } : {}),
-            });
-            await writeFile(path(id, "bin"), data, { flag: "wx", mode: 0o600, signal });
-            await writeFile(path(id, "json"), JSON.stringify(sample), {
-              flag: "wx",
-              mode: 0o600,
-              signal,
-            });
-            return sample;
+              ...input,
+              ...(choice && { agent: { cwd: directory, model: choice } }),
+            },
+            signal,
+          );
+          const { bytes: data, model, mime, preview, name } = output;
+          const valid =
+            kind === "model"
+              ? mime === "model/fbx" || mime === "model/gltf-binary"
+              : kind === "music" || kind === "sound"
+                ? mime === "audio/mpeg" || mime === "audio/wav"
+                : mime === "image/png";
+          if (
+            !valid ||
+            !data.length ||
+            data.length > maxBytes ||
+            preview.length > 160 * 1024 ||
+            (preview && !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(preview))
+          )
+            throw problem("The generator returned an invalid file or preview.");
+          const id = randomUUID();
+          const sample = AssetSample.make({
+            id,
+            name,
+            kind,
+            prompt,
+            seed,
+            generator,
+            mime,
+            model,
+            preview,
+            sha256: digest(data),
+            bytes: data.length,
+            createdAt: new Date().toISOString(),
+            ...(threadId ? { threadId } : {}),
+            ...(reference ? { reference } : {}),
           });
-        }),
-      ),
-      work.withPermits(1),
-    );
+          await writeFile(path(id, "bin"), data, { flag: "wx", mode: 0o600, signal });
+          await writeFile(path(id, "json"), JSON.stringify(sample), {
+            flag: "wx",
+            mode: 0o600,
+            signal,
+          });
+          return sample;
+        });
+      });
+    }).pipe(work.withPermits(1));
 
   const save = (items: readonly AssetSave[]) =>
     change(async (assets) => {
@@ -307,5 +314,10 @@ export function make(home: string, providers: Providers) {
     }
     return store;
   }
-  return { forProject };
+  return {
+    forProject,
+    get scriptModel() {
+      return providers.catalog.scriptModel;
+    },
+  };
 }

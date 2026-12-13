@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { modelEffort, type Provider, type TextModel } from "@hephaistos/contracts";
+import { modelEffort, type Model, type Provider, type TextModel } from "@hephaistos/contracts";
 import { ChevronDown, Gauge } from "lucide-react";
 import { effortItems } from "./Effort.tsx";
 import { ModelPopover } from "./ModelPopover.tsx";
@@ -12,21 +12,25 @@ export function ModelSetting({
   scope,
   value,
   onChange,
+  disabled = false,
 }: {
-  scope: "text" | "project" | Provider;
+  scope: "text" | "script" | "project" | Provider;
+  disabled?: boolean;
   value: TextModel | undefined;
-  onChange: (choice: TextModel | undefined) => void;
+  onChange: (choice: TextModel | undefined, models?: readonly Model[]) => void;
 }) {
+  const discover = scope === "project" || scope === "script";
   const catalogs = {
-    codex: useModelCatalog("codex", scope === "project"),
-    claude: useModelCatalog("claude", scope === "project"),
+    codex: useModelCatalog("codex", discover),
+    claude: useModelCatalog("claude", discover),
   };
   const names = useProviderNames();
   const providers = ids.filter((id) =>
-    scope === "project" || scope === "text" ? catalogs[id].preference.enabled : id === scope,
+    discover || scope === "text" ? catalogs[id].preference.enabled : id === scope,
   );
-  const label = scope === "text" ? "Text model" : "Default model";
-  const resetLabel = scope === "text" ? "Automatic" : "Provider default";
+  const label = scope === "script" ? "3D model" : scope === "text" ? "Text model" : "Default model";
+  const resetLabel =
+    scope === "script" ? "Blender presets" : scope === "text" ? "Automatic" : "Provider default";
   const provider = value?.provider ?? providers[0];
   if (!provider) return <span className="shrink-0 text-xs text-muted">No providers enabled</span>;
   const selected = providers.includes(provider)
@@ -49,6 +53,7 @@ export function ModelSetting({
   return (
     <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5 [&_[data-slot=select-trigger]]:h-8">
       <ModelPopover
+        disabled={disabled}
         providers={providers}
         catalogs={catalogs}
         provider={provider}
@@ -59,10 +64,14 @@ export function ModelSetting({
             catalogs[id].models.find((item) => item.id === model),
             id === provider && model === value?.model ? value.effort : undefined,
           );
-          onChange({ provider: id, model, ...(effort && { effort }) });
+          onChange(
+            { provider: id, model, ...(effort && { effort }) },
+            catalogs[id].preference.models,
+          );
         }}
       >
         <Popover.Trigger
+          disabled={disabled}
           aria-label={label}
           aria-description={title}
           title={title}
@@ -75,11 +84,14 @@ export function ModelSetting({
       </ModelPopover>
       {value && !selected && (
         <p role="status" className="w-full text-right">
-          New threads will use the provider default.
+          {scope === "script"
+            ? "Choose an available 3D model."
+            : "New threads will use the provider default."}
         </p>
       )}
       {value && selectedEffort && items.length > 1 && (
         <Select
+          disabled={disabled}
           label={label + " effort"}
           value={selectedEffort}
           items={items}

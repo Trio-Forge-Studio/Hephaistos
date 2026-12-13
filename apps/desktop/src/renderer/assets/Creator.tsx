@@ -28,6 +28,9 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { formats, generatorLabels, kindIcons, kindLabels } from "./catalogModel.ts";
+import { ModelSetting } from "../ModelSetting.tsx";
+import { availableScriptModel } from "../modelPreferences.ts";
+import { setScriptModel, usePreferences } from "../providers.ts";
 import { useApiKeyStatus } from "../ApiKeys.tsx";
 import { Select } from "../ui/select.tsx";
 import {
@@ -39,6 +42,7 @@ import {
   generators,
   generateBatch,
   online,
+  type SessionGenerator,
   makeRequest,
   maxKept,
   saveItems,
@@ -170,6 +174,8 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
   const expanded = !!start && expandedFor === start;
   const key = sessionKey(state);
   const session = sessionFor(state);
+  const scriptModel = availableScriptModel(usePreferences());
+  const agent = kind === "model" && !!scriptModel;
   const provider =
     session.generator === "openai" || session.generator === "elevenlabs" ? session.generator : null;
   const keys = useApiKeyStatus(project.id, !!provider && active);
@@ -259,7 +265,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
     const current = registry.get(atom);
     if (sessionKey(current) !== key) return;
     const from = sessionFor(current);
-    const request = makeRequest(current.kind, from);
+    const request = makeRequest(current.kind, from, scriptModel);
     if (!request.prompt || from.pending || needsKey) return;
     writeSession(key, (old) => ({ ...old, pending: "generate", error: "" }));
     const { results: samples, error } = await generateBatch(request, api.generate);
@@ -809,7 +815,9 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
             <textarea
               ref={field}
               aria-label="Generation prompt"
-              placeholder={examplePrompts[kind]}
+              placeholder={
+                agent ? "Describe the object, shape, materials and style…" : examplePrompts[kind]
+              }
               value={prompt}
               rows={2}
               maxLength={2000}
@@ -851,20 +859,29 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 </button>
               )}
               <div className="creator-grow" />
-              <Select<AssetGenerator>
-                label="Generator"
-                disabled={!!pending}
-                value={session.generator}
-                items={generators[kind].map((value) => ({ value, label: labels[value] }))}
-                onValueChange={(generator) =>
-                  edit({
-                    generator,
-                    reference: null,
-                    count: online(generator) ? 1 : 4,
-                    error: "",
-                  })
-                }
-              />
+              {kind === "model" ? (
+                <ModelSetting
+                  scope="script"
+                  value={scriptModel}
+                  onChange={setScriptModel}
+                  disabled={!!pending}
+                />
+              ) : (
+                <Select<SessionGenerator>
+                  label="Generator"
+                  disabled={!!pending}
+                  value={session.generator}
+                  items={generators[kind].map((value) => ({ value, label: labels[value] }))}
+                  onValueChange={(generator) =>
+                    edit({
+                      generator,
+                      reference: null,
+                      count: online(generator) ? 1 : 4,
+                      error: "",
+                    })
+                  }
+                />
+              )}
               <Select
                 label="Batch size"
                 disabled={!!pending}
