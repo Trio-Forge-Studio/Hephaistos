@@ -104,6 +104,24 @@ it("uses the reference pixels to move the focal point and tint the art", async (
   expect(first.warmth - measure(cool.bytes).warmth).toBeGreaterThan(10);
 });
 
+it("preserves the transparent sample when scaling 2-bit grayscale to RGBA", () => {
+  const gray = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABAgAAAACW50iwAAAAAnRSTlMAApidrBQAAAAKSURBVHicY5AGAAAdAByO9PUhAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  expect(decodePng(gray)?.pixels).toEqual(
+    new Uint8Array([0, 0, 0, 255, 85, 85, 85, 255, 170, 170, 170, 0, 255, 255, 255, 255]),
+  );
+});
+
+it("scales 16-bit grayscale and alpha independently", () => {
+  const gray = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAQAAAAOu2tCAAAAEUlEQVR4nGNgYPj/v6HBwQEADz4Df2Emj7sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  expect(decodePng(gray)?.pixels).toEqual(new Uint8Array([0, 0, 0, 255, 128, 128, 128, 64]));
+});
+
 it("rejects malformed or non-image references and unsupported output kinds", async () => {
   const valid = reference(false, [255, 200, 80]);
   const corrupt = Buffer.from(valid.bytes);
