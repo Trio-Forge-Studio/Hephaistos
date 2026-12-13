@@ -109,7 +109,7 @@
       background: radial-gradient(circle at 34% 25%, white, #f2f2f2 53%, #c9c9c9);
     }
     [data-palette="default"][data-mode="dark"] {
-      background: radial-gradient(circle at 30% 82%, #346bf1, #142954 46%, black 92%);
+      background: radial-gradient(circle at 30% 82%, var(--color-brand), #592f1a 46%, black 92%);
     }
     [data-palette="indigo"][data-mode="light"] {
       background: radial-gradient(circle at 34% 25%, white, #dfdffd 53%, #a9a1f4);

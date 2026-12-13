@@ -26,6 +26,16 @@ it("starts on the system scheme with a neutral canvas and allows independent cho
   expect(themeFor({ ...prefs, light: "removed" }, "light")).toBe(builtins[0]);
 });
 
+it.each([
+  ["default", "#FF8A4C", "#FF8A4C"],
+  ["indigo", "#574BC6", "#A9A1F4"],
+  ["paper", "#914C60", "#E9A5AD"],
+])("uses the %s accents in light and dark mode", (id, light, dark) => {
+  const prefs = { ...defaults, light: id, dark: id };
+  expect(themeFor(prefs, "light").light.accent).toBe(light);
+  expect(themeFor(prefs, "dark").dark.accent).toBe(dark);
+});
+
 it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", () => {
   const dark = builtins[0].dark;
   const colors = paletteColors(dark, 100, 100);
@@ -46,8 +56,8 @@ it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", ()
     "sidebar-control": "#0A0A0A",
     "sidebar-line": "#141414",
     "sidebar-hover": "#131313",
-    ember: "#346BF1",
-    "on-ember": "#FFFFFF",
+    ember: "#FF8A4C",
+    "on-ember": "#131313",
   });
   const stronger = paletteColors(dark, 145, 100);
   expect(luminance(stronger.line)).toBeGreaterThan(luminance(colors.line));
