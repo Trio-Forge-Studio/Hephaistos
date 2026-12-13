@@ -378,7 +378,9 @@ it.effect(
           { projectId, prompt: "Task", provider: "claude" },
           { senderThreadId: parent.id, parentThreadId: parent.id },
         );
-        (yield* Deferred.await(started)).onSession?.("child");
+        const turn = yield* Deferred.await(started);
+        turn.onSession?.("child");
+        turn.emit({ kind: "assistant", text: "Partial result" });
         assert.strictEqual(
           yield* hub.agents.sendFromThread(projectId, parent.id, child.id, "Do not replay"),
           "queued",
@@ -386,11 +388,13 @@ it.effect(
         return { parent, child };
       }).pipe(Effect.scoped);
       const calls: LiveTurn[] = [];
+      const finish = yield* Deferred.make<void>();
       const notified = yield* Deferred.make<void>();
       const hub = yield* make({
         ...services,
         run: (input) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
+            yield* Deferred.await(finish);
             calls.push(input);
             input.emit({ kind: "assistant", text: "Child result" });
             if (input.thread.id === owner.id) Deferred.doneUnsafe(notified, Effect.void);
@@ -398,6 +402,10 @@ it.effect(
           }),
       });
       yield* hub.syncRestarts(true);
+      assert.deepStrictEqual(yield* hub.agents.taskStatus(projectId, owner.id, delegate.id), {
+        status: "working",
+      });
+      yield* Deferred.succeed(finish, undefined);
       yield* Deferred.await(notified);
       assert.deepStrictEqual(
         calls.map((c) => c.thread.id),
