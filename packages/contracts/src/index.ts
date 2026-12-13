@@ -124,7 +124,7 @@ export class ProjectError extends Schema.TaggedError<ProjectError>()("ProjectErr
   }
 }
 
-export const PermissionMode = Schema.Literals(["ask", "acceptEdits", "auto", "full", "review"]);
+export const PermissionMode = Schema.Literals(["ask", "acceptEdits", "auto", "full"]);
 export type PermissionMode = typeof PermissionMode.Type;
 export const FactKind = Schema.Literals(["decision", "convention", "lesson", "reference"]);
 export const FactId = Schema.String.check(Schema.isUUID());

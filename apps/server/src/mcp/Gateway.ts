@@ -13,7 +13,6 @@ import { HttpServerRequest as Request, HttpServerResponse as Response } from "ef
 import { build } from "./Build.ts";
 
 export interface Workspace {
-  readonly review?: boolean;
   readonly projectId?: ProjectId;
   readonly threadId: string;
   readonly folder: string;
@@ -34,18 +33,6 @@ export interface Tool {
   ) => Effect.Effect<ToolResult, Error>;
 }
 
-const reviewTools = new Set([
-  "asset_list",
-  "memory_read",
-  "memory_search",
-  "orchestrator_capabilities",
-  "thread_list",
-  "thread_read",
-  "task_status",
-]);
-export function reviewTool(name: string) {
-  return reviewTools.has(name);
-}
 const object = Schema.Record(Schema.String, Schema.Unknown);
 const isRequest = Schema.is(
   Schema.Struct({
@@ -165,8 +152,7 @@ export const make = Effect.fn("Gateway.make")(function* (
       case "tools/call": {
         if (!isCall(params)) return invalid();
         const tool = tools.get(params.name);
-        if (!tool || (grant.workspace.review && !reviewTool(params.name)))
-          return rpcError(id, -32602, "Unknown tool");
+        if (!tool) return rpcError(id, -32602, "Unknown tool");
         const args = params.arguments ?? {};
         if (Object.keys(args).some((key) => !Object.hasOwn(tool.parameters, key))) return invalid();
         const decoded = yield* tool.decode(args).pipe(Effect.result);

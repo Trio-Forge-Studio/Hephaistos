@@ -162,6 +162,7 @@ async function claude(exe: string, limits: boolean, signal: AbortSignal): Promis
     add("Weekly · Opus", rates?.seven_day_opus);
     add("Weekly · Sonnet", rates?.seven_day_sonnet);
     for (const row of rates?.model_scoped ?? []) add("Weekly · " + row.display_name, row);
+    const fallback = models.find((m) => m.value === "default")?.resolvedModel;
     return {
       status: "connected",
       account: account.email,
@@ -173,9 +174,11 @@ async function claude(exe: string, limits: boolean, signal: AbortSignal): Promis
           const { efforts, defaultEffort } = reasoningOptions(
             m.supportsEffort === false ? [] : (m.supportedEffortLevels ?? []),
           );
+          const id = m.resolvedModel ?? m.value;
           return {
-            id: m.resolvedModel ?? m.value,
+            id,
             name: m.displayName,
+            default: id === fallback,
             fast: m.supportsFastMode === true,
             autoMode: m.supportsAutoMode === true,
             efforts,
@@ -210,6 +213,7 @@ const codexModels = Schema.Struct({
       ),
       defaultReasoningEffort: Schema.optional(Schema.NullOr(Schema.String)),
       additionalSpeedTiers: Schema.optional(Schema.Array(Schema.String)),
+      isDefault: Schema.optional(Schema.Boolean),
     }),
   ),
 });
@@ -222,6 +226,7 @@ export function codexPage(result: unknown) {
     models.push({
       id: model.id,
       name: model.displayName,
+      default: model.isDefault === true,
       fast: model.additionalSpeedTiers?.includes("fast") ?? false,
       ...reasoningOptions(
         model.supportedReasoningEfforts?.map((item) => item.reasoningEffort) ?? [],

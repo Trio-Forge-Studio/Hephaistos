@@ -2,7 +2,7 @@
 
 **M5 is complete.** The [asset checks](#m5-acceptance-checks) passed, including live generation and an upload to Roblox inventory.
 
-**M1 is complete.** Claude Code and Codex can work on one game in parallel. Each thread has a worktree, an on-demand Studio session, review permissions and usage totals. Both agents share project memory. The remaining M0 check needs a human to approve an upload to a real staging place.
+**M1 is complete.** Claude Code and Codex can work on one game in parallel. Each thread has a worktree, an on-demand Studio session, permission modes and usage totals. Both agents share project memory. The remaining M0 check needs a human to approve an upload to a real staging place.
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. By default the hub asks for permission before an edit, shell command or MCP tool call.
 
@@ -166,13 +166,12 @@ Each agent sits behind one adapter with these operations: start a thread, send a
   - **Auto-accept edits** allows worktree edits. Commands and tools still require approval. If Codex can only open a read-only sandbox, the hub asks before edits too.
   - **Auto** uses Claude's classifier or the Codex automatic reviewer. The hub asks when automatic review is unavailable. Codex still asks before Hephaistos tool calls.
   - **Full access** allows commands, edits, and tools without routine prompts. Commands can affect files outside the worktree. Publishing still requires human approval.
-  - **Review only** lets agents inspect code and request memory reads. It blocks edits, shell approval requests, builds, Studio tools, memory writes, and publish requests. The gateway also rejects these tools for a review credential.
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
 
 ### Agent orchestration
 
-Claude Code and Codex use the same Hephaistos tools. The server identifies the caller and its project from the active turn credential. A thread can contact any other thread in that project, including another agent's subagent. Review mode blocks launches, delegation and sends.
+Claude Code and Codex use the same Hephaistos tools. The server identifies the caller and its project from the active turn credential. A thread can contact any other thread in that project, including another agent's subagent.
 
 Codex registers dynamic tools when it creates a session. Older Codex sessions can receive messages. Start a new Codex thread to call tools added since the session began.
 
@@ -446,7 +445,7 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 | Project views | In Assets, create two local thumbnails, keep one, save it and accept v1. Revise it and restart. Only v2 is current and needs fresh acceptance. Map shows the starter features. My Game shows one saved asset. Return to Threads and reuse the draft. | `vp run smoke:project`                                        |
 | Library       | Isolate projects, keep prior files and reference chains, record prompts, generator, model, seed, digest and author, reject stale writes and detect changed files. Only saved results persist in the catalog.                                         | Server library and agent tool tests                           |
 | Generators    | Decode local PNG and MP3 files. Check variation and reference handling. Generate FBX with Blender 5.3.0 and inspect the preview. Exercise OpenAI, ElevenLabs and Meshy requests with fixture responses.                                              | Asset tests with FFmpeg 9.0.1 and `HEPHAISTOS_TEST_BLENDER=1` |
-| Approval      | Agents can propose local assets. A review turn can only list them. Require acceptance of the current revision, then native confirmation of the exact digest and Roblox creator. Reject stale or duplicate requests. Save the returned ID.            | Desktop and server tests with a simulated Roblox API          |
+| Approval      | Agents can propose local assets. Require acceptance of the current revision, then native confirmation of the exact digest and Roblox creator. Reject stale or duplicate requests. Save the returned ID.                                              | Desktop and server tests with a simulated Roblox API          |
 | Game map      | Show the game, groups, and features in a graph for the project or a verified thread. Search, zoom, and follow a link. Flag incomplete scans and missing links.                                                                                       | Starter scan, map tests and project smoke                     |
 
 Asset files live in the hub profile under `projects/<projectId>/assets`. The catalog is shared across worktrees. A new generation session reclaims unkept samples while retaining sources of saved revisions. The board and its shortlist are session state. Uploading creates an inventory asset. Applying thumbnails to the game page belongs to M6.

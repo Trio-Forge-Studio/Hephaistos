@@ -201,7 +201,7 @@ const interruptedThread = (
       projectId,
       provider: "codex",
       prompt: "Original request",
-      mode: "review",
+      mode: "acceptEdits",
       model: "selected",
       effort: "high",
       fast: true,
@@ -245,7 +245,7 @@ it.effect(
         assert.lengthOf(calls, 1);
         const input = calls[0]!;
         assert.strictEqual(input.sessionId, "native");
-        assert.strictEqual(input.mode, "review");
+        assert.strictEqual(input.mode, "acceptEdits");
         assert.strictEqual(input.model, "selected");
         assert.strictEqual(input.effort, "high");
         assert.isTrue(input.fast);
@@ -633,7 +633,7 @@ it.effect("the first prompt starts immediately and the title updates once during
 it.effect("the first turn saves only the chosen settings alongside the thread", () =>
   Effect.gen(function* () {
     const db = yield* game;
-    const settings = { mode: "review", effort: "high", model: "selected" } as const;
+    const settings = { mode: "acceptEdits", effort: "high", model: "selected" } as const;
     const service = yield* make({
       ...services,
       generateTitle: () => Effect.succeed("Review score"),
@@ -663,7 +663,7 @@ it.effect("the first turn saves only the chosen settings alongside the thread", 
     assert.isUndefined(chat.suggestion);
     assert.deepStrictEqual(
       chat.messages.map(({ text }) => text),
-      ["Check the HUD.", "review"],
+      ["Check the HUD.", "acceptEdits"],
     );
   }).pipe(Effect.provide(database)),
 );
@@ -684,20 +684,20 @@ it.effect("old review threads keep their permissions without restoring prompts o
     const old = {
       name: "Inspect",
       provider: "claude",
-      mode: "review",
+      mode: "acceptEdits",
       skills: ["score"],
       prompt: "Old prompt",
     };
     yield* db.run(sql`UPDATE threads SET preset = ${JSON.stringify(old)} WHERE id = ${thread.id}`);
     const [restored] = yield* service.listThreads({ projectId });
-    assert.deepStrictEqual(restored?.initialOptions, { mode: "review" });
+    assert.deepStrictEqual(restored?.initialOptions, { mode: "acceptEdits" });
     yield* service.sendMessage({ threadId: thread.id, prompt: "Inspect HUD" });
     const watch = service.watchThread({ threadId: thread.id });
     yield* snapshot(watch.pipe(Stream.filter((state) => !state.running)));
     const chat = yield* snapshot(watch);
     assert.deepStrictEqual(
       chat.messages.map(({ text }) => text),
-      ["Inspect HUD", "review"],
+      ["Inspect HUD", "acceptEdits"],
     );
   }).pipe(Effect.provide(database)),
 );

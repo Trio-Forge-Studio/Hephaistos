@@ -74,7 +74,8 @@ export function threadModel(
 ) {
   const project = options.find((m) => m.id === initial?.model);
   const preferred = options.find((m) => m.id === pref.preferred);
-  const model = chosen.model ?? project?.id ?? preferred?.id ?? "";
+  const fallback = options.find((m) => m.default) ?? options[0];
+  const model = chosen.model ?? project?.id ?? preferred?.id ?? fallback?.id ?? "";
   const requested =
     chosen.effort ??
     (chosen.model !== undefined ? undefined : project ? initial?.effort : pref.preferredEffort);

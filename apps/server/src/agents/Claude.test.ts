@@ -312,34 +312,13 @@ it("streams a text block once and holds the longest credential prefix across chu
   ]);
 });
 
-it("gives a Claude reviewer read access to memory and assets and refuses mutations", async () => {
+it("tells Claude the project memory index and who sent an agent message", async () => {
   const home = await mkdtemp(join(tmpdir(), "hephaistos-claude-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
   const memory = Memory.make(home);
   const senderThreadId = ThreadId.make(randomUUID());
-  const approved = vi.fn(async () => true);
-  const decisions: string[] = [];
-  const { start, input } = fixture(async function* ({ canUseTool }) {
-    if (!canUseTool) throw Error();
-    const tools = [
-      "Edit",
-      "Bash",
-      "mcp__hephaistos__memory_write",
-      "mcp__hephaistos__publish_request",
-      "mcp__hephaistos__thread_launch",
-      "mcp__hephaistos__delegate_task",
-      "mcp__hephaistos__thread_send",
-      "mcp__hephaistos__asset_generate",
-      "mcp__hephaistos__memory_read",
-      "mcp__hephaistos__asset_list",
-    ];
-    const replies = await Promise.all(
-      tools.map((tool) =>
-        canUseTool(tool, {}, { signal: input.signal, requestId: tool, toolUseID: tool }),
-      ),
-    );
-    decisions.push(...replies.map((reply) => reply?.behavior ?? "missing"));
+  const { start } = fixture(async function* () {
     yield result;
   });
   await Effect.runPromise(
@@ -357,7 +336,7 @@ it("gives a Claude reviewer read access to memory and assets and refuses mutatio
           defaultModel: null,
           id: ThreadId.make(randomUUID()),
           projectId,
-          title: "Review",
+          title: "Recipient",
           provider: "claude",
           folder: home,
           branch: "test",
@@ -367,20 +346,16 @@ it("gives a Claude reviewer read access to memory and assets and refuses mutatio
         sessionId: undefined,
         senderThreadId,
         prompt: "Inspect the score.",
-        mode: "review",
-        ask: approved,
+        mode: "ask",
+        ask: async () => true,
         emit: () => {},
         onTool: () => {},
       });
     }).pipe(Effect.scoped),
   );
-  expect(approved).toHaveBeenCalledTimes(2);
-  expect(decisions).toEqual([...Array(8).fill("deny"), "allow", "allow"]);
   const params = start.mock.calls[0]![0];
-  expect(params.options.tools).toEqual(["Read", "Glob", "Grep", "ToolSearch"]);
   expect(params.prompt).toContain("Show the streak");
   expect(params.prompt).not.toContain("Private detail.");
-  expect(params.prompt).toContain("Review only.");
   expect(params.prompt).toContain(senderThreadId);
   expect(params.prompt).not.toContain("User request:");
   expect(params.prompt).toContain("Inspect the score.");

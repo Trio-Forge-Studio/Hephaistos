@@ -97,9 +97,9 @@ it("lists bounded revision metadata, including older uploads, within the grant's
   await Effect.runPromise(store.save([{ sampleId: icon!.id, name: assetName }]));
 
   await check(async (gateway) => {
-    const reviewer = gateway.issue({ projectId, folder, threadId, review: true });
+    const reader = gateway.issue({ projectId, folder, threadId });
     const foreign = gateway.issue({ projectId: ProjectId.make(randomUUID()), folder, threadId });
-    expect(await call(reviewer, "asset_list", { kind: "image", limit: 1 })).toMatchObject({
+    expect(await call(reader, "asset_list", { kind: "image", limit: 1 })).toMatchObject({
       result: {
         structuredContent: {
           revisions: [{ assetId, version: 2, provenance: { reference: sample!.id } }],
@@ -107,15 +107,13 @@ it("lists bounded revision metadata, including older uploads, within the grant's
         },
       },
     });
-    expect(
-      await call(reviewer, "asset_list", { kind: "image", limit: 1, offset: 1 }),
-    ).toMatchObject({
+    expect(await call(reader, "asset_list", { kind: "image", limit: 1, offset: 1 })).toMatchObject({
       result: {
         structuredContent: { revisions: [{ assetId, version: 1, robloxId }], nextOffset: null },
       },
     });
     expect(
-      await call(reviewer, "asset_list", { assetId, query: "BRASS", status: "uploaded" }),
+      await call(reader, "asset_list", { assetId, query: "BRASS", status: "uploaded" }),
     ).toMatchObject({
       result: {
         content: [{ type: "text" }],
@@ -144,17 +142,16 @@ it("lists bounded revision metadata, including older uploads, within the grant's
     expect(await call(foreign, "asset_list", { projectId })).toMatchObject({
       error: { code: -32602 },
     });
-    expect(await call(reviewer, "asset_list", { limit: 51 })).toMatchObject({
+    expect(await call(reader, "asset_list", { limit: 51 })).toMatchObject({
       error: { code: -32602 },
     });
   });
 });
 
-it("stages one local asset for the generating thread and rejects review writes and overrides", async () => {
+it("stages one local asset for the generating thread and rejects overrides", async () => {
   const { check, generate, upload, store, projectId, threadId, folder } = await fixture();
   await check(async (gateway) => {
     const writer = gateway.issue({ projectId, threadId, folder });
-    const reviewer = gateway.issue({ projectId, threadId, folder, review: true });
     const unscoped = gateway.issue({ threadId, folder });
     const image = { kind: "icon", prompt: "A blue hammer" };
     expect(await call(unscoped, "asset_generate", image)).toMatchObject({
@@ -168,7 +165,6 @@ it("stages one local asset for the generating thread and rejects review writes a
       { reference: randomUUID() },
     ];
     const denied = await Promise.all([
-      call(reviewer, "asset_generate", image),
       ...overrides.map((override) => call(writer, "asset_generate", { ...image, ...override })),
       call(writer, "asset_accept"),
       call(writer, "asset_upload"),
@@ -201,7 +197,7 @@ it("stages one local asset for the generating thread and rejects review writes a
     await stage({ kind: "model", prompt: "A wooden hammer" }, "blender");
     expect(generate).toHaveBeenCalledTimes(2);
     expect(upload).not.toHaveBeenCalled();
-    expect(await call(reviewer, "asset_list", { status: "review" })).toMatchObject({
+    expect(await call(writer, "asset_list", { status: "review" })).toMatchObject({
       result: {
         structuredContent: {
           revisions: [

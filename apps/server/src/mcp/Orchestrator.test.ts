@@ -64,12 +64,11 @@ const setup = Effect.fnUntraced(function* (
   const orchestrator = Orchestrator.make(catalog);
   yield* orchestrator.bind(threads.agents);
   const gateway = yield* Gateway.make("", orchestrator.tools);
-  function connect(review: boolean, source = caller) {
+  function connect(source = caller) {
     const { url, token } = gateway.issue({
       projectId,
       threadId: source.id,
       folder: source.folder,
-      review,
     });
     return (name: string, args = {}) =>
       Effect.promise(async () => {
@@ -92,8 +91,7 @@ const setup = Effect.fnUntraced(function* (
     services,
     catalog,
     connect,
-    call: connect(false),
-    review: connect(true),
+    call: connect(),
   };
 });
 const target = { provider: "codex", model: "codex-model", task: "Check trees" };
@@ -116,7 +114,7 @@ const idle = (threads: Effect.Success<ReturnType<typeof Threads.make>>, threadId
 it("launches separate worktrees and restores the delegated result with its parent", () =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const { caller, threads, services, call, review } = yield* setup(
+      const { caller, threads, services, call } = yield* setup(
         ({ emit, thread, model, mode, prompt }) =>
           Effect.sync(() => {
             emit({ kind: "assistant", text: [thread.provider, model, mode, prompt].join(" ") });
@@ -124,7 +122,7 @@ it("launches separate worktrees and restores the delegated result with its paren
             return "session";
           }),
       );
-      const capabilities = yield* review("orchestrator_capabilities");
+      const capabilities = yield* call("orchestrator_capabilities");
       expect(capabilities).toMatchObject({
         result: {
           structuredContent: {
@@ -155,13 +153,13 @@ it("launches separate worktrees and restores the delegated result with its paren
       );
       const task = { status: "completed", result: "codex codex-model ask Check trees" };
       expect(yield* reopened.agents.taskStatus(projectId, caller.id, child.threadId)).toEqual(task);
-      expect(yield* review("task_status", { threadId: child.threadId })).toMatchObject({
+      expect(yield* call("task_status", { threadId: child.threadId })).toMatchObject({
         result: { structuredContent: task },
       });
       expect(yield* call("task_status", { threadId: peer.threadId })).toMatchObject({
         result: { isError: true },
       });
-      const list = yield* review("thread_list");
+      const list = yield* call("thread_list");
       expect(JSON.stringify(list)).not.toContain(task.result);
       expect(list).toMatchObject({
         result: {
@@ -200,7 +198,7 @@ it("names an agent's worktree with the desktop text model while retaining its co
     }).pipe(Effect.scoped, Effect.provide(database)),
   ));
 
-it("queues a completion behind its parent and resumes the parent's own review session once", () =>
+it("queues a completion behind its parent and resumes the parent's own session once", () =>
   Effect.runPromise(
     Effect.gen(function* () {
       const release = yield* Deferred.make<void>();
@@ -225,7 +223,7 @@ it("queues a completion behind its parent and resumes the parent's own review se
       yield* threads.sendMessage({
         threadId: caller.id,
         prompt: "Parent",
-        mode: "review",
+        mode: "acceptEdits",
         model: "selected",
       });
       const { threadId } = launched(yield* call("delegate_task", target)).result.structuredContent;
@@ -246,7 +244,7 @@ it("queues a completion behind its parent and resumes the parent's own review se
         {
           prompt: `Delegated task ${threadId} [completed]\nAll clear`,
           senderThreadId: threadId,
-          mode: "review",
+          mode: "acceptEdits",
           model: "selected",
           sessionId: "original",
         },
@@ -310,7 +308,7 @@ it("waits for a nested task and preserves the intermediate agent's resumed answe
       );
       const { threadId } = launched(yield* call("delegate_task", target)).result.structuredContent;
       const child = yield* threads.verified(threadId);
-      yield* connect(false, child)("delegate_task", { ...target, task: "Nested" });
+      yield* connect(child)("delegate_task", { ...target, task: "Nested" });
       yield* Deferred.succeed(release, undefined);
       yield* idle(threads, threadId);
       expect(yield* threads.agents.taskStatus(projectId, caller.id, threadId)).toEqual({
@@ -395,7 +393,7 @@ it("records completion without running a disabled parent", () =>
     }).pipe(Effect.scoped, Effect.provide(database)),
   ));
 
-it("starts attributed turns in order after a busy review turn and resumes its session", () =>
+it("starts attributed turns in order after a busy turn and resumes its session", () =>
   Effect.runPromise(
     Effect.gen(function* () {
       const gate = yield* Deferred.make<void>();
@@ -412,7 +410,12 @@ it("starts attributed turns in order after a busy review turn and resumes its se
           }),
       );
       const { id: threadId } = yield* threads.createThread({ projectId, title: "Recipient" });
-      yield* threads.sendMessage({ threadId, prompt: "Wait", mode: "review", model: "selected" });
+      yield* threads.sendMessage({
+        threadId,
+        prompt: "Wait",
+        mode: "acceptEdits",
+        model: "selected",
+      });
       for (const message of ["first", "second"]) {
         expect(yield* call("thread_send", { threadId, message })).toMatchObject({
           result: { structuredContent: { status: "queued" } },
@@ -433,7 +436,7 @@ it("starts attributed turns in order after a busy review turn and resumes its se
       yield* Deferred.await(finished);
       yield* idle(threads, threadId);
       const expected = (message: string) => ({
-        mode: "review",
+        mode: "acceptEdits",
         model: "selected",
         sessionId: "resumed",
         prompt: message,
@@ -494,10 +497,10 @@ it("keeps an accepted message visible after shutdown without replaying it", asyn
   );
 });
 
-it("rejects foreign, self, spoofed, unlisted and review mutations before a turn starts", () =>
+it("rejects foreign, self, spoofed and unlisted mutations before a turn starts", () =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const { caller, threads, call, review } = yield* setup(() => Effect.die("Unexpected turn"));
+      const { caller, threads, call } = yield* setup(() => Effect.die("Unexpected turn"));
       const foreign = yield* threads.createThread({ projectId: other, title: "Foreign" });
       for (const threadId of [caller.id, foreign.id]) {
         expect(yield* call("thread_send", { threadId, message: "Hi" })).toMatchObject({
@@ -517,14 +520,6 @@ it("rejects foreign, self, spoofed, unlisted and review mutations before a turn 
         expect(yield* call("thread_launch", { ...target, ...extra })).toMatchObject({
           error: { code: -32602 },
         });
-      }
-      for (const name of ["thread_launch", "delegate_task", "thread_send"]) {
-        expect(
-          yield* review(
-            name,
-            name === "thread_send" ? { threadId: caller.id, message: "Hi" } : target,
-          ),
-        ).toMatchObject({ error: { code: -32602 } });
       }
       expect(yield* threads.listThreads({ projectId })).toEqual([caller]);
     }).pipe(Effect.scoped, Effect.provide(database)),
@@ -607,7 +602,7 @@ it("resolves thread mentions for the agent and reads a project thread's transcri
   Effect.runPromise(
     Effect.gen(function* () {
       const prompts: string[] = [];
-      const { caller, threads, call, review } = yield* setup(({ emit, prompt }) =>
+      const { caller, threads, call } = yield* setup(({ emit, prompt }) =>
         Effect.sync(() => {
           prompts.push(prompt);
           emit({ kind: "assistant", text: "Reply to " + prompt.split("\n")[0] });
@@ -630,7 +625,7 @@ it("resolves thread mentions for the agent and reads a project thread's transcri
           "Mentioned threads. Read one with thread_read and its threadId:\n" +
           `- @Counter updates: ${updates.id}\n- @Counter: ${counter.id}`,
       );
-      expect(yield* review("thread_read", { threadId: caller.id })).toMatchObject({
+      expect(yield* call("thread_read", { threadId: caller.id })).toMatchObject({
         result: {
           structuredContent: {
             messages: [
@@ -643,7 +638,7 @@ it("resolves thread mentions for the agent and reads a project thread's transcri
           },
         },
       });
-      expect(yield* review("thread_read", { threadId: updates.id })).toEqual({
+      expect(yield* call("thread_read", { threadId: updates.id })).toEqual({
         jsonrpc: "2.0",
         id: 1,
         result: expect.objectContaining({

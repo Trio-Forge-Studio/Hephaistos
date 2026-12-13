@@ -956,8 +956,8 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     if (getComputedStyle(prompt()).fontSize !== "14px" ||
         (parent ? prompt().closest("form").offsetWidth !== 736 : prompt().closest("form").offsetWidth > activePanel().offsetWidth))
       throw new Error("Expected 14 px prompt text in the default 736 px chat column");
-    const checkReviewSettings = () => waitFor(() =>
-      inPanel('[aria-label="Permission mode"]')?.textContent.includes("Review only") &&
+    const checkTurnSettings = () => waitFor(() =>
+      inPanel('[aria-label="Permission mode"]')?.textContent.includes("Auto-accept edits") &&
       effortIs("Persistent"));
     if(parent) {
       const sendFirst = async (message, title, running = false) => {
@@ -1084,11 +1084,11 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
       await waitFor(() => find(".permission-preview strong")?.innerText === "Full access");
       if (permission("Supervised").getAttribute("aria-pressed") !== "true")
         throw new Error("Preview changed permissions");
-      for (const label of ["Auto-accept edits", "Auto", "Full access", "Review only"]) {
+      for (const label of ["Auto", "Full access", "Auto-accept edits"]) {
         permission(label).click();
         await waitFor(() => permission(label)?.getAttribute("aria-pressed") === "true");
       }
-      await checkReviewSettings();
+      await checkTurnSettings();
       await sendFirst(firstMessage, "Counter updates");
       const hint = "Test the counter.";
       const useHint = () => inPanel('[aria-label="Use suggested prompt"]');
@@ -1133,7 +1133,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     if (inPanel('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
     if (!parent && promptValue() !== "Unsent draft") throw new Error("Lost the thread draft");
     if(!inPanel('[aria-label="Codex model"]')||!composerEffort())throw new Error("Missing Codex thread controls");
-    await checkReviewSettings();
+    await checkTurnSettings();
     if (!parent) {
       await waitFor(()=>inPanel('[aria-label="Thread usage"]')?.textContent === "110 tokens");
     }
