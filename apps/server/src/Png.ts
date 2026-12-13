@@ -1,4 +1,7 @@
-import { crc32 } from "node:zlib";
+import { promisify } from "node:util";
+import { crc32, deflate } from "node:zlib";
+
+const compress = promisify(deflate);
 
 export const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -28,4 +31,13 @@ export function packPng(header: Buffer, compressed: Buffer) {
     ...chunk("IDAT", compressed),
     ...end,
   ]);
+}
+
+export async function encodeRgbaPng(width: number, height: number, pixels: Buffer) {
+  const stride = width * 4;
+  const header = rgbaHeader(width, height);
+  const rows = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++)
+    pixels.copy(rows, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+  return packPng(header, await compress(rows, { level: 1 }));
 }
