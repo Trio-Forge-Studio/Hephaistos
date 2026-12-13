@@ -91,8 +91,12 @@ const workspaceError = (error: Error) => problem(error.message);
 
 function shortTitle(text: string) {
   const limit = 72;
-  const title = text.trim().replace(/\s+/gu, " ");
-  const chars = Array.from(title);
+  const title = text
+    .trim()
+    .split(/\s+/u, limit + 1)
+    .join(" ");
+  if (title.length <= limit) return title;
+  const chars = Array.from(title.slice(0, (limit + 1) * 2));
   if (chars.length <= limit) return title;
   const prefix = chars.slice(0, limit - 1).join("");
   const boundary = prefix.lastIndexOf(" ");

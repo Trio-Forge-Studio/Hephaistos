@@ -706,7 +706,7 @@ it.effect("a failed title request keeps a short fallback and the complete first 
         ),
       run: () => Effect.undefined,
     });
-    const prompt = "Make " + "🧱".repeat(100);
+    const prompt = "Make " + "🧱".repeat(100) + " more".repeat(100);
     const first = yield* service.startThread({ projectId, provider: "codex", prompt });
     yield* Deferred.await(failed);
     assert.strictEqual(first.branch, "thread");
