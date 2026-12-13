@@ -261,8 +261,8 @@ export function ApiKeys({ projectId = null }: { projectId?: ProjectId | null }) 
         </div>
         <p className="mt-1 text-sm text-muted">
           {projectId
-            ? "Overrides apply only to this project. Manage defaults in Settings → API keys."
-            : "These keys apply to all projects on this device. Override individual providers in Settings → Projects."}
+            ? "Project keys override the defaults on this device."
+            : "All projects on this device use these encrypted keys unless you set a project key."}
         </p>
       </div>
       <div className="divide-y divide-line rounded-xl border border-line bg-panel/40">
@@ -283,9 +283,6 @@ export function ApiKeys({ projectId = null }: { projectId?: ProjectId | null }) 
           </p>
         )}
       </div>
-      <p className="mx-4 mt-3 text-xs text-muted">
-        Keys are encrypted on this device. The ChatGPT plan uses your Codex sign-in.
-      </p>
     </section>
   );
 }

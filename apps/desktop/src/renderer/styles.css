@@ -402,13 +402,13 @@
     @apply flex items-center justify-between gap-4 px-4 py-3;
   }
   .pref-line p {
-    @apply mt-0.5 text-xs leading-5 text-muted;
+    @apply mt-0.5 text-[0.8125rem] leading-5 text-muted;
   }
   .provider-detail .pref-line {
     @apply gap-2 border-b border-line px-4 py-3;
   }
   .provider-detail .pref-line p {
-    @apply mt-0.5 text-xs leading-[18px];
+    @apply leading-[18px];
   }
   .switch {
     @apply flex h-4.5 w-7.5 shrink-0 items-center rounded-full bg-muted p-0.5 data-checked:bg-ember;

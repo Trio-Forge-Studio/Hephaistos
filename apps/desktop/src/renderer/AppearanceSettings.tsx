@@ -196,9 +196,6 @@ export function AppearanceSettings() {
           <ThemeCard key={theme.id} theme={theme} builtin={false} edit={edit} />
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted">
-        Choose a card for both modes or a swatch for light or dark only.
-      </p>
       <InterfaceSettings />
       <TypographySettings />
     </div>
