@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { ThreadError } from "@hephaistos/contracts";
 
@@ -13,11 +12,6 @@ import type { Input, Output } from "./Generate.ts";
 const modelLimit = 32 * 1024 * 1024;
 const previewPrefix = "data:image/png;base64,";
 const previewLimit = Math.floor((160 * 1024 - previewPrefix.length) / 4) * 3;
-const meshyModelVersion = "meshy-t2.5";
-const meshyTextureVersion = "meshy-7";
-const meshyApi = "https://api.meshy.ai/openapi/v2";
-const meshyAssets = "https://assets.meshy.ai";
-const meshyDeadline = 6 * 60_000;
 
 const presets = [
   { pattern: /\b(?:crystals?|gems?|geodes?|ore)\b/i, id: "crystal", name: "Crystal cluster" },
@@ -37,27 +31,12 @@ const colors = [
   { pattern: /\b(?:gr[ae]y|silver)\b/i, id: "gray" },
 ] as const;
 
-function checkModelInput(input: Input, provider: string, signal?: AbortSignal) {
-  if (signal?.aborted) throw problem(`${provider} generation was cancelled.`);
-  if (input.kind !== "model") throw problem(`${provider} generates 3D models.`);
-  if (input.reference) throw problem(`${provider} model generation requires a text prompt alone.`);
-}
-
 function validFbx(bytes: Buffer) {
   return (
     (bytes.length > 27 &&
       bytes.toString("latin1", 0, 23) === "Kaydara FBX Binary  \u0000\u001a\u0000") ||
     (bytes.toString("ascii", 0, 6) === "; FBX " &&
       bytes.subarray(0, 1024).includes("FBXHeaderExtension:"))
-  );
-}
-
-function validGlb(bytes: Buffer) {
-  return (
-    bytes.length > 20 &&
-    bytes.toString("ascii", 0, 4) === "glTF" &&
-    bytes.readUInt32LE(4) === 2 &&
-    bytes.readUInt32LE(8) === bytes.length
   );
 }
 
@@ -132,7 +111,9 @@ async function localFile(path: string, maxBytes: number) {
 }
 
 export async function blenderModel(input: Input, signal?: AbortSignal): Promise<Output> {
-  checkModelInput(input, "Blender", signal);
+  if (signal?.aborted) throw problem("Blender generation was cancelled.");
+  if (input.kind !== "model") throw problem("Blender generates 3D models.");
+  if (input.reference) throw problem("Blender model generation requires a text prompt alone.");
   if (!Number.isInteger(input.seed) || input.seed < 1 || input.seed > 0x7fff_ffff) {
     throw problem("Blender needs a positive 31-bit seed.");
   }
@@ -180,144 +161,5 @@ export async function blenderModel(input: Input, signal?: AbortSignal): Promise<
     } finally {
       blenderBusy = false;
     }
-  }
-}
-
-async function readMeshy(response: Response, maxBytes: number) {
-  if (!response.ok) {
-    void response.body?.cancel().catch(() => undefined);
-    throw problem(`Meshy returned HTTP ${response.status}.`);
-  }
-  if (Number(response.headers.get("content-length")) > maxBytes) {
-    void response.body?.cancel().catch(() => undefined);
-    throw problem("Meshy output exceeds the size limit.");
-  }
-  if (!response.body) throw problem("Meshy returned an empty response.");
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-    if (size > maxBytes) throw problem("Meshy output exceeds the size limit.");
-    chunks.push(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
-  }
-  return Buffer.concat(chunks, size);
-}
-
-interface MeshyTask {
-  readonly id?: unknown;
-  readonly status?: unknown;
-  readonly output?: {
-    readonly model_urls?: { readonly fbx?: unknown; readonly glb?: unknown };
-    readonly thumbnail_url?: unknown;
-  };
-}
-
-const pending = (task: MeshyTask) => task.status === "PENDING" || task.status === "IN_PROGRESS";
-
-function meshyDownloadUrl(value: unknown, extension: string) {
-  const url = typeof value === "string" ? URL.parse(value) : null;
-  if (
-    url?.protocol !== "https:" ||
-    url.origin !== meshyAssets ||
-    url.username ||
-    url.password ||
-    url.hash ||
-    !url.pathname.toLowerCase().endsWith(extension)
-  ) {
-    throw problem("Meshy returned an unsafe download URL.");
-  }
-  return url;
-}
-
-export async function meshyModel(key: string, input: Input, signal?: AbortSignal): Promise<Output> {
-  checkModelInput(input, "Meshy", signal);
-  if (!key)
-    throw problem(
-      "Add a Meshy API key in Settings → API keys or override it in Settings → Projects.",
-    );
-  if (!input.prompt.trim() || Array.from(input.prompt).length > 800) {
-    throw problem("Meshy needs a model prompt of 1–800 characters.");
-  }
-
-  const deadline = AbortSignal.timeout(meshyDeadline);
-  const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
-  const request = (url: string | URL, options?: RequestInit) =>
-    fetch(url, {
-      ...options,
-      redirect: "error",
-      credentials: "omit",
-      signal: AbortSignal.any([stop, AbortSignal.timeout(30_000)]),
-    });
-  const authorization = { Authorization: `Bearer ${key}` };
-  const readTask = async (result: Response): Promise<MeshyTask> => {
-    const bytes = await readMeshy(result, 64 * 1024);
-    const value: unknown = JSON.parse(bytes.toString("utf8"));
-    if (typeof value !== "object" || value === null)
-      throw problem("Meshy returned an invalid task.");
-    return value;
-  };
-
-  try {
-    let result = await request(`${meshyApi}/text-to-3d`, {
-      method: "POST",
-      headers: { ...authorization, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt: input.prompt,
-        ai_model: meshyModelVersion,
-        texture_model: meshyTextureVersion,
-        should_texture: true,
-        target_polycount: 4000,
-        target_formats: ["fbx", "glb"],
-        moderation: true,
-      }),
-    });
-    let task = await readTask(result);
-    if (typeof task.id !== "string" || !/^[\w-]{1,128}$/.test(task.id)) {
-      throw problem("Meshy returned an invalid task identifier.");
-    }
-    const taskUrl = `${meshyApi}/tasks/${task.id}`;
-    /* eslint-disable no-await-in-loop -- Each poll and interval depend on the preceding response. */
-    while (pending(task)) {
-      const retry = Number(result.headers.get("retry-after"));
-      await delay((retry > 0 ? Math.min(60, Math.max(1, retry)) : 5) * 1000, undefined, {
-        signal: stop,
-      });
-      result = await request(taskUrl, { headers: authorization });
-      task = await readTask(result);
-    }
-    /* eslint-enable no-await-in-loop */
-    if (task.status !== "SUCCEEDED") throw problem("Meshy could not generate the model.");
-    const files = task.output?.model_urls;
-    const format = files?.fbx ? "fbx" : "glb";
-    const file = files?.[format];
-    if (!file) throw problem("Meshy returned no FBX or GLB model.");
-    const bytes = await readMeshy(await request(meshyDownloadUrl(file, "." + format)), modelLimit);
-    if (!(format === "fbx" ? validFbx(bytes) : validGlb(bytes))) {
-      throw problem("Meshy returned an invalid model file.");
-    }
-    stop.throwIfAborted();
-
-    let preview = "";
-    if (task.output?.thumbnail_url) {
-      try {
-        const url = meshyDownloadUrl(task.output.thumbnail_url, ".png");
-        preview = previewData(await readMeshy(await request(url), previewLimit));
-      } catch {
-        // A missing thumbnail should not discard a valid, paid model.
-      }
-    }
-    signal?.throwIfAborted();
-    return {
-      bytes,
-      mime: format === "fbx" ? "model/fbx" : "model/gltf-binary",
-      preview,
-      model: `${meshyModelVersion} / ${meshyTextureVersion}`,
-      name: input.prompt.replace(/\s+/g, " ").trim().slice(0, 90).toWellFormed().trimEnd(),
-    };
-  } catch (error) {
-    if (signal?.aborted) throw problem("Meshy generation was cancelled.");
-    if (deadline.aborted) throw problem("Meshy generation timed out.");
-    if (error instanceof ThreadError) throw error;
-    throw problem("Meshy could not complete the request.");
   }
 }

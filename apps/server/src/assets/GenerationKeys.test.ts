@@ -53,7 +53,6 @@ it("matches private replies to simultaneous projects even in reverse order", asy
 it.each([
   ["openai", "thumbnail", "OPENAI_API_KEY"],
   ["elevenlabs", "music", "ELEVENLABS_API_KEY"],
-  ["meshy", "model", "MESHY_API_KEY"],
 ] as const)(
   "uses only the selected project's saved %s credential",
   async (provider, kind, variable) => {

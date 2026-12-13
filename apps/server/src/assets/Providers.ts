@@ -3,7 +3,7 @@ import { generationKey } from "./GenerationKeys.ts";
 import { problem } from "../threads/Conversation.ts";
 import { localAudio, elevenLabsAudio } from "./Audio.ts";
 import { chatGPTImage, localImage, openAIImage } from "./Images.ts";
-import { blenderModel, meshyModel } from "./Models.ts";
+import { blenderModel } from "./Models.ts";
 import type { Input, Output } from "./Generate.ts";
 
 export async function generate(
@@ -14,8 +14,6 @@ export async function generate(
   const { kind } = input;
   if (kind === "model") {
     if (generator === "blender") return blenderModel(input, signal);
-    if (generator === "meshy")
-      return meshyModel(await generationKey(projectId, generator, signal), input, signal);
   } else if (kind === "sound" || kind === "music") {
     if (generator === "local") return localAudio(input, signal);
     if (generator === "elevenlabs")

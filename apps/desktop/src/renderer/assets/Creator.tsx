@@ -70,7 +70,7 @@ const examplePrompts = {
   thumbnail: "Describe the scene, subject and mood…",
   icon: "Describe the symbol, shape and colors…",
   image: "Describe the subject, composition and style…",
-  model: "Describe the object and its silhouette…",
+  model: "Describe a crate, pine, mushroom, crystal, barrel or boulder and its color…",
   sound: "Describe the sound and its duration…",
   music: "Describe the music, tempo and mood…",
 } satisfies Record<AssetKind, string>;
@@ -171,11 +171,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
   const key = sessionKey(state);
   const session = sessionFor(state);
   const provider =
-    session.generator === "openai" ||
-    session.generator === "meshy" ||
-    session.generator === "elevenlabs"
-      ? session.generator
-      : null;
+    session.generator === "openai" || session.generator === "elevenlabs" ? session.generator : null;
   const keys = useApiKeyStatus(project.id, !!provider && active);
   const source = provider && keys?.ok ? keys.sources[provider] : undefined;
   const needsKey = !!provider && (!source || source === "missing");
@@ -805,13 +801,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
               <strong>{kindLabels[kind]} prompt</strong>
               {!audio && (
                 <span>
-                  {kind === "model"
-                    ? session.generator === "blender"
-                      ? "FBX"
-                      : "FBX or GLB"
-                    : kind === "thumbnail"
-                      ? "16:9 · PNG"
-                      : "Square · PNG"}
+                  {kind === "model" ? "FBX" : kind === "thumbnail" ? "16:9 · PNG" : "Square · PNG"}
                 </span>
               )}
               {kind === "music" && (
@@ -823,11 +813,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
             <textarea
               ref={field}
               aria-label="Generation prompt"
-              placeholder={
-                session.generator === "blender"
-                  ? "Describe a crate, pine, mushroom, crystal, barrel or boulder and its color…"
-                  : examplePrompts[kind]
-              }
+              placeholder={examplePrompts[kind]}
               value={prompt}
               rows={2}
               maxLength={2000}

@@ -19,7 +19,7 @@ export const generators = {
   thumbnail: ["local", "chatgpt", "openai"],
   icon: ["local", "chatgpt", "openai"],
   image: ["local", "chatgpt", "openai"],
-  model: ["blender", "meshy"],
+  model: ["blender"],
   sound: ["local", "elevenlabs"],
   music: ["local", "elevenlabs"],
 } as const satisfies Record<AssetKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
@@ -102,8 +102,7 @@ export function sessionFor(state: Creation, key = sessionKey(state)): CreationSe
   const { kind, revision } = state;
   const source = revision?.source;
   const choices: readonly AssetGenerator[] = generators[kind];
-  const generator =
-    source && choices.includes(source.generator) ? source.generator : generators[kind][0];
+  const generator = choices.find((choice) => choice === source?.generator) ?? generators[kind][0];
   return (
     state.sessions[key] ?? {
       prompt: source?.prompt ?? "",

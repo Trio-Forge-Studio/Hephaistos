@@ -1,4 +1,4 @@
-import type { AssetFile, AssetGenerator } from "@hephaistos/contracts";
+import type { AssetFile, AssetSample } from "@hephaistos/contracts";
 import {
   Box3,
   DirectionalLight,
@@ -24,7 +24,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-export function frameModel(model: Group, generator: AssetGenerator) {
+export function frameModel(model: Group, generator: AssetSample["generator"]) {
   const blenderMaterials = new Set<MeshLambertMaterial | MeshPhongMaterial>();
   const box = new Box3().setFromObject(model, true);
   const center = box.getCenter(new Vector3());
@@ -93,7 +93,7 @@ function release(scene: Scene) {
 export async function mountModel(
   canvas: HTMLCanvasElement,
   file: AssetFile,
-  generator: AssetGenerator,
+  generator: AssetSample["generator"],
   signal: AbortSignal,
 ) {
   const manager = new LoadingManager();

@@ -106,11 +106,11 @@ Open **Assets → Create asset**. Choose a type and generator, describe the resu
 | ---------------------- | ------------------------------------------------------------------------------- | ------------------------------------------- |
 | Thumbnail, icon, image | Illustrated PNG presets with seeded colors and composition                      | ChatGPT plan through Codex or OpenAI Images |
 | Sound, music           | Synthesized MP3 effects and loops with FFmpeg 9.0.1 on PATH                     | ElevenLabs                                  |
-| 3D                     | Blender 5.3.0 on PATH. Try a crate, pine, mushroom, crystal, barrel or boulder. | Meshy                                       |
+| 3D                     | Blender 5.3.0 on PATH. Try a crate, pine, mushroom, crystal, barrel or boulder. | —                                           |
 
 For **GPT Image · ChatGPT plan**, sign in to Codex with ChatGPT under **Settings → Providers → Codex**. This uses the local Codex account and its plan limits. If access fails or a limit is reached, generation stops. The hub never switches to API billing. Codex chooses the image resolution. The hub crops the center to 16:9 for thumbnails or square for icons and images when needed.
 
-For **GPT Image · API key**, ElevenLabs or Meshy, open **Settings → API keys** and save a default for each provider you use. In **Settings → Projects**, select a project and choose **Override** under **Asset API keys** to use a different key for that provider. Remove the override to resume using the default. The creator shows which key will be used. Online generators receive the prompt and any selected reference. API providers can charge per result.
+For **GPT Image · API key** or ElevenLabs, open **Settings → API keys** and save a default for each provider you use. In **Settings → Projects**, select a project and choose **Override** under **Asset API keys** to use a different key for that provider. Remove the override to resume using the default. The creator shows which key will be used. Online generators receive the prompt and any selected reference. API providers can charge per result.
 
 For ElevenLabs, choose **Connect with ElevenLabs → Continue in browser** in either location. Keep Settings open and approve a new key in the browser. The [ElevenLabs CLI](https://elevenlabs.io/docs/eleven-api/quickstart) uses the clipboard and a temporary file during sign-in. Hephaistos removes the file and encrypts the verified key in the selected profile. Manual key entry remains available. Removing a key from Hephaistos leaves it active in ElevenLabs.
 
