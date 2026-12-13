@@ -17,7 +17,7 @@ import {
 
 const fields = [
   ["canvas", "Transcript"],
-  ["sidebar", "Sidebar"],
+  ["sidebar", "Thread history"],
   ["panel", "Panels"],
   ["selection", "Selected row"],
   ["bubble", "Your messages"],

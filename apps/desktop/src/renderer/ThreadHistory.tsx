@@ -1,0 +1,217 @@
+import { Popover } from "@base-ui/react/popover";
+import { useAtomValue } from "@effect/atom-react";
+import type { Project, StudioSession, Thread } from "@hephaistos/contracts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  BookOpen,
+  ChevronDown,
+  CirclePause,
+  CornerDownRight,
+  History,
+  LoaderCircle,
+  Pause,
+  Search,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
+import { studioAtom, threadActivityAtom } from "./atoms.ts";
+import { ProjectArtwork } from "./ProjectArtwork.tsx";
+import { ProjectMemory } from "./ProjectTools.tsx";
+import { ProviderMark } from "./ProviderControls.tsx";
+import { threadAge, threadDays } from "./threadRows.ts";
+import "./thread-history.css";
+
+type ThreadListProps = {
+  readonly threads: readonly Thread[];
+  readonly current: Thread | undefined;
+  readonly onSelect: (thread: Thread) => void;
+  readonly drafts?: ReactNode;
+};
+
+export function ThreadHistory({
+  project,
+  onProjects,
+  ...list
+}: ThreadListProps & {
+  readonly project: Project;
+  readonly onProjects: () => void;
+}) {
+  const [open, setOpen] = useState<"history" | "memory" | null>(null);
+  const waiting = useAtomValue(threadActivityAtom, (state) =>
+    AsyncResult.isSuccess(state) ? state.value.projects[project.id]?.waiting : undefined,
+  );
+  const approval = waiting ? `${waiting} waiting for permission` : undefined;
+  return (
+    <>
+      <Popover.Root
+        open={open === "history"}
+        onOpenChange={(next) => setOpen(next ? "history" : null)}
+      >
+        <Popover.Trigger
+          className="toolbar"
+          title={approval ? `Thread history · ${approval}` : "Thread history"}
+          aria-label="Thread history"
+          aria-description={approval}
+        >
+          <History size={16} />
+          {waiting ? (
+            <span className="flex items-center gap-1 text-warning">
+              <CirclePause size={14} />
+              {waiting}
+            </span>
+          ) : (
+            <ChevronDown size={13} />
+          )}
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner className="z-50" align="end" sideOffset={6}>
+            <Popover.Popup className="thread-history" aria-label="Thread history">
+              <nav aria-label="Threads">
+                <ThreadList {...list} close={() => setOpen(null)} />
+                <div className="mx-2 mt-1.5 shrink-0 border-t border-sidebar-line py-1.5">
+                  <button
+                    className="row py-1.5 text-sidebar-muted hover:bg-selection hover:text-selection-ink"
+                    onClick={() => setOpen("memory")}
+                  >
+                    <BookOpen size={15} />
+                    Project memory
+                  </button>
+                </div>
+                <ProjectArtwork
+                  projectId={project.id}
+                  onEdit={() => {
+                    setOpen(null);
+                    onProjects();
+                  }}
+                />
+              </nav>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+      {open === "memory" && (
+        <ProjectMemory
+          projectId={project.id}
+          threads={list.threads}
+          dismiss={() => setOpen(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function ThreadIcon({ thread }: { readonly thread: Thread }) {
+  const status = useAtomValue(threadActivityAtom, (state) =>
+    AsyncResult.isSuccess(state) ? state.value.threads[thread.id] : undefined,
+  );
+  if (status === "waiting")
+    return <CirclePause className="text-warning" size={14} aria-label="Waiting for permission" />;
+  if (status === "working")
+    return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label="Working" />;
+  return <ProviderMark id={thread.provider} size={14} />;
+}
+
+function StudioIndicator({ session }: { readonly session: StudioSession }) {
+  if (session.phase === "unresponsive")
+    return <TriangleAlert className="shrink-0" size={14} aria-label="Studio is not responding" />;
+  if (session.phase === "starting")
+    return (
+      <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label="Opening Studio" />
+    );
+  return <span className="studio-ready shrink-0" title="Studio active" />;
+}
+
+function ThreadList({
+  threads,
+  current,
+  onSelect,
+  drafts,
+  close,
+}: ThreadListProps & { close: () => void }) {
+  const host = useAtomValue(studioAtom);
+  const [query, setQuery] = useState("");
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const days = threadDays(threads, query, now);
+  const search = useRef<HTMLInputElement>(null);
+  const closeSearch = () => {
+    setQuery("");
+    search.current?.focus();
+  };
+  return (
+    <>
+      <div className="thread-search">
+        <Search size={15} />
+        <input
+          ref={search}
+          aria-label="Search threads"
+          placeholder="Find a thread"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query) {
+              event.stopPropagation();
+              event.preventDefault();
+              closeSearch();
+            }
+          }}
+        />
+        {query && (
+          <button aria-label="Clear search" onClick={closeSearch}>
+            <X size={15} />
+          </button>
+        )}
+      </div>
+      <div
+        className="thread-list"
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest("button")) close();
+        }}
+      >
+        {!query && drafts}
+        {Array.from(days, ([day, group]) => (
+          <div key={day}>
+            <h3>{day}</h3>
+            {group.map((thread) => {
+              const session =
+                AsyncResult.isSuccess(host) &&
+                host.value.sessions.find((entry) => entry.threadId === thread.id);
+              return (
+                <button
+                  key={thread.id}
+                  title={thread.title}
+                  aria-current={thread.id === current?.id}
+                  onClick={() => onSelect(thread)}
+                >
+                  {thread.parentThreadId && (
+                    <CornerDownRight className="shrink-0" size={13} aria-label="Subagent" />
+                  )}
+                  {thread.paused ? (
+                    <Pause size={14} aria-label="Paused" />
+                  ) : (
+                    <ThreadIcon thread={thread} />
+                  )}
+                  <span className="truncate">{thread.title}</span>
+                  {session && <StudioIndicator session={session} />}
+                  <time
+                    dateTime={thread.createdAt}
+                    title={new Date(thread.createdAt).toLocaleString()}
+                  >
+                    {threadAge(thread.createdAt, now)}
+                  </time>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        {!days.size && <p>{threads.length ? "No matching threads" : "No threads yet."}</p>}
+      </div>
+    </>
+  );
+}

@@ -5,6 +5,7 @@ import type { ProjectView } from "../drafts.ts";
 import type { CreatorStart } from "./creatorState.ts";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeft, Boxes, Gamepad2, MessagesSquare, Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { Creator } from "./Creator.tsx";
 import { emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
@@ -37,12 +38,14 @@ export function ProjectAssets({
   onView,
   onCreateThread,
   onThread,
+  agentTools,
 }: {
   project: Project;
   view: ProjectView;
   onView: (view: ProjectView) => void;
   onCreateThread: () => void;
   onThread: (id: ThreadId) => void;
+  agentTools?: ReactNode;
 }) {
   const api = useAssets(project.id);
   const [catalog, setCatalog] = useAtom(catalogView(project.id));
@@ -125,6 +128,7 @@ export function ProjectAssets({
           </Tabs.Tab>
         </Tabs.List>
         <div className="m5-project-toolbar-end">
+          {view === "agents" && agentTools}
           {view === "agents" && (
             <button
               type="button"

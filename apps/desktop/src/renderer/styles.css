@@ -47,7 +47,6 @@
 @layer base {
   :root {
     color-scheme: light dark;
-    --sidebar-width: clamp(216px, 21vw, 264px);
     --glass-blur: blur(12px);
     --glass-saturation: saturate(1.14);
   }
@@ -244,13 +243,6 @@
   }
   .brand {
     @apply flex h-full shrink-0 items-center gap-2 px-4 text-sm font-semibold tracking-tight;
-    &[data-sidebar="true"] {
-      @apply border-r border-sidebar-line bg-sidebar text-sidebar-ink;
-      width: var(--sidebar-width);
-      .icon {
-        @apply text-sidebar-muted hover:bg-selection hover:text-selection-ink;
-      }
-    }
   }
   body:has([role="dialog"], dialog[open]) .titlebar,
   .titlebar button,

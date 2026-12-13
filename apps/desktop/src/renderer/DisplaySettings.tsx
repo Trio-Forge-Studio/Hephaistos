@@ -91,7 +91,7 @@ export function InterfaceSettings() {
         <div className="pref-line">
           <div>
             <strong>Thread rows</strong>
-            <p>Change the spacing in the sidebar.</p>
+            <p>Change the spacing in thread history.</p>
           </div>
           <Select
             label="Thread rows"

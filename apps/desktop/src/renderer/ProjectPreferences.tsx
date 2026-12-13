@@ -29,7 +29,7 @@ export function ProjectPreferences({
   if (!project)
     return (
       <p className="pref-content text-muted">
-        Create a project to customize its name, icon, sidebar artwork and default model.
+        Create a project to customize its name, icon, thread history artwork and default model.
       </p>
     );
   return (

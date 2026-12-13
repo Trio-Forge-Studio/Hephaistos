@@ -24,6 +24,7 @@
 
 .m5-project-toolbar-end {
   justify-content: end;
+  gap: 6px;
 }
 
 .m5-project-toolbar-end .primary {

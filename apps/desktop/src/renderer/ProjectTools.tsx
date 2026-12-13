@@ -190,36 +190,20 @@ function Memory({ projectId, threads }: { projectId: ProjectId; threads: readonl
     </>
   );
 }
-export function ProjectTools({
+export function ProjectMemory({
   projectId,
   threads,
+  dismiss,
 }: {
   projectId: ProjectId;
   threads: readonly Thread[];
+  dismiss: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="border-t border-sidebar-line pt-1.5">
-      <button
-        className="row py-1.5 text-sidebar-muted hover:bg-selection hover:text-selection-ink"
-        onClick={() => setOpen(true)}
-      >
-        <BookOpen size={15} />
-        Project memory
-      </button>
-      {open && (
-        <Modal
-          wide
-          open
-          dismiss={() => setOpen(false)}
-          title="Project memory"
-          icon={<BookOpen size={16} />}
-        >
-          <div className="max-h-[calc(100vh-160px)] overflow-y-auto p-5">
-            <Memory projectId={projectId} threads={threads} />
-          </div>
-        </Modal>
-      )}
-    </div>
+    <Modal wide open dismiss={dismiss} title="Project memory" icon={<BookOpen size={16} />}>
+      <div className="max-h-[calc(100vh-160px)] overflow-y-auto p-5">
+        <Memory projectId={projectId} threads={threads} />
+      </div>
+    </Modal>
   );
 }

@@ -23,7 +23,7 @@ import {
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
-import { selectedThread } from "./drafts.ts";
+import { openPanel, projectPanels } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
@@ -121,14 +121,14 @@ function Sender({ projectId, id }: { projectId: ProjectId; id: ThreadId }) {
   const sender = useAtomValue(threadsAtom(projectId), (state) =>
     AsyncResult.isSuccess(state) ? state.value.find((thread) => thread.id === id) : undefined,
   );
-  const select = useAtomSet(selectedThread(projectId));
+  const select = useAtomSet(projectPanels(projectId));
   return (
     <button
       type="button"
       className="mb-1 flex max-w-full items-center gap-1.5 text-xs font-medium hover:underline"
       disabled={!sender}
       title={"Open sender · " + id}
-      onClick={() => sender && select(sender)}
+      onClick={() => sender && select((state) => state && openPanel(state, sender.id))}
     >
       {sender && <ProviderMark id={sender.provider} size={13} />}
       <span className="truncate">From {sender?.title ?? id}</span>

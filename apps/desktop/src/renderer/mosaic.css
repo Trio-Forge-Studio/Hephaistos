@@ -1,0 +1,100 @@
+.mosaic {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  margin: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.mosaic-canvas {
+  position: relative;
+}
+
+.mosaic-panel {
+  position: absolute;
+  display: flex;
+  container: mosaic-panel / size;
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--color-canvas);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.mosaic-canvas[data-tiled="true"] {
+  & .mosaic-panel[data-active="true"] {
+    border-color: color-mix(in srgb, var(--color-mark) 75%, var(--color-edge));
+  }
+  & .thread-head {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    &:active {
+      cursor: grabbing;
+    }
+  }
+}
+
+.mosaic-divider {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline-offset: -2px;
+  border-radius: 5px;
+  &::after {
+    content: "";
+    border-radius: inherit;
+    width: 3px;
+    height: 32px;
+    background: color-mix(in srgb, var(--color-muted) 50%, transparent);
+  }
+  &[aria-orientation="horizontal"] {
+    cursor: row-resize;
+    &::after {
+      width: 32px;
+      height: 3px;
+    }
+  }
+  &:is(:hover, :active, :focus-visible)::after {
+    background: var(--color-mark);
+  }
+}
+
+.mosaic-drop {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  inset: 0;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--color-mark) 16%, transparent);
+  border: 2px solid var(--color-mark);
+  &[data-zone="left"] {
+    right: 50%;
+  }
+  &[data-zone="right"] {
+    left: 50%;
+  }
+  &[data-zone="above"] {
+    bottom: 50%;
+  }
+  &[data-zone="below"] {
+    top: 50%;
+  }
+  & span {
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--color-ember);
+    color: var(--color-on-ember);
+    font-weight: 550;
+    font-size: 0.75rem;
+  }
+}
