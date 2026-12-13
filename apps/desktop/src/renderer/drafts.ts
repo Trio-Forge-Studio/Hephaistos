@@ -12,6 +12,10 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 export type DraftKey = ThreadId | `draft:${ProjectId}`;
 export type Selection = Thread | "draft" | undefined;
 type Setup = { provider: Provider; settings?: TurnOptions };
+export type ProjectView = "agents" | "assets" | "game";
+export const projectView = Atom.family((_id: ProjectId | undefined) =>
+  Atom.make<ProjectView>("agents").pipe(Atom.keepAlive),
+);
 
 export const selectedThread = Atom.family((_id: ProjectId) =>
   Atom.make<Selection>(undefined).pipe(Atom.keepAlive),

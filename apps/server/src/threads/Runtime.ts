@@ -93,7 +93,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         const index = yield* memory.instructions(thread.projectId);
         const context = [
           review &&
-            "Review only. Inspect files and project memory. Do not edit, build, publish or request elevated access.",
+            "Review only. Inspect files, project memory and the asset library. Do not edit, build, generate assets, publish or request elevated access.",
           thread.parentThreadId &&
             `You are a subagent of thread ${thread.parentThreadId}. Your delegated task's final reply automatically goes to its parent. Avoid sending a duplicate with thread_send.`,
           index,
@@ -133,6 +133,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                     });
                 }
                 if (name === "build") emit({ kind: "notice", text: "Build passed." });
+                if (name === "asset_generate")
+                  emit({ kind: "notice", text: "Asset staged for review." });
                 if (name === "playtest") {
                   const { scenario, device, players, film, verdict } = result.structuredContent;
                   if (typeof scenario === "string" && typeof verdict === "string")

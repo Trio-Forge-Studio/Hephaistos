@@ -63,6 +63,10 @@ function copyRuntime(app: string) {
     cpSync(join(repositoryRoot, file), join(app, file), { recursive: true });
   }
 
+  const elevenLabs = createRequire(import.meta.url).resolve("@elevenlabs/cli-win32-x64");
+  cpSync(dirname(elevenLabs), join(app, "apps/desktop/node_modules/@elevenlabs/cli-win32-x64"), {
+    recursive: true,
+  });
   const server = createRequire(serverBundle);
   const sdk = server.resolve("@anthropic-ai/claude-agent-sdk");
   const codex = server.resolve("@openai/codex/package.json");

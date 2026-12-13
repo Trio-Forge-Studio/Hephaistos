@@ -1,3 +1,5 @@
+// @game-system counter-hud Counter HUD
+
 import Vide, { effect } from "@rbxts/vide";
 import { useAtom } from "@rbxts/vide-charm";
 import { useSpring } from "@rbxts/vide-ripple";

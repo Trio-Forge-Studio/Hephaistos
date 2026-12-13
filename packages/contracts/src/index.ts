@@ -11,6 +11,16 @@ import {
   ThreadId,
 } from "./ipc.ts";
 import { providerCalls, ModelId, Provider, TextModel } from "./providers.ts";
+import { GameMap } from "./gameMap.ts";
+import {
+  Asset,
+  AssetId,
+  AssetRequest,
+  AssetRef,
+  AssetSample,
+  AssetSave,
+  AssetFile,
+} from "./assets.ts";
 
 export {
   Connection,
@@ -25,6 +35,8 @@ export {
 } from "./ipc.ts";
 export * from "./providers.ts";
 export { worktreeSlug } from "./worktreeSlug.ts";
+export * from "./assets.ts";
+export * from "./gameMap.ts";
 
 export const ProjectEmoji = Schema.String.check(
   Schema.isPattern(/^(?:\p{RGI_Emoji}|[\p{Emoji}&&\p{Extended_Pictographic}])$/v),
@@ -348,6 +360,40 @@ const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
   ...providerCalls,
+  Rpc.make("gameMap", {
+    payload: { ...project, threadId: Schema.optionalKey(ThreadId) },
+    success: GameMap,
+    error: ThreadError,
+  }),
+  Rpc.make("watchAssets", {
+    payload: project,
+    stream: true,
+    success: Schema.Array(Asset),
+    error: ThreadError,
+  }),
+  Rpc.make("generateAssets", {
+    payload: { ...project, request: AssetRequest },
+    success: Schema.Array(AssetSample),
+    error: ThreadError,
+  }),
+  Rpc.make("saveAssets", {
+    payload: {
+      ...project,
+      items: Schema.Array(AssetSave).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+    },
+    success: Schema.Array(Asset),
+    error: ThreadError,
+  }),
+  Rpc.make("favoriteAsset", {
+    payload: { ...project, assetId: AssetId, value: Schema.Boolean },
+    error: ThreadError,
+  }),
+  Rpc.make("acceptAsset", { payload: { ...project, ...AssetRef.fields }, error: ThreadError }),
+  Rpc.make("assetFile", {
+    payload: { ...project, sampleId: AssetId },
+    success: AssetFile,
+    error: ThreadError,
+  }),
   Rpc.make("watchReview", {
     payload: thread,
     stream: true,

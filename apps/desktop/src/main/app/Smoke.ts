@@ -233,6 +233,32 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     autoPanel().click();
     await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="false" && !autoPanel().disabled);
   }
+  const keyStatus = () => find(modal + ' [aria-label="OpenAI key status"]')?.textContent;
+  const checkConnect = async (scope) => {
+    const connect = buttonWithText("Connect with ElevenLabs");
+    if (!connect) throw new Error("Missing ElevenLabs sign-in");
+    connect.click();
+    await waitFor(() => buttonWithText("Continue in browser"));
+    if (!find(modal).innerText.includes("Approve a new " + scope + " key"))
+      throw new Error("Incorrect ElevenLabs key scope");
+    buttonWithText("Continue in browser").parentElement.querySelector("button").click();
+    await waitFor(() => buttonWithText("Connect with ElevenLabs"));
+  };
+  const setKey = async (action, expected) => {
+    find(modal + ' [aria-label="' + action + ' for OpenAI"]').click();
+    await waitFor(() => buttonWithText("Save key"));
+    const field = find(modal + ' [aria-label="OpenAI API key"]');
+    if (field.type !== "password" || field.value) throw new Error("Expected an empty, masked API key field");
+    fill(field, "smoke-test-only-" + action.replaceAll(" ", "-"));
+    buttonWithText("Save key").click();
+    await waitFor(() => keyStatus() === expected && !buttonWithText("Save key"));
+  };
+  if (windows) {
+    buttonWithText("API keys").click();
+    await waitFor(() => keyStatus() === (${reopen} ? "Default saved" : "No key"));
+    await checkConnect("default");
+    if (!${reopen}) await setKey("Add key", "Default saved");
+  }
   buttonWithText("Providers").click();
   await waitFor(()=>buttonWithText("Add custom model"));
   const resumeThreads = () => find(modal + ' [aria-label="Continue threads after restart"]');
@@ -448,6 +474,19 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(settingsItem);
     settingsItem().click();
     await waitFor(() => find("#project-name")?.value === game);
+    if (windows) {
+      if (parent) {
+        await waitFor(() => keyStatus() === "Using default");
+        await checkConnect("project");
+        await setKey("Override", "Project key");
+      } else {
+        await waitFor(() => keyStatus() === "Project key");
+        find(modal + ' [aria-label="Remove OpenAI key"]').click();
+        await waitFor(() => buttonWithText("Confirm removal"));
+        buttonWithText("Confirm removal").click();
+        await waitFor(() => keyStatus() === "Using default");
+      }
+    }
     await closeDialog();
   }
   if (game && !parent) {
@@ -547,6 +586,78 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
     await waitFor(() => !find(modal));
   }
   if (game) {
+    const projectView = text => [...document.querySelectorAll('[aria-label="Project views"] [role="tab"]')]
+      .find(tab => tab.textContent.trim() === text);
+    const action = text => [...document.querySelectorAll('button')]
+      .find(button => button.textContent.trim() === text && button.checkVisibility() && !button.disabled);
+    await waitFor(() => projectView("Assets"));
+    projectView("Assets").click();
+    await waitFor(() => find('button[aria-label="Create asset"]'));
+    if (find('[aria-label="Toggle sidebar"]') || !find('button[aria-label="Settings"]') ||
+      !find('button[aria-label="Usage"]')) throw new Error("Assets must keep the title bar utilities accessible");
+    const card = () => find(".m5-catalog-card-main");
+    const openCard = async (expectedPreview) => {
+      const cover = () => card()?.querySelector("img");
+      await waitFor(() => cover() && (!expectedPreview || cover().src === expectedPreview));
+      const image = cover();
+      await image.decode();
+      card().click();
+      return image.src;
+    };
+    const createVariation = async (text, save) => {
+      const field = () => find('[aria-label="Generation prompt"]');
+      await waitFor(() => field()?.checkVisibility());
+      const generator = find('[aria-label="Generator"]');
+      if (generator.innerText !== "Local preset") throw new Error("Expected offline generation");
+      if (windows) {
+        await choose("Generator", "GPT Image · ChatGPT plan");
+        await waitFor(() => document.body.innerText.includes("Uses your ChatGPT plan through Codex"));
+        await choose("Generator", "GPT Image · API key");
+        await waitFor(() => document.body.innerText.includes("Using the project API key"));
+        await choose("Generator", "Local preset");
+      }
+      await choose("Batch size", "2 results");
+      fill(field(), text);
+      await waitFor(() => action("Generate"));
+      action("Generate").click();
+      const expected = save === "Save revision" ? 3 : 2;
+      await waitFor(() => action("Keep") && find('[aria-label="Variation filmstrip"]')?.children.length === expected);
+      const original = () => find(".creator-media img");
+      const preview = find('[aria-label="Variation filmstrip"] [aria-pressed="true"] img').src;
+      await waitFor(() => original()?.src && original().src !== preview);
+      await original().decode();
+      if (original().naturalWidth !== 1280 || original().naturalHeight !== 720) throw new Error("The focused thumbnail is not the full image");
+      action("Keep").click();
+      await waitFor(() => action(save));
+      action(save).click();
+      return openCard(preview);
+    };
+    let savedPreview;
+    if (parent) {
+      await waitFor(() => action("Create asset"));
+      action("Create asset").click();
+      await createVariation("Sunrise over a blue mountain lake", "Save to catalog");
+      await waitFor(() => action("Accept v1"));
+      if (action("Upload to Roblox")) throw new Error("An unaccepted draft can upload");
+      action("Accept v1").click();
+      await waitFor(() => action("Upload to Roblox"));
+      action("Revise").click();
+      savedPreview = await createVariation("Sunset over a blue mountain lake", "Save revision");
+    } else {
+      savedPreview = await openCard();
+    }
+    await waitFor(() => action("Accept v2"));
+    const savedImage = () => find(".m5-revision-preview img");
+    await waitFor(() => savedImage()?.src && savedImage().src !== savedPreview);
+    await savedImage().decode();
+    if (savedImage().naturalWidth !== 1280 || savedImage().naturalHeight !== 720)
+      throw new Error("The saved revision is not the full thumbnail");
+    if (action("Upload to Roblox") || !action("v1")) throw new Error("Revision history or approval isolation failed");
+    projectView("My Game").click();
+    await waitFor(() => find('[aria-label="Game map"]')?.innerText.includes("Counter service") &&
+      find('section[aria-label="My Game"]')?.innerText.includes("1 saved"));
+    projectView("Agents").click();
+    await waitFor(() => find('[aria-label="Toggle sidebar"]'));
     const sidebar = label => [...document.querySelectorAll('nav[aria-label="Threads"] button')].find(node=>node.textContent===label);
     const enter = (name,value) => fill(find('[name="'+name+'"]'),value);
     await waitFor(()=>sidebar("Project memory"));
@@ -779,7 +890,11 @@ export const run = Effect.fn("Smoke.run")(function* (
         true,
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),
-  });
+  }).pipe(
+    Effect.tapError((error) =>
+      fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
+    ),
+  );
   const report = yield* Schema.decodeUnknownEffect(PageReport)(page).pipe(
     Effect.mapError((error) => new SmokeError({ reason: error.message })),
   );

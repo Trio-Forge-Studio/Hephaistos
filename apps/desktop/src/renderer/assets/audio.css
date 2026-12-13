@@ -1,0 +1,217 @@
+.audio-player {
+  --audio-accent: color-mix(in srgb, var(--color-ember) 78%, var(--color-panel-ink));
+  --audio-secondary: color-mix(in srgb, var(--color-panel-muted) 78%, var(--color-panel-ink));
+  container-type: inline-size;
+  background: var(--color-panel);
+  border: 1px solid color-mix(in srgb, var(--color-edge) 94%, var(--color-panel-ink));
+  border-radius: 14px;
+  color: var(--color-panel-ink);
+  padding: clamp(14px, 2vw, 22px);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.audio-player header,
+.audio-controls,
+.audio-volume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.audio-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-ember) 15%, transparent);
+  color: var(--audio-accent);
+}
+
+.audio-track {
+  flex: 1;
+  min-width: 0;
+}
+
+.audio-track h3 {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audio-track p {
+  margin-top: 2px;
+  color: var(--audio-secondary);
+  font-size: 12px;
+}
+
+.audio-timeline {
+  position: relative;
+  height: clamp(76px, 14vh, 128px);
+  margin: 28px 1px 18px;
+  color: color-mix(in srgb, var(--audio-accent) 35%, var(--color-panel-muted));
+  background: repeating-linear-gradient(to right, var(--color-edge) 0 1px, transparent 1px 2.5%)
+    left bottom / 100% 4px no-repeat;
+}
+
+.audio-timeline svg {
+  width: 100%;
+  height: calc(100% - 12px);
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.audio-timeline path + path {
+  stroke: var(--audio-accent);
+}
+
+.audio-player input[type="range"] {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.audio-timeline input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.audio-timeline input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 100%;
+}
+
+.audio-player input:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.audio-playhead,
+.audio-hover {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--audio-accent);
+  pointer-events: none;
+}
+
+.audio-playhead::before {
+  content: "";
+  position: absolute;
+  inset: -2px auto auto -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: inherit;
+}
+
+.audio-hover {
+  background: var(--audio-secondary);
+}
+
+.audio-hover span {
+  position: absolute;
+  top: -21px;
+  transform: translateX(-50%);
+  color: var(--color-panel-ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-controls button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--audio-secondary);
+}
+
+.audio-controls button:hover {
+  background: color-mix(in srgb, var(--color-panel-ink) 8%, transparent);
+  color: var(--color-panel-ink);
+}
+
+.audio-controls button[aria-pressed="true"] {
+  color: var(--audio-accent);
+  background: color-mix(in srgb, var(--color-ember) 15%, transparent);
+}
+
+.audio-controls .audio-play {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+}
+
+.audio-controls .audio-play:hover {
+  background: color-mix(in srgb, var(--color-ember) 90%, var(--color-ink));
+  color: var(--color-on-ember);
+}
+
+.audio-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.audio-time span {
+  color: var(--audio-secondary);
+}
+
+.audio-volume {
+  margin-left: auto;
+  gap: 4px;
+}
+
+.audio-volume input {
+  width: min(96px, 18cqw);
+  height: 24px;
+}
+
+.audio-volume input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--audio-accent) var(--volume),
+    var(--color-edge) var(--volume)
+  );
+}
+
+.audio-volume input::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-panel-ink);
+}
+
+.audio-player [role="alert"] {
+  color: var(--color-danger);
+  margin-top: 10px;
+}
+
+@container (max-width: 370px) {
+  .audio-controls,
+  .audio-player header {
+    gap: 6px;
+  }
+  .audio-icon {
+    display: none;
+  }
+  .audio-volume input {
+    width: 44px;
+  }
+}

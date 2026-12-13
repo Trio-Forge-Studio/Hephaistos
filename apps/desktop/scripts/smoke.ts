@@ -2,6 +2,7 @@
 // The app checks itself from the inside (src/main/app/Smoke.ts) and writes a report here.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import { createRequire } from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -37,6 +38,16 @@ const reportPath = NodePath.join(workDirectory, "report.json");
 
 if (packaged) {
   const app = NodePath.join(NodePath.dirname(electron), "resources/app");
+  const runtime = createRequire(NodePath.join(app, "apps/desktop", desktop.main));
+  const elevenLabs = runtime.resolve("@elevenlabs/cli-win32-x64");
+  const version = NodeChildProcess.execFileSync(elevenLabs, ["--version"], {
+    cwd: workDirectory,
+    windowsHide: true,
+    encoding: "utf8",
+    timeout: 10000,
+  }).trim();
+  if (!elevenLabs.startsWith(app + NodePath.sep) || version !== "elevenlabs 1.17.1")
+    throw new Error("Missing packaged ElevenLabs CLI 1.17.1");
   const modules = NodePath.join(app, "apps/server/node_modules");
   const sdk = await import(
     pathToFileURL(NodePath.join(modules, "@anthropic-ai/claude-agent-sdk/sdk.mjs")).href
@@ -181,7 +192,12 @@ function launch(first: boolean) {
       } else if (report.projectCount !== 0 || !report.text.includes("Create your first game"))
         failures.push("the empty project list is not shown");
     } else {
-      failures.push("the app wrote no report");
+      const failure = NodePath.join(workDirectory, "failure.txt");
+      failures.push(
+        NodeFS.existsSync(failure)
+          ? NodeFS.readFileSync(failure, "utf8")
+          : "the app wrote no report",
+      );
     }
 
     if (failures.length > 0) {

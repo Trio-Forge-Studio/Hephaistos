@@ -13,8 +13,16 @@ import { vi } from "vitest";
 
 import * as AppPaths from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
+import { settings } from "./GenerationKeys.ts";
 
 vi.mock("node:child_process", { spy: true });
+vi.mock("electron", () => ({
+  safeStorage: {
+    isAsyncEncryptionAvailable: async () => true,
+    encryptStringAsync: async (value: string) => Buffer.from(value),
+    decryptStringAsync: async (bytes: Buffer) => ({ result: bytes.toString() }),
+  },
+}));
 
 const fixture = Effect.fnUntraced(function* (script: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -158,6 +166,92 @@ it.live("publication approvals correlate replies and release their child listene
         assert.deepStrictEqual(listeners(), baseline);
         const lost = yield* publish({ ...input, placeId: "99" });
         assert.isFalse(lost.ok);
+        assert.deepStrictEqual(listeners(), baseline);
+      }),
+    ).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("routes generation keys over private IPC to the requesting child only", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make(randomUUID());
+    const { layer, home } = yield* fixture(`
+      const {randomUUID}=require("node:crypto");
+      process.on("message", message => {
+        if (message.type !== "publish") return;
+        const nonce = randomUUID();
+        process.once("message", reply => {
+          const ok = reply.type === "generation-key-result" && reply.nonce === nonce &&
+            reply.result.ok && reply.result.apiKey === "project-fixture" &&
+            !Object.values(process.env).includes(reply.result.apiKey);
+          process.send({type:"result",nonce:message.nonce,result:{ok:true,version:ok ? 1 : 0}});
+        });
+        process.send({type:"generation-key",nonce,projectId:message.input.projectId,provider:"openai"});
+      });
+      process.send({port:1,token:"a".repeat(64)});
+    `);
+    yield* settings(home, { projectId, change: { provider: "openai", apiKey: "project-fixture" } });
+    const result = yield* Backend.supervise((ready) =>
+      Effect.flatMap(ready, (server) =>
+        server.publish({
+          projectId,
+          target: "staging",
+          threadId: ThreadId.make(randomUUID()),
+          commit: "1".repeat(40),
+          requestId: randomUUID(),
+          universeId: "1",
+          placeId: "2",
+          apiKey: "",
+        }),
+      ),
+    ).pipe(Effect.provide(layer));
+    assert.deepStrictEqual(result, { ok: true, version: 1 });
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("asset approvals use their own private command and reply", () =>
+  Effect.gen(function* () {
+    const { layer } = yield* fixture(`
+      process.on("message", ({type, nonce, input}) => {
+        if (type !== "upload-asset" || input.apiKey !== "asset-fixture") return;
+        if (Object.values(process.env).includes(input.apiKey)) return;
+        process.send({type: "result", nonce, result: {ok: true, robloxId: "99"}});
+        process.send({type: "asset-upload-result", nonce: require("node:crypto").randomUUID(), result: {ok: true, robloxId: "94"}});
+        if (input.version === 3) process.disconnect();
+        else process.send({type: "asset-upload-result", nonce, result: {ok: true, robloxId: String(input.version)}});
+      });
+      process.send({port: 1, token: "a".repeat(64)});
+    `);
+    const input = {
+      projectId: ProjectId.make(randomUUID()),
+      assetId: randomUUID(),
+      version: 1,
+      sha256: "a".repeat(64),
+      name: "Gate",
+      kind: "model",
+      creatorType: "user" as const,
+      creatorId: "123",
+      apiKey: "asset-fixture",
+    };
+    yield* Backend.supervise((ready) =>
+      Effect.gen(function* () {
+        const { uploadAsset } = yield* ready;
+        const spawned = vi.mocked(fork).mock.results.at(-1);
+        assert(spawned?.type === "return");
+        const child = spawned.value;
+        const listeners = () => [child.listenerCount("message"), child.listenerCount("disconnect")];
+        const baseline = listeners();
+        assert.deepStrictEqual(
+          yield* Effect.all([uploadAsset(input), uploadAsset({ ...input, version: 2 })], {
+            concurrency: 2,
+          }),
+          [
+            { ok: true, robloxId: "1" },
+            { ok: true, robloxId: "2" },
+          ],
+        );
+        assert.deepStrictEqual(listeners(), baseline);
+        assert.isFalse((yield* uploadAsset({ ...input, version: 3 })).ok);
         assert.deepStrictEqual(listeners(), baseline);
       }),
     ).pipe(Effect.provide(layer));

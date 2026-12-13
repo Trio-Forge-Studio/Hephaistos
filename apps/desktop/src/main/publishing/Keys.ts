@@ -1,50 +1,27 @@
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { safeStorage } from "electron";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
+import { KeyError, keySlot } from "../app/EncryptedKeys.ts";
 
-export class KeyError extends Schema.TaggedError<KeyError>()("KeyError", {
-  message: Schema.String,
-}) {}
-
+export { KeyError };
 interface Project {
   readonly dataDirectory: string;
   readonly projectId: string;
 }
 
+const projectKey = ({ dataDirectory, projectId }: Project) =>
+  keySlot(join(dataDirectory, "publishing"), projectId);
 const failure = () =>
   new KeyError({
     message: "Cannot read the project key. Check secure storage or enter an Open Cloud key.",
   });
-const securely = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: failure });
-
-const location = Effect.fnUntraced(function* ({ dataDirectory, projectId }: Project) {
-  if (!projectId || !(yield* securely(() => safeStorage.isAsyncEncryptionAvailable())))
-    return yield* failure();
-  const directory = join(dataDirectory, "publishing");
-  const id = createHash("sha256").update(projectId).digest("hex");
-  return { directory, id, path: join(directory, id) };
-});
 
 export const writeKey = Effect.fnUntraced(function* (input: Project & { readonly apiKey: string }) {
-  const { directory, id, path } = yield* location(input);
   if (!/^[!-~]+$/.test(input.apiKey))
     return yield* new KeyError({ message: "Enter a valid Open Cloud key." });
-  const encrypted = yield* securely(() => safeStorage.encryptStringAsync(id + "\n" + input.apiKey));
-  yield* securely(() => mkdir(directory, { recursive: true }));
-  const temporary = join(directory, randomUUID());
-  yield* securely(() => writeFile(temporary, encrypted, { flag: "wx", mode: 0o600 }));
-  return yield* securely(() => rename(temporary, path)).pipe(
-    Effect.ensuring(securely(() => rm(temporary, { force: true })).pipe(Effect.ignore)),
-  );
+  return yield* projectKey(input).write(input.apiKey).pipe(Effect.mapError(failure));
 });
 
 export const readKey = Effect.fnUntraced(function* (input: Project) {
-  const { id, path } = yield* location(input);
-  const encrypted = yield* securely(() => readFile(path));
-  const { result } = yield* securely(() => safeStorage.decryptStringAsync(encrypted));
-  if (!result.startsWith(id + "\n")) return yield* failure();
-  return result.slice(id.length + 1);
+  const value = yield* projectKey(input).read.pipe(Effect.mapError(failure));
+  return value ?? (yield* failure());
 });

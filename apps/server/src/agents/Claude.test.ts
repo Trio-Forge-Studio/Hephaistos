@@ -311,7 +311,7 @@ it("streams a text block once and redacts a credential across chunks", async () 
   ]);
 });
 
-it("gives a Claude reviewer the project memory index but refuses writes, commands and staging requests", async () => {
+it("gives a Claude reviewer read access to memory and assets and refuses mutations", async () => {
   const home = await mkdtemp(join(tmpdir(), "hephaistos-claude-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
@@ -329,7 +329,9 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
       "mcp__hephaistos__thread_launch",
       "mcp__hephaistos__delegate_task",
       "mcp__hephaistos__thread_send",
+      "mcp__hephaistos__asset_generate",
       "mcp__hephaistos__memory_read",
+      "mcp__hephaistos__asset_list",
     ];
     const replies = await Promise.all(
       tools.map((tool) =>
@@ -371,8 +373,8 @@ it("gives a Claude reviewer the project memory index but refuses writes, command
       });
     }).pipe(Effect.scoped),
   );
-  expect(approved).toHaveBeenCalledOnce();
-  expect(decisions).toEqual(["deny", "deny", "deny", "deny", "deny", "deny", "deny", "allow"]);
+  expect(approved).toHaveBeenCalledTimes(2);
+  expect(decisions).toEqual([...Array(8).fill("deny"), "allow", "allow"]);
   const params = start.mock.calls[0]![0];
   expect(params.options.tools).toEqual(["Read", "Glob", "Grep", "ToolSearch"]);
   expect(params.prompt).toContain("Show the streak");

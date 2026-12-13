@@ -4,4 +4,7 @@ export const RESTART_UPDATE = "hephaistos:restart-update";
 export const BOOTSTRAP = "hephaistos:bootstrap";
 export const CHOOSE_FOLDER = "hephaistos:choose-folder";
 export const ACCEPT_PUBLICATION = "hephaistos:accept-publication";
+export const ACCEPT_ASSET_UPLOAD = "hephaistos:accept-asset-upload";
+export const API_KEY_SETTINGS = "hephaistos:api-key-settings";
+export const CONNECT_ELEVENLABS = "hephaistos:connect-elevenlabs";
 export const SET_CAPTION_COLOR = "hephaistos:set-caption-color";

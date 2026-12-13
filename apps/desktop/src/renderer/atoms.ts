@@ -34,9 +34,18 @@ declare global {
       readonly checkUpdate: () => Promise<void>;
       readonly restartUpdate: () => Promise<void>;
       readonly setCaptionColor: (color: string) => Promise<void>;
+      readonly apiKeySettings: (
+        input: import("@hephaistos/contracts/ipc").ApiKeySettings,
+      ) => Promise<import("@hephaistos/contracts/ipc").ApiKeyStatus>;
+      readonly connectElevenLabs: (
+        input: import("@hephaistos/contracts/ipc").ElevenLabsConnection,
+      ) => Promise<import("@hephaistos/contracts/ipc").ConnectionResult>;
       readonly acceptPublication: (
         input: import("@hephaistos/contracts").PublishInput,
       ) => Promise<unknown>;
+      readonly acceptAssetUpload: (
+        input: import("@hephaistos/contracts/ipc").AssetUploadInput,
+      ) => Promise<import("@hephaistos/contracts/ipc").AssetUploadResult>;
       readonly chooseFolder: () => Promise<string | undefined>;
       readonly bootstrap: () => Promise<unknown>;
     };

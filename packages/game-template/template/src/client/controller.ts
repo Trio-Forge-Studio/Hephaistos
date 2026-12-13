@@ -1,3 +1,7 @@
+// @game-system counter-client Counter client
+// @game-depends counter-client -> counter-hud
+// @game-depends counter-client -> counter-network
+
 import { Controller, type OnStart } from "@flamework/core";
 import { atom } from "@rbxts/charm";
 import { client } from "@rbxts/charm-sync";

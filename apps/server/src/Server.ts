@@ -29,6 +29,12 @@ import { ProjectStore } from "./projects/ProjectStore.ts";
 import * as BranchReview from "./worktrees/BranchReview.ts";
 import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
 import { problem } from "./threads/Conversation.ts";
+import * as Library from "./assets/Library.ts";
+import { assetTools } from "./assets/AssetTools.ts";
+import { listenAssetUploads } from "./assets/AssetApprovals.ts";
+import { generate } from "./assets/Providers.ts";
+import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
+import { readGameMap } from "./assets/GameMap.ts";
 
 const pluginAction = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -62,11 +68,12 @@ export const layer = (
       const catalog = Providers.agentCatalog();
       const lifetime = yield* Effect.scope;
       const orchestrator = Orchestrator.make(catalog);
+      const library = Library.make(dataDirectory, { generate, upload: uploadRobloxAsset });
       const services =
         injected.threads ??
         (yield* makeServices(
           dataDirectory,
-          [...studio.tools, approvals.tool, ...orchestrator.tools],
+          [...studio.tools, approvals.tool, ...orchestrator.tools, ...assetTools(library)],
           memory,
         ).pipe(Effect.orDie));
       const { verified, getProject, agents, syncRestarts, ...threads } = yield* Threads.make(
@@ -77,6 +84,11 @@ export const layer = (
       );
       yield* orchestrator.bind(agents);
       yield* Approvals.listen(approvals, verified);
+      const assets = (id: Parameters<typeof getProject>[0]) =>
+        getProject(id).pipe(Effect.map((project) => library.forProject(project.id)));
+      yield* listenAssetUploads((input) =>
+        assets(input.projectId).pipe(Effect.flatMap((store) => store.upload(input))),
+      );
       return {
         ...threads,
         setAgentModels: (input) =>
@@ -88,6 +100,27 @@ export const layer = (
               ),
               Effect.asVoid,
             ),
+        gameMap: ({ projectId, threadId }) =>
+          Effect.gen(function* () {
+            const project = yield* getProject(projectId);
+            const thread = threadId ? yield* verified(threadId, project.id) : undefined;
+            return yield* Effect.tryPromise({
+              try: () => readGameMap(thread?.folder ?? project.folder),
+              catch: () => problem("Could not read the game systems in this project."),
+            });
+          }),
+        watchAssets: ({ projectId }) =>
+          Stream.unwrap(assets(projectId).pipe(Effect.map((store) => store.watch))),
+        generateAssets: ({ projectId, request }) =>
+          assets(projectId).pipe(Effect.flatMap((store) => store.generate(request))),
+        saveAssets: ({ projectId, items }) =>
+          assets(projectId).pipe(Effect.flatMap((store) => store.save(items))),
+        assetFile: ({ projectId, sampleId }) =>
+          assets(projectId).pipe(Effect.flatMap((store) => store.file(sampleId))),
+        favoriteAsset: ({ projectId, assetId, value }) =>
+          assets(projectId).pipe(Effect.flatMap((store) => store.favorite(assetId, value))),
+        acceptAsset: ({ projectId, ...ref }) =>
+          assets(projectId).pipe(Effect.flatMap((store) => store.accept(ref))),
         watchMemory: ({ projectId }) =>
           Stream.unwrap(
             getProject(projectId).pipe(
