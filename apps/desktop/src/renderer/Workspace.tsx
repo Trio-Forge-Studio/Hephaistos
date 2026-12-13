@@ -53,7 +53,7 @@ import {
   turnSettings,
   type DraftKey,
 } from "./drafts.ts";
-import { threadUsage, usageLabel } from "./threadUsage.ts";
+import { usageLabel } from "./threadUsage.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
@@ -441,9 +441,9 @@ function NewThread({
 }
 
 function ThreadUsage({ threadId }: { threadId: ThreadId }) {
-  const result = useAtomValue(conversationAtom(threadId));
-  if (!AsyncResult.isSuccess(result)) return null;
-  const usage = threadUsage(result.value.messages, result.value.earlierUsage);
+  const usage = useAtomValue(conversationAtom(threadId), (result) =>
+    AsyncResult.isSuccess(result) ? result.value.usage : undefined,
+  );
   if (!usage) return null;
   const turns = (n: number) => n + (n === 1 ? " turn" : " turns");
   return (

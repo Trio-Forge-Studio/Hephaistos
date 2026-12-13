@@ -26,6 +26,7 @@ import type { UpdateState } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
 import { syncAgentModels } from "./providerSettings.ts";
 import { acceptStartedThread, type DraftId } from "./drafts.ts";
+import { withThreadUsage } from "./threadUsage.ts";
 
 declare global {
   interface Window {
@@ -126,7 +127,11 @@ export const threadActivityAtom = runtime.atom(
   Stream.unwrap(Session.useSync(({ client }) => client.watchThreadActivity())),
 );
 export const conversationAtom = Atom.family((threadId: ThreadId) =>
-  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId })))),
+  runtime.atom(
+    Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId }))).pipe(
+      withThreadUsage,
+    ),
+  ),
 );
 export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
   runtime.fn((input: { before: string; all: boolean }) =>
