@@ -1,7 +1,9 @@
 import { Popover } from "@base-ui/react/popover";
 import { useAtomValue } from "@effect/atom-react";
 import type { Project, StudioSession, Thread } from "@hephaistos/contracts";
+import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import {
   BookOpen,
   ChevronDown,
@@ -113,10 +115,19 @@ function ThreadIcon({ thread }: { readonly thread: Thread }) {
   return <ProviderMark id={thread.provider} size={14} />;
 }
 
-function StudioIndicator({ session }: { readonly session: StudioSession }) {
-  if (session.phase === "unresponsive")
+const studioPhasesAtom = studioAtom.pipe(
+  Atom.map((host) =>
+    AsyncResult.isSuccess(host)
+      ? host.value.sessions.map(({ threadId, phase }) => ({ threadId, phase }))
+      : [],
+  ),
+  Atom.withEquality(Equal.equals),
+);
+
+function StudioIndicator({ phase }: { readonly phase: StudioSession["phase"] }) {
+  if (phase === "unresponsive")
     return <TriangleAlert className="shrink-0" size={14} aria-label="Studio is not responding" />;
-  if (session.phase === "starting")
+  if (phase === "starting")
     return (
       <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label="Opening Studio" />
     );
@@ -130,7 +141,7 @@ function ThreadList({
   drafts,
   close,
 }: ThreadListProps & { close: () => void }) {
-  const host = useAtomValue(studioAtom);
+  const sessions = useAtomValue(studioPhasesAtom);
   const [query, setQuery] = useState("");
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -179,9 +190,7 @@ function ThreadList({
           <div key={day}>
             <h3>{day}</h3>
             {group.map((thread) => {
-              const session =
-                AsyncResult.isSuccess(host) &&
-                host.value.sessions.find((entry) => entry.threadId === thread.id);
+              const session = sessions.find((entry) => entry.threadId === thread.id);
               return (
                 <button
                   key={thread.id}
@@ -198,7 +207,7 @@ function ThreadList({
                     <ThreadIcon thread={thread} />
                   )}
                   <span className="truncate">{thread.title}</span>
-                  {session && <StudioIndicator session={session} />}
+                  {session && <StudioIndicator phase={session.phase} />}
                   <time
                     dateTime={thread.createdAt}
                     title={new Date(thread.createdAt).toLocaleString()}
