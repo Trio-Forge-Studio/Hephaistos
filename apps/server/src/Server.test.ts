@@ -145,6 +145,8 @@ it.live(
       const edit = Path.join(thread.folder, "starter.txt");
       yield* fs.writeFileString(edit, "new game");
       const revision = commit(thread.folder);
+      git(thread.folder, "branch", "--set-upstream-to=main");
+      git(thread.folder, "tag", thread.branch, thread.baseCommit);
       const round = randomUUID();
       const capture = yield* Effect.promise(() =>
         encodePng({ width: 1, height: 1, rgba: "AAAAAA==" }),
@@ -156,6 +158,9 @@ it.live(
         images: [{ name: "hud", mimeType: "image/png", data }],
       });
       const review = yield* client.branchReview({ threadId });
+      assert.equal(review.baseBranch, "main");
+      assert.equal(review.baseCommit, thread.baseCommit);
+      assert.equal(review.branch, thread.branch);
       assert.equal(review.commit, revision);
       assert.isTrue(review.canMerge);
       assert.include(review.diff, "+new game");
@@ -196,11 +201,20 @@ it.live(
       assert.equal(yield* fs.readFileString(local), "keep");
       yield* fs.remove(local);
       const clean = yield* client.branchReview({ threadId });
-      git(project.folder, "switch", "-c", "other");
+      git(project.folder, "switch", "-c", "(detached)");
       yield* Effect.flip(client.mergeBranch(clean));
       assert.equal(git(project.folder, "rev-parse", "HEAD"), next);
       commit(project.folder);
-      assert.include((yield* client.branchReview({ threadId })).reason, "diverged");
+      const diverged = yield* client.branchReview({ threadId });
+      assert.equal(diverged.baseBranch, "(detached)");
+      assert.include(diverged.reason, "diverged");
+      git(project.folder, "switch", "-c", "main\u2028feature");
+      const renamed = yield* client.branchReview({ threadId });
+      assert.equal(renamed.baseBranch, "main\u2028feature");
+      assert.include(renamed.reason, "diverged");
+      git(project.folder, "switch", "--detach");
+      const detached = yield* Effect.flip(client.branchReview({ threadId }));
+      assert.include(detached.message, "Check out a branch");
     }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
   60_000,
 );
