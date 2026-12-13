@@ -1,6 +1,7 @@
 import * as Path from "node:path";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
@@ -326,6 +327,47 @@ it.live("one client can disconnect while another continues to query the same sto
       client.createProject({ name: project.name, parentFolder: info.dataDirectory }),
     );
     assert.match(duplicate.message, /already exists/);
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("keeps earlier usage and the history cursor through a turn and resubscription", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(yield* start);
+    const { dataDirectory, databasePath } = yield* client.serverInfo();
+    const project = yield* client.createProject({ name: "History", parentFolder: dataDirectory });
+    const { id: threadId } = yield* client.createThread({ projectId: project.id, title: "Long" });
+    const usage = { input: 10, cached: 2, written: 3, output: 4, usd: 0.5 };
+    const ids = Array.from({ length: 21 }, () => randomUUID());
+    {
+      using db = new DatabaseSync(databasePath);
+      const insert = db.prepare(
+        "INSERT INTO turns (id, threadId, prompt, createdAt, result) VALUES (?, ?, ?, '1', ?)",
+      );
+      const result = JSON.stringify([{ id: "old", kind: "usage", text: "Turn usage", usage }]);
+      for (const [i, id] of ids.entries()) insert.run(id, threadId, String(i), i ? "[]" : result);
+    }
+
+    const watch = client.watchThread({ threadId });
+    const updates = yield* Stream.toQueue(watch, { capacity: 1 });
+    const initial = yield* Queue.take(updates);
+    assert.strictEqual(initial.before, ids[1]);
+    assert.deepStrictEqual(initial.earlierUsage, { ...usage, tokenTurns: 1, costTurns: 1 });
+    yield* client.sendMessage({ threadId, prompt: "Next" });
+    const pending = yield* Queue.take(updates).pipe(
+      Effect.repeat({ until: (state) => !!state.permission }),
+    );
+    assert.strictEqual(pending.before, initial.before);
+    assert.deepStrictEqual(pending.earlierUsage, initial.earlierUsage);
+    assert.strictEqual(pending.messages.at(-3)?.text, "Next");
+    const [reopened] = yield* watch.pipe(Stream.take(1), Stream.runCollect);
+    assert.deepStrictEqual(reopened, pending);
+    yield* client.respond({ threadId, requestId: pending.permission!.id, allow: true });
+    const done = yield* Queue.take(updates).pipe(
+      Effect.repeat({ until: (state) => !state.running }),
+    );
+    assert.strictEqual(done.before, initial.before);
+    assert.deepStrictEqual(done.earlierUsage, initial.earlierUsage);
+    assert.strictEqual(done.messages.at(-2)?.text, "First turn");
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 
