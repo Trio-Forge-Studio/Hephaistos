@@ -102,30 +102,51 @@ export function App() {
 const agentBadges = [
   {
     status: "done",
+    dot: "bg-success",
     label: "done this session",
     Icon: Check,
     className: "rounded-full bg-success/10 px-1 text-success inset-ring inset-ring-success/40",
   },
-  { status: "working", label: "running", Icon: Bot, className: "opacity-80" },
+  { status: "working", dot: "bg-muted", label: "running", Icon: Bot, className: "opacity-80" },
   {
     status: "waiting",
+    dot: "bg-warning",
     label: "waiting for permission",
     Icon: CirclePause,
     className: "text-warning",
   },
 ] as const;
 
-function ProjectActivity({ id }: { readonly id: ProjectId }) {
+const urgency = { waiting: 0, done: 1, working: 2 };
+
+function ProjectActivity({ id, folded }: { readonly id: ProjectId; readonly folded: boolean }) {
   const counts = useAtomValue(threadActivityAtom, (state) =>
     AsyncResult.isSuccess(state) ? state.value.projects[id] : undefined,
   );
   if (!counts) return null;
+  const badges = agentBadges.flatMap((badge) => {
+    const count = counts[badge.status];
+    if (!count) return [];
+    const description = `${count} ${count === 1 ? "agent" : "agents"} ${badge.label}`;
+    return [{ ...badge, count, description }];
+  });
+  if (folded) badges.sort((a, b) => urgency[a.status] - urgency[b.status]);
+  const first = badges[0];
+  if (!first) return null;
+  if (folded) {
+    const description = badges.map((badge) => badge.description).join(", ");
+    return (
+      <span
+        role="img"
+        aria-label={description}
+        title={description}
+        className={`absolute top-0.5 right-0.5 size-1.5 rounded-full ring-2 ring-chrome ${first.dot}`}
+      />
+    );
+  }
   return (
     <span className="flex shrink-0 items-center gap-1.5 leading-5 tabular-nums">
-      {agentBadges.map(({ status, label, Icon, className }) => {
-        const count = counts[status];
-        if (!count) return null;
-        const description = `${count} ${count === 1 ? "agent" : "agents"} ${label}`;
+      {badges.map(({ status, description, count, Icon, className }) => {
         return (
           <span
             key={status}
@@ -318,11 +339,12 @@ function ProjectShell({
               const project = byId.get(id);
               if (!project) return null;
               const active = id === tabs.active;
+              const folded = !active;
               return (
                 <ContextMenu.Root key={id}>
                   <ContextMenu.Trigger
                     role="presentation"
-                    className="group relative flex min-w-32 shrink-0 items-center"
+                    className={`group relative flex shrink-0 items-center ${folded ? "" : "min-w-32"}`}
                     onMouseDown={(event) => {
                       if (event.button === 2) event.preventDefault();
                     }}
@@ -334,25 +356,29 @@ function ProjectShell({
                       ref={active ? selectedTab : null}
                       value={id}
                       className="project-tab"
-                      title={project.folder}
+                      title={folded ? project.name : project.folder}
                       aria-keyshortcuts="Delete Control+W"
                       onKeyDown={(event) => {
                         if (event.key === "Delete") close(id);
                       }}
                     >
                       <ProjectMark project={project} active={active} />
-                      <span className="max-w-30 truncate">{project.name}</span>
-                      <ProjectActivity id={id} />
+                      <span className={folded ? "sr-only" : "max-w-30 truncate"}>
+                        {project.name}
+                      </span>
+                      <ProjectActivity id={id} folded={folded} />
                     </Tabs.Tab>
-                    <button
-                      tabIndex={-1}
-                      aria-label={`Close ${project.name}`}
-                      title={active ? "Close project (Ctrl+W)" : "Close project"}
-                      className="icon absolute right-1.5 size-6"
-                      onClick={() => close(id)}
-                    >
-                      <X size={14} />
-                    </button>
+                    {!folded && (
+                      <button
+                        tabIndex={-1}
+                        aria-label={`Close ${project.name}`}
+                        title="Close project (Ctrl+W)"
+                        className="icon absolute right-1.5 size-6"
+                        onClick={() => close(id)}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
                   </ContextMenu.Trigger>
                   <ContextMenu.Portal>
                     <ContextMenu.Positioner className="isolate z-50">
