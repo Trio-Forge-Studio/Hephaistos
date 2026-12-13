@@ -17,9 +17,9 @@ const states = {
   current: "Up to date",
   missing: "Not installed",
   update: "Update available",
-  repair: "Missing toolbar icon",
-  newer: "Newer version installed",
-  conflict: "Unrecognized file",
+  repair: "Allow writes to Studio’s content folder before repairing icons.",
+  newer: "Update Hephaistos to use this newer plugin.",
+  conflict: "Move the unrecognized file out of the Plugins folder, then check again.",
 };
 const actions = { missing: "Install plugin", update: "Update plugin", repair: "Repair icons" };
 
@@ -88,14 +88,14 @@ export function StudioPluginSettings() {
                   <strong>
                     Hephaistos{plugin.installedVersion && " v" + plugin.installedVersion}
                   </strong>
-                  <p role="status" className="flex items-center gap-1.5">
+                  <div role="status" className="mt-1 flex items-center gap-1.5 text-sm text-muted">
                     {status === "current" ? (
                       <CircleCheck size={14} className="text-success" />
                     ) : (
-                      <CircleAlert size={14} />
+                      <CircleAlert size={14} className="shrink-0 text-warning" />
                     )}
                     {states[plugin.status]}
-                  </p>
+                  </div>
                 </div>
               </div>
               {action && (
@@ -125,33 +125,13 @@ export function StudioPluginSettings() {
               </button>
             </div>
           </div>
-          <p className="mt-2 px-1 text-xs leading-5 text-muted">
-            {status === "conflict"
-              ? "Hephaistos won’t overwrite this file. Move it out of the Plugins folder, then check again."
-              : status === "newer"
-                ? "This hub includes v" +
-                  plugin.bundledVersion +
-                  ". Update Hephaistos to use the installed plugin."
-                : status === "repair"
-                  ? "Check that Studio’s content folder is writable, then repair the toolbar icons."
-                  : "Development and production share one plugin. Hephaistos checks for updates at startup and before each Studio launch. Reopen Studio to load an update."}
-          </p>
-          <h2 className="mt-7 mb-3">This hub</h2>
+          <div className="appearance-heading mt-7">
+            <h2>Studio sessions</h2>
+            {ready !== undefined && <span className="text-sm text-muted">{ready} connected</span>}
+          </div>
           <div className="setting-group">
             <div className="pref-line">
-              <div>
-                <strong>{plugin.isDev ? "Development" : "Production"}</strong>
-                <p>Studio sessions opened here use the {plugin.isDev ? "blue" : "orange"} anvil.</p>
-              </div>
-              {ready !== undefined && (
-                <span className="shrink-0 text-xs text-muted">{ready} connected</span>
-              )}
-            </div>
-            <div className="pref-line">
-              <div>
-                <strong>Open panel on connect</strong>
-                <p>Show the Hephaistos status panel when a new Studio session connects.</p>
-              </div>
+              <strong>Open panel on connect</strong>
               <Toggle
                 label="Open panel on connect"
                 checked={plugin.openPanel}

@@ -11,6 +11,8 @@ const games = [a, b, c].map((id) => ({
   folder: id,
   icon: { kind: "automatic" as const },
   defaultModel: null,
+  defaultProvider: null,
+  defaultEffort: null,
   createdAt: "",
 }));
 

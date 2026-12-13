@@ -1,4 +1,12 @@
-import { availableModels, Model, ModelAccess, ModelId, TextModel } from "@hephaistos/contracts";
+import {
+  availableModels,
+  Model,
+  ModelAccess,
+  ModelId,
+  ReasoningEffort,
+  TextModel,
+  type TurnOptions,
+} from "@hephaistos/contracts";
 import * as Schema from "effect/Schema";
 
 export const Preference = Schema.Struct({
@@ -6,6 +14,7 @@ export const Preference = Schema.Struct({
   usage: Schema.Boolean,
   models: Schema.Array(Model),
   preferred: Schema.String,
+  preferredEffort: Schema.optional(ReasoningEffort),
   displayName: Schema.optional(Schema.String),
   favorites: Schema.optional(Schema.Array(ModelId)),
   order: Schema.optional(Schema.Array(ModelId)),
@@ -56,12 +65,16 @@ export function availableTextModel(settings: ProviderSettings) {
 
 export function threadModel(
   options: readonly Model[],
-  preferred: string,
-  initial: string | null,
-  chosen?: string,
+  pref: Preference,
+  initial: TurnOptions | undefined,
+  chosen: TurnOptions,
 ) {
-  if (chosen === "") return "";
-  return [chosen, initial, preferred].find((id) => options.some((m) => m.id === id)) ?? "";
+  if (chosen.model !== undefined) return { model: chosen.model, effort: chosen.effort };
+  if (initial?.model && options.some((m) => m.id === initial.model))
+    return { model: initial.model, effort: chosen.effort ?? initial.effort };
+  if (options.some((m) => m.id === pref.preferred))
+    return { model: pref.preferred, effort: chosen.effort ?? pref.preferredEffort };
+  return { model: "", effort: chosen.effort };
 }
 
 export function visibility(pref: Preference, ids: readonly string[], visible: boolean) {
@@ -70,7 +83,10 @@ export function visibility(pref: Preference, ids: readonly string[], visible: bo
     if (visible) hidden.delete(id);
     else hidden.add(id);
   }
-  return { hidden: [...hidden], preferred: hidden.has(pref.preferred) ? "" : pref.preferred };
+  return {
+    hidden: [...hidden],
+    ...(hidden.has(pref.preferred) && { preferred: "", preferredEffort: undefined }),
+  };
 }
 
 export function toggleFavorite(pref: Preference, id: string) {
@@ -121,6 +137,6 @@ export function removeCustom(pref: Preference, id: string) {
     hidden: without(pref.hidden),
     order: without(pref.order),
     favorites: without(pref.favorites),
-    preferred: pref.preferred === id ? "" : pref.preferred,
+    ...(pref.preferred === id && { preferred: "", preferredEffort: undefined }),
   };
 }

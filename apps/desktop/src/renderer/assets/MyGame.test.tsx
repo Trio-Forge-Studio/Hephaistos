@@ -35,6 +35,8 @@ const project: Project = {
   folder: "project",
   icon: { kind: "automatic" },
   defaultModel: null,
+  defaultProvider: null,
+  defaultEffort: null,
   createdAt: "",
 };
 const thread: Thread = {

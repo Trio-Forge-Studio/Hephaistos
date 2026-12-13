@@ -18,23 +18,18 @@ function Heading({ title, reset }: { title: string; reset: () => void }) {
 function Range({
   name,
   label,
-  description,
   min,
   max,
 }: {
   name: "contrast" | "opacity";
   label: string;
-  description: string;
   min: number;
   max: number;
 }) {
   const value = useAppearance()[name];
   return (
     <div className="pref-line">
-      <div>
-        <strong>{label}</strong>
-        <p>{description}</p>
-      </div>
+      <strong>{label}</strong>
       <div className="flex items-center gap-3">
         <output className="rounded-md border border-line bg-canvas px-2 py-1 text-xs tabular-nums">
           {value}%
@@ -62,25 +57,10 @@ export function InterfaceSettings() {
     <section className="mt-7" aria-label="Interface">
       <Heading title="Interface" reset={() => updateAppearance(layoutDefaults)} />
       <div className="setting-group">
-        <Range
-          label="Contrast"
-          name="contrast"
-          min={80}
-          max={145}
-          description="Adjust borders and secondary text."
-        />
-        <Range
-          label="Glass opacity"
-          name="opacity"
-          min={40}
-          max={100}
-          description="Adjust the composer, menus and dialogs."
-        />
+        <Range label="Contrast" name="contrast" min={80} max={145} />
+        <Range label="Glass opacity" name="opacity" min={40} max={100} />
         <div className="pref-line">
-          <div>
-            <strong>Chat width</strong>
-            <p>Limit the width of messages and the composer.</p>
-          </div>
+          <strong>Chat width</strong>
           <Select
             label="Chat width"
             value={prefs.width}
@@ -89,22 +69,16 @@ export function InterfaceSettings() {
           />
         </div>
         <div className="pref-line">
-          <div>
-            <strong>Thread rows</strong>
-            <p>Change the spacing in thread history.</p>
-          </div>
+          <strong>Thread spacing</strong>
           <Select
-            label="Thread rows"
+            label="Thread spacing"
             value={prefs.rows}
             items={choices(rowSizes)}
             onValueChange={(rows) => updateAppearance({ rows })}
           />
         </div>
         <div className="pref-line">
-          <div>
-            <strong>Branch name</strong>
-            <p>Show the branch below the thread title.</p>
-          </div>
+          <strong>Show branch name</strong>
           <Toggle
             label="Show branch name"
             checked={prefs.branch}
@@ -162,10 +136,7 @@ export function TypographySettings() {
       <div className="setting-group">
         <div>
           <div className="pref-line flex-wrap">
-            <div>
-              <strong>Interface font</strong>
-              <p>Base size for messages, navigation and controls.</p>
-            </div>
+            <strong>Interface font</strong>
             <div className="flex gap-2">
               <Select
                 label="Interface font"
@@ -189,10 +160,7 @@ export function TypographySettings() {
         </div>
         <div>
           <div className="pref-line flex-wrap">
-            <div>
-              <strong>Monospace font</strong>
-              <p>Code, branches and diffs.</p>
-            </div>
+            <strong>Monospace font</strong>
             <div className="flex gap-2">
               <Select
                 label="Monospace font"
@@ -229,12 +197,9 @@ export function TypographySettings() {
           </div>
         </div>
         <div className="pref-line">
-          <div>
-            <strong>Word wrap</strong>
-            <p>Wrap long lines in code and file previews.</p>
-          </div>
+          <strong>Wrap long lines in code previews</strong>
           <Toggle
-            label="Word wrap"
+            label="Wrap long lines in code previews"
             checked={prefs.wrap}
             set={(wrap) => updateAppearance({ wrap })}
           />

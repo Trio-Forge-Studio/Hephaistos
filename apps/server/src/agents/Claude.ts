@@ -1,4 +1,5 @@
 import type { CanUseTool, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { ReasoningEffort } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -28,6 +29,7 @@ export const generateTitle = (
   project: string,
   prompt: string,
   model = "claude-haiku-5-5",
+  effort?: ReasoningEffort,
 ) =>
   Effect.tryPromise({
     try: async (signal) => {
@@ -42,6 +44,7 @@ export const generateTitle = (
           env: claudeEnvironment(),
           abortController,
           model,
+          ...(effort && { effort }),
           maxTurns: 1,
           persistSession: false,
           permissionMode: "dontAsk",

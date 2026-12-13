@@ -85,7 +85,7 @@ A new project and the **New thread** button open a composer. Click the model nam
 
 The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
 
-Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model from another provider, that provider receives the project name and first message for naming. The coding agent keeps its own model. Hiding or removing the selected model or disabling its provider restores **Automatic**.
+Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model, you can also set its reasoning effort. The selected provider receives the project name and first message for naming. The coding agent keeps its own model and effort. Hiding or removing the selected model or disabling its provider restores **Automatic**.
 
 The first turn starts on a temporary branch such as `hephaistos/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `hephaistos/counter-updates`. If that name is taken, the server tries `hephaistos/counter-updates-2`, then `hephaistos/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
 
@@ -120,9 +120,9 @@ A project is one game. It has:
 
 Open **Settings > Projects** to change a project's display name or icon. Renaming a project leaves its folder and thread worktrees in place. In **Choose icon**, search the Lucide catalog and select a preset color or use the last swatch for a custom color. You can also choose an emoji from the grid or paste one. **Save icon** applies the preview. **Choose file** imports a logo and saves a copy with the project record. **Reset** restores the folder icon.
 
-Thread history artwork starts off for each project. In **Settings > Projects**, pick Sky castle, Alpine lake or a PNG, JPEG or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. Turn off **Show thread history artwork** to hide the selected image for that project. The hub remembers the selection and leaves other projects unchanged.
+New projects have no thread history artwork. In **Settings > Projects**, click **Choose artwork** to pick Sky castle, Alpine lake, or a PNG, JPEG, or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. Turn off **Show thread history artwork** to hide the image without losing the selection. Choose **None** to clear the selection.
 
-Each project can set a model for new Claude Code threads. Codex threads ignore this setting. A thread keeps the project default it started with, even after the project changes its default. If the project has no default or the model is unavailable, the composer uses the provider preference. You can choose a different model in the composer.
+Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows an effort picker beside the model. **Auto** lets the provider choose the effort. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
 
 The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on Windows.
 

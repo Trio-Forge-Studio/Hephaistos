@@ -64,9 +64,17 @@ export class ProjectStore extends Context.Service<
       ) {
         if (!Object.keys(settings).length)
           return yield* new ProjectError({ reason: "Choose a project setting to change." });
+        const { defaultModel, ...fields } = settings;
         const [saved] = yield* database
           .update(projects)
-          .set(settings)
+          .set({
+            ...fields,
+            ...(defaultModel !== undefined && {
+              defaultModel: defaultModel?.model ?? null,
+              defaultProvider: defaultModel?.provider ?? null,
+              defaultEffort: defaultModel?.effort ?? null,
+            }),
+          })
           .where(eq(projects.id, id))
           .returning({ id: projects.id })
           .pipe(

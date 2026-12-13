@@ -5,6 +5,7 @@ import {
   UsageSummary,
   Message,
   Project,
+  projectModel,
   type ProjectId,
   type Provider,
   type StartThreadInput,
@@ -74,6 +75,7 @@ export interface Services {
     projectName: string,
     prompt: string,
     model?: string,
+    effort?: TurnOptions["effort"],
   ) => Effect.Effect<string, Error>;
 }
 
@@ -616,7 +618,13 @@ export const make = Effect.fn("Threads.make")(function* (
     textModel?: TextModel,
   ) {
     const result = yield* services
-      .generateTitle(textModel?.provider ?? thread.provider, project.name, prompt, textModel?.model)
+      .generateTitle(
+        textModel?.provider ?? thread.provider,
+        project.name,
+        prompt,
+        textModel?.model,
+        textModel?.effort,
+      )
       .pipe(Effect.timeout("30 seconds"));
     const title = shortTitle(result);
     if (!title || title === "New thread") return;
@@ -636,7 +644,7 @@ export const make = Effect.fn("Threads.make")(function* (
   const prepareThread = Effect.fn("Threads.prepare")(function* (
     {
       projectId,
-      provider = "claude",
+      provider: requestedProvider,
       textModel,
       ...input
     }: (PreparedThread & { textModel?: never }) | FirstTurn,
@@ -646,6 +654,9 @@ export const make = Effect.fn("Threads.make")(function* (
     const title = first ? shortTitle(input.prompt) : input.title.trim();
     if (!title) return yield* problem(first ? "Enter a message." : "Give this thread a name.");
     const project = yield* getProject(projectId);
+    const choice = projectModel(project);
+    const provider = requestedProvider ?? choice?.provider ?? "claude";
+    const defaults = choice?.provider === provider ? choice : undefined;
     const id = ThreadId.make(randomUUID());
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
@@ -658,9 +669,13 @@ export const make = Effect.fn("Threads.make")(function* (
           parentThreadId: launch?.parentThreadId ?? null,
           projectId,
           title,
-          initialOptions: first ? Struct.omit(input, ["prompt"]) : null,
+          initialOptions: first
+            ? Struct.omit(input, ["prompt"])
+            : defaults
+              ? Struct.omit(defaults, ["provider"])
+              : null,
           provider,
-          defaultModel: provider === "claude" ? project.defaultModel : null,
+          defaultModel: defaults?.model ?? null,
           createdAt: new Date().toISOString(),
           ...tree,
         };

@@ -18,7 +18,6 @@ import type {
   Thread,
   ThreadId,
   Provider,
-  ProviderInfo,
   TurnOptions,
 } from "@hephaistos/contracts";
 import * as Atom from "effect/reactivity/Atom";
@@ -56,8 +55,9 @@ import {
 import { threadUsage, usageLabel } from "./threadUsage.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { availableTextModel, visibleModels, threadModel } from "./modelPreferences.ts";
-
+import { availableTextModel, threadModel } from "./modelPreferences.ts";
+import { useModelCatalog } from "./useModelCatalog.ts";
+import { projectModel } from "@hephaistos/contracts";
 import {
   ArrowUp,
   Columns2,
@@ -82,14 +82,13 @@ import {
 } from "lucide-react";
 import { Modal } from "./Dialogs.tsx";
 import { Diff } from "./Diff.tsx";
-import { usePreferences, useProviderNames, ids, useProviderAtom } from "./providers.ts";
+import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
 
 import { branchLabel } from "./threadRows.ts";
 import "./workspace.css";
 
-const noProfile = Atom.make(AsyncResult.initial<ProviderInfo>());
 function describe(cause: Cause.Cause<unknown>) {
   const reason = Cause.squash(cause);
   return reason instanceof Error ? reason.message : "The server did not answer.";
@@ -376,7 +375,9 @@ function NewThread({
   const [request, start] = useAtom(startThreadAtom(id));
   const prefs = usePreferences();
   const fallback = ids.find((candidate) => prefs[candidate].enabled);
-  const provider = prefs[setup.provider].enabled ? setup.provider : (fallback ?? setup.provider);
+  const choice = projectModel(project);
+  const preferred = choice && !setup.settings ? choice.provider : setup.provider;
+  const provider = prefs[preferred].enabled ? preferred : (fallback ?? preferred);
   const busy = request.waiting;
   return (
     <section className="thread-chat" aria-label="New thread">
@@ -401,7 +402,7 @@ function NewThread({
               draftKey={id}
               promptRef={promptRef}
               provider={provider}
-              defaultModel={provider === "claude" ? project.defaultModel : null}
+              defaults={provider === choice?.provider ? choice : undefined}
               settings={provider === setup.provider ? (setup.settings ?? {}) : {}}
               configure={(settings) => setSetup({ provider, settings })}
               onProviderChange={(next, settings) => setSetup({ provider: next, settings })}
@@ -554,19 +555,10 @@ function Prompt({
   );
 }
 
-function useModelCatalog(id: Provider, active: boolean) {
-  const pref = usePreferences()[id];
-  const source = useProviderAtom(id, false);
-  const profile = useAtomValue(active && pref.enabled ? source : noProfile);
-  const models = AsyncResult.isSuccess(profile) ? profile.value.models : [];
-  const preference = models.length ? { ...pref, models } : pref;
-  return { preference, models: visibleModels(preference) };
-}
-
 function Composer({
   draftKey,
   provider,
-  defaultModel,
+  defaults,
   settings,
   configure,
   pending,
@@ -579,7 +571,7 @@ function Composer({
   onProviderChange?: ((provider: Provider, settings: TurnOptions) => void) | undefined;
   draftKey: DraftKey;
   provider: Provider;
-  defaultModel: string | null;
+  defaults: TurnOptions | undefined;
   settings: TurnOptions;
   configure: (options: TurnOptions) => void;
   pending: boolean;
@@ -600,7 +592,7 @@ function Composer({
     codex: useModelCatalog("codex", provider === "codex" || !!onProviderChange),
   };
   const options = catalogs[provider].models;
-  const model = settings.model ?? threadModel(options, pref.preferred, defaultModel);
+  const { model, effort } = threadModel(options, pref, defaults, settings);
   const selected = options.find((m) => m.id === model);
   const unavailable = !!settings.model && !selected;
   const fast = !!selected?.fast && !!settings.fast;
@@ -621,7 +613,7 @@ function Composer({
             prompt,
             mode,
             fast,
-            ...(settings.effort ? { effort: settings.effort } : {}),
+            ...(effort && { effort }),
             ...(model ? { model } : {}),
           });
       }}
@@ -643,7 +635,7 @@ function Composer({
               catalogs={catalogs}
               selected={selected}
               provider={provider}
-              settings={{ ...settings, mode, model, fast }}
+              settings={{ mode, model, fast, ...(effort && { effort }) }}
               configure={(id, next) => {
                 if (id === provider) configure(next);
                 else onProviderChange?.(id, next);
@@ -883,7 +875,7 @@ function Chat({
         <Composer
           draftKey={threadId}
           provider={thread.provider}
-          defaultModel={thread.defaultModel}
+          defaults={thread.defaultModel ? { model: thread.defaultModel } : undefined}
           settings={settings}
           configure={configure}
           pending={pending || !!state}
