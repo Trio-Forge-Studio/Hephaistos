@@ -118,9 +118,14 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
     }
   }
   const term = query.trim().toLowerCase();
-  const matches = term
-    ? nodes.filter((n) => n.kind !== "game" && n.name.toLowerCase().includes(term))
-    : [];
+  const matchFlags = useMemo(
+    () =>
+      term
+        ? layout.nodes.map((node) => node.kind !== "game" && node.name.toLowerCase().includes(term))
+        : undefined,
+    [layout.nodes, term],
+  );
+  const matches = matchFlags ? nodes.filter((_, index) => matchFlags[index]) : [];
   const bounds = graphBounds(nodes);
   const inset = selected ? 296 : 0;
   const fitScale = (panel: number) =>
@@ -261,10 +266,10 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
               />
             ))}
           </svg>
-          {nodes.map((node) => {
+          {nodes.map((node, index) => {
             const game = node.kind === "game";
-            const dim = term
-              ? !matches.includes(node)
+            const dim = matchFlags
+              ? !matchFlags[index]
               : active &&
                 active.kind !== "game" &&
                 !game &&
