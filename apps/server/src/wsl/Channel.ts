@@ -9,6 +9,7 @@ export const HostRequest = Schema.Struct({
   id: uuid,
   method: Schema.Literals([
     "blender",
+    "cancelBlender",
     "open",
     "close",
     "sync",
@@ -64,9 +65,11 @@ export async function host<T>(
   args: readonly unknown[] = [],
   thread?: string,
   session?: string,
+  signal?: AbortSignal,
 ) {
   if (!process.send || !process.connected || !inLinuxEngine)
     throw new WslError({ message: "Windows host unavailable." });
+  signal?.throwIfAborted();
   const id = randomUUID();
   const job = Promise.withResolvers<unknown>();
   pending.set(id, job);
@@ -74,12 +77,22 @@ export async function host<T>(
     () => job.reject(new WslError({ message: "Windows timed out during " + method + "." })),
     method === "open" ? 480000 : 60000,
   );
+  const cancel = () => {
+    if (method === "blender" && process.connected)
+      process.send?.(
+        { type: "host", id: randomUUID(), method: "cancelBlender", args: [id] },
+        () => {},
+      );
+    job.reject(new WslError({ message: "Blender generation was cancelled." }));
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
     process.send({ type: "host", id, method, args, thread, session }, (err) => {
       if (err) job.reject(err);
     });
     return Schema.decodeUnknownSync(schema)(await job.promise);
   } finally {
+    signal?.removeEventListener("abort", cancel);
     clearTimeout(timeout);
     pending.delete(id);
   }

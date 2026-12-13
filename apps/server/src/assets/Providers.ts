@@ -16,10 +16,9 @@ export async function generate(
   const { kind } = input;
   if (kind === "model") {
     if (input.reference) throw problem("Blender model generation requires a text prompt alone.");
+    const render = inLinuxEngine ? linuxBlender : blenderModel;
     if (generator === "blender")
-      return inLinuxEngine
-        ? linuxBlender(input, signal)
-        : blenderModel({ type: "preset", prompt: input.prompt, seed: input.seed }, signal);
+      return render({ type: "preset", prompt: input.prompt, seed: input.seed }, signal);
   } else if (kind === "sound" || kind === "music") {
     if (generator === "elevenlabs")
       return elevenLabsAudio(await generationKey(projectId, generator, signal), input, signal);

@@ -18,7 +18,7 @@ vi.mock(import("./Channel.ts"), async (original) => ({
 }));
 vi.mock("../assets/Models.ts", () => ({ blenderModel: vi.fn() }));
 
-const request = { prompt: "teal crystals", seed: 7 };
+const request = { type: "preset", prompt: "teal crystals", seed: 7 };
 const input = { ...request, kind: "model", projectId: ProjectId.make(randomUUID()) } as const;
 const output = {
   bytes: Buffer.from([0, 128, 255]),
@@ -28,7 +28,7 @@ const output = {
   preview: "data:image/png;base64,AA==",
 } as const;
 
-it("accepts only a prompt and seed for a Windows render without a Studio session", async () => {
+it("accepts only validated preset and script jobs for a Windows render without a Studio session", async () => {
   const home = await mkdtemp(join(tmpdir(), "hephaistos-host-"));
   try {
     const windows = await windowsHost(home, home, home);
@@ -43,14 +43,25 @@ it("accepts only a prompt and seed for a Windows render without a Studio session
       );
     await expect(render({ ...request, seed: "7" })).rejects.toThrow(Schema.SchemaError);
     await expect(render({ ...request, path: "other.py" })).rejects.toThrow(Schema.SchemaError);
-    vi.mocked(blenderModel).mockResolvedValueOnce(output);
+    const script = { type: "script", script: "import bpy", seed: 5 };
+    await Promise.all(
+      [
+        { ...script, seed: 0 },
+        { ...script, script: "a".repeat(65537) },
+        { ...script, prompt: "bad" },
+        { ...request, script: "bad" },
+      ].map((bad) => expect(render(bad)).rejects.toThrow(Schema.SchemaError)),
+    );
+    vi.mocked(blenderModel).mockResolvedValueOnce(output).mockResolvedValueOnce(output);
+    await expect(render(script)).resolves.toEqual({ ...output, bytes: "AID/" });
+    expect(blenderModel).toHaveBeenCalledWith(script, expect.any(AbortSignal));
     await expect(render(request)).resolves.toEqual({ ...output, bytes: "AID/" });
   } finally {
     await rm(home, { recursive: true, force: true });
   }
 });
 
-it("sends only the prompt and seed and recovers the binary model", async () => {
+it("sends only the preset job and recovers the binary model", async () => {
   vi.mocked(host).mockImplementationOnce(async (schema, method, args) => {
     expect(method).toBe("blender");
     expect(args).toEqual([request]);
