@@ -18,6 +18,19 @@ Select **Restart to update** in the title bar even while agents are working. Fin
 
 These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
 
+## Preview a Vide story
+
+Stories use the Windows engine and a separate [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0) installation. With [Rokit](https://github.com/rojo-rbx/rokit) installed, run `rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native` once.
+
+1. In a game thread, open **Stories**. New games include a [UI Labs counter story](packages/game-template/template/tests/hud.story.luau).
+2. In **Play**, click **Add**. Turn on **Double** and click again to add two points.
+3. Choose **Comment** and click the button. If elements overlap, use **Element** to pick the one you mean. Write a note and choose **Add to draft**. Review the selection and your message in the thread before sending.
+4. After the agent edits the component, choose **Rebuild** to run the updated story.
+
+Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.story.ts` and `.story.tsx` modules under `src`. Use a UI Labs Vide table or a function that mounts the story on its target. The preview supports boolean, number and string controls.
+
+Electron draws the live scene with approximate fonts and effects. Images use PNGs in the local RUR asset cache. Check the final appearance in Studio. A comment identifies the rendered instance and story. Several instances can share the same source component.
+
 ## Run agents in WSL2
 
 Windows is the default. To run agents, Git and game builds in a Linux filesystem, open **Settings > Environment** and choose a trusted WSL2 distribution. Studio and the desktop stay on Windows. The Linux server can receive credentials for operations you request, so choose a distribution you control.
