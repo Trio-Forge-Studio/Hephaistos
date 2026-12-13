@@ -1,12 +1,78 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { defaultStudioMemoryThresholdGiB, StudioMemoryThresholdGiB } from "@hephaistos/contracts";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { RefreshCw } from "lucide-react";
 import * as Atom from "effect/reactivity/Atom";
 import * as Effect from "effect/Effect";
 import { useState } from "react";
-import { engineAtom, studioAtom, threadActivityAtom } from "./atoms.ts";
+import {
+  engineAtom,
+  setStudioMemoryThresholdAtom,
+  studioAtom,
+  threadActivityAtom,
+} from "./atoms.ts";
 
 const distributions = Atom.make(Effect.promise(() => window.hephaistos.listWsl().catch(() => [])));
+
+function StudioMemorySetting({ saved }: { saved: number }) {
+  const save = useAtomSet(setStudioMemoryThresholdAtom, { mode: "promiseExit" });
+  const [draft, setDraft] = useState(String(saved));
+  const [status, setStatus] = useState<"idle" | "saving" | "failed">("idle");
+  const value = Number(draft);
+  const valid = Schema.is(StudioMemoryThresholdGiB)(value);
+  const disabled = !valid || value === saved || status === "saving";
+  return (
+    <form
+      className="mt-6"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (disabled) return;
+        setStatus("saving");
+        setStatus(Exit.isFailure(await save(value)) ? "failed" : "idle");
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2>Studio memory threshold</h2>
+        <div className="flex items-center gap-2">
+          <input
+            aria-label="Studio memory threshold"
+            aria-describedby="studio-memory-help"
+            aria-invalid={!valid}
+            className="w-24 flex-none py-1"
+            type="number"
+            step="any"
+            value={draft}
+            disabled={status === "saving"}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setStatus("idle");
+            }}
+          />
+          GiB
+          <button type="submit" className="secondary" disabled={disabled}>
+            Save
+          </button>
+        </div>
+      </div>
+      <p className="mt-2 text-muted" id="studio-memory-help">
+        Below this much free memory, automatic Studio launches and two-player tests pause. You can
+        still open Studio manually. The default is {defaultStudioMemoryThresholdGiB} GiB.
+      </p>
+      {!valid && (
+        <p className="mt-2 text-danger" role="alert">
+          Enter a number greater than zero.
+        </p>
+      )}
+      {status === "failed" && (
+        <p className="mt-2 text-danger" role="alert">
+          Could not save the threshold. Try again.
+        </p>
+      )}
+    </form>
+  );
+}
 
 export function EnvironmentSettings({ creating }: { creating: boolean }) {
   const engine = useAtomValue(engineAtom);
@@ -81,6 +147,12 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
         <p className="mt-4 text-danger" role="alert">
           {failure}
         </p>
+      )}
+      {AsyncResult.isSuccess(studio) && (
+        <StudioMemorySetting
+          key={studio.value.memoryThresholdGiB}
+          saved={studio.value.memoryThresholdGiB}
+        />
       )}
       <h2 className="mt-6 mb-2">Linux setup</h2>
       {distros?.length === 0 && (

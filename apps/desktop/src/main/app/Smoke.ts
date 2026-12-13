@@ -394,6 +394,25 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     autoPanel().click();
     await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="false" && !autoPanel().disabled);
   }
+  const threshold = () => find(modal + ' input[aria-label="Studio memory threshold"]');
+  buttonWithText("Environment").click();
+  await waitFor(threshold);
+  if (${reopen}) {
+    if (threshold().valueAsNumber !== 5.5) throw new Error("Restart lost the Studio memory threshold");
+  } else {
+    if (threshold().valueAsNumber !== 4.5) throw new Error("Unexpected default Studio memory threshold");
+    fill(threshold(), "0");
+    await waitFor(() => find(modal).innerText.includes("Enter a number greater than zero"));
+    if (!buttonWithText("Save").disabled) throw new Error("Can save an invalid memory threshold");
+    fill(threshold(), "5.5");
+    await waitFor(() => !buttonWithText("Save").disabled);
+    buttonWithText("Save").click();
+    await waitFor(() => !threshold().disabled && buttonWithText("Save").disabled);
+    buttonWithText("About").click();
+    await waitFor(() => !threshold());
+    buttonWithText("Environment").click();
+    await waitFor(() => threshold()?.valueAsNumber === 5.5);
+  }
   const keyStatus = () => find(modal + ' [aria-label="OpenAI key status"]')?.textContent;
   const checkConnect = async (scope) => {
     const connect = buttonWithText("Connect with ElevenLabs");

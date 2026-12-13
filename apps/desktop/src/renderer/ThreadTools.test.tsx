@@ -29,7 +29,12 @@ function buttons(
   unknownTurn = false,
 ) {
   const studio = sessions
-    ? AsyncResult.success({ sessions, availableBytes: 1024, launchWarning: "Low memory" })
+    ? AsyncResult.success({
+        sessions,
+        availableBytes: 1024,
+        memoryThresholdGiB: 4.5,
+        launchWarning: "Low memory",
+      })
     : AsyncResult.initial();
   const registry = AtomRegistry.make({
     initialValues: [Atom.initialValue(studioAtom, studio, { skipInitialRun: true })],

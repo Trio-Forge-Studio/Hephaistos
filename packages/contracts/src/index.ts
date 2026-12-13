@@ -261,9 +261,12 @@ export const StudioSession = Schema.Struct({
   version: Schema.optionalKey(Schema.String),
 });
 export type StudioSession = typeof StudioSession.Type;
+export const StudioMemoryThresholdGiB = Schema.Finite.check(Schema.isGreaterThan(0));
+export const defaultStudioMemoryThresholdGiB = 4.5;
 export const StudioState = Schema.Struct({
   sessions: Schema.Array(StudioSession),
   availableBytes: Schema.Finite,
+  memoryThresholdGiB: StudioMemoryThresholdGiB,
   launchWarning: Schema.NullOr(Schema.String),
 });
 export type StudioState = typeof StudioState.Type;
@@ -473,6 +476,10 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("watchStudio", { stream: true, success: StudioState }),
+  Rpc.make("setStudioMemoryThreshold", {
+    payload: { memoryThresholdGiB: StudioMemoryThresholdGiB },
+    error: ThreadError,
+  }),
   Rpc.make("studioPlugin", { success: StudioPlugin, error: PluginError }),
   Rpc.make("installStudioPlugin", { error: PluginError }),
   Rpc.make("setStudioPanel", { payload: { open: Schema.Boolean }, error: PluginError }),

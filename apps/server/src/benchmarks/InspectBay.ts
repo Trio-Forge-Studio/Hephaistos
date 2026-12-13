@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
-import { freemem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import * as Effect from "effect/Effect";
 import type { connect } from "@hephaistos/contracts/client";
 import { ThreadId, type Thread } from "@hephaistos/contracts";
-import { launchWarning, type make } from "../threads/StudioHost.ts";
+import type { make } from "../threads/StudioHost.ts";
 import { inspectMap } from "./InspectMap.ts";
 
 type Host = Effect.Success<ReturnType<typeof make>>;
@@ -32,7 +31,7 @@ export async function inspectBay(
   };
   const first = await open(codex);
   try {
-    const parallel = !sequential && (launchWarning(freemem()) === null || confirmLowMemory);
+    const parallel = !sequential && (host.snapshot().launchWarning === null || confirmLowMemory);
     if (!parallel) {
       await inspect(first, codex, artifacts);
       await inspectMap(client, first, codex, claude);

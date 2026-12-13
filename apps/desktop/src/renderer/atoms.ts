@@ -185,6 +185,9 @@ export const setStudioPanelAtom = runtime.fn((open: boolean) =>
 export const studioAtom = runtime.atom(
   Stream.unwrap(Session.useSync(({ client }) => client.watchStudio())),
 );
+export const setStudioMemoryThresholdAtom = runtime.fn((memoryThresholdGiB: number) =>
+  Session.use(({ client }) => client.setStudioMemoryThreshold({ memoryThresholdGiB })),
+);
 export const openStudioAtom = Atom.family((threadId: ThreadId) =>
   runtime.fn((confirmLowMemory: boolean) =>
     Session.use(({ client }) => client.openStudio({ threadId, confirmLowMemory })),

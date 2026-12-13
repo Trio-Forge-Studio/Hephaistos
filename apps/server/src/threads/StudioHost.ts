@@ -1,9 +1,13 @@
 import { inLinuxEngine } from "../wsl/Channel.ts";
 import * as Linux from "../wsl/LinuxStudio.ts";
 import { freemem } from "node:os";
+import { readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
+  defaultStudioMemoryThresholdGiB,
+  StudioMemoryThresholdGiB,
   type StudioState,
   type StudioSession,
   type ThreadError,
@@ -34,9 +38,9 @@ const failure = (error: unknown) =>
 const io = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: failure });
 
 const gib = 1024 ** 3;
-export const launchWarning = (availableBytes: number) =>
-  availableBytes < 4.5 * gib
-    ? "Studio needs about 3 GiB. Free some memory to leave 1.5 GiB for Windows."
+export const launchWarning = (availableBytes: number, thresholdGiB: number) =>
+  availableBytes < thresholdGiB * gib
+    ? `Free memory is below the Studio threshold of ${thresholdGiB} GiB.`
     : null;
 const execute = promisify(execFile);
 export async function workingSets(pids: number[]) {
@@ -75,6 +79,12 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const available = options.available ?? (inLinuxEngine ? Linux.available : freemem);
   const sample = options.sample ?? workingSets;
   const guard = yield* Semaphore.make(1);
+  const thresholdFile = join(dataDirectory, "studio-memory-gib");
+  let memoryThresholdGiB = yield* io(() => readFile(thresholdFile, "utf8")).pipe(
+    Effect.map(Number),
+    Effect.flatMap(Schema.decodeUnknownEffect(StudioMemoryThresholdGiB)),
+    Effect.orElseSucceed(() => defaultStudioMemoryThresholdGiB),
+  );
   let multiplayer: Session | undefined;
   const authorizeMultiplayer = Effect.fn("StudioHost.multiplayer")(function* (session: Session) {
     if (options.canLaunch) yield* options.canLaunch(session.threadId);
@@ -82,9 +92,9 @@ export const make = Effect.fn("StudioHost.make")(function* (
       return yield* problem("The multiplayer Studio is no longer available.");
     if (multiplayer) return yield* problem("Another multiplayer test is running.");
     if (inLinuxEngine) yield* io(Linux.sample);
-    if (available() < 4.5 * gib)
+    if (available() < memoryThresholdGiB * gib)
       return yield* problem(
-        "Two-player Play requires 4.5 GiB free after opening Studio. Close another session first.",
+        `Two-player Play requires ${memoryThresholdGiB} GiB free after opening Studio. Close another session first.`,
       );
     multiplayer = session;
     return yield* Effect.succeed(
@@ -106,11 +116,24 @@ export const make = Effect.fn("StudioHost.make")(function* (
     return {
       sessions: [...sessions.values()],
       availableBytes,
-      launchWarning: launchWarning(availableBytes),
+      memoryThresholdGiB,
+      launchWarning: launchWarning(availableBytes, memoryThresholdGiB),
     };
   }
   const state = yield* SubscriptionRef.make(snapshot());
   const publish = () => SubscriptionRef.set(state, snapshot());
+  const setMemoryThreshold = Effect.fn("StudioHost.setMemoryThreshold")(
+    function* (value: number) {
+      yield* io(async () => {
+        await writeFile(thresholdFile + ".tmp", String(value));
+        await rename(thresholdFile + ".tmp", thresholdFile);
+      });
+      memoryThresholdGiB = value;
+      yield* publish();
+    },
+    Effect.uninterruptible,
+    guard.withPermits(1),
+  );
   const recover = Effect.gen(function* () {
     if (!(yield* io(() => hasOwner(dataDirectory)))) return;
     const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
@@ -211,7 +234,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
         const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
         const session = yield* io(() =>
           inLinuxEngine
-            ? Linux.linuxStudio(studioOptions(workspace, env), confirmLowMemory)
+            ? Linux.linuxStudio(studioOptions(workspace, env), confirmLowMemory, memoryThresholdGiB)
             : createStudio(studioOptions(workspace, env), compilers.get(threadId)),
         );
         live.set(threadId, { session, folder: workspace.folder });
@@ -398,6 +421,8 @@ export const make = Effect.fn("StudioHost.make")(function* (
   });
   return {
     tools: tools.map(notify),
+    setMemoryThreshold,
+    snapshot,
     acquire,
     close,
     connected,
