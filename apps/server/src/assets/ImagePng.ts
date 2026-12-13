@@ -77,24 +77,31 @@ function sample(row: Buffer, index: number, depth: number) {
 }
 
 function unfilter(row: Buffer, prior: Buffer, distance: number, filter: number) {
-  for (let x = 0; x < row.length; x++) {
-    const left = x >= distance ? row[x - distance]! : 0;
-    const above = prior[x]!;
-    const corner = x >= distance ? prior[x - distance]! : 0;
-    switch (filter) {
-      case 1:
-        row[x] = row[x]! + left;
-        break;
-      case 2:
-        row[x] = row[x]! + above;
-        break;
-      case 3:
-        row[x] = row[x]! + ((left + above) >> 1);
-        break;
-      case 4:
+  switch (filter) {
+    case 1:
+      for (let x = distance; x < row.length; x++) {
+        row[x] = row[x]! + row[x - distance]!;
+      }
+      break;
+    case 2:
+      for (let x = 0; x < row.length; x++) {
+        row[x] = row[x]! + prior[x]!;
+      }
+      break;
+    case 3:
+      for (let x = 0; x < row.length; x++) {
+        const left = x >= distance ? row[x - distance]! : 0;
+        row[x] = row[x]! + ((left + prior[x]!) >> 1);
+      }
+      break;
+    case 4:
+      for (let x = 0; x < row.length; x++) {
+        const left = x >= distance ? row[x - distance]! : 0;
+        const above = prior[x]!;
+        const corner = x >= distance ? prior[x - distance]! : 0;
         row[x] = row[x]! + paeth(left, above, corner);
-        break;
-    }
+      }
+      break;
   }
 }
 
