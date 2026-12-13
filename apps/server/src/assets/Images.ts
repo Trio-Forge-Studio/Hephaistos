@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 
 import { problem } from "../threads/Conversation.ts";
+import { assetBlob } from "./AssetBlob.ts";
 import { codexImage } from "./CodexImage.ts";
 import type { Input, Output } from "./Generate.ts";
 import { drawImage } from "./ImageArt.ts";
@@ -145,11 +146,7 @@ export async function openAIImage(
     referenceImage(reference);
     body = new FormData();
     for (const [field, value] of Object.entries(fields)) body.set(field, String(value));
-    body.append(
-      "image[]",
-      new Blob([Uint8Array.from(reference.bytes)], { type: "image/png" }),
-      "reference.png",
-    );
+    body.append("image[]", assetBlob(reference.bytes, "image/png"), "reference.png");
   } else {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(fields);

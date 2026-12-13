@@ -7,7 +7,7 @@ const key = "mock-private-key";
 const input = {
   name: 'Ruins "Entrance"',
   mime: "image/png" as const,
-  bytes: Buffer.from([1, 2, 3]),
+  bytes: Buffer.from([0, 1, 2, 3, 4]).subarray(1, 4),
   creatorType: "user" as const,
   creatorId: "9223372036854775807",
   apiKey: key,
