@@ -8,6 +8,7 @@ import {
   type AgentInput,
   output,
   redactor,
+  claudeCredentials,
   runWithSuggestion,
   type TextRequest,
   validGateway,
@@ -17,12 +18,6 @@ export class ClaudeError extends Schema.TaggedError<ClaudeError>()("ClaudeError"
   reason: Schema.Literals(["cancelled", "gateway", "authentication", "turn", "sdk"]),
   message: Schema.String,
 }) {}
-
-const credentials = () => [
-  process.env.ANTHROPIC_API_KEY,
-  process.env.ANTHROPIC_AUTH_TOKEN,
-  process.env.CLAUDE_CODE_OAUTH_TOKEN,
-];
 
 const supportsEffort = Schema.is(Schema.Literals(["low", "medium", "high", "xhigh", "max"]));
 const reasoning = (effort?: ReasoningEffort) => (supportsEffort(effort) ? { effort } : {});
@@ -49,7 +44,7 @@ export const generateText = (
     try: async (signal) => {
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
       signal.throwIfAborted();
-      const clean = redactor(credentials());
+      const clean = redactor(claudeCredentials());
       const abortController = new AbortController();
       const stream = query({
         prompt: clean(input),
@@ -229,7 +224,7 @@ export const run = (input: AgentInput) =>
       }
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
       signal.throwIfAborted();
-      const streamOutput = output(input, credentials());
+      const streamOutput = output(input, claudeCredentials());
       const { clean } = streamOutput;
       const abortController = new AbortController();
       const cancel = () => abortController.abort();

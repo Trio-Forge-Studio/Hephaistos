@@ -60,6 +60,12 @@ it("sends only redacted context on stdin to a separate, ephemeral Codex process"
     expect(command).toContain("--disable " + feature);
 });
 
+it("redacts a credential that crosses the title input limit", () => {
+  vi.stubEnv("OPENAI_API_KEY", "secret-key");
+  const { input } = titleRequest("Game", "x".repeat(3994) + "secret-key");
+  expect(input).not.toContain("secret");
+});
+
 it("runs a tool-free non-title request without putting the prompt on the command line", async () => {
   const stdin = new PassThrough();
   execFile.mockImplementation((_file, _args, _options, finish) => {
