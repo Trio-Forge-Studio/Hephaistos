@@ -78,6 +78,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       senderThreadId,
       sessionId,
       emit,
+      onTool,
       ask,
       onSession,
       onSettled,
@@ -186,11 +187,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                 emit({ kind: "assistant", text: event.text });
                 break;
               case "tool":
-                emit({
-                  kind: "tool",
-                  text: event.tool,
-                  ...(event.detail ? { detail: event.detail } : {}),
-                });
+              case "toolCompleted":
+                onTool(event);
                 break;
               case "file":
                 emit({

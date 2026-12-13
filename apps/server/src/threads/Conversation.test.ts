@@ -96,6 +96,59 @@ it.effect(
     }),
 );
 
+it.effect(
+  "finishes parallel calls independently without saving live status or extra messages",
+  () =>
+    Effect.gen(function* () {
+      const chat = conversation([]);
+      const started = yield* Deferred.make<Parameters<Run>[0]>();
+      const pull = yield* Stream.toPull(chat.watch);
+      yield* pull;
+      let history: readonly Message[] = [];
+      const turn = yield* chat
+        .runTurn(
+          thread,
+          { prompt: "Hello" },
+          (input) => Deferred.succeed(started, input).pipe(Effect.andThen(Effect.never)),
+          (messages) =>
+            Effect.sync(() => {
+              history = messages;
+            }),
+          Effect.succeed("prompt-id"),
+        )
+        .pipe(Effect.forkScoped);
+      const { onTool } = yield* Deferred.await(started);
+      onTool({ type: "tool", id: "a", tool: "Read", detail: "a.ts" });
+      onTool({ type: "tool", id: "b", tool: "Bash" });
+      const [both] = yield* pull;
+      const ids = both.messages.slice(1).map((m) => m.id);
+      assert.strictEqual(ids.length, 2);
+      assert.notStrictEqual(ids[0], ids[1]);
+      assert.deepStrictEqual(both.activeToolIds, ids);
+      onTool({ type: "toolCompleted", id: "b" });
+      const [one] = yield* pull;
+      assert.deepStrictEqual(one.activeToolIds, ids.slice(0, 1));
+      assert.deepStrictEqual(one.messages, []);
+      assert.strictEqual(one.append, "");
+      onTool({ type: "toolCompleted", id: "b" });
+      yield* chat.interrupt;
+      yield* Fiber.join(turn);
+      onTool({ type: "tool", id: "late", tool: "Edit" });
+      const [stopped] = yield* pull;
+      assert.deepStrictEqual(stopped.activeToolIds, []);
+      assert.deepStrictEqual(
+        stopped.messages.map((m) => m.text),
+        ["Turn stopped."],
+      );
+      assert.deepStrictEqual(history.slice(0, 2), [
+        { kind: "tool", id: ids[0]!, text: "Read", detail: "a.ts" },
+        { kind: "tool", id: ids[1]!, text: "Bash" },
+      ]);
+      const restored = yield* Stream.runHead(conversation(history).watch);
+      assert.deepStrictEqual(Option.getOrThrow(restored).activeToolIds, []);
+    }),
+);
+
 it.effect("batches from the first chunk and flushes before a tool, permission or stop", () =>
   Effect.gen(function* () {
     const chat = conversation([]);
@@ -114,7 +167,7 @@ it.effect("batches from the first chunk and flushes before a tool, permission or
         Effect.succeed("prompt-id"),
       )
       .pipe(Effect.forkScoped);
-    const { emit, ask } = yield* Deferred.await(started);
+    const { emit, ask, onTool } = yield* Deferred.await(started);
     const append = (text: string) => emit({ kind: "assistant", text });
     append("abc");
     vi.advanceTimersByTime(49);
@@ -123,7 +176,7 @@ it.effect("batches from the first chunk and flushes before a tool, permission or
     vi.advanceTimersByTime(1);
     assert.strictEqual((yield* snapshot).messages.at(-1)?.text, "abc\nd");
     append("ef");
-    emit({ kind: "tool", text: "Read" });
+    onTool({ type: "tool", id: "read", tool: "Read" });
     assert.deepStrictEqual(
       (yield* snapshot).messages.map((m) => m.text),
       ["Hello", "abc\ndef", "Read"],
@@ -133,8 +186,10 @@ it.effect("batches from the first chunk and flushes before a tool, permission or
     const pending = yield* snapshot;
     assert.strictEqual(pending.messages.at(-1)?.text, "Need access");
     assert.strictEqual(pending.permission?.tool, "Edit");
+    onTool({ type: "toolCompleted", id: "read" });
     yield* chat.respond(pending.permission!.id, true);
     assert.isTrue(yield* Effect.promise(() => approval));
+    assert.deepStrictEqual((yield* snapshot).activeToolIds, []);
     append(" now");
     yield* chat.interrupt;
     append("ignored");
@@ -157,7 +212,8 @@ it.effect(
         yield* chat.runTurn(
           { ...thread, provider: "codex" },
           { prompt: "Hello" },
-          ({ emit }) => {
+          ({ emit, onTool }) => {
+            onTool({ type: "tool", id: "a", tool: "Read" });
             emit({ kind: "assistant", text: "Partial" });
             emit({ kind: "assistant", text: " reply" });
             return fail ? Effect.fail(problem("Failed")) : Effect.succeed("session");
@@ -169,7 +225,12 @@ it.effect(
           Effect.succeed(randomUUID()),
         );
         assert.strictEqual(vi.getTimerCount(), 0);
+        const snapshot = yield* Stream.runHead(chat.watch);
+        assert.deepStrictEqual(Option.getOrThrow(snapshot).activeToolIds, []);
       }
-      assert.deepStrictEqual(replies, [["Partial reply"], ["Partial reply", "Failed"]]);
+      assert.deepStrictEqual(replies, [
+        ["Read", "Partial reply"],
+        ["Read", "Partial reply", "Failed"],
+      ]);
     }),
 );
