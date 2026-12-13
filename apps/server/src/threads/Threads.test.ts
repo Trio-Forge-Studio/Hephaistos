@@ -828,6 +828,41 @@ it.effect("closed threads reload from storage, but idle controls never need the 
   }).pipe(Effect.provide(database)),
 );
 
+it.effect("earlier usage includes legacy costs and excludes the visible page", () =>
+  Effect.gen(function* () {
+    const { db, threadId, read } = yield* setup;
+    const usage = { input: 10, cached: 2, written: 3, output: 4 };
+    const results = [
+      [{ id: "legacy", kind: "cost", text: "$0.25" }],
+      [{ id: "legacy-2", kind: "cost", text: "$1.00" }],
+      [{ id: "priced", kind: "usage", text: "Turn usage", usage: { ...usage, usd: 0.5 } }],
+      [{ id: "unpriced", kind: "usage", text: "Turn usage", usage }],
+      [{ id: "visible", kind: "usage", text: "Turn usage", usage: { ...usage, usd: 1 } }],
+      ...Array.from({ length: 19 }, () => []),
+    ];
+    yield* db.insert(turns).values(
+      results.map((messages, i) => ({
+        id: randomUUID(),
+        threadId,
+        prompt: String(i),
+        createdAt: "1",
+        result: JSON.stringify(messages),
+      })),
+    );
+    const latest = yield* read;
+    assert.isTrue(latest.messages.some((message) => message.id === "visible"));
+    assert.deepEqual(latest.earlierUsage, {
+      input: 20,
+      cached: 4,
+      written: 6,
+      output: 8,
+      usd: 1.75,
+      tokenTurns: 2,
+      costTurns: 3,
+    });
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect(
   "earlier pages stay ordered across timestamp ties, new turns and session resumption",
   () =>

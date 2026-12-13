@@ -135,7 +135,7 @@ export const make = Effect.fn("Threads.make")(function* (
           CASE WHEN m.value ->> '$.kind' = 'cost'
             THEN CAST(substr(m.value ->> '$.text', 2) AS REAL)
             ELSE m.value ->> '$.usage.usd' END AS usd
-        FROM turns t, json_each(t.result) m
+        FROM turns t, jsonb_each(t.result) m
         WHERE t.threadId = ${id} AND (t.createdAt,t.rowid) < (
           SELECT createdAt,rowid FROM turns WHERE id = ${before} AND threadId = ${id}
         ) AND m.value ->> '$.kind' IN ('usage','cost')
