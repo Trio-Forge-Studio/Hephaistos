@@ -28,6 +28,7 @@ export const Model = Schema.Struct({
   id: ModelId,
   name: Schema.String,
   fast: Schema.optional(Schema.Boolean),
+  autoMode: Schema.optional(Schema.Boolean),
   efforts: Schema.optional(Schema.Array(ReasoningEffort)),
   defaultEffort: Schema.optional(ReasoningEffort),
 });

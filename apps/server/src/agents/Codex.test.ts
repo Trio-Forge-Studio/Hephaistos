@@ -212,3 +212,107 @@ it("counts each model response once, excluding cached input from fresh input and
   });
   expect(events.filter((e) => e.type === "usage")).toHaveLength(1);
 });
+
+for (const resume of [false, true]) {
+  it.each([
+    ["acceptEdits", "workspace-write", "workspaceWrite", "untrusted", "user"],
+    ["auto", "read-only", "readOnly", "untrusted", "auto_review"],
+    ["full", "danger-full-access", "dangerFullAccess", "never", "user"],
+    ["review", "read-only", "readOnly", "untrusted", "user"],
+  ] as const)(
+    `${resume ? "resume" : "start"} applies %s and keeps approvals bound to the turn`,
+    async (mode, sandbox, type, approvalPolicy, approvalsReviewer) => {
+      const { run, ask, sent, fetch } = fixture();
+      ask.mockResolvedValue(false);
+      await run(
+        [
+          ...startup.slice(0, 2),
+          { id: 2, result: { ...session, sandbox: { type }, approvalPolicy, approvalsReviewer } },
+          ...startup.slice(3),
+          { id: 21, ...notify("item/commandExecution/requestApproval", { command: "run" }) },
+          { id: 22, ...notify("item/tool/call", { tool: "build" }) },
+          { id: 23, ...notify("item/tool/call", { tool: "unknown" }) },
+          done,
+        ],
+        { mode, effort: "persistent", ...(resume && { sessionId: threadId }) },
+      );
+      expect(sent).toContainEqual(
+        expect.objectContaining({
+          method: resume ? "thread/resume" : "thread/start",
+          params: expect.objectContaining({ sandbox, approvalPolicy, approvalsReviewer }),
+        }),
+      );
+      expect(sent).toContainEqual(
+        expect.objectContaining({
+          method: "turn/start",
+          params: expect.objectContaining({ effort: "persistent" }),
+        }),
+      );
+      expect(sent).toContainEqual({
+        id: 21,
+        result: { decision: mode === "full" ? "accept" : "decline" },
+      });
+      expect(ask).toHaveBeenCalledTimes(mode === "full" ? 0 : mode === "review" ? 1 : 2);
+      expect(fetch).toHaveBeenCalledTimes(mode === "full" ? 2 : 1);
+    },
+  );
+}
+
+it("falls back to supervised before sending the prompt when auto review is unavailable", async () => {
+  const { run, sent } = fixture();
+  await run(
+    [
+      ...startup.slice(0, 2),
+      { id: 2, error: { message: "unsupported reviewer" } },
+      ...startup.slice(2),
+      done,
+    ],
+    { mode: "auto" },
+  );
+  expect(sent).toContainEqual(
+    expect.objectContaining({
+      method: "thread/start",
+      params: expect.objectContaining({
+        approvalsReviewer: "user",
+        approvalPolicy: "untrusted",
+        sandbox: "read-only",
+      }),
+    }),
+  );
+  expect(JSON.stringify(sent).match(/turn\/start/g)).toHaveLength(1);
+});
+
+it.each(["auto", "acceptEdits"] as const)(
+  "keeps asking when Codex only grants supervised access for %s",
+  async (mode) => {
+    const { run, ask, sent } = fixture();
+    ask.mockResolvedValue(false);
+    await run(
+      [
+        ...startup,
+        notify("item/started", {
+          item: { id: "patch", type: "fileChange", changes: [{ path: "game.ts" }] },
+        }),
+        { id: 8, ...notify("item/fileChange/requestApproval", { itemId: "patch" }) },
+        done,
+      ],
+      { mode },
+    );
+    expect(ask).toHaveBeenCalledOnce();
+    expect(sent).toContainEqual({ id: 8, result: { decision: "decline" } });
+  },
+);
+
+it("rejects a stale full-access sandbox on a supervised resume", async () => {
+  const { run, sent } = fixture();
+  await expect(
+    run(
+      [
+        ...startup.slice(0, 2),
+        { id: 2, result: { ...session, sandbox: { type: "dangerFullAccess" } } },
+      ],
+      { mode: "ask", sessionId: threadId },
+    ),
+  ).rejects.toThrow("permissions");
+  expect(JSON.stringify(sent)).not.toContain("turn/start");
+});

@@ -177,6 +177,7 @@ async function claude(exe: string, limits: boolean, signal: AbortSignal): Promis
             id: m.resolvedModel ?? m.value,
             name: m.displayName,
             fast: m.supportsFastMode === true,
+            autoMode: m.supportsAutoMode === true,
             efforts,
             defaultEffort,
           };

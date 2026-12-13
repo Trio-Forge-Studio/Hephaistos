@@ -960,8 +960,16 @@ const readPage = (parent: string | undefined, reopen: boolean) => `(async () => 
       await waitFor(() => effortIs("Persistent"));
       if (search() || prompt().value) throw new Error("Changing composer effort opened the picker or edited the draft");
       inPanel('[aria-label="Permission mode"]').click();
-      await waitFor(() => buttonWithText("Review only"));
-      buttonWithText("Review only").click();
+      const permission = label => find('[aria-label="Permissions"] button[aria-label="' + label + '"]');
+      await waitFor(() => permission("Supervised")?.getAttribute("aria-pressed") === "true");
+      permission("Full access").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await waitFor(() => find(".permission-preview strong")?.innerText === "Full access");
+      if (permission("Supervised").getAttribute("aria-pressed") !== "true")
+        throw new Error("Preview changed permissions");
+      for (const label of ["Auto-accept edits", "Auto", "Full access", "Review only"]) {
+        permission(label).click();
+        await waitFor(() => permission(label)?.getAttribute("aria-pressed") === "true");
+      }
       await checkReviewSettings();
       await sendFirst(firstMessage, "Counter updates");
       await waitFor(() => agentCount("running") && agentCount("done this session"));
