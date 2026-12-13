@@ -79,6 +79,14 @@ The local Electron profile stores panel positions, divider proportions, the acti
 
 The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
+Press Ctrl+K or Cmd+K to search for tools and destinations. Use the arrow keys to select a command and press Enter to run it. With a project open, you can jump to **Agents**, **Assets**, or **My Game**.
+
+Type an expression such as `(120 + 30) * 4` or `200 * 15%` to calculate in the palette. Type `30000rbx to eur`, `$20 to GBP` or `50 EUR in Robux` to convert currencies. Change either currency or swap them in the result. Press Enter to copy the number.
+
+RBX uses [Roblox's standard DevEx rate](https://en.help.roblox.com/hc/en-us/articles/13061189551124-Developer-Exchange-Help-and-Information-Page) for Earned Robux. Choose the US 18+ rate for eligible purchases or the legacy rate for older earnings. Reverse conversions show the equivalent Earned Robux at that rate. Roblox sets separate retail prices.
+
+Arithmetic and RBX to USD work offline. For other currencies the server requests [Frankfurter reference rates](https://frankfurter.dev/) without sending the expression or amount. The palette shows the rate dates. If a refresh fails, it marks the last available table as offline. The initial offline table is from [11 December 2026](https://api.frankfurter.dev/v2/rates?base=USD&date=2026-12-11).
+
 Each project tab counts agents that are running, waiting for permission, or done. Each thread counts once, including subagents. A successful turn counts as done until the next turn starts or the server restarts. Failed and stopped turns leave the counts.
 
 A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. **Auto** lets the provider choose the effort.

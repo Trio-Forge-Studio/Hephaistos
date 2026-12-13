@@ -29,7 +29,7 @@ export function isDraft(id: string): id is DraftId {
 }
 const Setup = Schema.Struct({ provider: Provider, settings: Schema.optionalKey(TurnOptions) });
 export type ProjectView = "agents" | "assets" | "game";
-export const projectView = Atom.family((_id: ProjectId) =>
+export const projectView = Atom.family((_id: ProjectId | undefined) =>
   Atom.make<ProjectView>("agents").pipe(Atom.keepAlive),
 );
 

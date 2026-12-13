@@ -1,6 +1,6 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Tabs } from "@base-ui/react/tabs";
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -10,6 +10,7 @@ import * as Atom from "effect/reactivity/Atom";
 import {
   ChartNoAxesColumn,
   RefreshCw,
+  Search,
   Settings,
   ChevronDown,
   FolderClosed,
@@ -33,6 +34,8 @@ import {
 } from "react";
 
 import { Anvil } from "./Anvil.tsx";
+import CommandPalette from "./CommandPalette.tsx";
+import { projectView } from "./drafts.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { createProjectAtom, projectsAtom, threadActivityAtom, updateAtom } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
@@ -48,8 +51,15 @@ const Dialogs = lazy(() =>
 const Preferences = lazy(() =>
   import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
 );
+const paletteShortcut = navigator.platform.startsWith("Mac") ? "⌘ K" : "Ctrl K";
 const storageKey = "project-tabs";
-type DialogState = "projects" | "new" | "settings" | "usage" | { projectSettings: ProjectId };
+type DialogState =
+  | "palette"
+  | "projects"
+  | "new"
+  | "settings"
+  | "usage"
+  | { projectSettings: ProjectId };
 type Creation =
   | { status: "preparing"; name: string }
   | { status: "failed"; input: NewProject; message: string }
@@ -138,6 +148,7 @@ function ProjectShell({
   const initialTabs = useRef(tabs);
   const byId = new Map(projects.map((game) => [game.id, game]));
   const current = tabs.active ? byId.get(tabs.active) : undefined;
+  const [view, setView] = useAtom(projectView(current?.id));
   const hasCurrent = Boolean(current);
   const dismiss = () => setDialog(undefined);
   const open = (id: ProjectId) => {
@@ -199,13 +210,19 @@ function ProjectShell({
     if (
       event.defaultPrevented ||
       event.isComposing ||
-      !event.ctrlKey ||
       event.altKey ||
-      event.metaKey
+      event.ctrlKey === event.metaKey
     )
       return;
     const key = event.key.toLowerCase();
-    if (document.querySelector('[role="dialog"]')) {
+    const palette = key === "k" && !event.shiftKey;
+    if (event.metaKey && !palette) return;
+    if (palette && dialog === "palette") {
+      event.preventDefault();
+      if (!event.repeat) dismiss();
+      return;
+    }
+    if (document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) {
       if (key === "w") event.preventDefault();
       return;
     }
@@ -215,7 +232,10 @@ function ProjectShell({
       return;
     }
     if (dialog) return;
-    if (key === "," && !event.shiftKey) {
+    if (palette) {
+      event.preventDefault();
+      if (!event.repeat) setDialog("palette");
+    } else if (key === "," && !event.shiftKey) {
       event.preventDefault();
       setDialog("settings");
     } else if (key === "u" && event.shiftKey) {
@@ -338,6 +358,17 @@ function ProjectShell({
           <Plus size={17} /> {!current && <span>New project</span>}
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+          <button
+            className="toolbar gap-1"
+            aria-label="Command palette"
+            aria-keyshortcuts="Control+K Meta+K"
+            aria-haspopup="dialog"
+            title={`Command palette (${paletteShortcut})`}
+            onClick={() => setDialog("palette")}
+          >
+            <Search size={15} />
+            <kbd>{paletteShortcut}</kbd>
+          </button>
           {update.status === "ready" && (
             <button
               className="toolbar text-ember"
@@ -434,8 +465,31 @@ function ProjectShell({
           </p>
         )}
       </main>
+      {dialog === "palette" && (
+        <CommandPalette
+          dismiss={dismiss}
+          navigate={setDialog}
+          projects={projects}
+          open={open}
+          active={
+            current
+              ? {
+                  project: current,
+                  view,
+                  switchView: (next) => {
+                    setView(next);
+                    dismiss();
+                  },
+                  settings: () => setDialog({ projectSettings: current.id }),
+                }
+              : undefined
+          }
+          create={newProject}
+        />
+      )}
       <Suspense fallback={null}>
         {dialog &&
+          dialog !== "palette" &&
           dialog === deferredDialog &&
           (dialog === "usage" || dialog === "settings" || typeof dialog === "object" ? (
             <Preferences
