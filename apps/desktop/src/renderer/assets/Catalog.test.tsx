@@ -78,6 +78,16 @@ function api(assets: readonly Asset[] = []): AssetsApi {
   };
 }
 
+it("keeps catalog order and applies kind and status filters when the search is blank", () => {
+  const icon = asset(revision());
+  const sound = asset(revision({ kind: "sound", status: "accepted" }));
+  const data = [sound, icon];
+  const blank = { ...emptyFilters, query: "  " };
+  expect(filterAssets(data, blank)).toEqual([sound, icon]);
+  expect(filterAssets(data, { ...blank, kind: "audio" })).toEqual([sound]);
+  expect(filterAssets(data, { ...blank, status: "draft" })).toEqual([icon]);
+});
+
 it("combines case-insensitive search, the audio group, and filters against current revisions", () => {
   const music = asset(
     revision({ kind: "music", name: "Pier melody", status: "accepted", version: 2 }),
