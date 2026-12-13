@@ -177,7 +177,8 @@ export function decodePng(bytes: Buffer): Raster | undefined {
   const expected = passes.reduce((sum, pass) => sum + (pass.stride + 1) * pass.rows, 0);
   let data: Buffer;
   try {
-    data = inflateSync(Buffer.concat(compressed), { maxOutputLength: expected });
+    const input = compressed.length === 1 ? compressed[0]! : Buffer.concat(compressed);
+    data = inflateSync(input, { maxOutputLength: expected });
   } catch {
     return undefined;
   }
