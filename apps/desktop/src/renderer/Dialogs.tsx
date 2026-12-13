@@ -29,7 +29,7 @@ export function Modal({
   readonly icon: ReactNode;
   readonly children: ReactNode;
   readonly busy?: boolean;
-  readonly wide?: boolean;
+  readonly wide?: boolean | "preview";
 }) {
   const panel = useRef<HTMLDivElement>(null);
   return (
@@ -44,7 +44,7 @@ export function Modal({
         <Dialog.Popup
           ref={panel}
           initialFocus={() => panel.current?.querySelector("input") ?? true}
-          className={`modal ${wide ? "w-xl" : "w-[480px]"}`}
+          className={`modal ${wide === "preview" ? "w-[1000px]" : wide ? "w-xl" : "w-[480px]"}`}
         >
           <div className="flex items-center gap-2.5 border-b border-line px-5 py-3">
             <span className="text-muted">{icon}</span>

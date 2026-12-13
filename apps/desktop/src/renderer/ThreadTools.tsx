@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   Box,
+  PanelsTopLeft,
   CloudUpload,
   GitPullRequest,
   LoaderCircle,
@@ -28,6 +29,7 @@ import {
 import { Modal } from "./Dialogs.tsx";
 
 const MapDialog = lazy(() => import("./MapDialog.tsx"));
+const StoryDialog = lazy(() => import("./StoryDialog.tsx"));
 const BranchDialog = lazy(() => import("./BranchDialog.tsx"));
 const ReviewDialog = lazy(() => import("./ReviewDialog.tsx"));
 
@@ -58,6 +60,7 @@ export function ThreadTools({
   const mapReview = useAtomSet(mapReviewAtom(thread.id), { mode: "promiseExit" });
   const [map, setMap] = useState<MapReview | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  const [storiesOpen, setStoriesOpen] = useState(false);
   const [branch, setBranch] = useState<BranchReview>();
   const [publishing, setPublishing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -204,6 +207,22 @@ export function ThreadTools({
         </span>
         {ready && <span className="studio-ready" aria-label="Rojo + companion ready" />}
       </button>
+      <button
+        className="secondary"
+        title="Stories"
+        aria-label="Stories"
+        aria-haspopup="dialog"
+        disabled={blocked}
+        onClick={() => setStoriesOpen(true)}
+      >
+        <PanelsTopLeft size={15} />
+        <span>Stories</span>
+      </button>
+      {storiesOpen && !thread.paused && (
+        <Suspense fallback={null}>
+          <StoryDialog key={thread.id} threadId={thread.id} dismiss={() => setStoriesOpen(false)} />
+        </Suspense>
+      )}
       <button
         className={map ? "primary" : "secondary"}
         title={map ? (map.diff ? "Review " : "Capture ") + map.name : "Map edits"}
