@@ -64,6 +64,7 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
 - Fix the version of every dependency and every external tool.
 - Prove a change with a check that ran, and name the command and what it printed. A build that compiles proves nothing about a game.
+- Include screenshots of desktop UI changes in the initial pull request description. Capture the built app in both light and dark modes of the Default theme using a disposable profile. Refresh the screenshots when the UI changes and verify they render on GitHub.
 - Studio screenshots show a real Roblox account. Never commit them.
 - This repository is public. Never commit a secret, a token or personal data.
 - Add no co-author line and no "generated with" line to a commit.

@@ -1,95 +1,36 @@
 import type { GameMap, Project } from "@hephaistos/contracts";
+import { ArrowUpRight, Maximize, Minus, Network, Plus, Search, X } from "lucide-react";
 import {
-  Activity,
-  ArrowUpRight,
-  BadgeCheck,
-  Box,
-  ChartNoAxesCombined,
-  Coins,
-  Crown,
-  Database,
-  Gamepad2,
-  Gem,
-  Gift,
-  Globe2,
-  Hand,
-  Hash,
-  Heart,
-  Joystick,
-  Layers,
-  Maximize,
-  Minus,
-  Monitor,
-  MousePointerClick,
-  Network,
-  Plus,
-  Search,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  Star,
-  Trophy,
-  Users,
-  WandSparkles,
-  X,
-  type LucideIcon,
-} from "lucide-react";
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { ProjectMark } from "../ProjectMark.tsx";
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
 import {
-  branch,
+  graphBounds,
   layoutFeatures,
   zoomAt,
   type Camera,
   type GraphNode,
   type Point,
 } from "./featureGraph.ts";
-
-const icons: [RegExp, LucideIcon][] = [
-  [/per tap|amount|points/i, Plus],
-  [/tap|click/i, MousePointerClick],
-  [/animat|effect/i, WandSparkles],
-  [/save|profile/i, Database],
-  [/protect|safe/i, ShieldCheck],
-  [/reward|gift/i, Gift],
-  [/econom|coin|currenc/i, Coins],
-  [/purchas|shop|store/i, ShoppingBag],
-  [/gameplay/i, Joystick],
-  [/progress|level/i, ChartNoAxesCombined],
-  [/interface|display|screen/i, Monitor],
-  [/start|score|count/i, Hash],
-  [/world|zone|area/i, Globe2],
-  [/pet|health/i, Heart],
-  [/team|friend|social/i, Users],
-  [/unlock|achiev/i, Trophy],
-  [/rank|leader/i, Crown],
-  [/badge|quest/i, BadgeCheck],
-  [/inventory|item/i, Box],
-  [/boost|power/i, Sparkles],
-  [/collect|gem/i, Gem],
-  [/speed|move/i, Activity],
-  [/interact/i, Hand],
-];
-
-function symbol(node: GraphNode) {
-  return (
-    icons.find(([pattern]) => pattern.test(node.name))?.[1] ??
-    (node.kind === "group" ? Layers : Star)
-  );
-}
+import { createFeatureMotion } from "./featureMotion.ts";
 
 const colors = [
-  "#ffb74f",
-  "#5ddcc7",
-  "#75acff",
-  "#f781af",
-  "#c895ff",
-  "#fc8760",
-  "#a9de6c",
-  "#66d9fb",
+  "light-dark(#3672be, #80ace4)",
+  "light-dark(#258367, #69bca4)",
+  "light-dark(#b05367, #de8b9b)",
+  "light-dark(#8a60b4, #bba1dd)",
+  "light-dark(#a06e24, #d6b273)",
+  "light-dark(#268095, #70bbd1)",
+  "light-dark(#728537, #afc47c)",
+  "light-dark(#b75c39, #e99770)",
 ];
+
 function tint(node: GraphNode): CSSProperties & { "--node": string } {
-  return { "--node": colors[node.color % colors.length] ?? "#b399ff" };
+  return { "--node": colors[node.color % colors.length] ?? "var(--color-ember)" };
 }
 
 function nodeButton(target: EventTarget) {
@@ -108,11 +49,25 @@ type Drag = {
 };
 
 export function FeatureMap({ project, map }: { project: Project; map: GameMap }) {
-  const layout = layoutFeatures(map.features, project.name);
+  const layout = useMemo(
+    () => layoutFeatures(map.features, project.name),
+    [map.features, project.name],
+  );
+  const graph = useMemo(
+    () => ({
+      nodes: layout.nodes,
+      links: map.links,
+      key: JSON.stringify([layout.nodes.map(({ id, parent }) => [id, parent]), map.links]),
+    }),
+    [layout.nodes, map.links],
+  );
+  const [seed, setSeed] = useState(graph);
+  if (seed.key !== graph.key) setSeed(graph);
+  const motion = useRef<ReturnType<typeof createFeatureMotion> | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 1280, height: 710 });
   const [view, setView] = useState<Camera>();
-  const [positions, setPositions] = useState(new Map<string, Point>());
+  const [positions, setPositions] = useState<ReadonlyMap<string, Point>>(new Map());
   const [selection, setSelection] = useState<string>();
   const [hover, setHover] = useState<string>();
   const [query, setQuery] = useState("");
@@ -128,6 +83,22 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function updateMotion() {
+      motion.current?.stop();
+      motion.current = reduced.matches
+        ? null
+        : createFeatureMotion(seed.nodes, setPositions, seed.links);
+    }
+    updateMotion();
+    reduced.addEventListener("change", updateMotion);
+    return () => {
+      reduced.removeEventListener("change", updateMotion);
+      motion.current?.stop();
+    };
+  }, [seed]);
 
   const nodes = layout.nodes.map((node) => ({ ...node, ...positions.get(node.id) }));
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -146,18 +117,19 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
   const matches = term
     ? nodes.filter((n) => n.kind !== "game" && n.name.toLowerCase().includes(term))
     : [];
+  const bounds = graphBounds(nodes);
   const inset = selected ? 296 : 0;
   const fitScale = (panel: number) =>
     Math.min(
       1.1,
-      Math.max(1, size.width - panel - 48) / layout.width,
-      Math.max(1, size.height - 142) / layout.height,
+      Math.max(1, size.width - panel - 48) / bounds.width,
+      Math.max(1, size.height - 142) / bounds.height,
     );
   const fit = fitScale(inset);
   const camera = view ?? {
     scale: fit,
-    x: -layout.center.x * fit - inset / 2,
-    y: -layout.center.y * fit,
+    x: -bounds.center.x * fit - inset / 2,
+    y: -bounds.center.y * fit,
   };
   const { scale, x, y } = camera;
   function closeDetails() {
@@ -165,23 +137,19 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
     setSelection(undefined);
     setQuery("");
   }
-  function reset() {
-    closeDetails();
-    setPositions(new Map());
-  }
   function focus(node: GraphNode) {
-    if (node.kind === "game") return reset();
+    if (node.kind === "game") return closeDetails();
     setSelection(node.id);
     setHover(undefined);
     setQuery("");
     const showAll = fitScale(296) >= 0.72;
-    setView(showAll && !positions.size ? undefined : { x: -node.x - 148, y: -node.y, scale: 1 });
+    setView(showAll ? undefined : { x: -node.x - 148, y: -node.y, scale: 1 });
   }
   function zoom(factor: number, point: Point = { x: 0, y: 0 }) {
     setView(zoomAt(camera, point, Math.min(3, Math.max(Math.min(fit, 0.35), scale * factor))));
   }
   function startDrag(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
+    if (!event.isPrimary || event.button !== 0) return;
     const target = nodeButton(event.target);
     const id = target?.dataset.node;
     const node = id ? byId.get(id) : undefined;
@@ -195,15 +163,17 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
   }
   function move(event: PointerEvent<HTMLDivElement>) {
     const d = drag.current;
-    if (!d || !event.buttons) return;
+    if (!d || !event.isPrimary || !event.buttons) return;
     const dx = event.clientX - d.start.x;
     const dy = event.clientY - d.start.y;
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
+    if (!d.moved && d.node) setView(d.camera);
     d.moved = true;
     const node = d.node;
     if (node) {
       const point = { x: node.x + dx / d.camera.scale, y: node.y + dy / d.camera.scale };
-      setPositions((old) => new Map(old).set(node.id, point));
+      if (motion.current) motion.current.drag(node.id, point);
+      else setPositions((old) => new Map(old).set(node.id, point));
     } else setView({ ...d.camera, x: d.camera.x + dx, y: d.camera.y + dy });
   }
 
@@ -229,7 +199,12 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
         }}
         onPointerDown={startDrag}
         onPointerMove={move}
+        onLostPointerCapture={(event) => {
+          if (event.isPrimary && drag.current?.node && drag.current.moved)
+            motion.current?.release();
+        }}
         onPointerCancel={() => {
+          motion.current?.release();
           drag.current = null;
         }}
         onClick={(event) => {
@@ -261,12 +236,15 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
                   active.id === parent.id ||
                   (active.group === node.group && node.kind === "group"));
               return (
-                <path
+                <line
                   key={node.id}
                   style={tint(node)}
-                  d={branch(parent, node)}
+                  x1={parent.x}
+                  y1={parent.y}
+                  x2={node.x}
+                  y2={node.y}
                   className={node.kind}
-                  opacity={lit ? 1 : active ? 0.16 : 0.64}
+                  opacity={lit ? 1 : active ? 0.16 : 0.54}
                 />
               );
             })}
@@ -281,7 +259,6 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
           </svg>
           {nodes.map((node) => {
             const game = node.kind === "game";
-            const Icon = game ? Gamepad2 : symbol(node);
             const dim = term
               ? !matches.includes(node)
               : active &&
@@ -301,7 +278,10 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
                 title={node.name}
                 aria-pressed={node.id === selected?.id}
                 data-dim={dim || undefined}
-                style={{ ...tint(node), left: node.x, top: node.y }}
+                style={{
+                  ...tint(node),
+                  transform: `translate(${node.x}px, ${node.y}px) translate(-50%, -50%)`,
+                }}
                 onPointerEnter={() => setHover(node.id)}
                 onPointerLeave={() => setHover(undefined)}
                 onFocus={(event) => {
@@ -316,25 +296,7 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
                     setView({ x: -node.x, y: -node.y, scale: 1 });
                 }}
               >
-                <span className="map-orb">
-                  {game && project.icon.kind !== "automatic" ? (
-                    <ProjectMark project={project} size={32} />
-                  ) : (
-                    <Icon
-                      aria-hidden
-                      size={game ? 32 : node.kind === "group" ? 23 : 16}
-                      strokeWidth={2.2}
-                    />
-                  )}
-                </span>
-                <span className="map-label">
-                  {node.name}
-                  {game && (
-                    <small>
-                      {plural(map.features.length, "feature")} · {plural(layout.groups, "group")}
-                    </small>
-                  )}
-                </span>
+                <span className="map-label">{node.name}</span>
               </button>
             );
           })}
@@ -414,17 +376,22 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
           )}
         </aside>
       )}
-      {map.links.length > 0 && (
-        <button
-          type="button"
-          className="map-connections map-surface"
-          aria-pressed={connections}
-          onClick={() => setConnections(!connections)}
-          title="Show all feature connections"
-        >
-          <Network size={15} /> Connections <span />
-        </button>
-      )}
+      <div className="map-summary">
+        {map.links.length > 0 && (
+          <button
+            type="button"
+            className="map-connections map-surface"
+            aria-pressed={connections}
+            onClick={() => setConnections(!connections)}
+            title="Show all feature connections"
+          >
+            <Network size={15} /> Connections <span />
+          </button>
+        )}
+        <span>
+          {plural(map.features.length, "feature")} · {plural(layout.groups, "group")}
+        </span>
+      </div>
       <div className="map-zoom map-surface">
         <button
           className="map-icon"
@@ -438,7 +405,7 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
         <button className="map-icon" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.2)}>
           <Plus size={16} />
         </button>
-        <button className="map-icon" title="Fit map" aria-label="Fit map" onClick={reset}>
+        <button className="map-icon" title="Fit map" aria-label="Fit map" onClick={closeDetails}>
           <Maximize size={16} />
         </button>
       </div>

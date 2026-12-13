@@ -58,6 +58,10 @@ export function layoutFeatures(features: GameMap["features"], name: string) {
     }
     start += span;
   }
+  return { nodes, groups: groups.length, ...graphBounds(nodes) };
+}
+
+export function graphBounds(nodes: readonly Point[]) {
   const xs = nodes.map((n) => n.x);
   const ys = nodes.map((n) => n.y);
   const left = Math.min(...xs) - 93;
@@ -65,11 +69,9 @@ export function layoutFeatures(features: GameMap["features"], name: string) {
   const top = Math.min(...ys) - 42;
   const bottom = Math.max(...ys) + 68;
   return {
-    nodes,
     width: right - left,
     height: bottom - top,
     center: { x: (left + right) / 2, y: (top + bottom) / 2 },
-    groups: groups.length,
   };
 }
 
@@ -82,9 +84,4 @@ export function zoomAt(camera: Camera, point: Point, scale: number): Camera {
     x: point.x + (camera.x - point.x) * ratio,
     y: point.y + (camera.y - point.y) * ratio,
   };
-}
-
-export function branch(from: Point, to: Point) {
-  const dx = (to.x - from.x) * 0.46;
-  return `M${from.x} ${from.y} C${from.x + dx} ${from.y},${to.x - dx} ${to.y},${to.x} ${to.y}`;
 }
