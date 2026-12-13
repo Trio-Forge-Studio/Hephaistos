@@ -34,7 +34,6 @@ const supervised = {
 } as const;
 const policies = {
   ask: supervised,
-  review: supervised,
   acceptEdits: { permissionMode: "acceptEdits", ask: ["Bash", "mcp__hephaistos__*"] },
   auto: { permissionMode: "auto", ask: [] },
   full: { permissionMode: "bypassPermissions", ask: [] },
@@ -273,10 +272,7 @@ export const run = (input: AgentInput) =>
               append:
                 "Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the hephaistos MCP tools for builds and Studio operations. Only request staging publication when the user asks.",
             },
-            tools:
-              input.mode === "review"
-                ? ["Read", "Glob", "Grep", "ToolSearch"]
-                : ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
+            tools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
             strictMcpConfig: true,
             mcpServersDelivery: "initialize",
             mcpServers: {

@@ -141,7 +141,7 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
               suggestion: { signal: AbortSignal.timeout(30_000), publish: prediction.resolve },
             }),
             prompt: "Run the probe",
-            mode: sessionId ? "ask" : "review",
+            mode: "ask",
             effort: "high",
             model: "gpt-5.4",
             ask: approved,
@@ -170,12 +170,11 @@ it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
     );
     expect(approved).toHaveBeenCalledOnce();
     expect(probe).toHaveBeenCalledWith(
-      { threadId: thread.id, folder, projectId: thread.projectId, review: false },
+      { threadId: thread.id, folder, projectId: thread.projectId },
       {},
     );
     expect(requests).toBe(5);
     expect(bodies[0]).toContain("Use a shared score");
-    expect(bodies[0]).toContain("Review only.");
     expect(bodies[0]).not.toContain("Hidden until requested.");
     expect(bodies[3]).toContain("Check the HUD");
     expect(probe).toHaveBeenCalledOnce();

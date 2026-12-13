@@ -163,7 +163,7 @@ it("does not turn a missing, ambiguous or invalid Studio result into a clean aud
   expect(errors.every((error) => error.isError)).toBe(true);
 });
 
-it("uses the credential's Studio and refuses review credentials or code arguments through MCP", async () => {
+it("uses the credential's Studio and refuses code arguments through MCP", async () => {
   const seen: string[] = [];
   const path = ["Workspace", 'A "quoted" path ) do workspace:ClearAllChildren() end --\n雪'];
   const tool = auditTool(({ threadId }) => {
@@ -181,8 +181,8 @@ it("uses the credential's Studio and refuses review credentials or code argument
     Effect.scoped(
       Effect.flatMap(make("fixture", [tool]), (gateway) =>
         Effect.promise(async () => {
-          const post = async (review: boolean, args: object) => {
-            const { url, token } = gateway.issue({ ...workspace, review });
+          const post = async (args: object) => {
+            const { url, token } = gateway.issue(workspace);
             return (
               await fetch(url, {
                 method: "POST",
@@ -197,14 +197,13 @@ it("uses the credential's Studio and refuses review credentials or code argument
             ).json();
           };
           const args = { kind: "map", path };
-          expect(await post(true, args)).toMatchObject({ error: { code: -32602 } });
-          expect(await post(false, { ...args, threadId: "other" })).toMatchObject({
+          expect(await post({ ...args, threadId: "other" })).toMatchObject({
             error: { code: -32602 },
           });
-          expect(await post(false, { ...args, code: "return true" })).toMatchObject({
+          expect(await post({ ...args, code: "return true" })).toMatchObject({
             error: { code: -32602 },
           });
-          expect(await post(false, args)).toMatchObject({
+          expect(await post(args)).toMatchObject({
             result: { isError: false, structuredContent: { kind: "map", path, findings: [] } },
           });
           expect(seen).toEqual(["first"]);

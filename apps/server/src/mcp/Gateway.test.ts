@@ -96,7 +96,7 @@ it("negotiates streamable HTTP and lists the registered tools on one loopback en
   await expect(fetch(url)).rejects.toThrow();
 });
 
-it("delivers the playtest verdict with its image and denies review credentials", () =>
+it("delivers the playtest verdict with its image", () =>
   withGateway(
     [
       {
@@ -112,10 +112,7 @@ it("delivers the playtest verdict with its image and denies review credentials",
     ],
     async (gateway, folder) => {
       const normal = gateway.issue({ folder, threadId: "first" });
-      const review = gateway.issue({ folder, threadId: "review", review: true });
-      const message = call("playtest", { scenario: "boot" });
-      expect(await send(review, message)).toMatchObject({ error: { code: -32602 } });
-      expect(await send(normal, message)).toMatchObject({
+      expect(await send(normal, call("playtest", { scenario: "boot" }))).toMatchObject({
         result: {
           content: [
             { type: "text", text: JSON.stringify({ verdict: "PASS" }) },
@@ -262,7 +259,7 @@ it.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(
   240_000,
 );
 
-it("shares durable memory only within a project and prevents stale changes and review writes", async () => {
+it("shares durable memory only within a project and prevents stale changes", async () => {
   const home = mkdtempSync(join(tmpdir(), "hephaistos memory "));
   onTestFinished(() => rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
@@ -271,7 +268,6 @@ it("shares durable memory only within a project and prevents stale changes and r
   await withGateway(memory.tools, async (gateway, folder) => {
     const writer = gateway.issue({ projectId, threadId: "first", folder });
     const second = gateway.issue({ projectId, threadId: "second", folder });
-    const reviewer = gateway.issue({ projectId, threadId: "third", folder, review: true });
     const foreign = gateway.issue({
       projectId: ProjectId.make(randomUUID()),
       threadId: "other",
@@ -294,7 +290,7 @@ it("shares durable memory only within a project and prevents stale changes and r
     expect(await send(second, call("memory_search", { query: "THREE" }))).toMatchObject({
       result: { structuredContent: { matches: [{ id }] } },
     });
-    expect(await send(reviewer, call("memory_read", { id }))).toMatchObject({
+    expect(await send(second, call("memory_read", { id }))).toMatchObject({
       result: { structuredContent: { fact } },
     });
     expect(await send(foreign, call("memory_read", { id }))).toMatchObject({
@@ -308,12 +304,6 @@ it("shares durable memory only within a project and prevents stale changes and r
     });
     expect(await send(writer, call("memory_read", { id: "../evil" }))).toMatchObject({
       error: { code: -32602 },
-    });
-    expect(await send(reviewer, call("memory_write", note))).toMatchObject({
-      error: { code: -32602, message: "Unknown tool" },
-    });
-    expect(await send(reviewer, call("build"))).toMatchObject({
-      error: { code: -32602, message: "Unknown tool" },
     });
     const results = await Promise.all(
       [writer, second].map((grant, i) =>
