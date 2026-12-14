@@ -23,7 +23,6 @@ const actions = `
     if (!response.ok) throw new Error(result.error_description || result.message || "Request failed");
     return result;
   }
-
 `;
 
 export const devicePage = `${head}
@@ -37,6 +36,8 @@ export const devicePage = `${head}
     <label>Name for a new account<input name="name" autocomplete="name"></label>
     <button value="sign-in">Sign in</button>
     <button value="sign-up">Sign up</button>
+    <button value="reset" formnovalidate>Forgot password?</button>
+    <button value="resend" formnovalidate>Resend verification</button>
   </form>
   <p role="status"></p>
   <form id="decision" hidden>
@@ -49,18 +50,35 @@ export const devicePage = `${head}
   const account = document.querySelector("#account");
   const decision = document.querySelector("#decision");
   ${actions}
-  code.value = new URLSearchParams(location.search).get("user_code") || "";
+  const params = new URLSearchParams(location.search);
+  code.value = params.get("user_code") || "";
+  if (params.has("error")) statusLine.textContent = "Verification failed. Request a new link.";
 
   account.onsubmit = async event => {
     event.preventDefault();
     const action = event.submitter.value;
+    if (!account.elements.email.reportValidity()) return;
     const { name, email, password } = Object.fromEntries(new FormData(account));
     if (action === "sign-up" && !name.trim()) {
       statusLine.textContent = "Enter your name to sign up.";
       return;
     }
     try {
-      const { user } = await auth(action + "/email", action === "sign-up" ? { name, email, password } : { email, password });
+      const query = code.value.trim() ? "?user_code=" + encodeURIComponent(code.value.trim()) : "";
+      const callbackURL = "/device" + query;
+      if (action === "reset") {
+        await auth("request-password-reset", { email, redirectTo: "/reset-password" + query });
+        statusLine.textContent = "If you have an account, check your email for a reset link.";
+        return;
+      }
+      if (action === "sign-up" || action === "resend") {
+        if (action === "sign-up") await auth("sign-up/email", { name, email, password, callbackURL });
+        else await auth("send-verification-email", { email, callbackURL });
+        account.elements.password.value = "";
+        statusLine.textContent = "Check your email for a verification link, then sign in.";
+        return;
+      }
+      const { user } = await auth("sign-in/email", { email, password });
       account.reset();
       account.hidden = true;
       statusLine.textContent = "Signed in as " + user.email;

@@ -55,7 +55,11 @@ test("a desktop device can exchange an approved code for a bearer session", asyn
   expect(page.origin).toBe(origin);
   expect(page.pathname).toBe("/device");
   expect(page.searchParams.get("user_code")).toBe(user_code);
-  expect(await (await fetch(page)).text()).toContain("Approve");
+  const device = await fetch(page);
+  const html = await device.text();
+  expect(html).toContain("Approve");
+  expect(html).toContain("Forgot password?");
+  expect(html).toContain("Resend verification");
 
   const email = "desktop@example.com";
   const name = "Desktop";
@@ -140,6 +144,10 @@ test("a desktop device can exchange an approved code for a bearer session", asyn
   const destination = new URL(form.url);
   expect(destination.pathname).toBe("/reset-password");
   expect(destination.searchParams.get("user_code")).toBe(user_code);
+  expect(form.headers.get("content-security-policy")).toBe(
+    device.headers.get("content-security-policy"),
+  );
+  expect(form.headers.get("referrer-policy")).toBe("no-referrer");
   expect(await form.text()).toContain("New password");
   const newPassword = crypto.randomUUID();
   const change = await post("reset-password", {
@@ -157,4 +165,10 @@ test("a desktop device can exchange an approved code for a bearer session", asyn
     message: expect.stringContaining("delivery failed"),
   });
   expect((await post("request-password-reset", reset)).status).toBe(502);
+  fail = false;
+  expect((await post("send-verification-email", { email: "failed@example.com" })).status).toBe(200);
+  expect(messages.at(-1)?.body).toMatchObject({
+    to: "failed@example.com",
+    text: expect.stringContaining("callbackURL=%2Fdevice"),
+  });
 }, 60000);

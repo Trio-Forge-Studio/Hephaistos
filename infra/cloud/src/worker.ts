@@ -1,4 +1,3 @@
-import { delivery, sendEmail, type EmailEnv } from "./email.ts";
 import {
   Authentication,
   CloudApi,
@@ -15,6 +14,7 @@ import { Effect, Layer, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { devicePage, resetPage } from "./device.ts";
+import { delivery, sendEmail, type EmailEnv } from "./email.ts";
 import * as schema from "./schema.ts";
 
 interface Env extends EmailEnv {
@@ -31,13 +31,21 @@ function makeAuth(env: Env) {
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,
-      sendResetPassword: ({ user, url }) =>
-        sendEmail(env, user.email, "Reset your Hephaistos password", url),
+      sendResetPassword: ({ user, url }) => {
+        const link = new URL(url);
+        if (!link.searchParams.get("callbackURL"))
+          link.searchParams.set("callbackURL", "/reset-password");
+        return sendEmail(env, user.email, "Reset your Hephaistos password", link.href);
+      },
     },
     emailVerification: {
       sendOnSignUp: true,
-      sendVerificationEmail: ({ user, url }) =>
-        sendEmail(env, user.email, "Verify your Hephaistos email", url),
+      sendVerificationEmail: ({ user, url }) => {
+        const link = new URL(url);
+        if (link.searchParams.get("callbackURL") === "/")
+          link.searchParams.set("callbackURL", "/device");
+        return sendEmail(env, user.email, "Verify your Hephaistos email", link.href);
+      },
     },
     plugins: [
       deviceAuthorization({
