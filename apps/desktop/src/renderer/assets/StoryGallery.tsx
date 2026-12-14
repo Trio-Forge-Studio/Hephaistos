@@ -14,8 +14,14 @@ function Thumbnail({ threadId, story }: Story) {
     [threadId, story],
   );
   const preview = useAtomValue(source);
-  if (AsyncResult.isFailure(preview))
-    return <span className="text-xs text-muted">Preview unavailable</span>;
+  if (AsyncResult.isFailure(preview)) {
+    const reason = Cause.squash(preview.cause);
+    return (
+      <span className="text-xs text-muted" title={reason instanceof Error ? reason.message : ""}>
+        Preview unavailable
+      </span>
+    );
+  }
   if (!AsyncResult.isSuccess(preview))
     return <LoaderCircle size={16} className="animate-spin" aria-hidden />;
   return <img alt="" src={preview.value} decoding="async" />;

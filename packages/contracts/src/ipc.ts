@@ -6,6 +6,11 @@ export const Connection = Schema.Struct({
 });
 export type Connection = typeof Connection.Type;
 
+/** Parts of an open story bundle, read with `Authorization: Bearer <token>`. */
+export const STORY_PATH = "/stories";
+export const storyUrl = ({ port }: Connection, bundle: string, file: string) =>
+  `http://127.0.0.1:${port}${STORY_PATH}/${bundle}/${file}`;
+
 export const ServerInfo = Schema.Struct({
   nodeVersion: Schema.String,
   sqliteVersion: Schema.String,

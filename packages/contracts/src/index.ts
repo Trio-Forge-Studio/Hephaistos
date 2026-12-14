@@ -29,6 +29,7 @@ export {
   PublishCommand,
   PublishReply,
   ServerInfo,
+  STORY_PATH,
   PublishInput,
   PublishResult,
   PublishTarget,

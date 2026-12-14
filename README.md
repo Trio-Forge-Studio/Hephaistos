@@ -30,7 +30,7 @@ The Windows app includes [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-
 
 Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.story.ts` and `.story.tsx` modules under `src`. Use a UI Labs Vide table or a function that mounts the story on its target. The preview supports boolean, number and string controls.
 
-RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
+RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. With the [WSL2 engine](#run-agents-in-wsl2), the Linux build of RUR 0.20.0 prepares the bundle and reads Studio's fonts from the Windows drive mount. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
 
 <details>
 <summary>Maintainers only · Rebuild the bundled renderer</summary>
@@ -58,7 +58,7 @@ Windows is the default. To run agents, Git and game builds in a Linux filesystem
 3. Stop active agents, close managed Studio sessions and choose **Use Debian**. The first launch downloads verified Linux tools. **Settings > Providers** shows how to sign in with each Linux CLI.
 4. Create games under `~/Hephaistos`. Windows mounts such as `/mnt/d` can miss file changes. Each environment keeps separate projects, threads and sign-ins. Select **Use Windows** to reopen your Windows projects.
 
-Hephaistos remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/hephaistos`. For Play films, install FFmpeg and ffprobe 9.0.1 on the Linux PATH.
+Hephaistos remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/hephaistos`. For Play films, install FFmpeg and ffprobe 9.0.1 on the Linux PATH. For story thumbnails in **Assets → UI**, run `sudo apt install mesa-vulkan-drivers`. The first thumbnail compiles shaders for about half a minute. A story opens without the driver.
 
 ## Run from source
 

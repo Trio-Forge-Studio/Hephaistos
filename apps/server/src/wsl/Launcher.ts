@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { fork, spawn } from "node:child_process";
+import { homedir } from "node:os";
 import { join, dirname, posix } from "node:path";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
@@ -98,7 +99,17 @@ export async function launchLinux(distro: string, home: string, root: string) {
       {
         windowsHide: true,
         stdio: ["pipe", "pipe", "inherit"],
-        env: { ...process.env, WSL_UTF8: "1" },
+        env: {
+          ...process.env,
+          WSL_UTF8: "1",
+          // Stories draw with Studio's fonts. WSL translates this path to its Windows drive mount.
+          HEPHAISTOS_STUDIO_VERSIONS: join(
+            process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
+            "Roblox",
+            "Versions",
+          ),
+          WSLENV: [process.env.WSLENV, "HEPHAISTOS_STUDIO_VERSIONS/p"].filter(Boolean).join(":"),
+        },
       },
     );
     const write = (msg: unknown) => {

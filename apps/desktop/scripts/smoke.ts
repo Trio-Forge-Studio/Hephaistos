@@ -47,6 +47,7 @@ if (packaged) {
   const rur = NodePath.join(app, "apps/desktop/dist-electron/rur");
   for (const file of [
     "rur-native.exe",
+    "archive.sha256",
     "native/web/rur-web.js",
     "native/web/rur-web.gz.wasm",
     "native/web/host.js",
