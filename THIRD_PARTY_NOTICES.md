@@ -7,6 +7,8 @@ The following files in `apps/desktop/src/renderer/keybindings/` adapt code from 
 - `matching.ts`
 - `rules.ts`
 - `dispatcher.ts`
+- `rows.ts`
+- `whenTree.ts`
 
 ```text
 MIT License
