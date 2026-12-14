@@ -43,7 +43,7 @@ To run it:
 
 ### Before the first deploy
 
-These are known and not done.
+These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) is the design for staging, production and CI.
 
 - **Rate limits.** Better Auth limits requests only when `NODE_ENV` is `production`, and it counts in memory per isolate. Turn the limits on, store the counters in D1, and trust only the `CF-Connecting-IP` header.
 - **Alchemy state.** `alchemy.run.ts` keeps its state in a local folder. A deploy from a second machine would create a second Worker and an empty database. Switch to `Cloudflare.state()` first.
