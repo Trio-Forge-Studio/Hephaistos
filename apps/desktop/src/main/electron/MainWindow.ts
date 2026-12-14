@@ -10,8 +10,10 @@ import * as Electron from "electron";
 import type { UpdateState } from "../../shared/updates.ts";
 import { UPDATE_STATE } from "../../shared/channels.ts";
 import { AppPaths } from "../app/AppPaths.ts";
+import type { WindowSize } from "../app/Headless.ts";
 
-type WindowMode = "offscreen" | "visible";
+/** An offscreen window never shows on the desktop. It may take any size. */
+type WindowMode = "visible" | { readonly offscreen: WindowSize };
 
 export const captionOverlay = (symbolColor: string) => ({
   color: "#01000000",
@@ -55,10 +57,9 @@ export class MainWindow extends Context.Service<
           }
           const dark = Electron.nativeTheme.shouldUseDarkColors;
           const window = new Electron.BrowserWindow({
-            width: 1280,
-            height: 800,
-            minWidth: 960,
-            minHeight: 600,
+            ...(mode === "visible"
+              ? { width: 1280, height: 800, minWidth: 960, minHeight: 600 }
+              : mode.offscreen),
             show: false,
             backgroundColor: dark ? "#000000" : "#ffffff",
             ...(process.platform === "win32"
@@ -71,7 +72,7 @@ export class MainWindow extends Context.Service<
             title: "Hephaistos",
             autoHideMenuBar: true,
             webPreferences: {
-              offscreen: mode === "offscreen",
+              offscreen: mode !== "visible",
               preload: paths.preloadPath,
               contextIsolation: true,
               sandbox: true,
