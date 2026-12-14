@@ -2,8 +2,40 @@ import { Response } from "miniflare";
 import { setTimeout as delay } from "node:timers/promises";
 import { Schema } from "effect";
 import { CloudUser } from "@hephaistos/contracts/cloud";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { startLocal } from "./local.ts";
+
+test("test stages refuse real recipients before contacting Resend", async ({ onTestFinished }) => {
+  vi.stubEnv("EMAIL_AUDIENCE", "test");
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const recipients: string[] = [];
+  const worker = await startLocal(
+    crypto.randomUUID(),
+    crypto.randomUUID(),
+    "accounts@example.com",
+    async (request) => {
+      const { to } = Schema.decodeUnknownSync(Schema.Struct({ to: Schema.String }))(
+        await request.json(),
+      );
+      recipients.push(to);
+      return Response.json({ id: crypto.randomUUID() });
+    },
+  );
+  onTestFinished(() => worker.dispose());
+  const { origin } = await worker.ready;
+  const signup = (email: string) =>
+    fetch(origin + "/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ email, name: "Desktop", password: crypto.randomUUID() }),
+    });
+  expect((await signup("desktop@example.com")).status).toBe(502);
+  expect(recipients).toEqual([]);
+  expect((await signup("delivered+x@resend.dev")).status).toBe(200);
+  expect(recipients).toEqual(["delivered+x@resend.dev"]);
+}, 60000);
 
 test("a desktop device can exchange an approved code for a bearer session", async ({
   onTestFinished,

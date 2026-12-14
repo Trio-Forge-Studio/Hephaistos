@@ -20,6 +20,7 @@ export default Alchemy.Stack(
         BASE_URL: yield* Config.String("BASE_URL"),
         RESEND_API_KEY: yield* Config.Redacted("RESEND_API_KEY"),
         EMAIL_FROM: yield* Config.String("EMAIL_FROM"),
+        EMAIL_AUDIENCE: (yield* Alchemy.Stage) === "prod" ? "anyone" : "test",
       },
     });
     return { url: worker.url };
