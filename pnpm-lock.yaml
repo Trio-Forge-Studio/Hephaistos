@@ -186,6 +186,9 @@ catalogs:
     '@alchemy.run/cloudflare':
       specifier: 2.0.0-beta.88
       version: 2.0.0-beta.88
+    '@alchemy.run/sql':
+      specifier: 2.0.0-beta.88
+      version: 2.0.0-beta.88
     '@anthropic-ai/claude-agent-sdk':
       specifier: 0.3.341
       version: 0.3.341
@@ -543,6 +546,9 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261208.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/node@24.19.5)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)(typescript@7.0.2)
+      '@alchemy.run/sql':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261208.1

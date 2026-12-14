@@ -1,9 +1,22 @@
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { main, compatibility, migrations } from "./runtime.ts";
-import { drizzle } from "drizzle-orm/d1";
-import { migrate } from "drizzle-orm/d1/migrator";
-import * as Bundle from "alchemy/Bundle";
+import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
+import {
+  getCompatibility,
+  getToolingCompatibility,
+} from "@alchemy.run/cloudflare/Workers/Compatibility";
+import {
+  WorkerBundle,
+  workerBundleOptions,
+} from "@alchemy.run/cloudflare/Workers/Sources/Rolldown";
+import {
+  MigrationError,
+  normalizeMigrationsInput,
+  runMigrations,
+} from "@alchemy.run/sql/Migrations";
+import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
+import { PlatformServices } from "alchemy/Util/PlatformServices";
 import { Effect, Schema } from "effect";
 import { Miniflare, type Request, Response } from "miniflare";
 
@@ -13,20 +26,32 @@ export async function startLocal(
   from: string,
   intercept?: (request: Request) => Promise<Response>,
 ) {
-  const {
-    files: [entry],
-  } = await Effect.runPromise(
-    Bundle.build(
-      {
-        input: main,
-        platform: "neutral",
-        external: [/^node:/, /^cloudflare:/],
-      },
-      { codeSplitting: false },
-    ),
+  const props = { main, compatibility, isExternal: true };
+  const runtime = getCompatibility(props);
+  const { files } = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bundler = yield* WorkerBundle;
+      return yield* bundler.build(
+        workerBundleOptions({
+          id: "Cloud",
+          props,
+          compatibility: getToolingCompatibility(runtime, main),
+          stack: { name: "Hephaistos", stage: "dev_local" },
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(PlatformServices)),
   );
-  const contents =
-    typeof entry.content === "string" ? entry.content : new TextDecoder().decode(entry.content);
+  const modules = Object.fromEntries(
+    files
+      .filter((file) => !file.path.endsWith(".map"))
+      .map(({ path, content }) => [
+        path,
+        {
+          type: "esm" as const,
+          contents: typeof content === "string" ? content : new TextDecoder().decode(content),
+        },
+      ]),
+  );
   const host = "127.0.0.1";
   const socket = createServer().listen(0, host);
   await once(socket, "listening");
@@ -42,10 +67,11 @@ export async function startLocal(
         dev: intercept ? { outboundService: { type: "fetcher", handler: intercept } } : {},
         config: {
           name: "cloud",
-          compatibilityDate: compatibility.date,
+          compatibilityDate: runtime.date,
+          compatibilityFlags: runtime.flags,
           manifest: {
-            mainModule: "worker.js",
-            modules: { "worker.js": { type: "esm", contents } },
+            mainModule: files[0].path,
+            modules,
           },
           env: {
             BETTER_AUTH_SECRET: { type: "text", value: secret },
@@ -59,7 +85,24 @@ export async function startLocal(
     ],
   });
   try {
-    await migrate(drizzle(await worker.getD1Database("DB")), { migrationsFolder: migrations });
+    const db = await worker.getD1Database("DB");
+    const executor = makeD1MigrationExecutor((sql) =>
+      Effect.tryPromise({
+        try: async () => ({
+          result: await db.batch(
+            splitSqliteStatements(sql).map((statement) => db.prepare(statement)),
+          ),
+        }),
+        catch: (cause) => new MigrationError({ message: "Local D1 query failed", cause }),
+      }),
+    );
+    await Effect.runPromise(
+      runMigrations({
+        input: normalizeMigrationsInput(migrations),
+        stamped: {},
+        withExecutor: (apply) => apply(executor),
+      }).pipe(Effect.provide(PlatformServices)),
+    );
     return worker;
   } catch (error) {
     await worker.dispose();
