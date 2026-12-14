@@ -327,6 +327,35 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   if (!find(modal+' [aria-label="Chat width"]') || !find(modal+' [aria-label="Interface font"]') ||
       buttonWithText("Interface") || buttonWithText("Typography") || find('[aria-label="Show thread history artwork"]'))
     throw new Error("Appearance should contain interface and typography controls but no project artwork settings");
+  buttonWithText("Keyboard").click();
+  const paletteRow = () => find('[aria-label="Shortcut actions for Command Palette: Toggle"]')?.closest("li");
+  const checkShortcut = (key, custom) => waitFor(() => {
+    const row = paletteRow();
+    return row?.textContent.includes("Command Palette: Toggle") &&
+      [...row.querySelectorAll("kbd")].map(cap => cap.textContent).join(" ") === key &&
+      row.textContent.includes("Custom") === custom &&
+      find('header button[aria-label="Command palette"] kbd')?.textContent === key;
+  });
+  const defaultKey = navigator.platform.startsWith("Mac") ? "⌘ K" : "Ctrl K";
+  await checkShortcut(defaultKey, false);
+  const record = async (key, ctrlKey) => {
+    const button = paletteRow().querySelector("kbd").closest("button");
+    button.click();
+    await waitFor(() => button.hasAttribute("data-keybinding-capture") && document.activeElement === button);
+    button.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true, cancelable: true }));
+    await waitFor(() => !button.hasAttribute("data-keybinding-capture"));
+  };
+  await record("Escape", false);
+  await checkShortcut(defaultKey, false);
+  await record("j", true);
+  await checkShortcut("Ctrl J", true);
+  paletteRow().querySelector('[aria-label^="Shortcut actions"]').click();
+  const resetShortcut = () => [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Reset to default");
+  await waitFor(resetShortcut);
+  resetShortcut().click();
+  await checkShortcut(defaultKey, false);
+  buttonWithText("Appearance").click();
+  await waitFor(()=>buttonWithText("Create theme"));
   if (${reopen}) {
     if (!find('[aria-label="Edit Smoke theme"]')) throw new Error("Missing custom theme after restart");
     buttonWithText("Projects").click();
