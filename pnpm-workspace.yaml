@@ -1,9 +1,15 @@
 packages:
   - apps/*
+  - infra/*
   - packages/*
 
 # Every version is exact. An upgrade is a deliberate change with its checks re-run.
 catalog:
+  "@alchemy.run/cloudflare": 2.0.0-beta.88
+  "@cloudflare/workers-types": 5.20261208.1
+  alchemy: 2.0.0-beta.88
+  better-auth: 1.7.30
+  miniflare: 5.20261208.1
   "@anthropic-ai/claude-agent-sdk": 0.3.341
   "@base-ui/react": 1.9.0
   "@codemirror/autocomplete": 6.20.4
@@ -71,4 +77,6 @@ permissions:
   drizzle-kit:
     skills: false
   electron-winstaller:
+    build: false
+  workerd:
     build: false

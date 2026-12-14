@@ -1,0 +1,25 @@
+{
+  "name": "@hephaistos/cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env local.ts",
+    "test": "vp test run"
+  },
+  "dependencies": {
+    "@hephaistos/contracts": "workspace:*",
+    "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+    "@types/node": "catalog:",
+    "alchemy": "catalog:",
+    "drizzle-kit": "catalog:",
+    "miniflare": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}
