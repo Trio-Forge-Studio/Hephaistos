@@ -1,3 +1,4 @@
+import { delivery, sendEmail, type EmailEnv } from "./email.ts";
 import {
   Authentication,
   CloudApi,
@@ -13,20 +14,31 @@ import { drizzle } from "drizzle-orm/d1";
 import { Effect, Layer, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { devicePage } from "./device.ts";
+import { devicePage, resetPage } from "./device.ts";
 import * as schema from "./schema.ts";
 
-interface Env {
+interface Env extends EmailEnv {
+  BASE_URL: string;
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
 }
 
-function makeAuth(env: Env, baseURL: string) {
+function makeAuth(env: Env) {
   return betterAuth({
-    baseURL,
+    baseURL: new URL(env.BASE_URL).origin,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      sendResetPassword: ({ user, url }) =>
+        sendEmail(env, user.email, "Reset your Hephaistos password", url),
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendVerificationEmail: ({ user, url }) =>
+        sendEmail(env, user.email, "Verify your Hephaistos email", url),
+    },
     plugins: [
       deviceAuthorization({
         verificationUri: "/device",
@@ -75,26 +87,32 @@ function api(auth: ReturnType<typeof makeAuth>) {
   );
 }
 
+let auth: ReturnType<typeof makeAuth>;
+let router: ReturnType<typeof api>;
+
 export default {
   async fetch(request: Request, env: Env) {
-    const { pathname, origin } = new URL(request.url);
-    if (pathname === "/device" && request.method === "GET") {
-      return new Response(devicePage, {
+    const { pathname } = new URL(request.url);
+    if ((pathname === "/device" || pathname === "/reset-password") && request.method === "GET") {
+      return new Response(pathname === "/device" ? devicePage : resetPage, {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Content-Security-Policy":
             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'",
+          "Cache-Control": "no-store",
           "Referrer-Policy": "no-referrer",
         },
       });
     }
-    const auth = makeAuth(env, origin);
-    if (pathname.startsWith("/api/auth/")) return auth.handler(request);
-    const router = api(auth);
-    try {
-      return await router.handler(request);
-    } finally {
-      await router.dispose();
+    auth ??= makeAuth(env);
+    if (pathname.startsWith("/api/auth/")) {
+      const result = { failed: false };
+      const response = await delivery.run(result, () => auth.handler(request));
+      return result.failed
+        ? Response.json({ message: "Email delivery failed. Please try again." }, { status: 502 })
+        : response;
     }
+    router ??= api(auth);
+    return router.handler(request);
   },
 };

@@ -1,3 +1,4 @@
+import { Response } from "miniflare";
 import { setTimeout as delay } from "node:timers/promises";
 import { Schema } from "effect";
 import { CloudUser } from "@hephaistos/contracts/cloud";
@@ -7,7 +8,20 @@ import { startLocal } from "./local.ts";
 test("a desktop device can exchange an approved code for a bearer session", async ({
   onTestFinished,
 }) => {
-  const worker = await startLocal(crypto.randomUUID());
+  const key = crypto.randomUUID();
+  const from = "accounts@example.com";
+  const messages: { url: string; method: string; authorization: string | null; body: unknown }[] =
+    [];
+  let fail = false;
+  const worker = await startLocal(crypto.randomUUID(), key, from, async (request) => {
+    messages.push({
+      url: request.url,
+      method: request.method,
+      authorization: request.headers.get("authorization"),
+      body: await request.json(),
+    });
+    return new Response("{}", { status: fail ? 503 : 200 });
+  });
   onTestFinished(() => worker.dispose());
   const { origin } = await worker.ready;
   const get = (path: string, headers = {}) => fetch(origin + path, { headers });
@@ -19,29 +33,6 @@ test("a desktop device can exchange an approved code for a bearer session", asyn
     });
 
   expect(await (await get("/v1/health")).json()).toEqual({ status: "ok" });
-  const email = "desktop@example.com";
-  const name = "Desktop";
-  const password = crypto.randomUUID();
-  const signup = await post("sign-up/email", { email, name, password });
-  expect(signup.status).toBe(200);
-  const { user } = Schema.decodeUnknownSync(Schema.Struct({ user: CloudUser }))(
-    await signup.json(),
-  );
-  const signin = await post("sign-in/email", { email, password });
-  expect(signin.status).toBe(200);
-  const cookie = signin.headers
-    .getSetCookie()
-    .map((value) => value.split(";")[0])
-    .join("; ");
-  expect(cookie).not.toBe("");
-
-  await Promise.all(
-    [{}, { cookie }, { cookie, authorization: "Bearer invalid" }].map(async (headers) => {
-      const response = await get("/v1/me", headers);
-      expect(response.status).toBe(401);
-      expect(await response.json()).toEqual({ _tag: "Unauthorized" });
-    }),
-  );
   const rejected = await post("device/code", { client_id: "unknown" });
   expect(rejected.status).toBe(400);
   expect(await rejected.json()).toMatchObject({ error: "invalid_client" });
@@ -66,6 +57,54 @@ test("a desktop device can exchange an approved code for a bearer session", asyn
   expect(page.searchParams.get("user_code")).toBe(user_code);
   expect(await (await fetch(page)).text()).toContain("Approve");
 
+  const email = "desktop@example.com";
+  const name = "Desktop";
+  const password = crypto.randomUUID();
+  const link = (index: number) => {
+    expect(messages).toHaveLength(index + 1);
+    expect(messages[index]).toMatchObject({
+      url: "https://api.resend.com/emails",
+      method: "POST",
+      authorization: `Bearer ${key}`,
+      body: { from, to: email },
+    });
+    const { text } = Schema.decodeUnknownSync(Schema.Struct({ text: Schema.String }))(
+      messages[index]?.body,
+    );
+    const url = new URL(text.match(/https?:\/\/\S+/)?.[0] ?? "");
+    expect(url.origin).toBe(origin);
+    return url;
+  };
+  const callbackURL = page.pathname + page.search;
+  const signup = await post("sign-up/email", { email, name, password, callbackURL });
+  expect(signup.status).toBe(200);
+  const { user } = Schema.decodeUnknownSync(Schema.Struct({ user: CloudUser }))(
+    await signup.json(),
+  );
+  expect(signup.headers.has("set-cookie")).toBe(false);
+  const verification = link(0);
+  const unverified = await post("sign-in/email", { email, password });
+  expect(unverified.status).toBe(403);
+  expect(await unverified.json()).toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
+  expect((await post("device/approve", { userCode: user_code })).status).toBe(401);
+  const verified = await fetch(verification);
+  expect(verified.url).toBe(page.href);
+  expect(verified.status).toBe(200);
+  const signin = await post("sign-in/email", { email, password });
+  expect(signin.status).toBe(200);
+  const cookie = signin.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  expect(cookie).not.toBe("");
+
+  await Promise.all(
+    [{}, { cookie }, { cookie, authorization: "Bearer invalid" }].map(async (headers) => {
+      const response = await get("/v1/me", headers);
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ _tag: "Unauthorized" });
+    }),
+  );
   const poll = (code: string) =>
     post("device/token", {
       client_id,
@@ -94,4 +133,28 @@ test("a desktop device can exchange an approved code for a bearer session", asyn
   const me = await get("/v1/me", { authorization: `Bearer ${access_token}` });
   expect(me.status).toBe(200);
   expect(await me.json()).toEqual({ id: user.id, email, name });
+
+  const reset = { email, redirectTo: "/reset-password" + page.search };
+  expect((await post("request-password-reset", reset)).status).toBe(200);
+  const form = await fetch(link(1));
+  const destination = new URL(form.url);
+  expect(destination.pathname).toBe("/reset-password");
+  expect(destination.searchParams.get("user_code")).toBe(user_code);
+  expect(await form.text()).toContain("New password");
+  const newPassword = crypto.randomUUID();
+  const change = await post("reset-password", {
+    token: destination.searchParams.get("token"),
+    newPassword,
+  });
+  expect(change.status).toBe(200);
+  expect((await post("sign-in/email", { email, password })).status).toBe(401);
+  expect((await post("sign-in/email", { email, password: newPassword })).status).toBe(200);
+
+  fail = true;
+  const failed = await post("sign-up/email", { name, email: "failed@example.com", password });
+  expect(failed.status).toBe(502);
+  expect(await failed.json()).toMatchObject({
+    message: expect.stringContaining("delivery failed"),
+  });
+  expect((await post("request-password-reset", reset)).status).toBe(502);
 }, 60000);

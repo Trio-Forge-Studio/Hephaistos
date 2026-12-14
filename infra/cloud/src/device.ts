@@ -1,8 +1,8 @@
-export const devicePage = `<!doctype html>
+const head = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connect Hephaistos</title>
+<title>Hephaistos</title>
 <style>
   body { color-scheme: light dark; background: Canvas; color: CanvasText; font: 1rem/1.5 system-ui; margin: 8vh auto; max-width: 24rem; padding: 1rem }
   label, input { display: block; width: 100%; box-sizing: border-box }
@@ -10,7 +10,23 @@ export const devicePage = `<!doctype html>
   button { cursor: pointer; padding-inline: 1rem }
   button:first-of-type { background: #394ac1; color: white; border-color: transparent }
   #code { font: bold 1.4rem monospace; letter-spacing: .12em }
-</style>
+</style>`;
+
+const actions = `
+  const statusLine = document.querySelector("[role=status]");
+
+  async function auth(path, data) {
+    const response = await fetch("/api/auth/" + path, data && {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error_description || result.message || "Request failed");
+    return result;
+  }
+
+`;
+
+export const devicePage = `${head}
 <main>
   <h1>Connect Hephaistos</h1>
   <p>Only approve a code that matches the one on your own device.</p>
@@ -32,17 +48,8 @@ export const devicePage = `<!doctype html>
   const code = document.querySelector("#code");
   const account = document.querySelector("#account");
   const decision = document.querySelector("#decision");
-  const statusLine = document.querySelector("[role=status]");
+  ${actions}
   code.value = new URLSearchParams(location.search).get("user_code") || "";
-
-  async function auth(path, data) {
-    const response = await fetch("/api/auth/" + path, data && {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error_description || result.message || "Request failed");
-    return result;
-  }
 
   account.onsubmit = async event => {
     event.preventDefault();
@@ -71,6 +78,39 @@ export const devicePage = `<!doctype html>
       decision.hidden = true;
       code.disabled = true;
       statusLine.textContent = action === "approve" ? "Approved. Return to Hephaistos." : "Access denied.";
+    } catch (error) { statusLine.textContent = error.message; }
+  };
+</script>
+</html>`;
+
+export const resetPage = `${head}
+<main>
+  <h1>Reset password</h1>
+  <form method="post">
+    <label>New password<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <button>Set password</button>
+  </form>
+  <p role="status"></p>
+  <a href="/device">Return to sign in</a>
+</main>
+<script>
+  ${actions}
+  const params = new URLSearchParams(location.search);
+  const token = params.get("token");
+  const code = params.get("user_code");
+  const form = document.querySelector("form");
+  if (code) document.querySelector("a").href = "/device?user_code=" + encodeURIComponent(code);
+  if (!token) {
+    form.hidden = true;
+    statusLine.textContent = "This link is invalid or expired. Request a new reset link.";
+  }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    try {
+      await auth("reset-password", { token, newPassword: form.elements.password.value });
+      form.reset();
+      form.hidden = true;
+      statusLine.textContent = "Password changed. Sign in with your new password.";
     } catch (error) { statusLine.textContent = error.message; }
   };
 </script>

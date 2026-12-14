@@ -14,7 +14,13 @@ export default Alchemy.Stack(
     const worker = yield* Cloudflare.Worker("Cloud", {
       main,
       compatibility,
-      env: { DB, BETTER_AUTH_SECRET: yield* Config.Redacted("BETTER_AUTH_SECRET") },
+      env: {
+        DB,
+        BETTER_AUTH_SECRET: yield* Config.Redacted("BETTER_AUTH_SECRET"),
+        BASE_URL: yield* Config.String("BASE_URL"),
+        RESEND_API_KEY: yield* Config.Redacted("RESEND_API_KEY"),
+        EMAIL_FROM: yield* Config.String("EMAIL_FROM"),
+      },
     });
     return { url: worker.url };
   }),
