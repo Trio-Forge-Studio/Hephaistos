@@ -17,6 +17,10 @@ apps/
   server/           Local Effect RPC server and product services
     src/persistence/ SQLite and Drizzle schema
     drizzle/        SQL migrations written by Drizzle Kit
+infra/
+  cloud/            Cloudflare Worker for accounts and sign-in. Runs locally, never deployed
+    src/            Worker, Better Auth setup, Drizzle schema and the sign-in pages
+    drizzle/        SQL migrations written by Drizzle Kit
 packages/
   contracts/        Effect schemas, RPC definitions and client transport
   game-template/    Locked Roblox game starter and clean-copy verification
@@ -24,7 +28,7 @@ docs/
   spec.md           The product spec, the stack and the roadmap
   lessons.md        What the first Hephaistos proved
   vibestarter.md    What Vibestarter 4.6.0 does, the bar Hephaistos must clear
-  cloud.md          Pricing decisions, the cloud backend sketch and addon ideas. Nothing built
+  cloud.md          Pricing decisions, what the cloud Worker does, the backend sketch and addon ideas
 ```
 
 The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read it with `git show 1cb4bae:<path>`, and do not restore it into the tree as it is.

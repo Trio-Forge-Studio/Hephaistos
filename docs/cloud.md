@@ -1,6 +1,6 @@
 # Cloud backend and paid features
 
-Nothing in this document is built. It records the decisions of 13 and 14 December 2026, a sketch of the backend, and feature ideas to return to. Each section says which of the three it is.
+This document records the decisions of 13 and 14 December 2026, what is built, a sketch of the rest of the backend, and feature ideas to return to. Each section says which of the four it is. Only [Built](#built) exists in code, and nothing is deployed.
 
 The local hub stays the product. The cloud holds the account, what the account bought, and the features that need a server.
 
@@ -13,6 +13,45 @@ The local hub stays the product. The cloud holds the account, what the account b
 - **Platform.** One Cloudflare Worker, deployed with [Alchemy](https://alchemy.run). TypeScript, D1, Drizzle ORM, Better Auth and Stripe.
 - **Tax.** Stripe Managed Payments is the merchant of record. Stripe collects and remits sales tax and VAT for a 3.5% fee on top of the processing fee.
 - **Sign-in.** The desktop and a headless host both use the OAuth device authorization flow. `apps/server` asks for a code, opens the browser and polls for a session token. The preload stays as it is.
+- **Sign-in method.** Email and password. [Resend](https://resend.com) sends the verification and password reset emails. No Google.
+
+## Built
+
+The Worker is the `infra/cloud` package. It runs locally and has never been deployed.
+
+| Route                 | What it does                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `/api/auth/*`         | Better Auth. Email and password, the device authorization flow, and bearer sessions |
+| `GET /v1/health`      | Returns `{ "status": "ok" }`                                                        |
+| `GET /v1/me`          | Returns the signed-in user. Needs `Authorization: Bearer <token>`                   |
+| `GET /device`         | The page where a person signs in and approves or denies a device code               |
+| `GET /reset-password` | The page a password reset link opens                                                |
+
+`packages/contracts/src/cloud.ts` declares the `/v1` routes as an Effect `HttpApi`. The hub will import the same contract.
+
+- **Schema.** Drizzle owns every table, including the Better Auth tables, in `infra/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `infra/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `infra/cloud` after a schema change.
+- **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `hephaistos-desktop`. The Worker rejects any other.
+- **Email.** `infra/cloud/src/email.ts` calls the Resend HTTP API with `fetch`. A failed send fails the request with a 502.
+- **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM`. `infra/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host.
+
+To run it:
+
+| Command                         | What it does                                                                                                                                                                                                           |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vp run @hephaistos/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. Without `RESEND_API_KEY` it sends no email and prints each email to the console                                                 |
+| `vp run @hephaistos/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, and password reset. It needs no Cloudflare account and no Resend account |
+
+### Before the first deploy
+
+These are known and not done.
+
+- **Rate limits.** Better Auth limits requests only when `NODE_ENV` is `production`, and it counts in memory per isolate. Turn the limits on, store the counters in D1, and trust only the `CF-Connecting-IP` header.
+- **Alchemy state.** `alchemy.run.ts` keeps its state in a local folder. A deploy from a second machine would create a second Worker and an empty database. Switch to `Cloudflare.state()` first.
+- **The deploy bundle is untested.** The local launcher bundles the Worker itself. A deploy bundles it with Cloudflare's Node compatibility layer. Run the test through `alchemy dev`, which uses the deploy pipeline with local providers.
+- **Device code life.** Better Auth's default is 30 minutes. Use 10.
+- **Concurrent approve and deny.** Better Auth 1.7.30 lets both succeed, and the last write wins. The page disables its buttons during a request. The fix belongs upstream.
+- **Sign-up abuse.** Add Turnstile to sign-up and to the two routes that send email.
+- **Resend.** Verify a sending domain and set `EMAIL_FROM` to an address on it.
 
 ## The Worker (sketch)
 
@@ -24,13 +63,12 @@ t3code's relay is the reference. Its sources are at `infra/relay` in [pingdotgg/
 
 t3code uses Clerk and PlanetScale Postgres. Hephaistos uses Better Auth and D1, so the Worker needs no region pin and no connection pool.
 
-Alchemy ships the parts:
+Alchemy declares the Worker and the D1 database, and applies the Drizzle migrations at deploy. Two of its packages are left out on purpose.
 
-| Package                    | Use                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| `@alchemy.run/better-auth` | Better Auth on a D1 binding. It applies the Better Auth schema during `alchemy deploy`.    |
-| `@alchemy.run/stripe`      | Products and prices declared in code. `Stripe.consumeEvents` creates the webhook endpoint. |
-| `@alchemy.run/drizzle`     | Generates migrations from the schema. `Cloudflare.D1.Database` applies them.               |
+- `@alchemy.run/better-auth` creates the Better Auth tables itself. That would give the database a second schema owner next to Drizzle.
+- `@alchemy.run/drizzle` requires Drizzle ORM 1.0.0-rc.5 exactly. The repository pins rc.6.
+
+`@alchemy.run/stripe` declares products and prices in code, and `Stripe.consumeEvents` creates the webhook endpoint. It is the plan for payment and is not installed yet.
 
 ### Data
 
@@ -146,8 +184,8 @@ The **Sold per** column is a suggestion. An addon that attaches to a `game` is s
 
 These come from memory or from vendor documentation. None was run.
 
-- Alchemy 2.0.0-beta.85 with Effect 4.2.1 and Drizzle ORM 1.0.0-rc.6. t3code runs it on Effect 4.2.0 with two patches.
-- Better Auth's device flow returns a session token that works as a bearer from `apps/server`.
+- A real deploy. Alchemy 2.0.0-beta.88 works with Effect 4.2.1 and Drizzle ORM 1.0.0-rc.6 in the local test. `@alchemy.run/drizzle` requires Drizzle rc.5 exactly, so the Worker does not use it. Alchemy reads the migration folder itself.
+- The device flow from `apps/server`. The token works as a bearer in the Worker's own test.
 - Workers KV cannot back Better Auth's secondary storage. Sessions and rate limits stay in D1 at first.
 - Discord requires verification before a bot joins 100 servers.
 - `HttpService` allows 500 requests per minute per game server.
