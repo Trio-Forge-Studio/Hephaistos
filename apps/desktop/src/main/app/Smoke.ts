@@ -21,6 +21,9 @@ const PageReport = Schema.Struct({
   title: Schema.String,
   appInfo: AppInfo,
   projectCount: Schema.Finite,
+  thumbnail: Schema.NullOr(
+    Schema.Literals(["image", "Preview unavailable (missing Vulkan driver)"]),
+  ),
   text: Schema.String,
 });
 
@@ -1269,6 +1272,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     }
   }
   const storyMode = ${JSON.stringify(stories)};
+  let thumbnail = null;
   if (storyMode) {
     openSettings();
     await waitFor(() => buttonWithText("Create theme"));
@@ -1284,15 +1288,22 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     action("UI").click();
     const card=()=>find('button[aria-label="Open story tests/hud.story.luau"]');
     await waitFor(card);
-    await waitFor(()=>card().querySelector("img") || card().innerText.includes("unavailable"),60000);
-    if (!card().querySelector("img")) throw new Error("Missing HUD thumbnail");
-    await card().querySelector("img").decode();
+    const linux = Boolean((await window.hephaistos.bootstrap()).distro);
+    await waitFor(()=>card()?.querySelector("img, .m5-catalog-cover [title]"),linux ? 180000 : 60000);
+    const image = card().querySelector("img");
+    const error = card().querySelector(".m5-catalog-cover [title]");
+    if (image) {
+      await image.decode();
+      thumbnail = "image";
+    } else if (linux && error?.innerText === "Preview unavailable" && error.title.includes("need a Vulkan driver")) {
+      thumbnail = "Preview unavailable (missing Vulkan driver)";
+    } else throw new Error("Missing HUD thumbnail: " + error?.title);
     window.openSmokeStory = async () => {
       card().click();
       const preview = () => find('canvas[aria-label="Story preview"][data-ready="true"]');
       const error = () => find('.story-viewer [role="alert"]');
       const ready = async () => {
-        await waitFor(() => preview() || error(), 120000);
+        await waitFor(() => preview() || error(), linux ? 180000 : 120000);
         if (error()) throw new Error(error().innerText);
         await afterPaint();
       };
@@ -1364,7 +1375,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     };
   }
   await afterPaint();
-  return { readyAt, settingsMs, projectsMs, title: document.title, appInfo, projectCount, text: document.body.innerText };
+  return { readyAt, settingsMs, projectsMs, title: document.title, appInfo, projectCount, thumbnail, text: document.body.innerText };
 })()`;
 
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */
@@ -1379,11 +1390,12 @@ export const run = Effect.fn("Smoke.run")(function* (
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
   const mode = process.env["HEPHAISTOS_SMOKE_CREATE"];
+  const parent = process.env["HEPHAISTOS_SMOKE_PARENT"] || directory;
   const stories = mode === "reopen" ? (process.env["HEPHAISTOS_SMOKE_STORIES"] ?? "") : "";
   const page = yield* Effect.tryPromise({
     try: () =>
       window.webContents.executeJavaScript(
-        readPage(mode === "1" ? directory : undefined, mode === "reopen", stories),
+        readPage(mode === "1" ? parent : undefined, mode === "reopen", stories),
         true,
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),

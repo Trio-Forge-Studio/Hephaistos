@@ -29,6 +29,7 @@ export function linuxLauncher(profile: string) {
       ].join(":"),
       HEPHAISTOS_HOME: profile,
       HEPHAISTOS_WSL: "1",
+      ...(process.env.HEPHAISTOS_SMOKE_DIR && { XDG_CACHE_HOME: join(profile, ".cache") }),
     },
   });
   const reader = createInterface({ input: process.stdin });
@@ -108,7 +109,14 @@ export async function launchLinux(distro: string, home: string, root: string) {
             "Roblox",
             "Versions",
           ),
-          WSLENV: [process.env.WSLENV, "HEPHAISTOS_STUDIO_VERSIONS/p"].filter(Boolean).join(":"),
+          WSLENV: [
+            process.env.WSLENV,
+            "HEPHAISTOS_STUDIO_VERSIONS/p",
+            "HEPHAISTOS_SMOKE_CREATE",
+            "HEPHAISTOS_SMOKE_DIR",
+          ]
+            .filter(Boolean)
+            .join(":"),
         },
       },
     );
