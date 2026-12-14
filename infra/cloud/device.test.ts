@@ -1,0 +1,97 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { Schema } from "effect";
+import { CloudUser } from "@hephaistos/contracts/cloud";
+import { expect, test } from "vitest";
+import { startLocal } from "./local.ts";
+
+test("a desktop device can exchange an approved code for a bearer session", async ({
+  onTestFinished,
+}) => {
+  const worker = await startLocal(crypto.randomUUID());
+  onTestFinished(() => worker.dispose());
+  const { origin } = await worker.ready;
+  const get = (path: string, headers = {}) => fetch(origin + path, { headers });
+  const post = (path: string, body: object, cookie = "") =>
+    fetch(origin + "/api/auth/" + path, {
+      method: "POST",
+      headers: { origin, cookie, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  expect(await (await get("/v1/health")).json()).toEqual({ status: "ok" });
+  const email = "desktop@example.com";
+  const name = "Desktop";
+  const password = crypto.randomUUID();
+  const signup = await post("sign-up/email", { email, name, password });
+  expect(signup.status).toBe(200);
+  const { user } = Schema.decodeUnknownSync(Schema.Struct({ user: CloudUser }))(
+    await signup.json(),
+  );
+  const signin = await post("sign-in/email", { email, password });
+  expect(signin.status).toBe(200);
+  const cookie = signin.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  expect(cookie).not.toBe("");
+
+  await Promise.all(
+    [{}, { cookie }, { cookie, authorization: "Bearer invalid" }].map(async (headers) => {
+      const response = await get("/v1/me", headers);
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ _tag: "Unauthorized" });
+    }),
+  );
+  const rejected = await post("device/code", { client_id: "unknown" });
+  expect(rejected.status).toBe(400);
+  expect(await rejected.json()).toMatchObject({ error: "invalid_client" });
+
+  const client_id = "hephaistos-desktop";
+  const issue = async () => {
+    const issued = await post("device/code", { client_id });
+    expect(issued.status).toBe(200);
+    return Schema.decodeUnknownSync(
+      Schema.Struct({
+        user_code: Schema.String,
+        device_code: Schema.String,
+        verification_uri_complete: Schema.String,
+        interval: Schema.Finite,
+      }),
+    )(await issued.json());
+  };
+  const { user_code, device_code, verification_uri_complete, interval } = await issue();
+  const page = new URL(verification_uri_complete);
+  expect(page.origin).toBe(origin);
+  expect(page.pathname).toBe("/device");
+  expect(page.searchParams.get("user_code")).toBe(user_code);
+  expect(await (await fetch(page)).text()).toContain("Approve");
+
+  const poll = (code: string) =>
+    post("device/token", {
+      client_id,
+      device_code: code,
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    });
+  expect(await (await poll(device_code)).json()).toMatchObject({ error: "authorization_pending" });
+  const claim = await get("/api/auth/device" + page.search, { cookie });
+  expect(await claim.json()).toMatchObject({ client_id, status: "pending" });
+  const approval = await post("device/approve", { userCode: user_code }, cookie);
+  expect(approval.status).toBe(200);
+
+  const denied = await issue();
+  const review = await get("/api/auth/device" + new URL(denied.verification_uri_complete).search, {
+    cookie,
+  });
+  expect(review.status).toBe(200);
+  expect((await post("device/deny", { userCode: denied.user_code }, cookie)).status).toBe(200);
+  expect(await (await poll(denied.device_code)).json()).toMatchObject({ error: "access_denied" });
+  await delay(interval * 1000);
+  const token = await poll(device_code);
+  expect(token.status).toBe(200);
+  const { access_token } = Schema.decodeUnknownSync(Schema.Struct({ access_token: Schema.String }))(
+    await token.json(),
+  );
+  const me = await get("/v1/me", { authorization: `Bearer ${access_token}` });
+  expect(me.status).toBe(200);
+  expect(await me.json()).toEqual({ id: user.id, email, name });
+}, 60000);
