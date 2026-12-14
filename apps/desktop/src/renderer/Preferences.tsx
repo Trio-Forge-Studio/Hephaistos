@@ -13,6 +13,7 @@ import {
   Activity,
   ArrowDown,
   Boxes,
+  Keyboard,
   KeyRound,
   FolderClosed,
   Info,
@@ -50,11 +51,13 @@ import { Usage } from "./Usage.tsx";
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
 import { StudioPluginSettings } from "./StudioPluginSettings.tsx";
 import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
+import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 
 const sections = [
   ["Appearance", Palette],
+  ["Keyboard", Keyboard],
   ["Environment", Terminal],
   ["Providers", Boxes],
   ["Connectors", KeyRound],
@@ -141,6 +144,8 @@ export function Preferences({
                 <div className="min-h-0 flex-1 overflow-y-auto" key={page}>
                   {page === "Appearance" ? (
                     <AppearanceSettings />
+                  ) : page === "Keyboard" ? (
+                    <KeyboardSettings />
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (

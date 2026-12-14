@@ -23,18 +23,12 @@ import {
   Bot,
   CircleAlert,
 } from "lucide-react";
-import {
-  lazy,
-  Suspense,
-  useDeferredValue,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { lazy, Suspense, useDeferredValue, useLayoutEffect, useRef, useState } from "react";
 
 import { Anvil } from "./Anvil.tsx";
 import CommandPalette from "./CommandPalette.tsx";
+import { useCommands } from "./keybindings/dispatcher.ts";
+import { useShortcutLabels } from "./keybindings/store.ts";
 import { projectView } from "./drafts.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import {
@@ -60,7 +54,6 @@ const Dialogs = lazy(() =>
 const Preferences = lazy(() =>
   import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
 );
-const paletteShortcut = navigator.platform.startsWith("Mac") ? "⌘ K" : "Ctrl K";
 
 type DialogState =
   | "palette"
@@ -250,56 +243,55 @@ function ProjectShell({
     };
   }, [tabs, hasCurrent, storageKey]);
 
-  const shortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (
-      event.defaultPrevented ||
-      event.isComposing ||
-      event.altKey ||
-      event.ctrlKey === event.metaKey
-    )
-      return;
-    const key = event.key.toLowerCase();
-    const palette = key === "k" && !event.shiftKey;
-    if (event.metaKey && !palette) return;
-    if (palette && dialog === "palette") {
-      event.preventDefault();
-      if (!event.repeat) dismiss();
-      return;
-    }
-    if (document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) {
-      if (key === "w") event.preventDefault();
-      return;
-    }
-    if (key === "w" && !event.shiftKey) {
-      event.preventDefault();
-      if (!dialog && tabs.active && !event.repeat) close(tabs.active);
-      return;
-    }
-    if (dialog) return;
-    if (palette) {
-      event.preventDefault();
-      if (!event.repeat) setDialog("palette");
-    } else if (key === "," && !event.shiftKey) {
-      event.preventDefault();
-      setDialog("settings");
-    } else if (key === "u" && event.shiftKey) {
-      event.preventDefault();
-      setDialog("usage");
-    } else if (key === "tab" && tabs.active) {
-      event.preventDefault();
-      const index = tabs.open.indexOf(tabs.active) + (event.shiftKey ? -1 : 1);
-      const next = tabs.open.at(index % tabs.open.length);
-      if (next) open(next);
-    } else if (!event.shiftKey && (key === "p" || key === "n")) {
-      event.preventDefault();
-      if (key === "p") setDialog("projects");
-      else newProject?.();
-    }
-  });
-  useLayoutEffect(() => {
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  const cycle = (step: number) => {
+    if (!tabs.active) return;
+    const index = tabs.open.indexOf(tabs.active) + step;
+    const next = tabs.open.at(index % tabs.open.length);
+    if (next) open(next);
+  };
+  useCommands(
+    {
+      "commandPalette.toggle": () => (dialog === "palette" ? dismiss() : setDialog("palette")),
+      "settings.open": () => setDialog("settings"),
+      "usage.open": () => setDialog("usage"),
+      "projects.switch": () => setDialog("projects"),
+      "project.new": () => newProject?.(),
+      "project.settings": () => {
+        if (current) setDialog({ projectSettings: current.id });
+      },
+      "tab.close": () => {
+        if (tabs.active) close(tabs.active);
+      },
+      "tab.next": () => cycle(1),
+      "tab.previous": () => cycle(-1),
+      "view.agents": () => {
+        if (current) setView("agents");
+      },
+      "view.map": () => {
+        if (current) setView("map");
+      },
+      "view.assets": () => {
+        if (current) setView("assets");
+      },
+      "view.game": () => {
+        if (current) setView("game");
+      },
+    },
+    {
+      // Lazy dialogs can be pending before their DOM role is mounted.
+      ...(dialog && { dialogOpen: true }),
+      paletteOpen: dialog === "palette",
+      projectOpen: Boolean(tabs.active),
+    },
+  );
+
+  const labels = useShortcutLabels();
+  const palette = labels("commandPalette.toggle");
+  const switcher = labels("projects.switch");
+  const createProject = labels("project.new");
+  const closeTabLabel = labels("tab.close");
+  const usage = labels("usage.open");
+  const settings = labels("settings.open");
 
   return (
     <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
@@ -315,8 +307,8 @@ function ProjectShell({
           ref={picker}
           className="toolbar"
           aria-haspopup="dialog"
-          aria-keyshortcuts="Control+P"
-          title="Switch project (Ctrl+P)"
+          aria-keyshortcuts={switcher.aria}
+          title={switcher.title("Switch project")}
           onClick={() => setDialog("projects")}
         >
           <FolderClosed size={16} />{" "}
@@ -357,7 +349,9 @@ function ProjectShell({
                       value={id}
                       className="project-tab"
                       title={folded ? project.name : project.folder}
-                      aria-keyshortcuts="Delete Control+W"
+                      aria-keyshortcuts={
+                        closeTabLabel.aria ? "Delete " + closeTabLabel.aria : "Delete"
+                      }
                       onKeyDown={(event) => {
                         if (event.key === "Delete") close(id);
                       }}
@@ -372,7 +366,7 @@ function ProjectShell({
                       <button
                         tabIndex={-1}
                         aria-label={`Close ${project.name}`}
-                        title="Close project (Ctrl+W)"
+                        title={closeTabLabel.title("Close project")}
                         className="icon absolute right-1.5 size-6"
                         onClick={() => close(id)}
                       >
@@ -402,8 +396,8 @@ function ProjectShell({
           className="toolbar"
           aria-label="New project"
           aria-haspopup="dialog"
-          aria-keyshortcuts="Control+N"
-          title="New project (Ctrl+N)"
+          aria-keyshortcuts={createProject.aria}
+          title={createProject.title("New project")}
           disabled={!newProject}
           onClick={newProject}
         >
@@ -413,13 +407,13 @@ function ProjectShell({
           <button
             className="toolbar gap-1"
             aria-label="Command palette"
-            aria-keyshortcuts="Control+K Meta+K"
+            aria-keyshortcuts={palette.aria}
             aria-haspopup="dialog"
-            title={`Command palette (${paletteShortcut})`}
+            title={palette.title("Command palette")}
             onClick={() => setDialog("palette")}
           >
             <Search size={15} />
-            <kbd>{paletteShortcut}</kbd>
+            {palette.kbd && <kbd>{palette.kbd}</kbd>}
           </button>
           {update.status === "ready" && (
             <button
@@ -434,8 +428,8 @@ function ProjectShell({
           <button
             className="icon"
             aria-label="Usage"
-            title="Usage (Ctrl+Shift+U)"
-            aria-keyshortcuts="Control+Shift+U"
+            title={usage.title("Usage")}
+            aria-keyshortcuts={usage.aria}
             aria-haspopup="dialog"
             onClick={() => setDialog("usage")}
           >
@@ -444,8 +438,8 @@ function ProjectShell({
           <button
             className="icon"
             aria-label="Settings"
-            title="Settings (Ctrl+,)"
-            aria-keyshortcuts="Control+,"
+            title={settings.title("Settings")}
+            aria-keyshortcuts={settings.aria}
             aria-haspopup="dialog"
             onClick={() => setDialog("settings")}
           >
@@ -601,6 +595,9 @@ function Home({
   readonly create: (() => void) | undefined;
   readonly browse: () => void;
 }) {
+  const labels = useShortcutLabels();
+  const browseKey = labels("projects.switch").kbd;
+  const createKey = labels("project.new").kbd;
   return (
     <section className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-8 text-center">
       <div className="my-auto flex w-full max-w-lg flex-col items-center pb-10 [@media(max-height:640px)]:pb-0">
@@ -634,12 +631,12 @@ function Home({
         <div className="flex gap-2">
           {projects.length > 0 && (
             <button className="secondary" onClick={browse}>
-              All projects <kbd>Ctrl P</kbd>
+              All projects {browseKey && <kbd>{browseKey}</kbd>}
             </button>
           )}
           <button className="primary" disabled={!create} onClick={create}>
             <Plus size={16} />
-            New project <kbd>Ctrl N</kbd>
+            New project {createKey && <kbd>{createKey}</kbd>}
           </button>
         </div>
       </div>
