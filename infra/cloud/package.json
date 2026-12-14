@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file-if-exists=.env local.ts",
+    "plan": "node scripts/deploy.ts plan",
+    "deploy": "node scripts/deploy.ts apply",
     "test": "vp test run"
   },
   "dependencies": {
