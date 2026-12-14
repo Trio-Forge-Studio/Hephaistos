@@ -1,0 +1,130 @@
+name: Deploy cloud
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Redeploy resources even when no changes were detected
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: infra/cloud
+
+jobs:
+  verify:
+    if: github.repository == 'Trio-Forge-Studio/Hephaistos' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  staging:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions: &deploy-permissions
+      contents: read
+      deployments: read
+    environment:
+      name: staging
+      url: ${{ vars.BASE_URL }}
+    concurrency:
+      group: cloud-staging
+      cancel-in-progress: false
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - &setup
+        uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
+        with:
+          node-version-file: .node-version
+          run-install: false
+
+      - &install
+        run: vp install --frozen-lockfile
+        working-directory: .
+
+      - id: guard
+        run: vp exec node scripts/guard.ts staging
+        env: &github-token
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - &apply
+        id: deploy
+        run: vp exec node scripts/deploy.ts apply ${{ inputs.force && '--force' || '' }}
+        env: &cloud
+          ALCHEMY_STAGE: ${{ vars.ALCHEMY_STAGE }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BASE_URL: ${{ vars.BASE_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+
+      - if: steps.deploy.outputs.changed == 'true' || steps.guard.outputs.previous_failed == 'true'
+        run: vp exec node scripts/smoke.ts staging
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+
+      - &summary
+        name: Summarize deployment
+        if: always()
+        env:
+          CHANGED: ${{ steps.deploy.outputs.changed || 'unknown' }}
+        run: echo "### $GITHUB_JOB · $GITHUB_SHA · changed=$CHANGED" >> "$GITHUB_STEP_SUMMARY"
+
+  production-plan:
+    needs: staging
+    runs-on: ubuntu-24.04
+    permissions: *deploy-permissions
+    environment:
+      name: production-plan
+      url: ${{ vars.BASE_URL }}
+    outputs:
+      changed: ${{ steps.deploy.outputs.changed }}
+    steps:
+      - *checkout
+      - *setup
+      - *install
+      - &production-guard
+        run: vp exec node scripts/guard.ts production
+        env: *github-token
+
+      - id: deploy
+        run: vp exec node scripts/deploy.ts plan ${{ inputs.force && '--force' || '' }}
+        env: *cloud
+
+      - *summary
+
+  production:
+    needs: production-plan
+    if: needs.production-plan.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    permissions: *deploy-permissions
+    environment:
+      name: production
+      url: ${{ vars.BASE_URL }}
+    concurrency:
+      group: cloud-production
+      cancel-in-progress: false
+    steps:
+      - *checkout
+      - *setup
+      - *install
+      - *production-guard
+      - name: Record D1 restore point
+        run: date -u '+D1 restore point %Y-%m-%dT%H:%M:%SZ'
+      - *apply
+      - run: vp exec node scripts/smoke.ts production
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          CANARY_EMAIL: ${{ vars.CANARY_EMAIL }}
+          CANARY_PASSWORD: ${{ secrets.CANARY_PASSWORD }}
+      - *summary
