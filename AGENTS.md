@@ -24,6 +24,7 @@ docs/
   spec.md           The product spec, the stack and the roadmap
   lessons.md        What the first Hephaistos proved
   vibestarter.md    What Vibestarter 4.6.0 does, the bar Hephaistos must clear
+  cloud.md          Pricing decisions, the cloud backend sketch and addon ideas. Nothing built
 ```
 
 The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read it with `git show 1cb4bae:<path>`, and do not restore it into the tree as it is.

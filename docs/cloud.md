@@ -1,0 +1,164 @@
+# Cloud backend and paid features
+
+Nothing in this document is built. It records the decisions of 13 and 14 December 2026, a sketch of the backend, and feature ideas to return to. Each section says which of the three it is.
+
+The local hub stays the product. The cloud holds the account, what the account bought, and the features that need a server.
+
+## Decided
+
+- **Price.** The hub is a one-time lifetime purchase. Features that cost money every month are paid addons.
+- **Access.** The hub has no free tier. It requires sign-in and a paid license before it does anything.
+- **Addon scope.** Some addons are sold per account and some per game. The split per addon is not decided.
+- **Order.** The hub comes first. No addon is scheduled until the hub works end to end.
+- **Platform.** One Cloudflare Worker, deployed with [Alchemy](https://alchemy.run). TypeScript, D1, Drizzle ORM, Better Auth and Stripe.
+- **Tax.** Stripe Managed Payments is the merchant of record. Stripe collects and remits sales tax and VAT for a 3.5% fee on top of the processing fee.
+- **Sign-in.** The desktop and a headless host both use the OAuth device authorization flow. `apps/server` asks for a code, opens the browser and polls for a session token. The preload stays as it is.
+
+## The Worker (sketch)
+
+t3code's relay is the reference. Its sources are at `infra/relay` in [pingdotgg/t3code](https://github.com/pingdotgg/t3code). Three of its choices carry over.
+
+- **One Worker, one contract.** `/api/auth/*` goes to Better Auth. `/v1/*` is an Effect `HttpApi` declared in `packages/contracts` and shared with the hub.
+- **The Worker is a control plane.** It links machines, issues credentials and stores records. Traffic between a client and a host goes direct. A lifetime buyer must not cost bandwidth for as long as they use the hub.
+- **Stages.** `prod` deploys from `main`. A pull request can deploy its own stage. Each developer has a personal stage.
+
+t3code uses Clerk and PlanetScale Postgres. Hephaistos uses Better Auth and D1, so the Worker needs no region pin and no connection pool.
+
+Alchemy ships the parts:
+
+| Package                    | Use                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `@alchemy.run/better-auth` | Better Auth on a D1 binding. It applies the Better Auth schema during `alchemy deploy`.    |
+| `@alchemy.run/stripe`      | Products and prices declared in code. `Stripe.consumeEvents` creates the webhook endpoint. |
+| `@alchemy.run/drizzle`     | Generates migrations from the schema. `Cloudflare.D1.Database` applies them.               |
+
+### Data
+
+Better Auth owns users, sessions, device codes, organisations, members and invitations. The Worker owns these tables.
+
+| Table          | Holds                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entitlement`  | Owner (user or organisation), product key, kind (`one_time` or `subscription`), status, Stripe ids, period end. A per-game addon also names its game. |
+| `stripe_event` | Processed event ids. A redelivered webhook changes nothing.                                                                                           |
+| `game`         | Owner, unique slug, Roblox universe id. The local project stores the id of its cloud game.                                                            |
+| `environment`  | Owner, host public key, label, last seen, revoked time                                                                                                |
+
+`game` is the record that the wiki, the Discord link and analytics all attach to. Create it before any of the three.
+
+### Payment
+
+The lifetime purchase is a Stripe Checkout session in `payment` mode that carries the user id. The Worker grants the entitlement on `checkout.session.completed` and revokes it on a refund or a dispute. D1 has no interactive transactions, so the handler writes the event id and the entitlement in one batch.
+
+Better Auth's Stripe plugin documents subscriptions only. Do not use it for the lifetime purchase. It supports subscriptions owned by an organisation with a seat count, which may fit the addons.
+
+### License
+
+The Worker signs a license token with an Ed25519 key. The token lists the account's product keys and is valid for about 30 days. The hub verifies it with an embedded public key and refreshes it when online.
+
+Sign-in is required, so the hub's first screen is the sign-in screen. Three cases follow from that.
+
+- **First run.** The hub needs the network once, to sign in and fetch a token.
+- **Offline.** The hub runs on its stored token until the token expires. Past that it asks the user to reconnect.
+- **Refund or dispute.** The Worker stops issuing tokens. The hub stops when the stored token expires, so access can outlast a refund by up to 30 days.
+
+The repository is public, so the check inside the hub is honor-level. It gates the released build. A person who builds from source can remove it. The addons run on the Worker, so their paywall is enforced.
+
+## Remote features (sketch)
+
+### Multi-machine environments
+
+A host is a machine that runs the Hephaistos server. A client on another machine drives it. Follow t3code:
+
+1. The host links to the account with the device flow and registers a public key.
+2. The Worker allocates a tunnel hostname for the host.
+3. A client asks the Worker for a one-time credential bound to the client's key, then connects to the host direct.
+
+The Worker never holds a host session token. Most of the work is local. Today the server binds `127.0.0.1` and trusts one credential passed over IPC. Remote access needs sessions and scopes on the host first.
+
+Studio runs only on a Windows or Mac host. A VPS host runs agents and the compiler.
+
+### Remote schedules
+
+A schedule lives on the host that runs it. The cloud lets the desktop manage a schedule on another host through the environment link. The Worker runs no agent and holds no model credential.
+
+A webhook trigger needs a stable URL. The Worker forwards it to the host. t3code holds webhooks in a Durable Object per link while the host is offline.
+
+### Organisations and shared asset banks
+
+Better Auth's organization plugin provides organisations, roles, invitations and a member limit.
+
+An asset bank is R2 objects plus D1 rows. The local asset library already records a digest per file, so sync is a push and pull by digest. The hub uploads straight to R2 with a signed URL. The Worker does not proxy the bytes. Each organisation has a storage quota.
+
+R2 storage bills every month. An asset bank is an addon, not part of the lifetime price.
+
+## Addon ideas
+
+These are ideas, not designs. Each one attaches to a cloud `game`.
+
+### Game wiki
+
+A wiki matters through the life of a Roblox game. The hub can build one from the game's own data, so it stays accurate.
+
+- **Build on the host.** An agent keeps an Astro project in the game repository. A generator script reads the game data, such as item tables, and writes the content. `astro build` runs on the host, so the build costs the cloud nothing.
+- **Upload by digest.** The hub sends a manifest of paths and digests, then uploads only the files R2 does not have. A deployment is one manifest row. Publishing flips a pointer, and so does rollback.
+- **Serve static files only.** A wildcard route maps `<slug>.<wiki-domain>` to the game's active manifest and reads from R2. No user code runs on the Worker.
+- **Use a separate domain.** A wiki is HTML that the user wrote. On a subdomain of the account domain it could set cookies for the parent domain and phish under the Hephaistos name. Serve wikis from a domain used for nothing else.
+- **Publish with the game.** Rebuild the wiki on **Promote to live**, behind the same human **Accept**.
+- **Later.** Custom domains, and a wiki template in `packages/` with static search.
+
+Public hosting needs reserved slugs, terms of use and a takedown path.
+
+### Discord community bot
+
+The user creates the server and invites the bot. The desktop scaffolds and manages the server.
+
+- **One Discord application, owned by Hephaistos.** The desktop opens the install link. The redirect returns the guild id to the Worker with a signed state that names the account and the game.
+- **A server plan in the game repository.** The plan declares channels, roles and permissions. An agent edits it, a human approves it, and the Worker applies the difference through the Discord REST API. Applying the same plan twice changes nothing.
+- **Slash commands over the HTTP interactions endpoint.** That fits a Worker. Events such as a member joining need a gateway WebSocket that stays open. Leave them out at first.
+- **Announcements.** Post release notes on **Promote to live** and link the wiki.
+- **The bot token stays on the Worker.** It can act in every linked server. Every call checks that the account owns the link. Ask for the permissions the plan needs, never Administrator.
+
+### Analytics
+
+Custom analytics on the Hephaistos backend, close to real time, with a live dashboard in the desktop.
+
+- **The game template ships the sender.** A server-side module batches events and posts them with `HttpService`. The ingest key is a Roblox secret. Client events go through the game server, so the key never reaches a player.
+- **Typed events.** The hub owns the template, so the event schema can live with the game's types. An agent that adds a feature adds its events.
+- **Ingest.** The Worker checks the key, then sends the batch to a Durable Object per game for live counters and to an append-only store for history.
+- **Live dashboard.** The desktop holds a WebSocket to the game's Durable Object. The delay is the game's flush interval plus about a second.
+- **Privacy.** Many players are children. Send no username, no chat and no free text. Use a per-game hashed player id. Check Roblox's terms for player data that leaves the platform.
+- **Cost.** Every event costs money for as long as the game runs. Price by usage or by tier, with a hard cap per game and sampling above it.
+
+## Pricing shape
+
+The **Sold per** column is a suggestion. An addon that attaches to a `game` is sold per game. The others are sold per account or organisation.
+
+| Product                    | Kind         | Sold per     | Why                                |
+| -------------------------- | ------------ | ------------ | ---------------------------------- |
+| Hub                        | One-time     | Account      | Runs on the buyer's machine        |
+| Multi-machine environments | Undecided    | Account      | Costs one tunnel per host          |
+| Asset bank                 | Subscription | Organisation | R2 storage                         |
+| Wiki                       | Subscription | Game         | R2 storage and requests            |
+| Discord bot                | Subscription | Game         | Worker requests                    |
+| Analytics                  | Subscription | Game         | Cost grows with the game's players |
+
+## Facts to check before building
+
+These come from memory or from vendor documentation. None was run.
+
+- Alchemy 2.0.0-beta.85 with Effect 4.2.1 and Drizzle ORM 1.0.0-rc.6. t3code runs it on Effect 4.2.0 with two patches.
+- Better Auth's device flow returns a session token that works as a bearer from `apps/server`.
+- Workers KV cannot back Better Auth's secondary storage. Sessions and rate limits stay in D1 at first.
+- Discord requires verification before a bot joins 100 servers.
+- `HttpService` allows 500 requests per minute per game server.
+- A first-level wildcard certificate covers `<slug>.<wiki-domain>`.
+
+## Open decisions
+
+These wait until the hub works end to end.
+
+- Which addons are sold per account and which per game? [Pricing shape](#pricing-shape) holds a suggestion.
+- Do the addons share one subscription with several items, or does each addon have its own?
+- Which addon comes first? The wiki is the cheapest to run. Analytics is the most expensive.
+- Which store keeps analytics history?
+- How long is the license token valid? A shorter life closes the refund gap and shortens offline use.
