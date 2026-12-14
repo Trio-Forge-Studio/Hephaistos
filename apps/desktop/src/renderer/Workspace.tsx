@@ -56,7 +56,7 @@ import {
   type DraftKey,
 } from "./drafts.ts";
 import { usageLabel } from "./threadUsage.ts";
-import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
+import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
 import { useModelCatalog } from "./useModelCatalog.ts";
@@ -305,16 +305,20 @@ function PanelHead({
       <GripVertical size={15} />
       {children}
       <div className="flex shrink-0 items-center">
-        <button className="icon" aria-label={label} title={label} onClick={controls.onFocus}>
-          {controls.focused ? <Minimize size={15} /> : <Maximize size={15} />}
-        </button>
+        <Hint label={label}>
+          <button className="icon" aria-label={label} onClick={controls.onFocus}>
+            {controls.focused ? <Minimize size={15} /> : <Maximize size={15} />}
+          </button>
+        </Hint>
         <Popover.Root
           open={anchor !== null}
           onOpenChange={(open) => setAnchor(open ? "trigger" : null)}
         >
-          <Popover.Trigger className="icon" aria-label="Panel actions" title="Panel actions">
-            <Ellipsis size={16} />
-          </Popover.Trigger>
+          <Hint label="Panel actions">
+            <Popover.Trigger className="icon" aria-label="Panel actions">
+              <Ellipsis size={16} />
+            </Popover.Trigger>
+          </Hint>
           <Popover.Portal>
             <Popover.Positioner
               anchor={
@@ -762,24 +766,26 @@ function Chat({
             }
           }}
         >
-          <button
-            className="icon thread-tools-trigger"
-            title="Thread tools"
-            aria-label="Thread tools"
-            aria-expanded={toolsOpen}
-            onClick={() => setToolsOpen(!toolsOpen)}
-          >
-            <Wrench size={15} />
-          </button>
-          <div className="thread-tool-row" onClick={() => setToolsOpen(false)}>
+          <Hint label="Thread tools">
             <button
-              className="icon"
-              title="Thread changes"
-              aria-label="Thread changes"
-              onClick={() => setShowChanges(true)}
+              className="icon thread-tools-trigger"
+              aria-label="Thread tools"
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen(!toolsOpen)}
             >
-              <FileDiff size={16} />
+              <Wrench size={15} />
             </button>
+          </Hint>
+          <div className="thread-tool-row" onClick={() => setToolsOpen(false)}>
+            <Hint label="Thread changes">
+              <button
+                className="icon"
+                aria-label="Thread changes"
+                onClick={() => setShowChanges(true)}
+              >
+                <FileDiff size={16} />
+              </button>
+            </Hint>
             <ThreadTools
               thread={thread}
               running={state ? undefined : running}
