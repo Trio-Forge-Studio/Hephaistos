@@ -9,6 +9,8 @@ The following files in `apps/desktop/src/renderer/keybindings/` adapt code from 
 - `dispatcher.ts`
 - `rows.ts`
 - `whenTree.ts`
+- `WhenBuilder.tsx`
+- `KeyboardSettings.tsx`
 
 ```text
 MIT License

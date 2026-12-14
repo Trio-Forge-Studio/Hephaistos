@@ -118,9 +118,15 @@ export function buildRows(overrides: Overrides, isMac: boolean): BindingRow[] {
     row.shortcut ? Object.assign(row, { conflicts: conflictLabels(rows, row.command, row) }) : row,
   );
 }
-export function groupRows(rows: readonly BindingRow[], search: string, isMac: boolean) {
+export function groupRows(
+  rows: readonly BindingRow[],
+  search: string,
+  isMac: boolean,
+  editing?: Pick<BindingRow, "command" | "index">,
+) {
   const query = search.trim().toLowerCase();
   const matches = rows.filter((row) => {
+    if (editing?.command === row.command && editing.index === row.index) return true;
     const parts = row.shortcut ? shortcutParts(row.shortcut, isMac) : ["Unassigned"];
     return [
       commands[row.command].label,

@@ -97,3 +97,11 @@ it("searches labels, ids, key caps, conditions and custom bindings", () => {
   }
   assert.equal(groupRows(rows, "nonsense", false).size, 0);
 });
+it("keeps a filtered row visible until its When editor closes", () => {
+  const rows = buildRows({ [palette]: [{ key: "ctrl+k", when: "projectOpen" }] }, false);
+  assert.equal(
+    groupRows(rows, "paletteOpen", false, { command: palette, index: 0 }).get("Navigation")?.length,
+    1,
+  );
+  assert.equal(groupRows(rows, "paletteOpen", false).size, 0);
+});
