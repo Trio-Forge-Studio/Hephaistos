@@ -1276,7 +1276,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     buttonWithText(storyMode === "light" ? "Light" : "Dark").click();
     await waitFor(() => root.dataset.mode === storyMode && root.dataset.theme === "default");
     await closeDialog();
-    if (prompt().value !== "Unsent draft") throw new Error("Missing draft before preview");
+    if (promptValue() !== "Unsent draft") throw new Error("Missing draft before preview");
     [...document.querySelectorAll('[aria-label="Project views"] [role="tab"]')].find(t=>t.textContent.trim()==="Assets").click();
     await waitFor(()=>action("Catalog") || action("UI"));
     action("Catalog")?.click();
@@ -1418,7 +1418,7 @@ export const run = Effect.fn("Smoke.run")(function* (
           `(async () => {
         [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Add to draft").click();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const draft = document.querySelector('.mosaic-panel[data-active="true"] textarea[name="prompt"]');
+        const draft = document.querySelector('.mosaic-panel[data-active="true"] .thread-composer [role="textbox"]').closest("form").elements.namedItem("prompt");
         for (const part of ["Unsent draft", "hud.story.luau", "Counter.Panel.Count", "Use a bolder count.", "Counter.Panel.Press", "Make this button wider."])
           if (!draft.value.includes(part)) throw new Error("Story comment lost " + part);
       })()`,
