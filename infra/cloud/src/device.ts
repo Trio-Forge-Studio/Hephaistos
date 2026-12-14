@@ -29,7 +29,7 @@ export const devicePage = `${head}
 <main>
   <h1>Connect Hephaistos</h1>
   <p>Only approve a code that matches the one on your own device.</p>
-  <label>Device code<input id="code" form="decision" required autocomplete="off"></label>
+  <label>Device code<input id="code" autocomplete="off"></label>
   <form id="account" method="post">
     <label>Email<input type="email" name="email" required autocomplete="email"></label>
     <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
@@ -40,10 +40,10 @@ export const devicePage = `${head}
     <button value="resend" formnovalidate>Resend verification</button>
   </form>
   <p role="status"></p>
-  <form id="decision" hidden>
-    <button value="approve">Approve</button>
-    <button value="deny">Deny</button>
-  </form>
+  <div id="decision" hidden>
+    <button type="button" value="approve">Approve</button>
+    <button type="button" value="deny">Deny</button>
+  </div>
 </main>
 <script>
   const code = document.querySelector("#code");
@@ -53,6 +53,15 @@ export const devicePage = `${head}
   const params = new URLSearchParams(location.search);
   code.value = params.get("user_code") || "";
   if (params.has("error")) statusLine.textContent = "Verification failed. Request a new link.";
+
+  let reviewed;
+  function review(user) {
+    reviewed = user.email;
+    account.hidden = true;
+    decision.hidden = false;
+    statusLine.textContent = "Signed in as " + user.email + ". Approve only a request you started in Hephaistos.";
+  }
+  auth("get-session").then(session => session && review(session.user), () => {});
 
   account.onsubmit = async event => {
     event.preventDefault();
@@ -80,23 +89,35 @@ export const devicePage = `${head}
       }
       const { user } = await auth("sign-in/email", { email, password });
       account.reset();
-      account.hidden = true;
-      statusLine.textContent = "Signed in as " + user.email;
-      decision.hidden = false;
+      review(user);
     } catch (error) { statusLine.textContent = error.message; }
   };
 
-  decision.onsubmit = async event => {
-    event.preventDefault();
-    const action = event.submitter.value;
+  decision.onclick = async event => {
+    const action = event.target.value;
+    if (!action) return;
     const userCode = code.value.trim();
+    if (!userCode) {
+      statusLine.textContent = "Enter the code shown in Hephaistos.";
+      return;
+    }
+    const buttons = decision.querySelectorAll("button");
+    buttons.forEach(button => { button.disabled = true; });
     try {
+      const session = await auth("get-session");
+      if (session?.user.email !== reviewed) {
+        decision.hidden = true;
+        account.hidden = false;
+        statusLine.textContent = "The signed-in account changed. Sign in again.";
+        return;
+      }
       await auth("device?user_code=" + encodeURIComponent(userCode));
       await auth("device/" + action, { userCode });
       decision.hidden = true;
       code.disabled = true;
       statusLine.textContent = action === "approve" ? "Approved. Return to Hephaistos." : "Access denied.";
     } catch (error) { statusLine.textContent = error.message; }
+    finally { buttons.forEach(button => { button.disabled = false; }); }
   };
 </script>
 </html>`;

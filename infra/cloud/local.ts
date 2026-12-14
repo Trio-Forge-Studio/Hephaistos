@@ -43,7 +43,6 @@ export async function startLocal(
         config: {
           name: "cloud",
           compatibilityDate: compatibility.date,
-          compatibilityFlags: compatibility.flags,
           manifest: {
             mainModule: "worker.js",
             modules: { "worker.js": { type: "esm", contents } },
