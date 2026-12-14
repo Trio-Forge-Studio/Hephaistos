@@ -43,6 +43,7 @@ import { AppPaths } from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
 import { settings as apiKeySettings } from "./GenerationKeys.ts";
 import { makeConnection } from "./ElevenLabs.ts";
+import * as Headless from "./Headless.ts";
 import * as Smoke from "./Smoke.ts";
 
 const run = (
@@ -256,8 +257,15 @@ const run = (
         }),
     );
 
-    const mode =
-      Option.isSome(smoke) && !process.argv.includes("--headed") ? "offscreen" : "visible";
+    const headless = yield* Headless.windowSize(
+      yield* Config.option(Config.NonEmptyString("HEPHAISTOS_HEADLESS")),
+      Electron.app.isPackaged,
+    );
+    const mode = Option.isSome(headless)
+      ? { offscreen: headless.value }
+      : Option.isSome(smoke) && !process.argv.includes("--headed")
+        ? { offscreen: { width: 1280, height: 800 } }
+        : "visible";
     const window = yield* Effect.uninterruptible(mainWindow.open(mode));
     if (Option.isSome(smoke)) {
       yield* Smoke.checkSplash(window, smoke.value);
