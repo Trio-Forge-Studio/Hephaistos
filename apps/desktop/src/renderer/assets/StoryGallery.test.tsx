@@ -21,7 +21,13 @@ const threadId = ThreadId.make(crypto.randomUUID());
 
 function render(query: string, layout: "grid" | "list" = "grid") {
   return renderToStaticMarkup(
-    <StoryGallery threadId={threadId} layout={layout} query={query} onOpen={vi.fn()} />,
+    <StoryGallery
+      threadId={threadId}
+      layout={layout}
+      query={query}
+      onClear={vi.fn()}
+      onOpen={vi.fn()}
+    />,
   );
 }
 
@@ -36,10 +42,15 @@ it("keeps stories with matching names distinct and searches the selected worktre
   const list = render("src/CLIENT", "list");
   expect(list).toContain('aria-label="Open story src/client/Hud.story.tsx"');
   expect(list).not.toContain("tests/Hud.story.luau");
-  expect(render("missing")).toContain("No matching stories");
+  expect(render("missing")).toContain("No matching UI previews");
+  expect(render("missing")).toContain("Clear search");
 });
 
-it("explains how to add the first story when the worktree has none", () => {
+it("shows a simple empty state even with a search carried over from another category", () => {
   listStories.mockReturnValue(AsyncResult.success([]));
-  expect(render("")).toContain("No UI stories in this worktree");
+  for (const query of ["", "hud"]) {
+    const html = render(query);
+    expect(html).toContain("No UI available to preview");
+    expect(html).not.toMatch(/Vide|UI Labs|story|stories|Clear search/);
+  }
 });
