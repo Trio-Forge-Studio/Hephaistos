@@ -355,8 +355,7 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
         </div>
       </div>
       <p className="mt-2 text-muted">
-        If cleanup fails or takes over 30 seconds, the text is inserted as heard. Esc inserts it at
-        once.
+        If cleanup fails or runs out of time, the text is inserted as heard. Esc inserts it at once.
       </p>
     </>
   );

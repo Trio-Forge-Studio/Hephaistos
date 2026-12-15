@@ -16,6 +16,7 @@ import {
 import { Decoration, EditorView, WidgetType, keymap, placeholder } from "@codemirror/view";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
+  CLEANUP_CONTEXT_CHARACTERS,
   threadMentions,
   type Conversation,
   type DictationId,
@@ -30,8 +31,6 @@ import { fileIcon, fileMatches } from "./FileChip.tsx";
 import { draftMessage, isDraft, type DraftKey } from "./drafts.ts";
 import {
   composerPhase,
-  CONTEXT_AFTER,
-  CONTEXT_BEFORE,
   dictationAtom,
   dictationControlAtom,
   needsSpace,
@@ -247,8 +246,8 @@ export function insertDictation(
 export function dictationContext(state: EditorState): ComposerContext {
   const { from, to } = state.selection.main;
   return {
-    before: state.sliceDoc(Math.max(0, from - CONTEXT_BEFORE), from),
-    after: state.sliceDoc(to, Math.min(state.doc.length, to + CONTEXT_AFTER)),
+    before: state.sliceDoc(Math.max(0, from - CLEANUP_CONTEXT_CHARACTERS), from),
+    after: state.sliceDoc(to, Math.min(state.doc.length, to + CLEANUP_CONTEXT_CHARACTERS)),
   };
 }
 

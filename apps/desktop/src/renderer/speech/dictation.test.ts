@@ -1,4 +1,5 @@
 import {
+  cleanupWaitMs,
   ProjectId,
   SpeechError,
   ThreadId,
@@ -18,7 +19,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { draftMessage, projectPanels, type DraftKey } from "../drafts.ts";
 import { MicrophoneError, type Capture } from "./capture.ts";
 import {
-  CLEANUP_TIMEOUT_MS,
   composerPhase,
   Dictation,
   keepDictation,
@@ -83,6 +83,7 @@ function rig({
   let prepared = 0;
   const tails: Array<() => void> = [];
   const timeouts: Array<() => void> = [];
+  const waits: number[] = [];
   const cleanups: CleanupDictationInput[] = [];
   const answers: Array<Deferred.Deferred<string, SpeechFailure>> = [];
   const views: DictationView[] = [];
@@ -96,8 +97,11 @@ function rig({
   const driver: DictationDriver = {
     now: () => now,
     delay: (ms) =>
-      ms === CLEANUP_TIMEOUT_MS
-        ? new Promise<void>((resolve) => timeouts.push(resolve))
+      ms >= cleanupWaitMs(0)
+        ? new Promise<void>((resolve) => {
+            waits.push(ms);
+            timeouts.push(resolve);
+          })
         : holdTail
           ? new Promise<void>((resolve) => tails.push(resolve))
           : Promise.resolve(),
@@ -199,6 +203,7 @@ function rig({
       Deferred.doneUnsafe(answers[index]!, Effect.succeed(text)),
     refuseCleanup: (error: SpeechError) => Deferred.doneUnsafe(latest(answers), Effect.fail(error)),
     timeOut: () => timeouts.shift()?.(),
+    waits,
     view,
     phase: (target: DraftKey = thread) => composerPhase(view(), target),
     phases: (target: DraftKey = thread) =>
@@ -831,13 +836,13 @@ describe("Dictation cleanup", () => {
     expect(t.phases()).toEqual(["starting", "recording", "finishing", "cleaning", "idle"]);
   });
 
-  it("sends at most the last 4,000 characters before the cursor and the first 1,000 after it", async () => {
-    const before = "b".repeat(3_000) + "B".repeat(4_000);
-    const after = "A".repeat(1_000) + "a".repeat(3_000);
+  it("sends at most the last 1,500 characters before the cursor and the first 1,500 after it", async () => {
+    const before = "b".repeat(3_000) + "B".repeat(1_500);
+    const after = "A".repeat(1_500) + "a".repeat(3_000);
     const t = rig({ cleaner: sonnet, context: { before, after } });
     await heard(t, "more");
-    expect(t.cleanups[0]?.before).toBe("B".repeat(4_000));
-    expect(t.cleanups[0]?.after).toBe("A".repeat(1_000));
+    expect(t.cleanups[0]?.before).toBe("B".repeat(1_500));
+    expect(t.cleanups[0]?.after).toBe("A".repeat(1_500));
   });
 
   it("keeps cleaning when the server stream ends after the final text", async () => {
@@ -886,6 +891,15 @@ describe("Dictation cleanup", () => {
     t.clean("Hello.");
     await settle();
     expect(t.inserted).toEqual(["um hello"]);
+  });
+
+  it("waits for cleanup as long as the server may take for the transcript's length", async () => {
+    const t = rig({ cleaner: sonnet });
+    const long = "word ".repeat(600).trim();
+    await heard(t, long);
+    expect(t.cleanups.at(-1)?.transcript).toBe(long);
+    expect(t.waits).toEqual([cleanupWaitMs(long.length)]);
+    expect(t.waits[0]).toBeGreaterThan(cleanupWaitMs(0));
   });
 
   it("inserts the transcript as heard and asks for a model when cleanup has none", async () => {

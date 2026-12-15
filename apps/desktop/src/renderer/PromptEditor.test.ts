@@ -93,11 +93,11 @@ it("gives cleanup the text around the selection it will replace", () => {
   });
 });
 
-it("gives cleanup at most 4,000 characters before the cursor and 1,000 after it", () => {
+it("gives cleanup at most 1,500 characters on each side of the cursor", () => {
   const doc = "b".repeat(5_000) + "a".repeat(2_000);
   const { before, after } = dictationContext(editor(doc, 5_000));
-  expect(before).toBe("b".repeat(4_000));
-  expect(after).toBe("a".repeat(1_000));
+  expect(before).toBe("b".repeat(1_500));
+  expect(after).toBe("a".repeat(1_500));
 });
 
 it("announces listening, transcribing and cleaning up for its own composer only", () => {

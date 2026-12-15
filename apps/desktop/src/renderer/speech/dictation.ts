@@ -1,4 +1,6 @@
 import {
+  CLEANUP_CONTEXT_CHARACTERS,
+  cleanupWaitMs,
   DictationId,
   SpeechError,
   type CleanupDictationInput,
@@ -30,9 +32,6 @@ import { speechStatusAtom } from "./status.ts";
 export const TAP_MS = 250;
 export const TAIL_MS = 200;
 /** A provider that starts cold and answers a few sentences fits well inside this. */
-export const CLEANUP_TIMEOUT_MS = 30_000;
-export const CONTEXT_BEFORE = 4_000;
-export const CONTEXT_AFTER = 1_000;
 
 export interface Preview {
   readonly committed: string;
@@ -484,8 +483,8 @@ export class Dictation {
     this.#replace({ phase: "cleaning", id, order, target, preview, heard, stop });
     const input = {
       transcript: heard,
-      before: before.slice(-CONTEXT_BEFORE),
-      after: after.slice(0, CONTEXT_AFTER),
+      before: before.slice(-CLEANUP_CONTEXT_CHARACTERS),
+      after: after.slice(0, CLEANUP_CONTEXT_CHARACTERS),
       words: this.#driver.words(),
       model,
     };
@@ -494,7 +493,7 @@ export class Dictation {
       else if (!Cause.hasInterruptsOnly(exit.cause))
         this.#cleaned(id, heard, cleanupProblem(Cause.squash(exit.cause)));
     });
-    void this.#driver.delay(CLEANUP_TIMEOUT_MS).then(() => {
+    void this.#driver.delay(cleanupWaitMs(heard.length)).then(() => {
       this.#cleaned(id, heard, cleanupTimedOut);
     });
   }
