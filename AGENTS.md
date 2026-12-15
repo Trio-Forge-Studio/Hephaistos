@@ -21,6 +21,7 @@ infra/
   cloud/            Cloudflare Worker for accounts and sign-in. Runs locally, never deployed
     src/            Worker, Better Auth setup, Drizzle schema and the sign-in pages
     drizzle/        SQL migrations written by Drizzle Kit
+    scripts/        Deploy, guard and smoke scripts that the deploy workflow runs
 packages/
   contracts/        Effect schemas, RPC definitions and client transport
   game-template/    Locked Roblox game starter and clean-copy verification
@@ -29,7 +30,7 @@ docs/
   lessons.md        What the first Hephaistos proved
   vibestarter.md    What Vibestarter 4.6.0 does, the bar Hephaistos must clear
   cloud.md          Pricing decisions, what the cloud Worker does, the backend sketch and addon ideas
-  cloud-deploy.md   Design for deploying the Worker: staging, production and CI. Nothing built
+  cloud-deploy.md   How the Worker deploys: staging, production and CI. Written, never run
 ```
 
 The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read it with `git show 1cb4bae:<path>`, and do not restore it into the tree as it is.

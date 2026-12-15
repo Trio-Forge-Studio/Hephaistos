@@ -1,8 +1,8 @@
 # Deploying the cloud Worker
 
-This document is a design. None of it is built. It explains how the Worker in `infra/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
+This document explains how the Worker in `infra/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
 
-Two reviewers tried to break an earlier draft with probes against the real code. [What was measured](#what-was-measured) lists what held and what is still unproven.
+The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. None of it has run against Cloudflare, GitHub Actions or Resend, because the accounts do not exist yet. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
 
 ## The shape
 
@@ -28,7 +28,7 @@ flowchart LR
 
 Alchemy already knows. It stores, per stage, a SHA-256 of the Worker bundle, of the Worker settings and bindings, and of each migration file. On the next deploy it compares and does nothing when they match. It does not upload the Worker again and it sends no migration query. The source is `Workers/WorkerProvider.ts` and `D1/Database.ts` in `@alchemy.run/cloudflare` 2.0.0-beta.88.
 
-The pipeline asks Alchemy the same question before it acts. `Alchemist.plan` builds the plan and `Alchemist.hasChanges` returns one boolean. The `alchemy` CLI uses that same predicate to decide whether to ask for confirmation. The CLI has no exit code for "no changes", so a small script in `infra/cloud` calls the two functions and writes `changed=true` or `changed=false` for the workflow.
+The pipeline asks Alchemy the same question before it acts. `Alchemist.plan` builds the plan and `Alchemist.hasChanges` returns one boolean. The `alchemy` CLI uses that same predicate to decide whether to ask for confirmation. The CLI has no exit code for "no changes", so `infra/cloud/scripts/deploy.ts` calls the two functions and writes `changed=true` or `changed=false` for the workflow.
 
 Every question of the form "is this stage behind?" has this one answer. The design keeps no record of its own.
 
@@ -53,7 +53,13 @@ Staging and production each get a Cloudflare account. Cloudflare recommends this
 
 The reason is the token. A Cloudflare API token can be limited to one Worker, but D1 permission covers every database in the account. In one account, the staging token could read the production database, which holds emails and password hashes. The staging token is also the one a developer will use for a personal stage.
 
-Each account has its own Alchemy state store, created by `Cloudflare.state()`. A deploy to one account cannot read or write the other's state.
+Each account has its own Alchemy state store, which `Cloudflare.state()` reads. A deploy to one account cannot read or write the other's state.
+
+A maintainer creates the store once per account. Alchemy refuses to create a missing store from CI. In `infra/cloud`, with `CI=true`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set for that account, run:
+
+```sh
+vp exec alchemy state bootstrap --backend cloudflare
+```
 
 |                    | Staging                                            | Production                          |
 | ------------------ | -------------------------------------------------- | ----------------------------------- |
@@ -74,9 +80,11 @@ The Worker names are explicit, not generated, so `BASE_URL` is known before the 
 
 `alchemy.run.ts` reads the stage and fails for any name that is not `staging`, `prod` or a personal `dev_` stage. With no `--stage` flag Alchemy picks `live_<user>`, so the guard also stops an accidental deploy from a laptop.
 
-The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY_STAGE` next to its own credentials, and Alchemy reads that variable. A job cannot combine the `prod` stage with the staging account.
+A `dev_` stage never reaches Cloudflare. The deploy script runs it with Alchemy's local providers and keeps its state in memory.
 
-`alchemy destroy` skips the stack program, so the guard in `alchemy.run.ts` does not cover it. No workflow runs destroy. The script refuses to destroy `prod`.
+The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY_STAGE` next to its own credentials, and the deploy script reads only that variable. A job cannot combine the `prod` stage with the staging account.
+
+`alchemy destroy` skips the stack program, so the guard in `alchemy.run.ts` does not cover it. No workflow runs destroy, and the deploy script has no destroy command.
 
 ## The workflows
 
@@ -88,6 +96,13 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `infra/cloud/drizzle` that exists on `main`.
 
+| Command in `infra/cloud`                    | What it does                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| `node scripts/deploy.ts plan`               | Plans the stage in `ALCHEMY_STAGE` and writes `changed` for the workflow          |
+| `node scripts/deploy.ts apply [--force]`    | Plans, then deploys when the plan has changes or `--force` is given               |
+| `node scripts/guard.ts staging\|production` | Applies the two guards below from GitHub's deployment records                     |
+| `node scripts/smoke.ts staging\|production` | Checks the deployed Worker at `BASE_URL`. [Checking a deploy](#checking-a-deploy) |
+
 ### GitHub environments
 
 | Environment       | Reviewer     | Holds                                                     |
@@ -97,6 +112,18 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `production`      | One required | The same values as `production-plan`                      |
 
 All three accept the `main` branch only.
+
+| Name                    | Kind     | Where                               |
+| ----------------------- | -------- | ----------------------------------- |
+| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`      |
+| `CLOUDFLARE_ACCOUNT_ID` | Variable | All three                           |
+| `BASE_URL`              | Variable | All three. The origin, with no path |
+| `EMAIL_FROM`            | Variable | All three                           |
+| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                           |
+| `BETTER_AUTH_SECRET`    | Secret   | All three                           |
+| `RESEND_API_KEY`        | Secret   | All three                           |
+| `CANARY_EMAIL`          | Variable | `production`                        |
+| `CANARY_PASSWORD`       | Secret   | `production`                        |
 
 The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every merge, without an approval. The approval decides when production changes. It does not hide the production credentials from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
 
@@ -112,7 +139,7 @@ The plan needs the production secrets, because the settings hash covers them and
 
 `production-plan` runs after the staging job succeeded in the same run. It applies the two guards and plans. With no changes, the run ends.
 
-`production` runs only when that plan has changes.
+`production` runs when that plan has changes, when the previous production attempt failed, or when a person started the workflow with `force`.
 
 1. Wait for a maintainer to approve.
 2. Take the `cloud-production` concurrency group.
@@ -120,18 +147,20 @@ The plan needs the production secrets, because the settings hash covers them and
 4. Plan again and deploy the commit of this run.
 5. Run the production check.
 
-A newer pending approval replaces an older one. While production is behind and nobody approves, each merge asks again.
+While production is behind and nobody approves, each merge asks again. GitHub can keep several approvals pending. The guard stops an approved run when a newer commit has an attempt.
 
 ### Two guards on every stage
 
-- **No older commit.** Read the newest deployment attempt for the environment from GitHub, whatever its status. Stop when this run's commit is not that commit or a descendant of it. The newest success is the wrong reference: a deploy can go live and then fail its checks, and an older queued run would pass.
-- **A failure halts the stage.** When the newest attempt failed, a run triggered by a push changes nothing on that stage and fails with a message. A person inspects, then re-runs the job or starts the workflow by hand. A half-applied migration must not be sent again by the next unrelated merge.
+- **No older commit.** Read the deployment attempts for the environment from GitHub, from the newest back to the last success, whatever their status. Stop when this run's commit is not the commit of each attempt or a descendant of it. The last success alone is the wrong reference: a deploy can go live and then fail its checks, and an older queued run would pass.
+- **A failure halts the stage.** When an attempt since the last success failed, the first attempt of a run triggered by a push changes nothing on that stage and fails with a message. A person inspects, then re-runs the job or starts the workflow by hand. A half-applied migration must not be sent again by the next unrelated merge.
+
+The guard treats a status it does not know as a failure. Both production jobs guard the `production` environment.
 
 ### Safety in a public repository
 
 - A pull request from a fork gets a read-only token and no secret. No workflow uses `pull_request_target`.
 - Deploy secrets live only in the environments.
-- Every workflow sets `permissions: contents: read` and pins each action to a commit SHA, as `release.yml` does.
+- Every workflow sets `permissions: contents: read` and pins each action to a commit SHA, as `release.yml` does. The deploy jobs add `deployments: read` for the guard.
 - The Cloudflare tokens carry an expiry date. Cloudflare has no short-lived OIDC exchange for GitHub Actions.
 
 ### Token permissions
@@ -144,8 +173,10 @@ These names come from the permission catalog in Alchemy's source. Nobody has tes
 
 One script holds the sign-in flow: sign up, open the verification link, request a device code, approve it, poll for the token, call `/v1/me`, and reset the password. Two harnesses run it.
 
-- **The local test** runs it against the Worker in the local Workers runtime and intercepts Resend. It exists today as `infra/cloud/device.test.ts`.
-- **The staging smoke test** runs it against the deployed staging Worker. It signs up with a Resend test address, which Resend accepts without delivering, and reads the verification link back through Resend's API.
+The script is `infra/cloud/flow.ts`.
+
+- **The local test** is `infra/cloud/device.test.ts`. It runs the flow against the Worker in the local Workers runtime and intercepts Resend. The Worker it loads is the bundle that Alchemy's deploy bundler writes, with the migrations applied by Alchemy's own runner.
+- **The staging smoke test** is `scripts/smoke.ts staging`. It runs the flow against the deployed staging Worker. It signs up with a Resend test address, which Resend accepts without delivering, and reads the verification link back through Resend's API. It fails when the link does not point at `BASE_URL`.
 
 The production check has two parts.
 
@@ -154,7 +185,9 @@ The production check has two parts.
 
 The Worker gets no test-only route in either stage.
 
-Staging must not email real people. The Worker's sender refuses any recipient that is not a Resend test address when the stage is `staging`. Staging uses its own Resend key, limited to a staging sending subdomain, so CI cannot read production mail.
+Staging must not email real people. The stack binds `EMAIL_AUDIENCE`, and only the `prod` stage gets `anyone`. With any other value the Worker's sender refuses a recipient that is not a Resend test address.
+
+The smoke test reads mail back, so the staging Resend key needs full access. A sending-only key cannot read. Staging therefore uses its own Resend account, so that key cannot read production mail. Resend's guides send from `onboarding@resend.dev` to a test address with no verified domain.
 
 ## Changing the database
 
@@ -182,34 +215,37 @@ A Worker rollback restores code, bindings and secrets. It does not undo a migrat
 
 Two reviewers ran these against the code at commit `b2741a2`, with Alchemy's local providers. Nothing touched Cloudflare.
 
-| Claim                                                                        | Result                                                                                                                                                                           |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Two clean builds of one commit give the same bundle                          | Held. Identical hashes for all seven files, from two clean clones                                                                                                                |
-| A stack can refuse an unknown stage and set an explicit Worker name          | Held                                                                                                                                                                             |
-| An unchanged D1 plans as no change, and an added migration plans as a change | Held                                                                                                                                                                             |
-| Alchemy applies migrations before it switches the Worker                     | Held. A failing migration left the Worker untouched                                                                                                                              |
-| Reverting a commit that added a migration                                    | Fails. Alchemy printed "Applied migration history does not match the local files"                                                                                                |
-| The Worker starts under `alchemy dev`                                        | Fails today. The compatibility date `2026-12-08` is newer than the runtime Alchemy 2.0.0-beta.88 ships, which stops at `2026-11-24`. Alchemy still reports the deploy as applied |
-| An unchanged Worker plans as no change, locally                              | Cannot be shown. Alchemy's local Worker provider plans an update in every new process                                                                                            |
+| Claim                                                                        | Result                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two clean builds of one commit give the same bundle                          | Held. Identical hashes for all seven files, from two clean clones                                                                                                                                                       |
+| A stack can refuse an unknown stage and set an explicit Worker name          | Held                                                                                                                                                                                                                    |
+| An unchanged D1 plans as no change, and an added migration plans as a change | Held                                                                                                                                                                                                                    |
+| Alchemy applies migrations before it switches the Worker                     | Held. A failing migration left the Worker untouched                                                                                                                                                                     |
+| Reverting a commit that added a migration                                    | Fails. Alchemy printed "Applied migration history does not match the local files"                                                                                                                                       |
+| The Worker starts under `alchemy dev`                                        | Failed, now fixed. The compatibility date `2026-12-08` was newer than the runtime Alchemy 2.0.0-beta.88 ships, which stops at `2026-11-24`. The date is now `2026-11-24`. Alchemy reported the failed deploy as applied |
+| An unchanged Worker plans as no change, locally                              | Cannot be shown. Alchemy's local Worker provider plans an update in every new process                                                                                                                                   |
 
 Still unproven, because each needs a live account:
 
 - That the Cloudflare Worker provider plans no change for an unchanged Worker. This is the core of "does not redeploy".
 - Whether remote D1 rolls back a migration that fails halfway.
 - The smallest set of token permissions.
-- That Resend's API returns the body of a message sent to a test address.
+- That Resend's API returns the body of a message sent to a test address, and that an unverified sender may send to one.
+- That Alchemy's state bootstrap works with the token permissions above.
+- How GitHub records a rejected or expired approval. The guard halts the stage if GitHub records it as a failure.
+- The workflows themselves. `actionlint` 1.7.12 accepts both files, and neither has run on GitHub.
 
 ## Order of work
 
 Each step ends in a check that can run.
 
-1. **Prepare the stack.** Use `Cloudflare.state()` for deployed stages, add the stage guard and the explicit names, and write the plan script. Set the compatibility date to one that every local runtime supports.
-2. **Test through the deploy bundle.** Run the device-flow test through `alchemy dev`. The test must call `/v1/health` itself, because Alchemy reports success even when the Worker did not start.
-3. **Add `ci.yml`.** A pull request shows the check.
-4. **Create staging.** A maintainer creates the staging Cloudflare account, its token and the `staging` environment. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
-5. **Add the staging smoke test.** Confirm what Resend's API returns for a test address.
+1. **Prepare the stack.** Done. `Cloudflare.state()` for deployed stages, the stage guard, the explicit names, the deploy script, and a compatibility date that every local runtime supports.
+2. **Test through the deploy bundle.** Done. The device-flow test loads the bundle from Alchemy's deploy bundler into the local Workers runtime, not through `alchemy dev`, which reports success even when the Worker did not start.
+3. **Add the workflows.** Written. `ci.yml` first runs when a pull request opens. `cloud-deploy.yml` first runs on the merge to `main`, and its staging job fails until step 4 is done.
+4. **Create staging.** A maintainer creates the staging Cloudflare account and its token, bootstraps the state store, creates the staging Resend account, and fills the `staging` environment. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
+5. **Run the staging smoke test.** Written, and it passes against a local Worker with a local stand-in for Resend. The first staging deploy confirms what Resend's API returns for a test address.
 6. **Harden for production.** Rate limits stored in D1, Turnstile on sign-up and on the routes that send email, and a 10 minute device code. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
-7. **Create production.** The paid account, the custom domain, the verified Resend domain, the canary account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval.
+7. **Create production.** The paid account, its state store, the custom domain, the verified Resend domain, the canary account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Until then the `production-plan` job fails after staging succeeds.
 
 Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.
 
@@ -224,4 +260,4 @@ The owner decided these on 14 December 2026.
 ## Open decisions
 
 - **The production domain.** `api.<domain>` needs a zone in the production account. Nothing before step 7 needs it.
-- **Checks on the rest of the repository.** `ci.yml` as designed checks the whole repository for format, lint and types, and tests the cloud package only. The desktop and server tests run only at release today, on Windows.
+- **Checks on the rest of the repository.** `ci.yml` checks the whole repository for format, lint and types, and tests the cloud package only. The desktop and server tests run only at release today, on Windows.

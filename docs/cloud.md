@@ -32,7 +32,7 @@ The Worker is the `infra/cloud` package. It runs locally and has never been depl
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `infra/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `infra/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `infra/cloud` after a schema change.
 - **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `hephaistos-desktop`. The Worker rejects any other.
 - **Email.** `infra/cloud/src/email.ts` calls the Resend HTTP API with `fetch`. A failed send fails the request with a 502.
-- **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM`. `infra/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host.
+- **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM`. `infra/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host. The stack also binds `EMAIL_AUDIENCE`, which is `anyone` only on the `prod` stage and in the local launcher. With any other value the Worker sends only to Resend's test addresses.
 
 To run it:
 
@@ -43,11 +43,9 @@ To run it:
 
 ### Before the first deploy
 
-These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) is the design for staging, production and CI.
+These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) describes staging, production and CI, and the commands that plan, deploy and check a stage.
 
 - **Rate limits.** Better Auth limits requests only when `NODE_ENV` is `production`, and it counts in memory per isolate. Turn the limits on, store the counters in D1, and trust only the `CF-Connecting-IP` header.
-- **Alchemy state.** `alchemy.run.ts` keeps its state in a local folder. A deploy from a second machine would create a second Worker and an empty database. Switch to `Cloudflare.state()` first.
-- **The deploy bundle is untested.** The local launcher bundles the Worker itself. A deploy bundles it with Cloudflare's Node compatibility layer. Run the test through `alchemy dev`, which uses the deploy pipeline with local providers.
 - **Device code life.** Better Auth's default is 30 minutes. Use 10.
 - **Concurrent approve and deny.** Better Auth 1.7.30 lets both succeed, and the last write wins. The page disables its buttons during a request. The fix belongs upstream.
 - **Sign-up abuse.** Add Turnstile to sign-up and to the two routes that send email.
