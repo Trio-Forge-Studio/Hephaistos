@@ -2,7 +2,7 @@
 
 This document explains how the Worker in `infra/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
 
-The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. None of it has run against Cloudflare, GitHub Actions or Resend, because the accounts do not exist yet. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
+The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Nothing is deployed, and no workflow has run. Resend is not set up. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
 
 ## The shape
 
@@ -58,7 +58,7 @@ Each account has its own Alchemy state store, which `Cloudflare.state()` reads. 
 A maintainer creates the store once per account. Alchemy refuses to create a missing store from CI. In `infra/cloud`, with `CI=true`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set for that account, run:
 
 ```sh
-vp exec alchemy state bootstrap --backend cloudflare
+vp exec alchemy state bootstrap --backend cloudflare --no-input
 ```
 
 |                    | Staging                                            | Production                          |
@@ -171,7 +171,7 @@ Create each token in its own account, under Account settings, Access management,
 
 Workers Admin is the new name of Workers Scripts Write, which Cloudflare is replacing. Workers Editor is not enough, because it cannot create a Worker, and the first deploy creates two. The dashboard shows Write as Edit.
 
-These names come from the permission catalog in Alchemy's source and from Cloudflare's [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/) page. Nobody has tested the smallest working set against a live account.
+These names come from the permission catalog in Alchemy's source and from Cloudflare's [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/) page. On 15 December 2026 account tokens with these three permissions created both state stores and planned the `staging` stage. Nobody has tested a deploy with them, or a smaller set.
 
 ## Checking a deploy
 
@@ -233,9 +233,8 @@ Still unproven, because each needs a live account:
 
 - That the Cloudflare Worker provider plans no change for an unchanged Worker. This is the core of "does not redeploy".
 - Whether remote D1 rolls back a migration that fails halfway.
-- The smallest set of token permissions.
+- That the token permissions are enough for a deploy. They are enough for the state store and for a plan.
 - That Resend's API returns the body of a message sent to a test address, and that an unverified sender may send to one.
-- That Alchemy's state bootstrap works with the token permissions above.
 - How GitHub records a rejected or expired approval. The guard halts the stage if GitHub records it as a failure.
 - The workflows themselves. `actionlint` 1.7.12 accepts both files, and neither has run on GitHub.
 
@@ -246,7 +245,7 @@ Each step ends in a check that can run.
 1. **Prepare the stack.** Done. `Cloudflare.state()` for deployed stages, the stage guard, the explicit names, the deploy script, and a compatibility date that every local runtime supports.
 2. **Test through the deploy bundle.** Done. The device-flow test loads the bundle from Alchemy's deploy bundler into the local Workers runtime, not through `alchemy dev`, which reports success even when the Worker did not start.
 3. **Add the workflows.** Written. `ci.yml` first runs when a pull request opens. `cloud-deploy.yml` first runs on the merge to `main`, and its staging job fails until step 4 is done.
-4. **Create staging.** A maintainer creates the staging Cloudflare account and its token, bootstraps the state store, creates the staging Resend account, and fills the `staging` environment. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
+4. **Create staging.** Partly done. The staging account, its token, its state store and the `staging` environment exist. The staging Resend account, `RESEND_API_KEY` and `EMAIL_FROM` are missing, and the deploy fails at configuration without them. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
 5. **Run the staging smoke test.** Written, and it passes against a local Worker with a local stand-in for Resend. The first staging deploy confirms what Resend's API returns for a test address.
 6. **Harden for production.** Rate limits stored in D1, Turnstile on sign-up and on the routes that send email, and a 10 minute device code. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
 7. **Create production.** The paid account, its state store, the custom domain, the verified Resend domain, the canary account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Until then the `production-plan` job fails after staging succeeds.
