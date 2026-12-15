@@ -7,12 +7,28 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlert, CircleCheck, Download, Plus, X } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import {
+  availableOwnCleanupModel,
+  availableTextModel,
+  visibleModels,
+  type ProviderSettings,
+} from "./modelPreferences.ts";
+import { ModelSetting } from "./ModelSetting.tsx";
+import { Toggle } from "./ProviderControls.tsx";
+import { setCleanupModel, usePreferences } from "./providerSettings.ts";
+import { useProviderNames } from "./providers.ts";
+import {
   addDictionaryWords,
   dictionaryWordsAtom,
   maxWordLength,
   maxWords,
   removeDictionaryWord,
 } from "./speech/dictionary.ts";
+import {
+  setVoicePreferences,
+  voicePreferencesAtom,
+  type IndicatorLook,
+  type IndicatorPosition,
+} from "./speech/preferences.ts";
 import {
   cancelSpeechModelDownloadAtom,
   deleteSpeechModelAtom,
@@ -257,7 +273,170 @@ function Dictionary() {
   );
 }
 
-export function VoiceSettings() {
+function textModelName(prefs: ProviderSettings, names: Record<string, string>) {
+  const text = availableTextModel(prefs);
+  if (!text) return undefined;
+  const model = visibleModels(prefs[text.provider]).find(({ id }) => id === text.model);
+  return names[text.provider] + " · " + (model?.name ?? text.model);
+}
+
+function Cleanup({ openProviders }: { openProviders: () => void }) {
+  const { cleanup } = useAtomValue(voicePreferencesAtom);
+  const prefs = usePreferences();
+  const names = useProviderNames();
+  const own = availableOwnCleanupModel(prefs);
+  const [chosen, choose] = useState(own !== undefined);
+  const separate = chosen || own !== undefined;
+  const text = textModelName(prefs, names);
+  const useSeparate = (on: boolean) => {
+    choose(on);
+    setCleanupModel(on ? availableTextModel(prefs) : undefined);
+  };
+  return (
+    <>
+      <div className="appearance-heading mt-7">
+        <h2>Cleanup</h2>
+      </div>
+      <div className="setting-group">
+        <div className="pref-line">
+          <div>
+            <strong>Clean up transcripts</strong>
+            <p>
+              Fixes punctuation, filler words and corrections before the text is inserted. Sends the
+              transcript, the composer text around the cursor and your dictionary to the cleanup
+              model, never audio.
+            </p>
+          </div>
+          <Toggle
+            label="Clean up transcripts"
+            checked={cleanup}
+            set={(on) => setVoicePreferences({ cleanup: on })}
+          />
+        </div>
+        <div className={"pref-line flex-wrap gap-y-2" + (cleanup ? "" : " opacity-60")}>
+          <div className="min-w-0 flex-1 basis-52">
+            <strong>Cleanup model</strong>
+            {separate ? (
+              <p>A model only for cleanup, such as a faster one. Turn off to use the text model.</p>
+            ) : text ? (
+              <p>Uses the text model, {text}. Turn on to choose a separate one.</p>
+            ) : (
+              <p>
+                No text model is set.{" "}
+                <button
+                  type="button"
+                  className="text-ink underline underline-offset-2"
+                  disabled={!cleanup}
+                  onClick={openProviders}
+                >
+                  Choose one in Providers
+                </button>
+                , or turn on to choose a separate one.
+              </p>
+            )}
+          </div>
+          {separate && (
+            <ModelSetting
+              scope="cleanup"
+              disabled={!cleanup}
+              value={own}
+              onChange={(model) => {
+                setCleanupModel(model);
+                if (!model) choose(false);
+              }}
+            />
+          )}
+          <Toggle
+            label="Use a separate cleanup model"
+            checked={separate}
+            disabled={!cleanup}
+            set={useSeparate}
+          />
+        </div>
+      </div>
+      <p className="mt-2 text-muted">
+        If cleanup fails or takes over 30 seconds, the text is inserted as heard. Esc inserts it at
+        once.
+      </p>
+    </>
+  );
+}
+
+function Choice<T extends string>({
+  label,
+  items,
+  current,
+  choose,
+}: {
+  label: string;
+  items: readonly (readonly [T, string])[];
+  current: T;
+  choose: (item: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="segment">
+      {items.map(([item, name]) => (
+        <button
+          key={item}
+          type="button"
+          aria-pressed={item === current}
+          onClick={() => choose(item)}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const looks = [
+  ["dashes", "Dashes"],
+  ["dots", "Dot scope"],
+] as const satisfies readonly (readonly [IndicatorLook, string])[];
+
+const positions = [
+  ["island", "Island"],
+  ["composer", "Composer"],
+] as const satisfies readonly (readonly [IndicatorPosition, string])[];
+
+function Indicator() {
+  const { look, position } = useAtomValue(voicePreferencesAtom);
+  return (
+    <>
+      <div className="appearance-heading mt-7">
+        <h2>Indicator</h2>
+      </div>
+      <div className="setting-group">
+        <div className="pref-line">
+          <div>
+            <strong>Style</strong>
+            <p>How the recording indicator draws your voice.</p>
+          </div>
+          <Choice
+            label="Indicator style"
+            items={looks}
+            current={look}
+            choose={(next) => setVoicePreferences({ look: next })}
+          />
+        </div>
+        <div className="pref-line">
+          <div>
+            <strong>Position</strong>
+            <p>Where the indicator shows while you dictate.</p>
+          </div>
+          <Choice
+            label="Indicator position"
+            items={positions}
+            current={position}
+            choose={(next) => setVoicePreferences({ position: next })}
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function VoiceSettings({ openProviders }: { openProviders: () => void }) {
   const result = useAtomValue(speechStatusAtom);
   return (
     <div className="pref-content">
@@ -289,6 +468,8 @@ export function VoiceSettings() {
         </p>
       )}
       <Dictionary />
+      <Cleanup openProviders={openProviders} />
+      <Indicator />
     </div>
   );
 }

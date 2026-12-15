@@ -252,8 +252,12 @@
     display: none;
   }
   & .dictation-tentative,
-  & .dictation-preview[data-empty] {
+  & .dictation-preview[data-empty],
+  & .dictation-preview[data-cleaning] {
     color: var(--color-panel-muted);
+  }
+  & .dictation-label {
+    font-style: italic;
   }
   & .cm-tooltip.cm-tooltip-autocomplete {
     overflow: hidden;

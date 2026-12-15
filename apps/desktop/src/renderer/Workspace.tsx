@@ -580,7 +580,7 @@ function DictationFailure({ draftKey }: { draftKey: DraftKey }) {
     <div role="alert" className="surface-glass flex items-center gap-2 text-sm text-danger">
       <MicOff size={15} className="shrink-0" />
       <span className="min-w-0 flex-1 wrap-anywhere">{failure.message}</span>
-      {failure.reason === "model" && (
+      {(failure.reason === "model" || failure.reason === "cleanup") && (
         <button type="button" className="secondary" onClick={() => openVoiceSettings(true)}>
           Voice settings
         </button>

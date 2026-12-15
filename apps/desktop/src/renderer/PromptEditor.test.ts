@@ -5,7 +5,7 @@ import { ThreadId } from "@hephaistos/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { DictationStatus, insertDictation } from "./PromptEditor.tsx";
+import { DictationStatus, dictationContext, insertDictation } from "./PromptEditor.tsx";
 import { dictationAtom, type DictationView } from "./speech/dictation.ts";
 
 function editor(doc: string, anchor: number, head = anchor) {
@@ -77,7 +77,21 @@ it("undoes the dictated text in one step, apart from the typing around it", () =
   expect(state.doc.toString()).toBe("Make");
 });
 
-it("announces listening and transcribing for its own composer only", () => {
+it("gives cleanup the text around the selection it will replace", () => {
+  expect(dictationContext(editor("Fix the bug now", 4, 7))).toEqual({
+    before: "Fix ",
+    after: " bug now",
+  });
+});
+
+it("gives cleanup at most 4,000 characters before the cursor and 1,000 after it", () => {
+  const doc = "b".repeat(5_000) + "a".repeat(2_000);
+  const { before, after } = dictationContext(editor(doc, 5_000));
+  expect(before).toBe("b".repeat(4_000));
+  expect(after).toBe("a".repeat(1_000));
+});
+
+it("announces listening, transcribing and cleaning up for its own composer only", () => {
   const thread = ThreadId.make(crypto.randomUUID());
   const preview = { committed: "", tentative: "" };
   const announced = (view: DictationView) =>
@@ -91,6 +105,7 @@ it("announces listening and transcribing for its own composer only", () => {
   expect(announced({ phase: "starting", target: thread, preview })).toBe("Listening");
   expect(announced({ phase: "recording", target: thread, preview })).toBe("Listening");
   expect(announced({ phase: "finishing", target: thread, preview })).toBe("Transcribing");
+  expect(announced({ phase: "cleaning", target: thread, preview })).toBe("Cleaning up");
   expect(announced({ phase: "idle", failure: null })).toBe("");
   const other = ThreadId.make(crypto.randomUUID());
   expect(announced({ phase: "recording", target: other, preview })).toBe("");

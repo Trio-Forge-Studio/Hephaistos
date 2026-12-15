@@ -69,6 +69,8 @@ export function setScriptModel(scriptModel: TextModel | undefined, models?: read
     scriptModel,
   });
 }
+/** The settings as they are now, for code outside React. */
+export const providerSettings = () => prefs;
 export const usePreferences = () =>
   useSyncExternalStore(
     subscribe,
