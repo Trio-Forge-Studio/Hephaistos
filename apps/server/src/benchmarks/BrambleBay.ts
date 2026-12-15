@@ -163,6 +163,7 @@ function seed(home: string, template: string, artifacts: string) {
             Effect.mapError((error) => new ProjectError({ reason: error.message })),
           ),
       },
+      resolve(import.meta.dirname, "../speech/engineWorker.ts"),
       { studio: host },
     );
     console.log("Preparing the pinned Bun, Rojo and game dependencies…");

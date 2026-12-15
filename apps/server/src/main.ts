@@ -23,13 +23,18 @@ const services = Layer.unwrap(
         catch: () => new StudioError({ message: "Studio plugin installation failed" }),
       }).pipe(Effect.catch(() => log("studio.maintenanceFailed")));
     }
-    return Server.layer(home, Path.resolve(__dirname, "../drizzle"), {
-      template: Path.resolve(__dirname, "../../../packages/game-template/template"),
-      prepare: (folder) =>
-        prepare(home, folder).pipe(
-          Effect.mapError((cause) => new ProjectError({ reason: cause.message })),
-        ),
-    });
+    return Server.layer(
+      home,
+      Path.resolve(__dirname, "../drizzle"),
+      {
+        template: Path.resolve(__dirname, "../../../packages/game-template/template"),
+        prepare: (folder) =>
+          prepare(home, folder).pipe(
+            Effect.mapError((cause) => new ProjectError({ reason: cause.message })),
+          ),
+      },
+      Path.resolve(__dirname, "speechWorker.cjs"),
+    );
   }),
 );
 

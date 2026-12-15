@@ -44,6 +44,7 @@ const startAt = (directory?: string, git = false, verify: Effect.Effect<void> = 
               template,
               prepare: () => Effect.void,
             },
+            Path.resolve(import.meta.dirname, "speech/engineWorker.ts"),
             {
               threads: {
                 create: (project, id, title) =>
