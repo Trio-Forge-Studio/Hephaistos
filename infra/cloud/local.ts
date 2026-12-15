@@ -78,6 +78,7 @@ export async function startLocal(
             BASE_URL: { type: "text", value: `http://${host}:${port}` },
             RESEND_API_KEY: { type: "text", value: key },
             EMAIL_FROM: { type: "text", value: from },
+            EMAIL_AUDIENCE: { type: "text", value: process.env.EMAIL_AUDIENCE ?? "anyone" },
             DB: { type: "d1", id: "auth" },
           },
         },

@@ -89,23 +89,25 @@ jobs:
       url: ${{ vars.BASE_URL }}
     outputs:
       changed: ${{ steps.deploy.outputs.changed }}
+      previous_failed: ${{ steps.guard.outputs.previous_failed }}
     steps:
       - *checkout
       - *setup
       - *install
       - &production-guard
+        id: guard
         run: vp exec node scripts/guard.ts production
         env: *github-token
 
       - id: deploy
-        run: vp exec node scripts/deploy.ts plan ${{ inputs.force && '--force' || '' }}
+        run: vp exec node scripts/deploy.ts plan
         env: *cloud
 
       - *summary
 
   production:
     needs: production-plan
-    if: needs.production-plan.outputs.changed == 'true'
+    if: needs.production-plan.outputs.changed == 'true' || needs.production-plan.outputs.previous_failed == 'true' || inputs.force
     runs-on: ubuntu-24.04
     permissions: *deploy-permissions
     environment:

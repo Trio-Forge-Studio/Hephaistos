@@ -39,7 +39,7 @@ export default Alchemy.Stack(
       main,
       compatibility,
       dev: { host: "127.0.0.1", port: 0 },
-      env: { ...env, DB },
+      env: { ...env, DB, EMAIL_AUDIENCE: stage === "prod" ? "anyone" : "test" },
     });
     return { url: worker.url };
   }),

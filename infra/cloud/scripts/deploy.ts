@@ -40,7 +40,9 @@ if (import.meta.main) {
     if (Exit.isFailure(result)) {
       const error = Cause.squash(result.cause);
       console.error(
-        error === invalidStage ? invalidStage.cause.message : `Cloud ${command} failed`,
+        error === invalidStage
+          ? invalidStage.cause.message
+          : `Cloud ${command} failed: ${error instanceof Error ? error.message : "unknown error"}`,
       );
       process.exitCode = 1;
     } else {
