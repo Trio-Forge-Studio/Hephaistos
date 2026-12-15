@@ -108,7 +108,14 @@ export async function launchLinux(distro: string, home: string, root: string) {
             "Roblox",
             "Versions",
           ),
-          WSLENV: [process.env.WSLENV, "HEPHAISTOS_STUDIO_VERSIONS/p"].filter(Boolean).join(":"),
+          WSLENV: [
+            process.env.WSLENV,
+            "HEPHAISTOS_STUDIO_VERSIONS/p",
+            "HEPHAISTOS_SMOKE_CREATE",
+            "HEPHAISTOS_SMOKE_DIR",
+          ]
+            .filter(Boolean)
+            .join(":"),
         },
       },
     );

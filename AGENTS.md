@@ -48,6 +48,7 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 - `vp run check` must pass before a commit. A lint rule is an error or it is off.
 - `vp run smoke` needs `vp run build` first. It is the proof for any change to the desktop, server or contracts.
 - `vp run smoke:project --stories=light` and `--stories=dark` also open the starter story, comment on it and add the comments to the draft. No workflow runs them, because they need Studio installed for its fonts. Run both after a change to the composer, the Assets view or the story viewer.
+- Add `--wsl=<distro>` to either smoke command to run it on the WSL2 Linux engine, for example `vp run smoke:project --wsl=Debian --stories=dark`. The run creates the game in Linux and removes its Linux profile on exit. Run it after a change to `apps/server/src/wsl` or to a server feature that touches files.
 - Both smoke commands render offscreen by default. To watch a run, use `vp run smoke --headed` or `vp run smoke:project --headed`.
 - To look at or try a change in the app, use `vp run headless`. It needs `vp run build`, shows no window, and keeps its profile, log and screenshots in `.headless/`. Never open a visible window to check your work (`vp run start`, `vp run dev` or `--headed`) unless the user asks: it takes over their desktop.
 - `vp run headless start --size 760x520` starts it, and `vp run headless` with no command lists the rest: `eval`, `wait`, `hover`, `click`, `type`, `press`, `theme`, `shot` and `stop`. Stop it when you are done.

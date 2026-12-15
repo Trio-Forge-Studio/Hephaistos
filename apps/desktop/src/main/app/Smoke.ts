@@ -1284,15 +1284,15 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     action("UI").click();
     const card=()=>find('button[aria-label="Open story tests/hud.story.luau"]');
     await waitFor(card);
-    await waitFor(()=>card().querySelector("img") || card().innerText.includes("unavailable"),60000);
-    if (!card().querySelector("img")) throw new Error("Missing HUD thumbnail");
+    await waitFor(()=>card().querySelector("img") || card().innerText.includes("unavailable"),180000);
+    if (!card().querySelector("img")) throw new Error("Missing HUD thumbnail: " + card().innerText);
     await card().querySelector("img").decode();
     window.openSmokeStory = async () => {
       card().click();
       const preview = () => find('canvas[aria-label="Story preview"][data-ready="true"]');
       const error = () => find('.story-viewer [role="alert"]');
       const ready = async () => {
-        await waitFor(() => preview() || error(), 120000);
+        await waitFor(() => preview() || error(), 180000);
         if (error()) throw new Error(error().innerText);
         await afterPaint();
       };
@@ -1379,11 +1379,12 @@ export const run = Effect.fn("Smoke.run")(function* (
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
   const mode = process.env["HEPHAISTOS_SMOKE_CREATE"];
+  const parent = process.env["HEPHAISTOS_SMOKE_PARENT"] || directory;
   const stories = mode === "reopen" ? (process.env["HEPHAISTOS_SMOKE_STORIES"] ?? "") : "";
   const page = yield* Effect.tryPromise({
     try: () =>
       window.webContents.executeJavaScript(
-        readPage(mode === "1" ? directory : undefined, mode === "reopen", stories),
+        readPage(mode === "1" ? parent : undefined, mode === "reopen", stories),
         true,
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),

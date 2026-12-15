@@ -6,7 +6,9 @@
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. By default the hub asks for permission before an edit, shell command or MCP tool call.
 
-Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
+Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. Run `vp run smoke:project --wsl=Debian` to check the Linux Git repository, database and reopened thread. The check removes its Linux profile on exit.
+
+To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. This uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
 Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub stops the owned Studio session and reuses the unchanged companion installation for the next launch. It verifies source sync, edit-mode Luau, logs, a viewport capture and the status panel.
 
@@ -78,6 +80,8 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 **Assets → UI** lists Vide and UI Labs stories in the chosen worktree. Native RUR 0.20.0 renders catalog thumbnails. The server prepares a temporary bundle for the open preview and serves its parts on the authenticated loopback while the story stays open. The desktop's `story:` protocol forwards them to RUR Web, which runs Luau and renders to WebGL2 inside Electron. The Linux engine runs the Linux build of RUR. The supervisor stages the renderer's tools once for each archive, and setup downloads the pinned binary. Studio's fonts come from the Windows install through the drive mount. Linux thumbnails need a Vulkan driver such as Mesa's `mesa-vulkan-drivers`. Comment mode pauses the story and uses its draw order to select an instance. **Add to draft** appends the selections and notes to the source thread without sending a message. The preview does not count as Studio playtest evidence.
 
 After a build, run `vp run smoke:project --stories=light` or `vp run smoke:project --stories=dark` with Studio installed for local fonts. Add `--packaged` to exercise the [bundled renderer](../README.md#preview-a-vide-story) in a Windows installer build. The check clicks the starter counter, verifies that the count repaints and adds two comments to an existing draft.
+
+Run `vp run smoke:project --wsl=Debian --stories=light` or use `--stories=dark` for the same check on Linux. Both engines must decode the gallery thumbnail and open the interactive story, so the distribution needs its Vulkan driver.
 
 The **Threads** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
 

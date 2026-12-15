@@ -32,6 +32,8 @@ Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.
 
 RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. With the [WSL2 engine](#run-agents-in-wsl2), the Linux build of RUR 0.20.0 prepares the bundle and reads Studio's fonts from the Windows drive mount. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
 
+After `vp run build`, run `vp run smoke:project --wsl=Debian --stories=dark` or use `--stories=light`. The check requires the gallery thumbnail, so [install the Vulkan driver](#run-agents-in-wsl2) in the distribution first. It then opens the starter story, clicks its counter and adds two comments to the thread draft. Omit `--wsl=Debian` to run the same check on Windows.
+
 <details>
 <summary>Maintainers only · Rebuild the bundled renderer</summary>
 
@@ -144,7 +146,7 @@ The automated release check uses a real starter build and simulated Roblox respo
 
 [AGENTS.md](AGENTS.md) lists the build, test and smoke commands.
 
-After `vp run build`, run `vp run smoke --wsl=Debian` to exercise the environment switch in an offscreen desktop window. The check starts with a temporary Windows profile, selects Debian in Settings and checks for the Linux database.
+After `vp run build`, run `vp run smoke --wsl=Debian` to switch to Debian in Settings and check the Linux database. Run `vp run smoke:project --wsl=Debian` to create a game and worktrees in Linux and reopen the saved thread after Electron restarts. Both checks run offscreen and remove their temporary Linux profile on exit. Replace `Debian` with your distribution name.
 
 | Document                                     | Content                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |

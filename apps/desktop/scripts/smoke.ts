@@ -5,8 +5,8 @@ import * as NodeFS from "node:fs";
 import { createRequire } from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
+import { profileId, wslExecutable } from "../../server/src/wsl/Setup.ts";
 import desktop from "../package.json" with { type: "json" };
 
 import {
@@ -23,9 +23,10 @@ const stories = process.argv.find((arg) => arg.startsWith("--stories="))?.slice(
 if (stories !== undefined && (!create || !["light", "dark"].includes(stories)))
   throw new Error("Use smoke:project --stories=light or --stories=dark.");
 const headed = process.argv.includes("--headed");
-const distro = process.argv.find((arg) => arg.startsWith("--wsl="))?.slice(6);
-if (distro && create) throw new Error("Run the WSL switch and project smoke checks separately.");
-const TIMEOUT_MS = distro ? 600_000 : create ? 330_000 : 60_000;
+const target = process.argv.find((arg) => arg.startsWith("--wsl="))?.slice(6);
+if (target === "") throw new Error("Specify a WSL distribution, for example --wsl=Debian.");
+const WSL_STARTUP_MS = 9 * 60_000;
+const TIMEOUT_MS = (target ? WSL_STARTUP_MS : 0) + (create ? 330_000 : 60_000);
 
 const installed = process.argv
   .find((arg) => arg.startsWith("--packaged="))
@@ -72,67 +73,93 @@ if (packaged) {
   if (typeof sdk.query !== "function") throw new Error("Missing Claude SDK query");
 }
 
-function addHistory() {
-  const db = new DatabaseSync(NodePath.join(home, "hephaistos.sqlite"));
-  const saved = db
-    .prepare(
-      "SELECT provider, title, (SELECT count(*) FROM turns WHERE threadId = threads.id) AS turns FROM threads ORDER BY provider",
-    )
-    .all();
-  if (
-    saved.length !== 2 ||
-    saved[0]?.provider !== "claude" ||
-    saved[0].title !== "Project default" ||
-    saved[1]?.provider !== "codex" ||
-    saved[1].title !== "Counter updates" ||
-    saved.some((thread) => thread.turns !== 1)
-  )
-    throw new Error("Expected one titled thread per provider with exactly one turn each");
-  const insert = db.prepare(
-    "INSERT INTO turns (id, threadId, prompt, createdAt, result) SELECT ?, id, ?, ?, ? FROM threads WHERE title = 'Counter updates'",
-  );
-  db.exec("BEGIN");
-  db.exec(`UPDATE threads SET parentThreadId = (SELECT id FROM threads WHERE provider = 'claude')
-    WHERE provider = 'codex'`);
-  db.exec(`UPDATE turns SET senderThreadId = (SELECT id FROM threads WHERE provider = 'claude')
-    WHERE threadId = (SELECT id FROM threads WHERE provider = 'codex')`);
-  for (let index = 0; index < 120; index++) {
-    insert.run(
-      "turn-" + index,
-      index === 0
-        ? "First prompt"
-        : index === 119
-          ? "Compare with @Project default"
-          : "Prompt " + index,
-      new Date(index).toISOString(),
-      JSON.stringify([
-        {
-          id: String(index),
-          kind: "assistant",
-          text:
-            index === 119
-              ? "**Saved reply 119**\n\n~~~luau\nlocal counter = 1\n~~~\n\n" +
-                "For \\(n\\) samples, the mean is\n\n$$\\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i$$\n\n" +
-                '~~~mermaid\nflowchart LR\nA[Samples] --> B["$$\\frac{x}{n}$$"]\nclick A "https://example.org"\n~~~\n\n' +
-                "~~~mermaid\nerDiagram\nPLAYER ||--o{ ITEM : owns\n~~~\n\n" +
-                "~~~mermaid\nflowchart LR\nA[Missing bracket\n~~~\n\n**Still readable**"
-              : "Saved reply " + index,
-        },
-        ...(index === 0 || index === 119
-          ? [
-              {
-                id: "usage-" + index,
-                kind: "usage",
-                text: "Turn usage",
-                usage: { input: index === 0 ? 30 : 50, cached: 10, written: 0, output: 5 },
-              },
-            ]
-          : []),
-      ]),
+function prepareSmoke(distro: string) {
+  const exec = (args: string[], input?: string) => {
+    const result = NodeChildProcess.spawnSync(
+      wslExecutable(),
+      ["-d", distro, "--cd", "~", "--exec", ...args],
+      {
+        windowsHide: true,
+        env: { ...process.env, WSL_UTF8: "1" },
+        encoding: "utf8",
+        timeout: 45000,
+        input,
+      },
     );
+    if (result.error) throw result.error;
+    if (result.status !== 0)
+      throw new Error(`WSL ${args[0]} failed: ${result.stderr || result.stdout || args.join(" ")}`);
+    return result.stdout.trim();
+  };
+  const root = exec(["printenv", "HOME"]) + "/.local/share/hephaistos/profiles";
+  const id = profileId(home);
+  const profile = root + "/" + id;
+  const parent = profile + "/smoke";
+  if (!/^\/(?:[^/\r\n]+\/)+\.local\/share\/hephaistos\/profiles\/[a-f0-9]{24}$/.test(profile))
+    throw new Error("Invalid smoke profile: " + profile);
+  exec([
+    "sh",
+    "-ec",
+    'command -v pgrep >/dev/null; umask 077; mkdir -p -- "$1"; mkdir -- "$2"',
+    "smoke",
+    root,
+    profile,
+  ]);
+  process.once("exit", () => {
+    const stuck = exec([
+      "sh",
+      "-ec",
+      `server="/profiles/$2/app/apps/server/dist/server[.]cjs"
+      tries=0
+      while pgrep -f "$server" >/dev/null; do
+        tries=$((tries + 1))
+        if [ "$tries" -gt 200 ]; then pkill -KILL -f "$server" || true; echo stuck; fi
+        sleep 0.1
+      done
+      rm -rf -- "$1"`,
+      "smoke",
+      profile,
+      id,
+    ]);
+    process.stdout.write(`smoke: removed ${distro} profile ${profile}\n`);
+    if (stuck) {
+      process.stderr.write("smoke: FAIL, the Linux server was still running after Electron quit\n");
+      process.exitCode = 1;
+    }
+  });
+  exec(["sh", "-ec", 'umask 077; mkdir -- "$1"', "smoke", parent]);
+  return { distro, profile, parent, exec };
+}
+
+let active: NodeChildProcess.ChildProcess | undefined;
+process.once("SIGINT", () => {
+  if (active) killTree(active);
+  process.exit(130);
+});
+
+const linux = target ? prepareSmoke(target) : undefined;
+const path = linux ? NodePath.posix : NodePath;
+const database = path.join(linux?.profile ?? home, "hephaistos.sqlite");
+const folder = path.join(linux?.parent ?? workDirectory, "Smoke Game");
+
+function addHistory() {
+  const script = NodePath.join(import.meta.dirname, "smoke-history.ts");
+  if (linux) {
+    const modules = linux.exec(["readlink", "-f", linux.profile + "/app/node_modules"]);
+    const node = path.join(path.dirname(modules), "node");
+    linux.exec(
+      [node, "--input-type=module-typescript", "-", database],
+      NodeFS.readFileSync(script, "utf8"),
+    );
+  } else {
+    NodeChildProcess.execFileSync(process.execPath, [script, database], { stdio: "inherit" });
   }
-  db.exec("COMMIT");
-  db.close();
+}
+
+function isFile(file: string) {
+  if (!linux) return NodeFS.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+  const found = linux.exec(["sh", "-c", 'test -f "$1" && echo found', "smoke", file]);
+  return found === "found";
 }
 
 function launch(first: boolean) {
@@ -144,18 +171,21 @@ function launch(first: boolean) {
     stdio: "inherit",
     env: electronEnvironment({
       HEPHAISTOS_HOME: home,
-      HEPHAISTOS_SMOKE_WSL: distro ?? "",
+      HEPHAISTOS_SMOKE_WSL: linux?.distro ?? "",
+      HEPHAISTOS_SMOKE_PARENT: linux?.parent ?? workDirectory,
       HEPHAISTOS_SMOKE_DIR: workDirectory,
       HEPHAISTOS_SMOKE_STORIES: stories ?? "",
       HEPHAISTOS_SMOKE_CREATE: create ? (first ? "1" : "reopen") : "0",
     }),
   });
+  active = child;
   const timeout = setTimeout(() => {
     process.stderr.write(`smoke: FAIL, the app did not finish within ${TIMEOUT_MS / 1000} s\n`);
     killTree(child);
   }, TIMEOUT_MS);
 
   child.on("exit", (code) => {
+    active = undefined;
     clearTimeout(timeout);
     const failures: Array<string> = [];
     if (code !== 0) failures.push(`the app exited with code ${code}`);
@@ -201,31 +231,28 @@ function launch(first: boolean) {
             "set .node-version and engines.node to the Node inside Electron",
         );
       }
-      if (distro) {
-        if (
-          !info.dataDirectory.startsWith("/") ||
-          NodeFS.readFileSync(NodePath.join(home, "wsl-distro"), "utf8") !== distro ||
-          NodeChildProcess.spawnSync(
-            "wsl.exe",
-            ["-d", distro, "--exec", "test", "-f", info.databasePath],
-            { windowsHide: true },
-          ).status !== 0
-        )
-          failures.push("the window did not switch to the Linux database");
-      } else {
-        if (info.dataDirectory !== home) failures.push(`data folder is ${info.dataDirectory}`);
-        if (!NodeFS.existsSync(info.databasePath))
-          failures.push("the database file was not created");
-      }
+      if (linux && NodeFS.readFileSync(NodePath.join(home, "wsl-distro"), "utf8") !== linux.distro)
+        failures.push("the window did not save the selected distribution");
+      if (info.dataDirectory !== (linux?.profile ?? home) || info.databasePath !== database)
+        failures.push(`unexpected database ${info.databasePath} in ${info.dataDirectory}`);
+      if (!isFile(database)) failures.push("the database file was not created");
+      process.stdout.write(
+        `smoke: ${linux ? "WSL2 " + linux.distro : "Windows"} database ${database}\n`,
+      );
       if (create) {
-        const folder = NodePath.join(workDirectory, "Smoke Game");
         if (
           report.projectCount !== 1 ||
           !report.text.includes("Renamed Game") ||
           !report.text.includes("Counter updates") ||
-          !NodeFS.existsSync(NodePath.join(folder, ".git", "HEAD"))
+          !isFile(path.join(folder, ".git", "HEAD"))
         )
           failures.push("game was not created or reopened");
+        else
+          process.stdout.write(
+            `smoke: ${first ? "created" : "reopened"} thread "Counter updates" in ${folder}\n`,
+          );
+        if (stories && !first)
+          process.stdout.write(`smoke: ${stories} story opened from its gallery thumbnail\n`);
       } else if (report.projectCount !== 0 || !report.text.includes("Create your first game"))
         failures.push("the empty project list is not shown");
     } else {
