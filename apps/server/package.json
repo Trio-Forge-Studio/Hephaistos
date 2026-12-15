@@ -15,7 +15,9 @@
     "@openai/codex": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
-    "smol-toml": "catalog:"
+    "koffi": "catalog:",
+    "smol-toml": "catalog:",
+    "transcribe-cpp": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
