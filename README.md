@@ -58,7 +58,7 @@ Windows is the default. To run agents, Git and game builds in a Linux filesystem
 3. Stop active agents, close managed Studio sessions and choose **Use Debian**. The first launch downloads verified Linux tools. **Settings > Providers** shows how to sign in with each Linux CLI.
 4. Create games under `~/Hephaistos`. Windows mounts such as `/mnt/d` can miss file changes. Each environment keeps separate projects, threads and sign-ins. Select **Use Windows** to reopen your Windows projects.
 
-Hephaistos remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/hephaistos`. For Play films, install FFmpeg and ffprobe 9.0.1 on the Linux PATH. For story thumbnails in **Assets → UI**, run `sudo apt install mesa-vulkan-drivers`. The first thumbnail compiles shaders for about half a minute. A story opens without the driver.
+Hephaistos remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/hephaistos`. Each Linux start removes tool folders there that no profile has used for a day. For Play films, install FFmpeg and ffprobe 9.0.1 on the Linux PATH. For story thumbnails in **Assets → UI**, run `sudo apt install mesa-vulkan-drivers`. The first thumbnail compiles shaders for about half a minute. A story opens without the driver.
 
 ## Run from source
 

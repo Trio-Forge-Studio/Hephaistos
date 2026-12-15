@@ -18,7 +18,8 @@ export const profileId = (home: string) =>
 const renderer = "apps/desktop/dist-electron/rur";
 const rendererHome = (digest: string) => "rur-0.20.0-" + digest;
 
-const setup = `set -eu
+export const runtimeHome = "runtime-24.23.0-0.177.1-0.3.341";
+export const setup = `set -eu
 umask 077
 fail() { echo "Hephaistos: $1" >&2; exit 1; }
 [ "$(id -u)" != 0 ] || fail "Set a non-root default user in your WSL distribution first."
@@ -31,7 +32,9 @@ profile="$root/profiles/$2"
 mkdir -p "$profile" "$HOME/Hephaistos"
 cd "$root"
 case "$(stat -f -c %T .)" in 9p|drvfs|ntfs*) fail "Use a Linux home directory for WSL projects.";; esac
-tools="$root/runtime-24.23.0-0.177.1-0.3.341"
+exec 9<"$root"
+flock -s 9 2>/dev/null || :
+tools="$root/${runtimeHome}"
 stage=$(mktemp -d "$root/install.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 download() {
@@ -77,6 +80,22 @@ if [ -n "$3" ]; then
 fi
 if [ -d "$app" ]; then mv "$app" "$stage/previous"; fi
 mv "$stage/app" "$app"
+nl='
+'
+prune() {
+  flock -xn 9 || return
+  find "$root" -maxdepth 1 -type d -name 'install.*' -mmin +1440 -exec rm -rf -- {} +
+  links=$(for link in "$root"/install.*/app/node_modules "$root"/install.*/app/${renderer} "$root"/profiles/*/app/node_modules "$root"/profiles/*/app/${renderer}; do
+    [ ! -L "$link" ] || readlink "$link" || exit
+  done) || return
+  find "$root" -maxdepth 1 -type d \\( -name 'runtime-*' -o -name 'rur-*' \\) -mmin +1440 | while IFS= read -r old; do
+    case "$nl$links$nl" in
+      *"$nl$old$nl"*|*"$nl$old/node_modules$nl"*) ;;
+      *) mv -- "$old" "$stage" ;;
+    esac
+  done
+}
+prune >/dev/null 2>&1 || :
 printf '%s\\n' "$tools/node" "$profile"
 `;
 
