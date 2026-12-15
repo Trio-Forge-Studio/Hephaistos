@@ -1,6 +1,12 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Tabs } from "@base-ui/react/tabs";
-import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  RegistryContext,
+  useAtom,
+  useAtomRefresh,
+  useAtomSet,
+  useAtomValue,
+} from "@effect/atom-react";
 import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -23,7 +29,15 @@ import {
   Bot,
   CircleAlert,
 } from "lucide-react";
-import { lazy, Suspense, useDeferredValue, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useDeferredValue,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Anvil } from "./Anvil.tsx";
 import CommandPalette from "./CommandPalette.tsx";
@@ -40,6 +54,8 @@ import {
 } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
+import { dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
+import { bindPushToTalk } from "./speech/pushToTalk.ts";
 
 const workspaceModuleAtom = Atom.make(Effect.promise(() => import("./Workspace.tsx"))).pipe(
   Atom.keepAlive,
@@ -60,6 +76,7 @@ type DialogState =
   | "projects"
   | "new"
   | "settings"
+  | "voice"
   | "usage"
   | { projectSettings: ProjectId };
 type Creation =
@@ -198,6 +215,19 @@ function ProjectShell({
   useLayoutEffect(() => {
     if (tabs.active || dialog) autoOpen.current = false;
   }, [tabs.active, dialog]);
+
+  const dictation = useAtomValue(dictationControlAtom);
+  useLayoutEffect(() => bindPushToTalk(dictation), [dictation]);
+  const registry = useContext(RegistryContext);
+  useLayoutEffect(
+    () =>
+      registry.subscribe(voiceSettingsAtom, (requested) => {
+        if (!requested) return;
+        registry.set(voiceSettingsAtom, false);
+        setDialog("voice");
+      }),
+    [registry],
+  );
 
   const submit = async (input: NewProject) => {
     if (creation?.status === "preparing") return;
@@ -545,7 +575,10 @@ function ProjectShell({
         {dialog &&
           dialog !== "palette" &&
           dialog === deferredDialog &&
-          (dialog === "usage" || dialog === "settings" || typeof dialog === "object" ? (
+          (dialog === "usage" ||
+          dialog === "settings" ||
+          dialog === "voice" ||
+          typeof dialog === "object" ? (
             <Preferences
               creating={creation?.status === "preparing"}
               projects={projects}
