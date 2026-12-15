@@ -154,7 +154,7 @@ export function Preferences({
                   ) : page === "Keyboard" ? (
                     <KeyboardSettings />
                   ) : page === "Voice" ? (
-                    <VoiceSettings />
+                    <VoiceSettings openProviders={() => setPage("Providers")} />
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
