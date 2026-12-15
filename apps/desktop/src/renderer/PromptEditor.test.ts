@@ -165,6 +165,13 @@ describe("dictated text that waits for cleanup", () => {
     return shown;
   }
 
+  it("inserts nothing and drops the pin when cleanup leaves no text", () => {
+    const state = placed(pinned(composer("Make the button", 8), one, 1), one, 1, "");
+    expect(state.doc.toString()).toBe("Make the button");
+    expect(state.selection.main.head).toBe(8);
+    expect(state.field(dictationPreview).pins.has(one)).toBe(false);
+  });
+
   it("goes where the transcript arrived, though the cursor moved and text was typed elsewhere", () => {
     let state = pinned(composer("Make the button", 8), one, 1);
     state = typedAt(state, 15, " now");

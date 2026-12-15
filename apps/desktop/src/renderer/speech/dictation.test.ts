@@ -988,6 +988,17 @@ describe("Dictation cleanup", () => {
     expect(t.composer).toEqual(["pinned 1", "inserted Make it red. at pin 1", "sent"]);
   });
 
+  it("inserts no text and still finishes a pending send when cleanup drops filler words", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "uh you know um like");
+    expect(t.dictation.submit(thread, t.submit)).toBe(true);
+    t.clean("");
+    await settle();
+    expect(t.inserted).toEqual([""]);
+    expect(t.composer).toEqual(["pinned 1", "inserted  at pin 1", "sent"]);
+    expect(t.view()).toEqual(quiet);
+  });
+
   it("waits for the cleaned text when Enter came while the dictation finished", async () => {
     const t = rig({ cleaner: sonnet });
     t.dictation.start(thread);
