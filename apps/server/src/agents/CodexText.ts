@@ -66,6 +66,8 @@ export const codexProblem = (stderr: string) => {
 const failure = (problem?: TextProblem) =>
   new CodexError({ message: "Codex could not generate text.", problem });
 
+const USED = /tokens used\r?\n(\d[\d\s,.]*?)\s*$/;
+
 export const generateText = (dataDirectory: string, request: TextRequest) =>
   Effect.tryPromise({
     try: (signal) => {
@@ -76,8 +78,10 @@ export const generateText = (dataDirectory: string, request: TextRequest) =>
           args(request),
           { cwd: dataDirectory, env: environment("codex"), signal, windowsHide: true },
           (error, stdout, stderr) => {
-            if (error) reject(failure(codexProblem(stderr)));
-            else resolve(clean(stdout.trim()));
+            if (error) return reject(failure(codexProblem(stderr)));
+            const tokens = request.onUsage && USED.exec(stderr)?.[1];
+            if (tokens) request.onUsage?.({ tokens: Number(tokens.replaceAll(/\D/g, "")) });
+            resolve(clean(stdout.trim()));
           },
         );
         child.stdin?.on("error", () => child.kill()).end(clean(request.input));

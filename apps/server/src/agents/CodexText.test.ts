@@ -155,3 +155,21 @@ it("cancels the title process when the request is interrupted", async () => {
   await expect(running).rejects.toBeDefined();
   expect(child.aborted).toBe(true);
 });
+
+it("reports the tokens Codex counted when the caller asks for usage", async () => {
+  execFile.mockImplementation((_file, _args, _options, finish) => {
+    finish(
+      null,
+      "Hello there.\n",
+      "user\ntokens used\n1\ncodex\nHello there.\ntokens used\n13\u202f978\n",
+    );
+    return { stdin: new PassThrough() };
+  });
+  const onUsage = vi.fn();
+  expect(
+    await Effect.runPromise(
+      generateText("home", { instructions: "Clean", input: "hello there", onUsage }),
+    ),
+  ).toBe("Hello there.");
+  expect(onUsage).toHaveBeenCalledExactlyOnceWith({ tokens: 13978 });
+});

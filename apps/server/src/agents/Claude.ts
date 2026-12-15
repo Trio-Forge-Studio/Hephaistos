@@ -56,7 +56,7 @@ const textFailure = "Claude could not generate text.";
 
 export const generateText = (
   cwd: string,
-  { instructions, input, model = "claude-haiku-5-5", effort }: TextRequest,
+  { instructions, input, model = "claude-haiku-5-5", effort, onUsage }: TextRequest,
 ) =>
   Effect.tryPromise({
     try: async (signal) => {
@@ -90,6 +90,15 @@ export const generateText = (
         for await (const frame of stream) {
           if (frame.type === "assistant" && frame.error) problem = problems[frame.error];
           if (frame.type !== "result") continue;
+          const { usage } = frame;
+          onUsage?.({
+            tokens:
+              usage.input_tokens +
+              (usage.cache_read_input_tokens ?? 0) +
+              (usage.cache_creation_input_tokens ?? 0) +
+              usage.output_tokens,
+            usd: frame.total_cost_usd,
+          });
           if (frame.subtype === "success" && !frame.is_error) return clean(frame.result);
           break;
         }
