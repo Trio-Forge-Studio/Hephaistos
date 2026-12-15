@@ -79,6 +79,29 @@ it("runs a single tool-free text request with the supplied instructions", async 
   );
 });
 
+it.each([
+  ["overloaded", "overloaded"],
+  ["rate_limit", "limit"],
+  ["model_not_found", "model"],
+  ["billing_error", "billing"],
+  ["server_error", "server"],
+  ["authentication_failed", "authentication"],
+  ["invalid_request", undefined],
+] as const)("names the %s problem a failed text request reported", async (error, problem) => {
+  const { close } = fixture(async function* () {
+    yield { type: "assistant", error, message: { content: [{ type: "text", text: token }] } };
+    yield { ...result, is_error: true, result: "API Error: " + token };
+  });
+  const failure = await Effect.runPromise(
+    Effect.flip(generateText("home", { instructions: "Clean", input: "text" })),
+  );
+  expect(failure).toBeInstanceOf(ClaudeError);
+  expect(failure.problem).toBe(problem);
+  expect(failure.message).toBe("Claude could not generate text.");
+  expect(JSON.stringify(failure)).not.toContain(token);
+  expect(close).toHaveBeenCalledOnce();
+});
+
 it("names the conversation separately without tools, credentials in the prompt or a saved session", async () => {
   const { start, close } = fixture(async function* () {
     yield { ...result, result: "Counter speed " + token };

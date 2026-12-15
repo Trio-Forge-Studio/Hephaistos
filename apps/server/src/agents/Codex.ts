@@ -4,11 +4,12 @@ import { createInterface } from "node:readline";
 import type { PermissionMode } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type AgentInput, output, runWithSuggestion, validGateway } from "./Agent.ts";
+import { type AgentInput, output, runWithSuggestion, TextProblem, validGateway } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 
 export class CodexError extends Schema.TaggedError<CodexError>()("CodexError", {
   message: Schema.String,
+  problem: Schema.optional(TextProblem),
 }) {}
 const failure = (message: string) => new CodexError({ message });
 const object = Schema.Record(Schema.String, Schema.Unknown);
