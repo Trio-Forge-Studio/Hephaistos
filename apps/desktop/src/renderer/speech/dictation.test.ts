@@ -1,10 +1,12 @@
 import {
   SpeechError,
   ThreadId,
+  type CleanupDictationInput,
   type DictationUpdate,
   type SpeechModelState,
 } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
@@ -12,10 +14,14 @@ import * as Stream from "effect/Stream";
 import { describe, expect, it } from "vitest";
 import { MicrophoneError, type Capture } from "./capture.ts";
 import {
+  CLEANUP_TIMEOUT_MS,
   Dictation,
   spaceDictation,
+  type Cleaner,
+  type ComposerContext,
   type DictationDriver,
   type DictationView,
+  type SpeechFailure,
 } from "./dictation.ts";
 
 const thread = ThreadId.make(crypto.randomUUID());
@@ -55,15 +61,22 @@ function rig({
   holdTail = false,
   model = "ready",
   editable = true,
+  cleaner = "off",
+  context = { before: "", after: "" },
 }: {
   refuseAudio?: boolean;
   holdTail?: boolean;
   model?: SpeechModelState["state"] | "unknown";
   editable?: boolean;
+  cleaner?: Cleaner;
+  context?: ComposerContext;
 } = {}) {
   let now = 0;
   let prepared = 0;
   const tails: Array<() => void> = [];
+  const timeouts: Array<() => void> = [];
+  const cleanups: CleanupDictationInput[] = [];
+  const answers: Array<Deferred.Deferred<string, SpeechFailure>> = [];
   const views: DictationView[] = [];
   const inserted: string[] = [];
   const kept: string[] = [];
@@ -73,8 +86,12 @@ function rig({
   const microphones: Microphone[] = [];
   const driver: DictationDriver = {
     now: () => now,
-    delay: () =>
-      holdTail ? new Promise<void>((resolve) => tails.push(resolve)) : Promise.resolve(),
+    delay: (ms) =>
+      ms === CLEANUP_TIMEOUT_MS
+        ? new Promise<void>((resolve) => timeouts.push(resolve))
+        : holdTail
+          ? new Promise<void>((resolve) => tails.push(resolve))
+          : Promise.resolve(),
     dictate: () => {
       const updates = Effect.runSync(Queue.unbounded<DictationUpdate, SpeechError | Cause.Done>());
       streams.push(updates);
@@ -107,6 +124,20 @@ function rig({
         microphones.push(new Microphone(onChunk, resolve, reject));
       }),
     model: () => (model === "unknown" ? undefined : model),
+    words: () => ["Roblox", "Hephaistos"],
+    cleaner: () => cleaner,
+    clean: (input) => {
+      cleanups.push(input);
+      const answer = Deferred.makeUnsafe<string, SpeechFailure>();
+      answers.push(answer);
+      return Deferred.await(answer).pipe(
+        Effect.onInterrupt(() =>
+          Effect.sync(() => {
+            server.push("cleanup interrupted");
+          }),
+        ),
+      );
+    },
     keep: (target, text) => {
       expect(target).toBe(thread);
       kept.push(text);
@@ -114,11 +145,14 @@ function rig({
     },
   };
   const dictation = new Dictation(driver, (view) => views.push(view));
-  const detach = dictation.attach(thread, (text) => {
-    if (!editable) return false;
-    inserted.push(text);
-    composer.push("inserted " + text);
-    return true;
+  const detach = dictation.attach(thread, {
+    insert: (text) => {
+      if (!editable) return false;
+      inserted.push(text);
+      composer.push("inserted " + text);
+      return true;
+    },
+    context: () => context,
   });
   const latest = <A>(items: readonly A[]) => {
     const item = items.at(-1);
@@ -137,6 +171,10 @@ function rig({
     microphones,
     prepared: () => prepared,
     endTail: () => tails.shift()?.(),
+    cleanups,
+    clean: (text: string) => Deferred.doneUnsafe(latest(answers), Effect.succeed(text)),
+    refuseCleanup: (error: SpeechError) => Deferred.doneUnsafe(latest(answers), Effect.fail(error)),
+    timeOut: () => timeouts.shift()?.(),
     view: () => latest(views),
     phases: () => views.map(({ phase }) => phase).filter((phase, i, all) => phase !== all[i - 1]),
     microphone: () => latest(microphones),
@@ -540,7 +578,10 @@ describe("Dictation", () => {
     await settle();
     t.detach();
     const reopened: string[] = [];
-    t.dictation.attach(thread, (text) => reopened.push(text) > 0);
+    t.dictation.attach(thread, {
+      insert: (text) => reopened.push(text) > 0,
+      context: () => ({ before: "", after: "" }),
+    });
     t.wait(1500);
     t.dictation.release();
     t.say({ kind: "final", text: "Back again." });
@@ -640,6 +681,246 @@ describe("Dictation and Enter", () => {
     await settle();
     expect(t.inserted).toEqual([]);
     expect(t.kept).toEqual(["bigger and red."]);
+  });
+});
+
+const sonnet = { provider: "claude", model: "claude-sonnet-4-5" } as const;
+
+async function heard(t: ReturnType<typeof rig>, text: string) {
+  t.dictation.start(thread);
+  t.microphone().open();
+  t.say(listening);
+  t.say({ kind: "preview", committed: text, tentative: "" });
+  await settle();
+  t.wait(1500);
+  t.dictation.release();
+  await settle();
+  t.say({ kind: "final", text });
+  await settle();
+}
+
+describe("Dictation cleanup", () => {
+  it("inserts the transcript as heard and asks for no cleanup when cleanup is off", async () => {
+    const t = rig();
+    await heard(t, "um make it red");
+    expect(t.inserted).toEqual(["um make it red"]);
+    expect(t.cleanups).toEqual([]);
+    expect(t.phases()).not.toContain("cleaning");
+  });
+
+  it("asks for no cleanup when nothing was heard", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "   ");
+    expect(t.cleanups).toEqual([]);
+    expect(t.view()).toEqual({ phase: "idle", failure: null });
+  });
+
+  it("cleans the transcript with the composer text, the dictionary and the model, then inserts it", async () => {
+    const t = rig({ cleaner: sonnet, context: { before: "Fix the ", after: " please" } });
+    await heard(t, "um the jump uh button");
+    expect(t.view()).toEqual({
+      phase: "cleaning",
+      target: thread,
+      preview: { committed: "um the jump uh button", tentative: "" },
+    });
+    expect(t.cleanups).toEqual([
+      {
+        transcript: "um the jump uh button",
+        before: "Fix the ",
+        after: " please",
+        words: ["Roblox", "Hephaistos"],
+        model: sonnet,
+      },
+    ]);
+    expect(t.inserted).toEqual([]);
+
+    t.clean("the jump button");
+    await settle();
+    expect(t.inserted).toEqual(["the jump button"]);
+    expect(t.view()).toEqual({ phase: "idle", failure: null });
+    expect(t.phases()).toEqual(["starting", "recording", "finishing", "cleaning", "idle"]);
+  });
+
+  it("sends at most the last 4,000 characters before the cursor and the first 1,000 after it", async () => {
+    const before = "b".repeat(3_000) + "B".repeat(4_000);
+    const after = "A".repeat(1_000) + "a".repeat(3_000);
+    const t = rig({ cleaner: sonnet, context: { before, after } });
+    await heard(t, "more");
+    expect(t.cleanups[0]?.before).toBe("B".repeat(4_000));
+    expect(t.cleanups[0]?.after).toBe("A".repeat(1_000));
+  });
+
+  it("keeps cleaning when the server stream ends after the final text", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "hello");
+    t.end();
+    await settle();
+    expect(t.view().phase).toBe("cleaning");
+    t.clean("Hello.");
+    await settle();
+    expect(t.inserted).toEqual(["Hello."]);
+    expect(t.view()).toEqual({ phase: "idle", failure: null });
+  });
+
+  it("inserts the transcript as heard and explains when cleanup fails", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "um hello");
+    t.refuseCleanup(new SpeechError({ reason: "cleanup", detail: "The model refused." }));
+    await settle();
+    expect(t.inserted).toEqual(["um hello"]);
+    expect(t.view()).toEqual({
+      phase: "idle",
+      failure: {
+        target: thread,
+        reason: "cleanup",
+        message: "Cleanup failed, so the text was inserted as heard: The model refused.",
+      },
+    });
+  });
+
+  it("inserts the transcript as heard when cleanup takes too long, and drops the late answer", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "um hello");
+    t.timeOut();
+    await settle();
+    expect(t.inserted).toEqual(["um hello"]);
+    expect(t.view()).toEqual({
+      phase: "idle",
+      failure: {
+        target: thread,
+        reason: "cleanup",
+        message: "Cleanup took too long, so the text was inserted as heard.",
+      },
+    });
+    expect(t.server).toContain("cleanup interrupted");
+
+    t.clean("Hello.");
+    await settle();
+    expect(t.inserted).toEqual(["um hello"]);
+  });
+
+  it("inserts the transcript as heard and asks for a model when cleanup has none", async () => {
+    const t = rig({ cleaner: "no-model" });
+    await heard(t, "um hello");
+    expect(t.cleanups).toEqual([]);
+    expect(t.inserted).toEqual(["um hello"]);
+    expect(t.view()).toEqual({
+      phase: "idle",
+      failure: {
+        target: thread,
+        reason: "cleanup",
+        message:
+          "Choose a cleanup model in Voice settings to clean up transcripts. The text was inserted as heard.",
+      },
+    });
+  });
+
+  it("inserts the transcript as heard at once on Esc, and drops the late answer", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "um hello");
+    t.dictation.cancel();
+    expect(t.inserted).toEqual(["um hello"]);
+    expect(t.view()).toEqual({ phase: "idle", failure: null });
+    await settle();
+    expect(t.server).toContain("cleanup interrupted");
+
+    t.clean("Hello.");
+    t.timeOut();
+    await settle();
+    expect(t.inserted).toEqual(["um hello"]);
+    expect(t.view()).toEqual({ phase: "idle", failure: null });
+  });
+
+  it("sends after the cleaned text is in when Enter comes during cleanup", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "make it red");
+    expect(t.dictation.submit(thread, t.submit)).toBe(true);
+    await settle();
+    expect(t.composer).toEqual([]);
+
+    t.clean("Make it red.");
+    await settle();
+    expect(t.composer).toEqual(["inserted Make it red.", "sent"]);
+  });
+
+  it("waits for the cleaned text when Enter came while the dictation finished", async () => {
+    const t = rig({ cleaner: sonnet });
+    t.dictation.start(thread);
+    t.microphone().open();
+    t.say(listening);
+    await settle();
+    t.wait(1500);
+    t.dictation.release();
+    t.dictation.submit(thread, t.submit);
+    t.say({ kind: "final", text: "make it red" });
+    await settle();
+    expect(t.view().phase).toBe("cleaning");
+    expect(t.composer).toEqual([]);
+
+    t.clean("Make it red.");
+    await settle();
+    expect(t.composer).toEqual(["inserted Make it red.", "sent"]);
+  });
+
+  it("sends the transcript as heard when cleanup fails after Enter", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "make it red");
+    t.dictation.submit(thread, t.submit);
+    t.timeOut();
+    await settle();
+    expect(t.composer).toEqual(["inserted make it red", "sent"]);
+  });
+
+  it("does not send on Esc during cleanup, but keeps the words", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "make it red");
+    t.dictation.submit(thread, t.submit);
+    t.dictation.cancel();
+    await settle();
+    expect(t.composer).toEqual(["inserted make it red"]);
+  });
+
+  it("queues a press during cleanup until the cleaned text is in", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "first");
+    t.dictation.start(thread);
+    await settle();
+    expect(t.view().phase).toBe("cleaning");
+    expect(t.microphones).toHaveLength(1);
+
+    t.clean("First.");
+    await settle();
+    expect(t.inserted).toEqual(["First."]);
+    expect(t.view()).toMatchObject({ phase: "starting", target: thread });
+  });
+
+  it("drops a queued press that is released during cleanup", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "first");
+    t.dictation.start(thread);
+    t.dictation.release();
+    t.clean("First.");
+    await settle();
+    expect(t.view()).toEqual({ phase: "idle", failure: null });
+    expect(t.microphones).toHaveLength(1);
+  });
+
+  it("keeps the cleaned text in the draft when the composer closes during cleanup", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "switch tabs");
+    t.detach();
+    t.clean("Switch tabs.");
+    await settle();
+    expect(t.inserted).toEqual([]);
+    expect(t.kept).toEqual(["Switch tabs."]);
+  });
+
+  it("keeps the words in the draft when the composer closes and Esc skips cleanup", async () => {
+    const t = rig({ cleaner: sonnet });
+    await heard(t, "switch tabs");
+    t.detach();
+    t.dictation.cancel();
+    expect(t.kept).toEqual(["switch tabs"]);
   });
 });
 

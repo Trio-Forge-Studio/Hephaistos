@@ -22,10 +22,13 @@ import { threadsAtom } from "./atoms.ts";
 import { fileIcon, fileMatches } from "./FileChip.tsx";
 import { draftMessage, isDraft, type DraftKey } from "./drafts.ts";
 import {
+  CONTEXT_AFTER,
+  CONTEXT_BEFORE,
   dictationAtom,
   dictationControlAtom,
   needsSpace,
   spaceDictation,
+  type ComposerContext,
   type Dictating,
   type DictationView,
 } from "./speech/dictation.ts";
@@ -84,6 +87,14 @@ class DictationText extends WidgetType {
     root.className = "dictation-preview";
     const { committed, tentative } = this.spoken.preview;
     const lead = this.lead ? " " : "";
+    if (this.spoken.phase === "cleaning") {
+      const label = document.createElement("span");
+      label.className = "dictation-label";
+      label.textContent = " Cleaning up…";
+      root.dataset.cleaning = "";
+      root.append(lead + committed.trimStart(), label);
+      return root;
+    }
     if (!(committed + tentative).trim()) {
       root.dataset.empty = "";
       root.textContent = lead + (this.spoken.phase === "finishing" ? "…" : "Listening…");
@@ -136,6 +147,15 @@ export function insertDictation(state: EditorState, text: string): TransactionSp
     annotations: isolateHistory.of("full"),
     userEvent: "input.dictation",
     scrollIntoView: true,
+  };
+}
+
+/** The text around the selection that dictation would replace, capped for cleanup. */
+export function dictationContext(state: EditorState): ComposerContext {
+  const { from, to } = state.selection.main;
+  return {
+    before: state.sliceDoc(Math.max(0, from - CONTEXT_BEFORE), from),
+    after: state.sliceDoc(to, Math.min(state.doc.length, to + CONTEXT_AFTER)),
   };
 }
 
@@ -193,6 +213,7 @@ const announcements: Record<DictationView["phase"], string> = {
   starting: "Listening",
   recording: "Listening",
   finishing: "Transcribing",
+  cleaning: "Cleaning up",
 };
 
 export function DictationStatus({ target }: { readonly target: DraftKey }) {
@@ -340,11 +361,17 @@ export function PromptEditor({
   }, [draft]);
   useLayoutEffect(
     () =>
-      dictation.attach(draftKey, (text) => {
-        const view = editor.current;
-        const insert = view && insertDictation(view.state, text);
-        if (insert) view.dispatch(insert);
-        return !!insert;
+      dictation.attach(draftKey, {
+        insert: (text) => {
+          const view = editor.current;
+          const insert = view && insertDictation(view.state, text);
+          if (insert) view.dispatch(insert);
+          return !!insert;
+        },
+        context: () => {
+          const view = editor.current;
+          return view ? dictationContext(view.state) : { before: "", after: "" };
+        },
       }),
     [dictation, draftKey],
   );
