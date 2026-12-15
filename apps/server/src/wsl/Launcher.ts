@@ -29,7 +29,6 @@ export function linuxLauncher(profile: string) {
       ].join(":"),
       HEPHAISTOS_HOME: profile,
       HEPHAISTOS_WSL: "1",
-      ...(process.env.HEPHAISTOS_SMOKE_DIR && { XDG_CACHE_HOME: join(profile, ".cache") }),
     },
   });
   const reader = createInterface({ input: process.stdin });
