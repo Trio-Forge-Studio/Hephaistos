@@ -14,7 +14,14 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { type Connection, Hub, PluginError, RPC_PATH, STORY_PATH } from "@hephaistos/contracts";
+import {
+  type Connection,
+  Hub,
+  PluginError,
+  RPC_PATH,
+  SpeechError,
+  STORY_PATH,
+} from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -42,6 +49,8 @@ import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
+
+const speechPending = new SpeechError({ reason: "engine", detail: "Dictation is not built yet." });
 
 const pluginAction = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -242,6 +251,23 @@ export const layer = (
         closeStudio: ({ threadId }) => studio.close(threadId),
         createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
+        watchSpeech: () =>
+          Stream.make({
+            model: {
+              id: "parakeet-unified-en-0.6b",
+              name: "Parakeet Unified English 0.6B",
+              bytes: 731357568,
+            },
+            download: { state: "missing" },
+            device: null,
+          } as const),
+        downloadSpeechModel: () => Effect.fail(speechPending),
+        cancelSpeechModelDownload: () => Effect.void,
+        deleteSpeechModel: () => Effect.fail(speechPending),
+        warmDictation: () => Effect.fail(speechPending),
+        dictate: () => Stream.fail(speechPending),
+        dictationAudio: () => Effect.fail(speechPending),
+        finishDictation: () => Effect.fail(speechPending),
         updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
         getProjectArtwork: ({ projectId }) => projects.getArtwork(projectId),
         updateProjectArtwork: ({ projectId, artwork }) =>
