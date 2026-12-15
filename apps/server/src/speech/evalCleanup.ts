@@ -216,6 +216,8 @@ const percent = (part: number, whole: number) =>
   whole ? `${((100 * part) / whole).toFixed(1)}%` : "–";
 const usd = (value: number) => (value >= 0.01 ? `$${value.toFixed(2)}` : `$${value.toFixed(4)}`);
 const quote = (text: string) => "`" + JSON.stringify(text).slice(1, -1).replaceAll("`", "'") + "`";
+const label = (config: Config) =>
+  `${config.provider}:${config.model}${config.instructions ? " (prompt variant)" : ""}`;
 const cell = (text: string) => text.replaceAll("|", "\\|").replaceAll("\n", " ");
 
 interface Summary {
@@ -306,7 +308,7 @@ function render(results: Results) {
       ? `${errorCount} (${[...errors].map(([kind, value]) => `${value} ${kind}`).join(", ")})`
       : "0";
     lines.push(
-      `| ${index + 1} | ${config.provider}:${config.model}${config.instructions ? " (prompt variant)" : ""} | ${config.effortLabel} | ${records.length} | ${percent(summary.passed, records.length)} | ${summary.wer.toFixed(3)} | ${summary.answered} | ${summary.changedClean} | ${errorText} | ${seconds(latency.median)} | ${seconds(latency.p90)} | ${seconds(latency.max)} | ${Number.isFinite(summary.tokens) ? Math.round(summary.tokens).toLocaleString("en-US") : "–"} | ${cost === null ? "–" : usd(cost)} | ${cost === null ? "–" : usd((1000 * cost) / costed)} |`,
+      `| ${index + 1} | ${label(config)} | ${config.effortLabel} | ${records.length} | ${percent(summary.passed, records.length)} | ${summary.wer.toFixed(3)} | ${summary.answered} | ${summary.changedClean} | ${errorText} | ${seconds(latency.median)} | ${seconds(latency.p90)} | ${seconds(latency.max)} | ${Number.isFinite(summary.tokens) ? Math.round(summary.tokens).toLocaleString("en-US") : "–"} | ${cost === null ? "–" : usd(cost)} | ${cost === null ? "–" : usd((1000 * cost) / costed)} |`,
     );
   }
   lines.push("", "## Plan usage", "");
@@ -314,9 +316,9 @@ function render(results: Results) {
     for (const provider of Provider.literals) {
       const before = session.limits.before[provider];
       const after = session.limits.after[provider];
-      if (!before?.length && !after?.length) continue;
+      if (!after) continue;
       const rows = (before ?? []).map((limit) => {
-        const later = after?.find((item) => item.label === limit.label);
+        const later = after.find((item) => item.label === limit.label);
         return `${limit.label} ${limit.used}% → ${later ? `${later.used}%` : "?"}`;
       });
       lines.push(`- ${session.startedAt} ${provider}: ${rows.join(", ") || "no limits reported"}`);
@@ -333,7 +335,7 @@ function render(results: Results) {
   );
   for (const { config, records } of summaries)
     lines.push(
-      `| ${config.provider}:${config.model} | ${config.effortLabel} | ${categories
+      `| ${label(config)} | ${config.effortLabel} | ${categories
         .map((category) => {
           const inside = records.filter((record) => record.category === category);
           return percent(inside.filter((record) => record.pass).length, inside.length);
@@ -374,7 +376,7 @@ function render(results: Results) {
       .filter((record) => !record.pass)
       .toSorted((left, right) => right.wer - left.wer);
     if (!failed.length) continue;
-    lines.push(`### ${config.provider}:${config.model} · ${config.effortLabel}`, "");
+    lines.push(`### ${label(config)} · ${config.effortLabel}`, "");
     const shown = new Set<string>();
     for (const record of failed) {
       if (shown.has(record.caseId) || shown.size >= 6) continue;
@@ -437,7 +439,9 @@ if (values.merge) {
   );
   const merged: Results = {
     version: 1,
-    sessions: parts.flatMap((part) => part.sessions),
+    sessions: parts
+      .flatMap((part) => part.sessions)
+      .toSorted((left, right) => left.startedAt.localeCompare(right.startedAt)),
     catalogs: Object.assign({}, ...parts.map((part) => part.catalogs)),
     cases: parts[0]?.cases ?? [],
     configs: [...configsById.values()],
