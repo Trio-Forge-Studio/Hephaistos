@@ -165,9 +165,13 @@ The guard treats a status it does not know as a failure. Both production jobs gu
 
 ### Token permissions
 
-Each account's token needs Workers Scripts Write, D1 Write and Secrets Store Write. The production token also needs Zone Read and Workers Routes Write on the zone of the custom domain. Secrets Store Write is needed on every run, because Alchemy reads its state credential through a Secrets Store binding.
+Each account's token needs Workers Admin, D1 Write and Secrets Store Write. The production token also needs Zone Read and Workers Routes Write on the zone of the custom domain. Secrets Store Write is needed on every run, because Alchemy reads its state credential through a Secrets Store binding.
 
-These names come from the permission catalog in Alchemy's source. Nobody has tested the smallest working set against a live account.
+Create each token in its own account, under Account settings, Access management, Account API tokens. An account token belongs to the account and cannot reach another one.
+
+Workers Admin is the new name of Workers Scripts Write, which Cloudflare is replacing. Workers Editor is not enough, because it cannot create a Worker, and the first deploy creates two. The dashboard shows Write as Edit.
+
+These names come from the permission catalog in Alchemy's source and from Cloudflare's [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/) page. Nobody has tested the smallest working set against a live account.
 
 ## Checking a deploy
 
