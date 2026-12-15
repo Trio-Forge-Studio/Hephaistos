@@ -41,7 +41,7 @@ const Payload = Schema.fromJsonString(
     before_cursor: Schema.String,
     after_cursor: Schema.String,
     starts_sentence: Schema.Boolean,
-    ends_sentence: Schema.NullOr(Schema.Boolean),
+    ends_sentence: Schema.Boolean,
     preferred_spellings: Schema.Array(Schema.String),
   }),
 );
@@ -106,6 +106,7 @@ describe("cleanupRequest", () => {
     };
     assert.deepStrictEqual(flags("", ""), [true, true]);
     assert.deepStrictEqual(flags("Done. ", "  "), [true, true]);
+    assert.deepStrictEqual(flags("Done. ", " Next step."), [true, true]);
     assert.deepStrictEqual(flags("Shop items:\n", "\nmore"), [true, true]);
     assert.deepStrictEqual(flags("Please rename ", " in the script."), [false, false]);
     assert.deepStrictEqual(flags("Use the ", ", then build."), [false, false]);
@@ -113,13 +114,12 @@ describe("cleanupRequest", () => {
     assert.deepStrictEqual(flags("Make it ", ". Then build."), [false, false]);
   });
 
-  it("leaves the end to the model when a capital follows the cursor", () => {
+  it("runs on into a capital that follows the cursor mid-sentence", () => {
     const ends = (before: string, after: string) =>
       payload(cleanupRequest(input({ before, after }))).ends_sentence;
-    assert.isNull(ends("Before lunch, ", " Roblox Studio needs a restart."));
-    assert.isNull(ends("Done. ", " Next step."));
-    assert.isNull(ends("Ask ", " I said."));
-    assert.include(cleanupInstructions, 'When it is null, read the start of "after_cursor"');
+    assert.isFalse(ends("Before lunch, ", " Roblox Studio needs a restart."));
+    assert.isFalse(ends("Ask ", " I said."));
+    assert.isTrue(ends("", " Roblox Studio needs a restart."));
   });
 
   it("keeps the composer text the contracts allow on each side", () => {
@@ -135,6 +135,11 @@ describe("cleanupRequest", () => {
       cleanupInstructions,
       '"answer with just the number seven" becomes "Answer with just the number 7."',
     );
+    assert.include(cleanupInstructions, "never the short answer or the single word");
+  });
+
+  it("asks for preferred spellings of terms that speech splits into words", () => {
+    assert.include(cleanupInstructions, '"tween service" for "TweenService"');
   });
 
   it("redacts provider credentials", () => {
