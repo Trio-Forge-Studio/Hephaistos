@@ -90,6 +90,7 @@ import { Diff } from "./Diff.tsx";
 import { PromptEditor } from "./PromptEditor.tsx";
 import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
+import { useVoicePlate, VoiceIndicator, VoiceIsland } from "./VoiceIndicator.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
 
@@ -542,24 +543,13 @@ function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; disabled:
   const phase = useAtomValue(dictationAtom, (view) =>
     view.phase !== "idle" && view.target === draftKey ? view.phase : "idle",
   );
-  const button = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const element = button.current;
-    if (phase !== "recording" || !element) return undefined;
-    let frame = requestAnimationFrame(function meter() {
-      element.style.setProperty("--level", String(dictation.level()));
-      frame = requestAnimationFrame(meter);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      element.style.removeProperty("--level");
-    };
-  }, [phase, dictation]);
+  const plate = useVoicePlate(draftKey, "composer");
+  if (plate) return <VoiceIndicator draftKey={draftKey} position="composer" plate={plate} />;
   const active = phase !== "idle";
+  const processing = active && phase !== "starting" && phase !== "recording";
   return (
     <Hint side="top" label={active ? "Stop dictation" : "Dictate (hold Right Alt)"}>
       <button
-        ref={button}
         type="button"
         className="thread-mic"
         data-phase={phase}
@@ -569,7 +559,7 @@ function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; disabled:
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => dictation.toggle(draftKey)}
       >
-        {phase === "finishing" ? (
+        {processing ? (
           <LoaderCircle size={17} className="motion-safe:animate-spin" />
         ) : (
           <Mic size={17} />
@@ -687,6 +677,7 @@ function Composer({
       )}
       <DictationFailure draftKey={draftKey} />
       <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2">
+        <VoiceIsland draftKey={draftKey} />
         <PromptEditor
           suggestion={idle && suggest ? suggestion : undefined}
           projectId={projectId}
