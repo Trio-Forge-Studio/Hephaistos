@@ -149,6 +149,13 @@ describe("Cleanup", () => {
   };
 
   it("preselects the best measured cleanup model the catalog has", () => {
+    const opus = { id: "claude-opus-5-5", name: "Opus 5.5", efforts: ["low", "medium"] as const };
+    const withOpus = { ...measured, models: [...measured.models, opus] };
+    expect(separateCleanupModel(true, settings({ claude: withOpus, codex: terra }))).toEqual({
+      provider: "claude",
+      model: "claude-opus-5-5",
+      effort: "low",
+    });
     expect(separateCleanupModel(true, settings({ claude: measured, codex: terra }))).toEqual({
       provider: "claude",
       model: "claude-sonnet-5-5",
@@ -167,6 +174,18 @@ describe("Cleanup", () => {
       ),
     ).toEqual({ provider: "codex", model: "gpt-6.1-terra", effort: "low" });
     expect(separateCleanupModel(false, settings({ claude: measured }))).toBeUndefined();
+  });
+
+  it("skips a measured model whose catalog lacks the measured effort", () => {
+    const highOnly = {
+      ...defaults,
+      models: [{ id: "gpt-6.1-terra", name: "GPT-6.1-Terra", efforts: ["high"] as const }],
+    };
+    const textModel = { provider: "claude", model: "claude-haiku-4-5" } as const;
+    expect(separateCleanupModel(true, settings({ codex: highOnly, textModel }))).toEqual(textModel);
+    expect(
+      separateCleanupModel(true, settings({ codex: { ...highOnly, models: terra.models } })),
+    ).toEqual({ provider: "codex", model: "gpt-6.1-terra", effort: "low" });
   });
 
   it("falls back to the text model when the catalog has no measured model", () => {

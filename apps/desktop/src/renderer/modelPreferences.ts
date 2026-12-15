@@ -77,14 +77,17 @@ export function availableCleanupModel(settings: ProviderSettings) {
 }
 
 /**
- * Cleanup models with the effort they were measured at, best first, from the dictation cleanup
- * eval (`apps/server/src/speech/evalCleanup.ts`).
+ * Cleanup models with the effort they were measured at, best first. The dictation cleanup eval
+ * (`apps/server/src/speech/evalCleanup.ts`, December 2026) ranks them by the share of its 218
+ * cleanups that passed. Models within one point of each other are ordered by median latency.
  */
 export const cleanupRecommendations: readonly TextModel[] = [
+  { provider: "claude", model: "claude-opus-5-5", effort: "low" },
   { provider: "claude", model: "claude-sonnet-5-5", effort: "medium" },
   { provider: "codex", model: "gpt-6.1-terra", effort: "low" },
-  { provider: "claude", model: "claude-opus-5-5", effort: "low" },
+  { provider: "codex", model: "gpt-6-astra", effort: "low" },
   { provider: "codex", model: "gpt-6-luna", effort: "low" },
+  { provider: "codex", model: "gpt-5.6-luna", effort: "low" },
   { provider: "claude", model: "claude-haiku-5-5", effort: "low" },
 ];
 
