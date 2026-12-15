@@ -315,11 +315,11 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
         </div>
         <div className={"pref-line flex-wrap gap-y-2" + (cleanup ? "" : " opacity-60")}>
           <div className="min-w-0 flex-1 basis-52">
-            <strong>Model</strong>
+            <strong>Cleanup model</strong>
             {separate ? (
-              <p>A model only for cleanup, such as a faster or cheaper one.</p>
+              <p>A model only for cleanup, such as a faster one. Turn off to use the text model.</p>
             ) : text ? (
-              <p>Uses the text model, {text}.</p>
+              <p>Uses the text model, {text}. Turn on to choose a separate one.</p>
             ) : (
               <p>
                 No text model is set.{" "}
@@ -330,8 +330,8 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
                   onClick={openProviders}
                 >
                   Choose one in Providers
-                </button>{" "}
-                or use a separate model.
+                </button>
+                , or turn on to choose a separate one.
               </p>
             )}
           </div>

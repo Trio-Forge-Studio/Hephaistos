@@ -111,7 +111,9 @@ describe("Cleanup", () => {
     });
     const html = render({ state: "ready" }, { cleanup: true });
     expect(checked(html, "Clean up transcripts")).toBe(true);
-    expect(text(html)).toContain("Uses the text model, Claude Code · Sonnet 4.5.");
+    expect(text(html)).toContain(
+      "Uses the text model, Claude Code · Sonnet 4.5. Turn on to choose a separate one.",
+    );
     expect(checked(html, "Use a separate cleanup model")).toBe(false);
     expect(disabled(html, "Use a separate cleanup model")).toBe(false);
     expect(html).not.toContain('aria-label="Cleanup model"');
