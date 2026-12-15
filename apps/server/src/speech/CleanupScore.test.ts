@@ -16,6 +16,7 @@ import {
 const entry = (fields: Partial<CleanupCase> & Pick<CleanupCase, "checks">): CleanupCase => ({
   id: "case",
   category: "fillers",
+  split: "dev",
   transcript: "um the door is too small",
   reference: "The door is too small.",
   ...fields,
@@ -32,6 +33,22 @@ describe("the cleanup dataset", () => {
         cases.filter((item) => item.category === category).length,
         category,
       ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("holds out a test share of every category that prompt tuning never sees", () => {
+    for (const category of CleanupCategory.literals) {
+      const inside = cases.filter((item) => item.category === category);
+      expect(
+        inside.some((item) => item.split === "dev"),
+        category,
+      ).toBe(true);
+      expect(
+        inside.some((item) => item.split === "test"),
+        category,
+      ).toBe(true);
+    }
+    const test = cases.filter((item) => item.split === "test").length;
+    expect(test / cases.length).toBeGreaterThanOrEqual(0.25);
   });
 
   it.each(cases.map((item) => [item.id, item] as const))(

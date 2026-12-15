@@ -9,6 +9,7 @@ import {
   Provider,
   type ProviderInfo,
   ReasoningEffort,
+  type SpeechError,
 } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -23,6 +24,7 @@ import {
   type CleanupCase,
   CleanupCategory,
   cleanupCases,
+  CleanupSplit,
   mean,
   percentile,
   scoreOutput,
@@ -37,10 +39,13 @@ const usage = `Usage: node apps/server/src/speech/evalCleanup.ts [options]
   --runs <n>             runs per case and model (default 1)
   --concurrency <n>      requests in flight per provider (default 3)
   --only <list>          case ids or categories to run
+  --split <dev|test>     run only the dev cases, which prompt changes are tuned on, or the held-out test cases
   --instructions <file>  replace the cleanup instructions, for prompt experiments
   --out <dir>            folder for the results and the report (default: the temp folder)
   --name <stem>          file name of the results and the report
   --merge <files>        render one report from earlier results files, comma-separated
+  --replay <file>        run the recorded replies of a results file through the current pipeline
+                         again, without calling a model, to measure a change in the code around it
   --list                 print the model catalogs and exit`;
 
 const { values } = parseArgs({
@@ -52,10 +57,12 @@ const { values } = parseArgs({
     runs: { type: "string", default: "1" },
     concurrency: { type: "string", default: "3" },
     only: { type: "string" },
+    split: { type: "string" },
     instructions: { type: "string" },
     out: { type: "string", default: join(tmpdir(), "hephaistos-cleanup-eval") },
     name: { type: "string" },
     merge: { type: "string" },
+    replay: { type: "string" },
     list: { type: "boolean", default: false },
   },
 });
@@ -237,10 +244,15 @@ interface Summary {
   readonly costed: number;
 }
 
-function summarize(results: Results): Summary[] {
+const splitOf = (results: Results) => new Map(results.cases.map((item) => [item.id, item.split]));
+
+function summarize(results: Results, split?: CleanupSplit): Summary[] {
+  const splits = splitOf(results);
   return results.configs
     .map((config) => {
-      const records = results.records.filter((record) => record.config === config.id);
+      const records = results.records.filter(
+        (record) => record.config === config.id && (!split || splits.get(record.caseId) === split),
+      );
       const errors = new Map<ErrorKind, number>();
       for (const { error } of records)
         if (error) errors.set(error.kind, (errors.get(error.kind) ?? 0) + 1);
@@ -276,6 +288,26 @@ function summarize(results: Results): Summary[] {
     );
 }
 
+function ranking(lines: string[], title: string, summaries: readonly Summary[]) {
+  lines.push(
+    "",
+    `## ${title}`,
+    "",
+    "| # | Model | Effort | Cleanups | Pass | Mean WER | Answered | Changed clean | Errors | Median s | p90 s | Max s | Tokens per call | Cost | Cost per 1,000 |",
+    "| -: | --- | --- | -: | -: | -: | -: | -: | --- | -: | -: | -: | -: | -: | -: |",
+  );
+  for (const [index, summary] of summaries.entries()) {
+    const { config, records, errors, latency, cost, costed } = summary;
+    const errorCount = [...errors.values()].reduce((sum, value) => sum + value, 0);
+    const errorText = errorCount
+      ? `${errorCount} (${[...errors].map(([kind, value]) => `${value} ${kind}`).join(", ")})`
+      : "0";
+    lines.push(
+      `| ${index + 1} | ${label(config)} | ${config.effortLabel} | ${records.length} | ${percent(summary.passed, records.length)} | ${summary.wer.toFixed(3)} | ${summary.answered} | ${summary.changedClean} | ${errorText} | ${seconds(latency.median)} | ${seconds(latency.p90)} | ${seconds(latency.max)} | ${Number.isFinite(summary.tokens) ? Math.round(summary.tokens).toLocaleString("en-US") : "–"} | ${cost === null ? "–" : usd(cost)} | ${cost === null ? "–" : usd((1000 * cost) / costed)} |`,
+    );
+  }
+}
+
 function render(results: Results) {
   const summaries = summarize(results);
   const lines: string[] = [];
@@ -297,23 +329,13 @@ function render(results: Results) {
   );
   for (const session of results.sessions)
     lines.push(`Run ${session.startedAt} → ${session.finishedAt}: \`${session.command}\``);
-  lines.push(
-    "",
-    "## Ranking",
-    "",
-    "| # | Model | Effort | Cleanups | Pass | Mean WER | Answered | Changed clean | Errors | Median s | p90 s | Max s | Tokens per call | Cost | Cost per 1,000 |",
-    "| -: | --- | --- | -: | -: | -: | -: | -: | --- | -: | -: | -: | -: | -: | -: |",
+  const splits = CleanupSplit.literals.filter((split) =>
+    results.cases.some((item) => item.split === split),
   );
-  for (const [index, summary] of summaries.entries()) {
-    const { config, records, errors, latency, cost, costed } = summary;
-    const errorCount = [...errors.values()].reduce((sum, value) => sum + value, 0);
-    const errorText = errorCount
-      ? `${errorCount} (${[...errors].map(([kind, value]) => `${value} ${kind}`).join(", ")})`
-      : "0";
-    lines.push(
-      `| ${index + 1} | ${label(config)} | ${config.effortLabel} | ${records.length} | ${percent(summary.passed, records.length)} | ${summary.wer.toFixed(3)} | ${summary.answered} | ${summary.changedClean} | ${errorText} | ${seconds(latency.median)} | ${seconds(latency.p90)} | ${seconds(latency.max)} | ${Number.isFinite(summary.tokens) ? Math.round(summary.tokens).toLocaleString("en-US") : "–"} | ${cost === null ? "–" : usd(cost)} | ${cost === null ? "–" : usd((1000 * cost) / costed)} |`,
-    );
-  }
+  ranking(lines, "Ranking", summaries);
+  if (splits.length > 1)
+    for (const split of splits)
+      ranking(lines, `Ranking on the ${split} cases`, summarize(results, split));
   lines.push("", "## Plan usage", "");
   for (const session of results.sessions)
     for (const provider of Provider.literals) {
@@ -429,6 +451,26 @@ const write = (results: Results, stem: string) => {
   return { json, markdown };
 };
 
+const inputFor = (config: Config, item: CleanupCase): CleanupDictationInput => ({
+  transcript: item.transcript,
+  before: item.before ?? "",
+  after: item.after ?? "",
+  words: item.words ?? [],
+  model: {
+    provider: config.provider,
+    model: config.model,
+    ...(config.effort && { effort: config.effort }),
+  },
+});
+
+const outcome = (result: Result.Result<string, SpeechError>) =>
+  Result.isSuccess(result)
+    ? { output: result.success, error: null }
+    : {
+        output: undefined,
+        error: { kind: errorKind(result.failure.detail), detail: result.failure.detail },
+      };
+
 const stem = values.name ?? `cleanup-eval-${new Date().toISOString().replaceAll(/[:.]/g, "-")}`;
 const command = "evalCleanup.ts " + process.argv.slice(2).join(" ");
 
@@ -455,15 +497,68 @@ if (values.merge) {
   process.exit(0);
 }
 
+if (values.replay) {
+  const value: unknown = JSON.parse(readFileSync(resolve(values.replay), "utf8"));
+  const recorded = isResults(value)
+    ? value
+    : fail(`${values.replay} is not a cleanup eval results file.`);
+  const current = new Map(cleanupCases().map((item) => [item.id, item]));
+  const configsById = new Map(recorded.configs.map((config) => [config.id, config]));
+  const startedAt = new Date().toISOString();
+  const replayed = await Effect.runPromise(
+    Effect.forEach(recorded.records, (record) => {
+      const item = current.get(record.caseId);
+      const config = configsById.get(record.config);
+      if (!item || !config || (record.called && record.raw === null))
+        return Effect.succeed(
+          item ? { ...record, ...scoreOutput(item, record.output ?? undefined) } : record,
+        );
+      const clean = makeCleanup({
+        generateText: () => Effect.succeed(record.raw ?? ""),
+        status: () => Effect.succeed("connected" as const),
+      });
+      return Effect.map(Effect.result(clean(inputFor(config, item))), (result) => {
+        const { output, error } = outcome(result);
+        return { ...record, output: output ?? null, error, ...scoreOutput(item, output) };
+      });
+    }),
+  );
+  const ids = new Set(replayed.map((record) => record.caseId));
+  const files = write(
+    {
+      ...recorded,
+      sessions: [
+        ...recorded.sessions,
+        {
+          startedAt,
+          finishedAt: new Date().toISOString(),
+          command,
+          limits: { before: {}, after: {} },
+        },
+      ],
+      cases: [...current.values()].filter((item) => ids.has(item.id)),
+      records: replayed,
+    },
+    stem,
+  );
+  console.log(`results: ${files.json}\nreport:  ${files.markdown}`);
+  process.exit(0);
+}
+
 const runs = count(values.runs, "runs");
 const concurrency = count(values.concurrency, "concurrency");
 const instructions =
   values.instructions && readFileSync(resolve(values.instructions), "utf8").trim();
 const only = values.only === undefined ? undefined : new Set(list(values.only));
+const split =
+  values.split === undefined || Schema.is(CleanupSplit)(values.split)
+    ? values.split
+    : fail(`--split takes dev or test.`);
 const chosen = cleanupCases().filter(
-  (item) => !only || only.has(item.id) || only.has(item.category),
+  (item) =>
+    (!only || only.has(item.id) || only.has(item.category)) && (!split || item.split === split),
 );
-if (!chosen.length) fail("No case matches --only.");
+if (!chosen.length) fail("No case matches --only and --split.");
 
 const startedAt = new Date().toISOString();
 const before = await Effect.runPromise(probeAll(Provider.literals));
@@ -529,24 +624,10 @@ const runTask = ({ config, item, run }: (typeof tasks)[number]) =>
       },
       status: (provider) => Effect.map(Providers.info(provider, false), (info) => info.status),
     });
-    const input: CleanupDictationInput = {
-      transcript: item.transcript,
-      before: item.before ?? "",
-      after: item.after ?? "",
-      words: item.words ?? [],
-      model: {
-        provider: config.provider,
-        model: config.model,
-        ...(config.effort && { effort: config.effort }),
-      },
-    };
     const start = performance.now();
-    const result = yield* Effect.result(clean(input));
+    const result = yield* Effect.result(clean(inputFor(config, item)));
     const latencyMs = Math.round(performance.now() - start);
-    const output = Result.isSuccess(result) ? result.success : undefined;
-    const error = Result.isFailure(result)
-      ? { kind: errorKind(result.failure.detail), detail: result.failure.detail }
-      : null;
+    const { output, error } = outcome(result);
     const record: RunRecord = {
       config: config.id,
       caseId: item.id,
@@ -589,9 +670,13 @@ const used = [...new Set(chosenConfigs.map((config) => config.provider))];
 const after = await Effect.runPromise(probeAll(used));
 const results = snapshot(new Date().toISOString(), limitsOf(after));
 const files = write(results, stem);
-console.log("");
-for (const summary of summarize(results))
-  console.log(
-    `${summary.config.id.padEnd(44)} pass ${percent(summary.passed, summary.records.length).padStart(6)}  WER ${summary.wer.toFixed(3)}  median ${seconds(summary.latency.median)} s  p90 ${seconds(summary.latency.p90)} s${summary.cost === null ? "" : `  ${usd(summary.cost)}`}`,
-  );
+for (const part of [undefined, ...CleanupSplit.literals]) {
+  const summaries = summarize(results, part);
+  if (!summaries.length) continue;
+  console.log(`\n${part ? `${part} cases` : "all cases"}`);
+  for (const summary of summaries)
+    console.log(
+      `${summary.config.id.padEnd(44)} pass ${percent(summary.passed, summary.records.length).padStart(6)}  WER ${summary.wer.toFixed(3)}  median ${seconds(summary.latency.median)} s  p90 ${seconds(summary.latency.p90)} s${summary.cost === null ? "" : `  ${usd(summary.cost)}`}`,
+    );
+}
 console.log(`\nresults: ${files.json}\nreport:  ${files.markdown}`);

@@ -20,10 +20,15 @@ export const CleanupCategory = Schema.Literals([
 ]);
 export type CleanupCategory = typeof CleanupCategory.Type;
 
+/** Prompt changes are tuned on "dev" cases only. "test" cases are held out to measure them. */
+export const CleanupSplit = Schema.Literals(["dev", "test"]);
+export type CleanupSplit = typeof CleanupSplit.Type;
+
 const Patterns = Schema.Array(Schema.String);
 export const CleanupCase = Schema.Struct({
   id: Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/)),
   category: CleanupCategory,
+  split: CleanupSplit,
   transcript: Schema.String,
   before: Schema.optionalKey(Schema.String),
   after: Schema.optionalKey(Schema.String),
