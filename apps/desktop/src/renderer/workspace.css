@@ -381,7 +381,7 @@
 }
 @container (width < 820px) {
   .thread-head .thread-tools-trigger {
-    display: flex;
+    display: grid;
   }
   .thread-tool-row {
     display: none;

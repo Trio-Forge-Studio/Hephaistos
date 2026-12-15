@@ -8,6 +8,7 @@ import { ArrowLeft, GitBranch, Plus } from "lucide-react";
 import { lazy, Suspense, type ReactNode } from "react";
 import { Select } from "../ui/select.tsx";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
+import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import { Creator } from "./Creator.tsx";
 import { emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
 import { useAssets } from "./useAssets.ts";
@@ -123,7 +124,7 @@ export function ProjectAssets({
             ) : (
               <span className="m5-catalog-heading">
                 {ui ? (
-                  "UI stories"
+                  "UI previews"
                 ) : (
                   <>
                     Catalog <span className="m5-catalog-count">{matching.length}</span>
@@ -248,7 +249,7 @@ export function ProjectAssets({
                   <Suspense
                     fallback={
                       <p className="m5-catalog-empty" role="status">
-                        Loading stories…
+                        Loading UI previews…
                       </p>
                     }
                   >
@@ -257,6 +258,12 @@ export function ProjectAssets({
                       threadId={checkout.id}
                       layout={layout}
                       query={filters.query}
+                      onClear={() =>
+                        setCatalog((state) => ({
+                          ...state,
+                          filters: { ...state.filters, query: "" },
+                        }))
+                      }
                       onOpen={(story) =>
                         setCatalog((state) => ({
                           ...state,
@@ -267,12 +274,7 @@ export function ProjectAssets({
                     />
                   </Suspense>
                 ) : (
-                  <div className="m5-catalog-empty">
-                    <p>Start or resume a thread to preview its UI stories.</p>
-                    <button className="secondary" type="button" onClick={onCreateThread}>
-                      New thread
-                    </button>
-                  </div>
+                  <CatalogEmpty kind="ui" />
                 )
               }
             />
