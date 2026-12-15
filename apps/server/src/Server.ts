@@ -14,9 +14,10 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { type Connection, Hub, PluginError, RPC_PATH } from "@hephaistos/contracts";
+import { type Connection, Hub, PluginError, RPC_PATH, STORY_PATH } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
@@ -68,10 +69,7 @@ export const layer = (
       const canLaunch = yield* Threads.launchGuard;
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
       const maps = MapEdits.make(dataDirectory, studio.connected);
-      const stories = yield* Stories.makeStories(
-        dataDirectory,
-        Path.resolve(migrationsFolder, "../../desktop/dist-electron/rur"),
-      );
+      const stories = yield* Stories.Stories;
       const approvals = yield* Approvals.make(dataDirectory);
       const branches = yield* BranchReview.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
@@ -265,6 +263,12 @@ export const layer = (
     }),
   );
   return handlers.pipe(
+    Layer.provideMerge(
+      Stories.Stories.layer(
+        dataDirectory,
+        Path.resolve(migrationsFolder, "../../desktop/dist-electron/rur"),
+      ),
+    ),
     Layer.provide(ProjectStore.layer),
     Layer.provide(NodeFileSystem.layer),
     Layer.provide(Database.layer({ filename: databasePath, migrationsFolder })),
@@ -279,9 +283,12 @@ export const layer = (
   );
 };
 
+const storyPart = new RegExp("^" + STORY_PATH + "/([^/?#]+)/([^/?#]+)$");
+
 export const listen = Effect.gen(function* () {
   const rpc = yield* RpcServer.toHttpEffectWebsocket(Hub);
   const server = yield* HttpServer.HttpServer;
+  const stories = yield* Stories.Stories;
   if (!("port" in server.address)) return yield* Effect.die("Expected IPv4 loopback");
   const connection: Connection = {
     port: server.address.port,
@@ -297,6 +304,18 @@ export const listen = Effect.gen(function* () {
           status: 204,
           headers: { "x-hephaistos-server": identity },
         });
+      // The desktop cannot read the server's disk when the server runs in Linux.
+      const part = request.method === "GET" && storyPart.exec(request.url);
+      if (part) {
+        if (request.headers.authorization !== "Bearer " + connection.token)
+          return HttpServerResponse.empty({ status: 401 });
+        const bytes = yield* stories.read(part[1]!, part[2]!);
+        return Option.isSome(bytes)
+          ? HttpServerResponse.uint8Array(bytes.value, {
+              contentType: part[2]!.endsWith(".json") ? "application/json" : "application/wasm",
+            })
+          : HttpServerResponse.empty({ status: 404 });
+      }
       if (
         request.url !== RPC_PATH ||
         request.method !== "GET" ||

@@ -12,6 +12,7 @@ import {
   ProjectSettings,
   rpcUrl,
 } from "@hephaistos/contracts";
+import { storyUrl } from "@hephaistos/contracts/ipc";
 import { connect } from "@hephaistos/contracts/client";
 import { Diagnostics } from "@hephaistos/contracts/diagnostics";
 import * as Schema from "effect/Schema";
@@ -321,6 +322,21 @@ it.live("only the launcher credential can read the migrated database over WebSoc
     }
     const client = yield* connect(connection);
     assert.deepStrictEqual(yield* client.listProjects(), []);
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("only the launcher credential can ask for a story bundle", () =>
+  Effect.gen(function* () {
+    const connection = yield* start;
+    const read = (authorization?: string) =>
+      Effect.promise(() =>
+        fetch(storyUrl(connection, "hephaistos-story-closed", "bundle.json"), {
+          headers: authorization ? { authorization } : {},
+        }),
+      ).pipe(Effect.map((response) => response.status));
+    assert.strictEqual(yield* read(), 401);
+    assert.strictEqual(yield* read("Bearer " + "0".repeat(64)), 401);
+    assert.strictEqual(yield* read("Bearer " + connection.token), 404);
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 

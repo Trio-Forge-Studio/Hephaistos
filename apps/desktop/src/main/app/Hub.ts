@@ -39,6 +39,7 @@ import {
 import { DesktopUpdates } from "../electron/DesktopUpdates.ts";
 import { ElectronApp } from "../electron/ElectronApp.ts";
 import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
+import { serveStoriesFrom } from "../electron/StoryProtocol.ts";
 import { AppPaths } from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
 import { settings as apiKeySettings } from "./GenerationKeys.ts";
@@ -79,6 +80,12 @@ const run = (
             uploads--;
           }),
       );
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        serveStoriesFrom(() => runWithContext(Effect.map(ready, ({ connection }) => connection))),
+      ),
+      () => Effect.sync(() => serveStoriesFrom(undefined)),
+    );
     const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
       distro,

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import * as Schema from "effect/Schema";
@@ -12,6 +13,10 @@ export const wslExecutable = () =>
   join(process.env.SystemRoot ?? "C:\\Windows", "System32", "wsl.exe");
 export const profileId = (home: string) =>
   createHash("sha256").update(home.toLowerCase()).digest("hex").slice(0, 24);
+
+/** The story renderer of the Windows install. Linux keeps one copy for each archive digest. */
+const renderer = "apps/desktop/dist-electron/rur";
+const rendererHome = (digest: string) => "rur-0.20.0-" + digest;
 
 const setup = `set -eu
 umask 077
@@ -55,6 +60,21 @@ cat > "$stage/bundle"
 echo "$1  $stage/bundle" | sha256sum -c --status || fail "Could not transfer the server to Linux."
 tar -xzf "$stage/bundle" -C "$stage/app"
 ln -s "$tools/node_modules" "$stage/app/node_modules"
+if [ -n "$3" ]; then
+  rur="$root/${rendererHome("$3")}"
+  sent="$stage/app/${renderer}"
+  if [ ! -d "$rur" ]; then
+    [ -d "$sent" ] || fail "Could not transfer the story renderer to Linux."
+    download https://github.com/Anime-Vanguards/r-interface/releases/download/v0.20.0/rur-native-0.20.0-linux-x86_64.zip
+    echo "3d442b477845d09e71173eb4563bf5100f2f85dd90a7eec46b7c9344303e1d75  $stage/archive" | sha256sum -c --status || fail "Story renderer archive checksum mismatch."
+    unzip -q -o "$stage/archive" rur-native -d "$sent"
+    [ "$("$sent/rur-native" --version)" = "rur-native 0.20.0" ] || fail "The story renderer did not start. Install libudev1 in the distribution."
+    mv -T "$sent" "$rur" || [ -d "$rur" ]
+  fi
+  rm -rf -- "$sent"
+  mkdir -p "$(dirname "$sent")"
+  ln -s "$rur" "$sent"
+fi
 if [ -d "$app" ]; then mv "$app" "$stage/previous"; fi
 mv "$stage/app" "$app"
 printf '%s\\n' "$tools/node" "$profile"
@@ -68,14 +88,28 @@ export async function prepareLinux(
 ) {
   const exec = promisify(execFile);
   const options = { windowsHide: true, signal, env: { ...process.env, WSL_UTF8: "1" } };
-  const probe = exec(wslExecutable(), ["-d", distro, "--cd", "~", "--exec", "uname", "-r"], {
-    ...options,
-    timeout: 45000,
-  });
+  const archive = await readFile(join(root, renderer, "archive.sha256"), "utf8").catch(() => "");
+  const rur = /^[a-f0-9]{64}$/.test(archive) ? archive : "";
+  const probe = exec(
+    wslExecutable(),
+    [
+      "-d",
+      distro,
+      "--cd",
+      "~",
+      "--exec",
+      "sh",
+      "-c",
+      'uname -r; [ ! -d "$HOME/.local/share/hephaistos/$1" ] || echo staged',
+      "hephaistos",
+      rendererHome(rur),
+    ],
+    { ...options, timeout: 45000 },
+  );
   probe.child.stdin?.end();
-  const version = await probe.then(
-    ({ stdout }) => stdout,
-    () => "",
+  const [version = "", staged] = await probe.then(
+    ({ stdout }) => stdout.trim().split(/\r?\n/),
+    () => [],
   );
   if (!/microsoft.*wsl2/i.test(version))
     throw new WslError({
@@ -91,9 +125,11 @@ export async function prepareLinux(
       "--exclude=.forge",
       "--exclude=out",
       "--exclude=include",
+      "--exclude=rur-native.exe",
       "apps/server/dist/server.cjs",
       "apps/server/drizzle",
       "packages/game-template/template",
+      ...(rur && !staged ? [renderer] : []),
     ],
     {
       cwd: root,
@@ -107,7 +143,20 @@ export async function prepareLinux(
   const digest = createHash("sha256").update(bundle).digest("hex");
   const task = exec(
     wslExecutable(),
-    ["-d", distro, "--cd", "~", "--exec", "sh", "-c", setup, "hephaistos", digest, profileId(home)],
+    [
+      "-d",
+      distro,
+      "--cd",
+      "~",
+      "--exec",
+      "sh",
+      "-c",
+      setup,
+      "hephaistos",
+      digest,
+      profileId(home),
+      rur,
+    ],
     { ...options, timeout: 480000 },
   );
   task.child.stdin?.on("error", () => {}).end(bundle);
