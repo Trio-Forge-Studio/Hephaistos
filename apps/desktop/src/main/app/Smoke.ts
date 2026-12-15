@@ -1426,7 +1426,11 @@ export const run = Effect.fn("Smoke.run")(function* (
           true,
         ),
       catch: (cause) => new SmokeError({ reason: String(cause) }),
-    });
+    }).pipe(
+      Effect.tapError((error) =>
+        fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
+      ),
+    );
   }
   yield* fs.writeFileString(
     path.join(directory, "report.json"),
