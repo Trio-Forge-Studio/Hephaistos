@@ -1,0 +1,110 @@
+.voice-plate {
+  --plate-width: 132px;
+  --plate-height: 28px;
+  --plate-glow: 0 0 calc(var(--glow, 0) * 14px)
+    color-mix(in srgb, var(--color-ember) calc(var(--glow, 0) * 45%), transparent);
+  position: relative;
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--plate-width);
+  height: var(--plate-height);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--color-ember) 35%, var(--color-edge));
+  border-radius: 999px;
+  color: var(--color-ember);
+  background: color-mix(in srgb, var(--color-ink) 4%, var(--color-canvas));
+  box-shadow: var(--plate-glow);
+  & canvas {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: calc(var(--plate-width) - 2px);
+    height: calc(var(--plate-height) - 2px);
+    translate: -50% -50%;
+  }
+  &[data-mode="processing"] {
+    color: color-mix(in srgb, var(--color-ink) 70%, transparent);
+    border-color: color-mix(in srgb, var(--color-ink) 25%, var(--color-edge));
+  }
+  &[data-leaving] {
+    width: var(--plate-height);
+    opacity: 0;
+  }
+}
+
+/* Small ember dots wash out on a light plate. */
+:root:not([data-mode="dark"]) .voice-plate[data-look="dots"] {
+  color: color-mix(in srgb, var(--color-ember) 80%, var(--color-ink));
+  &[data-mode="processing"] {
+    color: color-mix(in srgb, var(--color-ink) 85%, transparent);
+  }
+}
+
+button.voice-plate {
+  margin-left: auto;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--color-ember);
+    outline-offset: 2px;
+  }
+  & + .thread-send {
+    margin-left: 0;
+  }
+}
+
+.thread-composer:has(> .voice-plate) {
+  position: relative;
+}
+
+.voice-plate[data-position="island"] {
+  --plate-width: 112px;
+  --plate-height: 22px;
+  position: absolute;
+  top: -0.5px;
+  left: 50%;
+  z-index: 2;
+  translate: -50% -50%;
+  pointer-events: none;
+  box-shadow:
+    0 3px 10px rgb(0 0 0 / 18%),
+    var(--plate-glow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-plate {
+    transition:
+      width 260ms cubic-bezier(0.2, 1.25, 0.4, 1),
+      opacity 160ms,
+      border-color 200ms,
+      color 200ms,
+      box-shadow 90ms linear;
+    @starting-style {
+      width: var(--plate-height);
+      opacity: 0;
+    }
+    &[data-leaving] {
+      transition-duration: 140ms;
+      transition-timing-function: ease-in;
+    }
+  }
+}
+
+@container mosaic-panel (width < 540px) or (height < 450px) {
+  button.voice-plate {
+    --plate-width: 116px;
+  }
+  .voice-plate[data-position="island"] {
+    --plate-width: 96px;
+    --plate-height: 20px;
+  }
+}
+
+@container mosaic-panel (height < 360px) {
+  /* The dock scrolls here, so give the island room above the composer without moving it. */
+  .thread-dock:has(.voice-plate[data-position="island"]) {
+    padding-top: 12px;
+    margin-top: -6px;
+  }
+}
