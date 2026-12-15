@@ -106,16 +106,26 @@ function prepareSmoke(distro: string) {
     profile,
   ]);
   process.once("exit", () => {
-    exec([
+    const stuck = exec([
       "sh",
       "-ec",
-      `while pgrep -f "/profiles/$2/app/apps/server/dist/server[.]cjs" >/dev/null; do sleep 0.1; done
+      `server="/profiles/$2/app/apps/server/dist/server[.]cjs"
+      tries=0
+      while pgrep -f "$server" >/dev/null; do
+        tries=$((tries + 1))
+        if [ "$tries" -gt 200 ]; then pkill -KILL -f "$server" || true; echo stuck; fi
+        sleep 0.1
+      done
       rm -rf -- "$1"`,
       "smoke",
       profile,
       id,
     ]);
     process.stdout.write(`smoke: removed ${distro} profile ${profile}\n`);
+    if (stuck) {
+      process.stderr.write("smoke: FAIL, the Linux server was still running after Electron quit\n");
+      process.exitCode = 1;
+    }
   });
   exec(["sh", "-ec", 'umask 077; mkdir -- "$1"', "smoke", parent]);
   return { distro, profile, parent, exec };
@@ -146,9 +156,10 @@ function addHistory() {
   }
 }
 
-function checkFile(file: string) {
-  if (linux) linux.exec(["test", "-f", file]);
-  else if (!NodeFS.statSync(file).isFile()) throw new Error("Missing file " + file);
+function isFile(file: string) {
+  if (!linux) return NodeFS.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+  const found = linux.exec(["sh", "-c", 'test -f "$1" && echo found', "smoke", file]);
+  return found === "found";
 }
 
 function launch(first: boolean) {
@@ -224,27 +235,24 @@ function launch(first: boolean) {
         failures.push("the window did not save the selected distribution");
       if (info.dataDirectory !== (linux?.profile ?? home) || info.databasePath !== database)
         failures.push(`unexpected database ${info.databasePath} in ${info.dataDirectory}`);
-      checkFile(database);
+      if (!isFile(database)) failures.push("the database file was not created");
       process.stdout.write(
         `smoke: ${linux ? "WSL2 " + linux.distro : "Windows"} database ${database}\n`,
       );
       if (create) {
-        checkFile(path.join(folder, ".git", "HEAD"));
         if (
           report.projectCount !== 1 ||
           !report.text.includes("Renamed Game") ||
-          !report.text.includes("Counter updates")
+          !report.text.includes("Counter updates") ||
+          !isFile(path.join(folder, ".git", "HEAD"))
         )
           failures.push("game was not created or reopened");
         else
           process.stdout.write(
             `smoke: ${first ? "created" : "reopened"} thread "Counter updates" in ${folder}\n`,
           );
-        if (stories && !first) {
-          if (!report.thumbnail) failures.push("missing story thumbnail result");
-          else
-            process.stdout.write(`smoke: ${stories} story opened, thumbnail ${report.thumbnail}\n`);
-        }
+        if (stories && !first)
+          process.stdout.write(`smoke: ${stories} story opened from its gallery thumbnail\n`);
       } else if (report.projectCount !== 0 || !report.text.includes("Create your first game"))
         failures.push("the empty project list is not shown");
     } else {

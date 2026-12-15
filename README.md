@@ -32,7 +32,7 @@ Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.
 
 RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. With the [WSL2 engine](#run-agents-in-wsl2), the Linux build of RUR 0.20.0 prepares the bundle and reads Studio's fonts from the Windows drive mount. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
 
-After `vp run build`, run `vp run smoke:project --wsl=Debian --stories=dark` or use `--stories=light`. The check opens the starter story, clicks its counter and adds two comments to the thread draft. It reports either a thumbnail image or **Preview unavailable** with a tooltip that names the missing Vulkan driver. Omit `--wsl=Debian` to check Windows, which requires the image.
+After `vp run build`, run `vp run smoke:project --wsl=Debian --stories=dark` or use `--stories=light`. The check requires the gallery thumbnail, so [install the Vulkan driver](#run-agents-in-wsl2) in the distribution first. It then opens the starter story, clicks its counter and adds two comments to the thread draft. Omit `--wsl=Debian` to run the same check on Windows.
 
 <details>
 <summary>Maintainers only · Rebuild the bundled renderer</summary>

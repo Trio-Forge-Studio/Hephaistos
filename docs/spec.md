@@ -81,7 +81,7 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 After a build, run `vp run smoke:project --stories=light` or `vp run smoke:project --stories=dark` with Studio installed for local fonts. Add `--packaged` to exercise the [bundled renderer](../README.md#preview-a-vide-story) in a Windows installer build. The check clicks the starter counter, verifies that the count repaints and adds two comments to an existing draft.
 
-Run `vp run smoke:project --wsl=Debian --stories=light` or use `--stories=dark` for the same check on Linux. Windows requires a decoded thumbnail. Linux also accepts **Preview unavailable** when the tooltip identifies a missing Vulkan driver. Both engines must open the interactive story.
+Run `vp run smoke:project --wsl=Debian --stories=light` or use `--stories=dark` for the same check on Linux. Both engines must decode the gallery thumbnail and open the interactive story, so the distribution needs its Vulkan driver.
 
 The **Threads** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
 
