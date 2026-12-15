@@ -453,11 +453,20 @@
   opacity: 1;
 }
 
+.m5-catalog-scroll:has(> .m5-catalog-empty) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .m5-catalog-empty {
   display: grid;
+  place-content: center;
   justify-items: center;
-  gap: 6px;
-  padding: 54px 10px;
+  flex: 1;
+  align-self: stretch;
+  gap: 12px;
+  padding: 24px 10px;
   color: var(--color-muted);
   font-size: 13px;
   text-align: center;
