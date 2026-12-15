@@ -31,7 +31,7 @@ export interface Preview {
 }
 
 export interface Problem {
-  readonly reason: "microphone" | "model" | "busy" | "engine";
+  readonly reason: "microphone" | "model" | "busy" | "engine" | "cleanup";
   readonly message: string;
 }
 
@@ -103,6 +103,10 @@ const speechProblems: Record<SpeechError["reason"], (detail: string) => Problem>
     message: "The speech engine is busy with another dictation. Try again in a moment.",
   }),
   engine: (detail) => ({ reason: "engine", message: "The speech engine failed: " + detail }),
+  cleanup: (detail) => ({
+    reason: "cleanup",
+    message: "Cleanup failed, so the text was inserted as heard: " + detail,
+  }),
   "unknown-dictation": () => ({
     reason: "engine",
     message: "The speech engine lost this dictation. Try again.",

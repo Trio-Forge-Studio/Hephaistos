@@ -18,6 +18,7 @@ import {
   DictationUpdate,
   DictionaryWords,
   Int16PcmBase64,
+  CleanupDictationInput,
   SpeechError,
   SpeechStatus,
 } from "./speech.ts";
@@ -589,6 +590,11 @@ export const Hub = RpcGroup.make(
     error: SpeechError,
   }),
   Rpc.make("finishDictation", { payload: { id: DictationId }, error: SpeechError }),
+  Rpc.make("cleanupDictation", {
+    payload: CleanupDictationInput,
+    success: Schema.String,
+    error: SpeechError,
+  }),
 );
 
 export const RPC_PATH = "/rpc";

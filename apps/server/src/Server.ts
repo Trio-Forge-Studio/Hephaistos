@@ -14,7 +14,14 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { type Connection, Hub, PluginError, RPC_PATH, STORY_PATH } from "@hephaistos/contracts";
+import {
+  type Connection,
+  Hub,
+  PluginError,
+  RPC_PATH,
+  SpeechError,
+  STORY_PATH,
+} from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -255,6 +262,8 @@ export const layer = (
         dictate: ({ id, words }) => speech.dictate(id, words),
         dictationAudio: ({ id, pcm }) => speech.audio(id, pcm),
         finishDictation: ({ id }) => speech.finish(id),
+        cleanupDictation: () =>
+          Effect.fail(new SpeechError({ reason: "cleanup", detail: "Cleanup is not built yet." })),
         updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
         getProjectArtwork: ({ projectId }) => projects.getArtwork(projectId),
         updateProjectArtwork: ({ projectId, artwork }) =>

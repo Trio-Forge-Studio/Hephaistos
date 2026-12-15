@@ -26,6 +26,7 @@ export const ProviderSettings = Schema.Struct({
   claude: Preference,
   textModel: Schema.optional(TextModel),
   scriptModel: Schema.optional(TextModel),
+  cleanupModel: Schema.optional(TextModel),
   suggestNextPrompt: Schema.optional(Schema.Boolean),
   continueAfterRestart: Schema.optional(Schema.Boolean),
 });
@@ -63,6 +64,16 @@ export function availableTextModel(settings: ProviderSettings) {
 
 export function availableScriptModel(settings: ProviderSettings) {
   return availableModel(settings, settings.scriptModel);
+}
+
+/** The model chosen only for dictation cleanup, when it is still available. */
+export function availableOwnCleanupModel(settings: ProviderSettings) {
+  return availableModel(settings, settings.cleanupModel);
+}
+
+/** The model that cleans dictation: its own choice, else the text model. */
+export function availableCleanupModel(settings: ProviderSettings) {
+  return availableOwnCleanupModel(settings) ?? availableTextModel(settings);
 }
 
 function availableModel(settings: ProviderSettings, choice?: TextModel) {

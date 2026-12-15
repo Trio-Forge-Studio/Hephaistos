@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { TextModel } from "./providers.ts";
 
 export const SPEECH_SAMPLE_RATE = 16_000;
 
@@ -61,10 +62,28 @@ export const DictationUpdate = Schema.Union([
 export type DictationUpdate = typeof DictationUpdate.Type;
 
 export class SpeechError extends Schema.TaggedError<SpeechError>()("SpeechError", {
-  reason: Schema.Literals(["model-missing", "busy", "engine", "download", "unknown-dictation"]),
+  reason: Schema.Literals([
+    "model-missing",
+    "busy",
+    "engine",
+    "download",
+    "unknown-dictation",
+    "cleanup",
+  ]),
   detail: Schema.String,
 }) {
   override get message() {
     return this.detail;
   }
 }
+
+const ComposerText = Schema.String.check(Schema.isMaxLength(20_000));
+
+export const CleanupDictationInput = Schema.Struct({
+  transcript: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(20_000)),
+  before: ComposerText,
+  after: ComposerText,
+  words: DictionaryWords,
+  model: TextModel,
+});
+export type CleanupDictationInput = typeof CleanupDictationInput.Type;
