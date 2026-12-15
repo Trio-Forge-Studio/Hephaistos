@@ -23,9 +23,10 @@ const READY_TIMEOUT_MS = 60_000;
 
 const usage = `Usage: vp run headless <command>
 
-  start [--size 1280x800] [--profile <home>] [--keep-profile]
+  start [--size 1280x800] [--profile <home>] [--keep-profile] [--fake-mic <wav>]
                          Start the built app offscreen. --profile copies a data folder, such as the
                          home of a smoke:project run. --keep-profile reuses the last profile.
+                         --fake-mic makes the WAV file the only microphone.
   stop                   Stop the app.
   eval <expression>      Evaluate JavaScript in the page and print the result as JSON.
   wait <expression> [--timeout 10000]
@@ -81,7 +82,15 @@ function fail(message: string): never {
 }
 
 const [command = "", ...rest] = process.argv.slice(2);
-const valued = new Set(["--size", "--profile", "--timeout", "--selector", "--pad", "--scale"]);
+const valued = new Set([
+  "--size",
+  "--profile",
+  "--fake-mic",
+  "--timeout",
+  "--selector",
+  "--pad",
+  "--scale",
+]);
 const options = new Map<string, string>();
 const positional: Array<string> = [];
 for (let index = 0; index < rest.length; index++) {
@@ -352,6 +361,16 @@ const start = async () => {
   if (!/^\d+x\d+$/.test(size)) fail("--size must be <width>x<height>");
   const source = options.get("--profile");
   if (source !== undefined) checkProfile(source);
+  const fakeMic = options.get("--fake-mic");
+  const microphone =
+    fakeMic === undefined
+      ? []
+      : [
+          "--use-fake-device-for-media-stream",
+          `--use-file-for-fake-audio-capture=${NodePath.resolve(fakeMic)}`,
+        ];
+  if (fakeMic !== undefined && !NodeFS.statSync(fakeMic, { throwIfNoEntry: false })?.isFile())
+    fail(`--fake-mic needs a WAV file, ${fakeMic} is not one`);
   if (await stopSession()) process.stdout.write("headless: stopped the previous session\n");
   if (!options.has("--keep-profile")) {
     NodeFS.rmSync(profileDirectory, { recursive: true, force: true, maxRetries: 5 });
@@ -361,7 +380,7 @@ const start = async () => {
 
   const port = await freePort();
   const pid = launch(
-    [ensureElectron(), desktopDirectory, `--remote-debugging-port=${port}`],
+    [ensureElectron(), desktopDirectory, `--remote-debugging-port=${port}`, ...microphone],
     electronEnvironment({ HEPHAISTOS_HOME: profileDirectory, HEPHAISTOS_HEADLESS: size }),
   );
   NodeFS.writeFileSync(sessionFile, JSON.stringify({ pid, port, size }));
