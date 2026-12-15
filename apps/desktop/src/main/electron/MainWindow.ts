@@ -89,6 +89,27 @@ export class MainWindow extends Context.Service<
           window.webContents.on("will-navigate", (event, url) => {
             if (url !== rendererUrl) event.preventDefault();
           });
+          const isRenderer = (
+            contents: Electron.WebContents | null,
+            frame: { readonly isMainFrame: boolean; readonly requestingUrl?: string | undefined },
+          ) =>
+            contents === current?.webContents &&
+            frame.isMainFrame &&
+            frame.requestingUrl === rendererUrl;
+          window.webContents.session.setPermissionRequestHandler(
+            (contents, permission, callback, details) =>
+              callback(
+                permission !== "media" ||
+                  ("mediaTypes" in details &&
+                    details.mediaTypes?.join() === "audio" &&
+                    isRenderer(contents, details)),
+              ),
+          );
+          window.webContents.session.setPermissionCheckHandler(
+            (contents, permission, _origin, details) =>
+              permission !== "media" ||
+              (details.mediaType === "audio" && isRenderer(contents, details)),
+          );
           yield* Effect.promise(() => {
             const firstPaint = once(window, "ready-to-show").then(() => {
               if (mode === "visible") window.show();
