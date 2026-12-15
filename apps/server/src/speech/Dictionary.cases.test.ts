@@ -104,6 +104,12 @@ const cases: readonly Case[] = [
     fixed: "Set MaxHealth on the humanoid.",
     words: ["MaxHealth"],
   },
+  { heard: "The max health is too low.", fixed: "The MaxHealth is too low.", words: ["MaxHealth"] },
+  {
+    heard: "Build it with the obby kit module.",
+    fixed: "Build it with the ObbyKit module.",
+    words: ["ObbyKit"],
+  },
   {
     heard: "The trailer opens in Zorbanya.",
     fixed: "The trailer opens in Zorbania.",
@@ -207,7 +213,6 @@ const cases: readonly Case[] = [
   keep("The remote event was cancelled because of the rain."),
   keep("Save it to data store backups."),
   keep("Use a module script for the shop."),
-  keep("The max health is too low.", ["MaxHealth"]),
   keep("Open src/server/shop.luau and check player:GetAttribute first."),
   keep("Edit shop.luau, then run the luau.json check.", ["ShopLuau"]),
 ];

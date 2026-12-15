@@ -74,27 +74,6 @@ const LEADS_TO_TERM = new Set([
   "via",
   "with",
 ]);
-const DETERMINERS = new Set([
-  "a",
-  "an",
-  "any",
-  "each",
-  "every",
-  "her",
-  "his",
-  "its",
-  "my",
-  "no",
-  "our",
-  "some",
-  "that",
-  "the",
-  "their",
-  "these",
-  "this",
-  "those",
-  "your",
-]);
 /** Built-in terms whose two spoken words are also plain English, as in "a data store" or "run service tests". */
 const PLAIN_PHRASES = new Set(["datastore", "runservice", "serverstorage"]);
 
@@ -211,9 +190,8 @@ const looksLikeName = (word: Word) =>
 
 /**
  * Whether lowercase words spell out a joined term, as "replicated storage" does ReplicatedStorage.
- * Three words always do. Two words of a built-in term do only after a word such as "in" or "with",
- * and never when they are also plain English. Two words of the user's own term do unless an article
- * or another determiner comes first.
+ * Three words and the words of the user's own term always do. Two words of a built-in term do only
+ * after a word such as "in" or "with", and never when they are also plain English.
  */
 const spellsOut = (entry: Entry, run: readonly Word[], previous: Word | undefined) => {
   if (entry.pieces.length !== run.length) return false;
@@ -225,9 +203,8 @@ const spellsOut = (entry: Entry, run: readonly Word[], previous: Word | undefine
     run.slice(0, -1).some((word, index) => keyOf(word.text) !== entry.pieces[index])
   )
     return false;
-  if (run.length >= 3) return true;
+  if (run.length >= 3 || !BASE_KEYS.has(entry.key)) return true;
   const before = run[0]!.sentenceStart ? undefined : previous?.text.toLowerCase();
-  if (!BASE_KEYS.has(entry.key)) return before === undefined || !DETERMINERS.has(before);
   return !PLAIN_PHRASES.has(entry.key) && before !== undefined && LEADS_TO_TERM.has(before);
 };
 
