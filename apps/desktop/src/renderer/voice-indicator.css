@@ -34,6 +34,14 @@
   }
 }
 
+/* Small ember dots wash out on a light plate. */
+:root:not([data-mode="dark"]) .voice-plate[data-look="dots"] {
+  color: color-mix(in srgb, var(--color-ember) 80%, var(--color-ink));
+  &[data-mode="processing"] {
+    color: color-mix(in srgb, var(--color-ink) 85%, transparent);
+  }
+}
+
 button.voice-plate {
   margin-left: auto;
   cursor: pointer;
