@@ -14,14 +14,7 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import {
-  type Connection,
-  Hub,
-  PluginError,
-  RPC_PATH,
-  SpeechError,
-  STORY_PATH,
-} from "@hephaistos/contracts";
+import { type Connection, Hub, PluginError, RPC_PATH, STORY_PATH } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -49,6 +42,7 @@ import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
+import { DictationCleanup } from "./speech/Cleanup.ts";
 import { SpeechEngine } from "./speech/Engine.ts";
 import { ModelStore } from "./speech/ModelStore.ts";
 import { Speech } from "./speech/Speech.ts";
@@ -77,6 +71,7 @@ export const layer = (
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
       const speech = yield* Speech;
+      const cleanup = yield* DictationCleanup;
       const sql = yield* SqliteClient.SqliteClient;
       const canLaunch = yield* Threads.launchGuard;
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
@@ -262,8 +257,7 @@ export const layer = (
         dictate: ({ id, words }) => speech.dictate(id, words),
         dictationAudio: ({ id, pcm }) => speech.audio(id, pcm),
         finishDictation: ({ id }) => speech.finish(id),
-        cleanupDictation: () =>
-          Effect.fail(new SpeechError({ reason: "cleanup", detail: "Cleanup is not built yet." })),
+        cleanupDictation: (input) => cleanup.clean(input),
         updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
         getProjectArtwork: ({ projectId }) => projects.getArtwork(projectId),
         updateProjectArtwork: ({ projectId, artwork }) =>
@@ -292,6 +286,7 @@ export const layer = (
       ),
     ),
     Layer.provide(Speech.layer),
+    Layer.provide(DictationCleanup.layer(dataDirectory)),
     Layer.provide(ModelStore.layer(dataDirectory)),
     Layer.provide(SpeechEngine.layer({ workerPath: speechWorker })),
     Layer.provide(ProjectStore.layer),
