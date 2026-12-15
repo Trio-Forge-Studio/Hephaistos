@@ -11,7 +11,7 @@ const execFile = vi.hoisted(() =>
       executable: string,
       args: string[],
       options: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal },
-      finish: (error: Error | null, stdout: string) => void,
+      finish: (error: Error | null, stdout: string, stderr?: string) => void,
     ) => { stdin: PassThrough }
   >(),
 );
@@ -123,4 +123,22 @@ it("cancels the title process when the request is interrupted", async () => {
   controller.abort();
   await expect(running).rejects.toBeDefined();
   expect(child.aborted).toBe(true);
+});
+
+it("reports the tokens Codex counted when the caller asks for usage", async () => {
+  execFile.mockImplementation((_file, _args, _options, finish) => {
+    finish(
+      null,
+      "Hello there.\n",
+      "user\ntokens used\n1\ncodex\nHello there.\ntokens used\n13\u202f978\n",
+    );
+    return { stdin: new PassThrough() };
+  });
+  const onUsage = vi.fn();
+  expect(
+    await Effect.runPromise(
+      generateText("home", { instructions: "Clean", input: "hello there", onUsage }),
+    ),
+  ).toBe("Hello there.");
+  expect(onUsage).toHaveBeenCalledExactlyOnceWith({ tokens: 13978 });
 });

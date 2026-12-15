@@ -79,6 +79,19 @@ it("runs a single tool-free text request with the supplied instructions", async 
   );
 });
 
+it("reports the tokens and cost of a text request when the caller asks for usage", async () => {
+  fixture(async function* () {
+    yield { ...result, result: "Hello there." };
+  });
+  const onUsage = vi.fn();
+  expect(
+    await Effect.runPromise(
+      generateText("home", { instructions: "Clean", input: "hello there", onUsage }),
+    ),
+  ).toBe("Hello there.");
+  expect(onUsage).toHaveBeenCalledExactlyOnceWith({ tokens: 60, usd: 0.125 });
+});
+
 it("names the conversation separately without tools, credentials in the prompt or a saved session", async () => {
   const { start, close } = fixture(async function* () {
     yield { ...result, result: "Counter speed " + token };

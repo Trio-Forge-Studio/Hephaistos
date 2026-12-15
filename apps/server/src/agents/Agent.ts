@@ -46,12 +46,18 @@ export function runWithSuggestion(
   };
 }
 
+export interface TextUsage {
+  tokens: number;
+  usd?: number;
+}
+
 export interface TextRequest {
   instructions: string;
   input: string;
   model?: string | undefined;
   effort?: TurnOptions["effort"];
   title?: boolean;
+  onUsage?: (usage: TextUsage) => void;
 }
 
 export interface AgentAdapter {

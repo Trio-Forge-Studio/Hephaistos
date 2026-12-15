@@ -45,6 +45,8 @@ const args = ({ instructions, model = "gpt-5.6-luna", effort, title }: TextReque
   "-",
 ];
 
+const USED = /tokens used\r?\n(\d[\d\s,.]*?)\s*$/;
+
 export const generateText = (dataDirectory: string, request: TextRequest) =>
   Effect.tryPromise({
     try: (signal) => {
@@ -54,9 +56,11 @@ export const generateText = (dataDirectory: string, request: TextRequest) =>
           binary("codex"),
           args(request),
           { cwd: dataDirectory, env: environment("codex"), signal, windowsHide: true },
-          (error, stdout) => {
-            if (error) reject(error);
-            else resolve(clean(stdout.trim()));
+          (error, stdout, stderr) => {
+            if (error) return reject(error);
+            const tokens = request.onUsage && USED.exec(stderr)?.[1];
+            if (tokens) request.onUsage?.({ tokens: Number(tokens.replaceAll(/\D/g, "")) });
+            resolve(clean(stdout.trim()));
           },
         );
         child.stdin?.on("error", () => child.kill()).end(clean(request.input));
