@@ -24,7 +24,7 @@ const mine: DraftKey = "draft:mine";
 const other: DraftKey = "draft:other";
 const preview = { committed: "", tentative: "" };
 const view = (
-  phase: "starting" | "recording" | "finishing",
+  phase: "starting" | "recording" | "finishing" | "cleaning",
   target: DraftKey = mine,
 ): DictationView => ({ phase, target, preview });
 const idle: DictationView = { phase: "idle", failure: null };
@@ -39,6 +39,9 @@ const driver: DictationDriver = {
   capture: () => Promise.reject(new Error("No microphone in a test.")),
   model: () => "ready",
   keep: () => undefined,
+  words: () => [],
+  cleaner: () => "off",
+  clean: () => Effect.succeed(""),
 };
 
 beforeEach(() => {
@@ -83,6 +86,7 @@ describe("indicatorMode", () => {
     expect(indicatorMode(view("starting"), mine)).toBe("listening");
     expect(indicatorMode(view("recording"), mine)).toBe("listening");
     expect(indicatorMode(view("finishing"), mine)).toBe("processing");
+    expect(indicatorMode(view("cleaning"), mine)).toBe("processing");
   });
 
   it("shows only in the composer that dictates", () => {
