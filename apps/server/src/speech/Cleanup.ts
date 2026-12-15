@@ -71,10 +71,14 @@ const RUNS_ON = /^\s*[\p{Ll}\p{N},.;:!?…)\]}]/u;
 const endsSentence = (before: string, after: string) =>
   ENDS_SENTENCE.test(after) || (!RUNS_ON.test(after) && STARTS_SENTENCE.test(before));
 
+const around = (input: CleanupDictationInput) => ({
+  before: input.before.slice(-CLEANUP_CONTEXT_CHARACTERS),
+  after: input.after.slice(0, CLEANUP_CONTEXT_CHARACTERS),
+});
+
 export function cleanupRequest(input: CleanupDictationInput): TextRequest {
   const clean = redactor([process.env.OPENAI_API_KEY, ...claudeCredentials()]);
-  const before = input.before.slice(-CLEANUP_CONTEXT_CHARACTERS);
-  const after = input.after.slice(0, CLEANUP_CONTEXT_CHARACTERS);
+  const { before, after } = around(input);
   return {
     instructions: cleanupInstructions,
     input: JSON.stringify({
@@ -117,9 +121,48 @@ export function sanitize(output: string) {
 
 const cleanupError = (detail: string) => new SpeechError({ reason: "cleanup", detail });
 
+const FILLER_PHRASES = /\b(?:you know|i mean|kind of|sort of)\b/gu;
+const FILLER_WORDS = new Set([
+  "actually",
+  "anyway",
+  "basically",
+  "just",
+  "like",
+  "literally",
+  "so",
+  "well",
+  "yeah",
+]);
+
+/** Whether the words heard are all filler, as in "uh so yeah". A lone "yeah" can answer a question. */
+const onlyFillers = (heard: string) => {
+  const text = heard.toLowerCase();
+  const phrases = text.match(FILLER_PHRASES)?.length ?? 0;
+  const words = text.replaceAll(FILLER_PHRASES, " ").match(/[\p{L}'’]+/gu) ?? [];
+  const total = phrases + words.length;
+  return (
+    total > 0 &&
+    words.every((word) => FILLER_WORDS.has(word)) &&
+    !(total === 1 && words[0] === "yeah")
+  );
+};
+
 const copied = (result: string, transcript: string, context: string) => {
   const text = context.trim();
   return text.length >= 12 && result.includes(text) && !transcript.includes(text);
+};
+
+/** Removes a copy of the composer text that the reply starts or ends with, which the composer already holds. */
+const dropCopies = (result: string, input: CleanupDictationInput) => {
+  const { before, after } = around(input);
+  const lead = before.trim();
+  const tail = after.trim();
+  let text = result;
+  if (lead.length >= 12 && text.startsWith(lead) && !input.transcript.includes(lead))
+    text = text.slice(lead.length).trimStart();
+  if (tail.length >= 12 && text.endsWith(tail) && !input.transcript.includes(tail))
+    text = text.slice(0, -tail.length).trimEnd();
+  return text;
 };
 
 const NUMBER =
@@ -152,7 +195,10 @@ const leftOut = (result: string, heard: string) => {
 
 export function checkResult(result: string, input: CleanupDictationInput) {
   const transcript = input.transcript.trim();
-  if (!result) return cleanupError("The cleanup returned no text.");
+  if (!result)
+    return onlyFillers(dropHesitations(transcript))
+      ? undefined
+      : cleanupError("The cleanup returned no text.");
   if (result.length > Math.ceil(transcript.length * 1.5) + 20)
     return cleanupError("The cleanup model answered the dictation instead of cleaning it.");
   if (leftOut(result, dropHesitations(transcript)))
@@ -163,6 +209,102 @@ export function checkResult(result: string, input: CleanupDictationInput) {
   )
     return cleanupError("The cleanup model copied the composer text into the dictation.");
   return undefined;
+}
+
+const CODE = /[\p{L}\p{N}_]+(?:[./:\\][\p{L}\p{N}_]+)+/gu;
+const BACKTICKED = /`([^`\n]+)`/gu;
+const EXTENSIONS = new Set([
+  "csv",
+  "js",
+  "json",
+  "lua",
+  "luau",
+  "md",
+  "png",
+  "rbxl",
+  "rbxlx",
+  "rbxm",
+  "rbxmx",
+  "toml",
+  "ts",
+  "tsx",
+  "txt",
+  "yaml",
+  "yml",
+]);
+
+/**
+ * Keeps code as the speaker wrote or said it. A path or identifier the transcript holds keeps its
+ * case, a file extension stays lowercase, and inline code marks the speaker did not ask for go.
+ */
+export function keepCode(result: string, heard: string) {
+  const marked = heard.includes("`") || /\bback ?ticks?\b/iu.test(heard);
+  const text = marked ? result : result.replaceAll(BACKTICKED, "$1");
+  const written = new Map((heard.match(CODE) ?? []).map((token) => [token.toLowerCase(), token]));
+  return text.replaceAll(CODE, (token) => {
+    const exact = written.get(token.toLowerCase());
+    if (exact) return exact;
+    const dot = token.lastIndexOf(".");
+    const extension = token.slice(dot + 1);
+    return dot > 0 && EXTENSIONS.has(extension.toLowerCase())
+      ? token.slice(0, dot + 1) + extension.toLowerCase()
+      : token;
+  });
+}
+
+/** Lowercase words that start a sentence only because they come first, never a name. */
+const COMMON = new Set(
+  "a about above add after again all also always an and another any are around as ask at back be because been before being below between both but by call can change check could create delete did do does don't down during each else even every few find first fix for from get give go had has have he her here him his how if in instead into is it it's its just keep last let let's like make many maybe me more most move much must my need never new next no not now of off on once one only open or other our out over please put really remove rename right run same see set she should show so some still such switch take test than that the their them then there these they this those through to too try turn under until up update use very want was we were what when where which while who why will with without would yet you your".split(
+    " ",
+  ),
+);
+const ALWAYS_CAPITAL = /^i(?:['’](?:m|ll|ve|d))?$/u;
+const FIRST_WORD = /^\p{Lu}\p{Ll}*(?:['’]\p{Ll}+)?(?![\p{L}\p{N}])/u;
+/** A plain lowercase word, not the start of a path, an identifier or an abbreviation such as "e.g.". */
+const FIRST_LOWER = /^\p{Ll}+(?:['’]\p{Ll}+)?(?=[^\S\n]|[,;:!?.](?:\s|$)|$)/u;
+
+/** Whether the transcript shows the word as a name, or the model capitalized an ordinary word. */
+const keepsCapital = (word: string, heard: string, vocabulary: readonly string[]) => {
+  const folded = word.toLowerCase();
+  if (ALWAYS_CAPITAL.test(folded)) return true;
+  if (vocabulary.some((term) => term.toLowerCase() === folded && /\p{Lu}/u.test(term))) return true;
+  let seen = false;
+  for (const match of heard.matchAll(/\p{L}[\p{L}'’]*/gu)) {
+    if (match[0].toLowerCase() !== folded) continue;
+    seen = true;
+    if (match[0] === folded) continue;
+    if (!STARTS_SENTENCE.test(heard.slice(0, match.index)) || !COMMON.has(folded)) return true;
+  }
+  return !seen && !COMMON.has(folded);
+};
+
+/** Text that ends without an end mark, also inside closing quotes or brackets. */
+const OPEN_END = /(?:^|[^.!?…:\s"'”’)\]])["'”’)\]]*$/u;
+const ABBREVIATION = /\b(?:etc|e\.g|i\.e|vs|approx)\.$/iu;
+const LIST_END = /(?:^|\n)[^\S\n]*(?:\d+[.)]|[-*•])\s[^\n]*$/u;
+
+/**
+ * Fits the cleaned text to the composer text around it: a lowercase start where the sentence
+ * continues, no period where text runs on after the cursor, and a period where the sentence ends.
+ */
+export function fitSentence(
+  result: string,
+  input: CleanupDictationInput,
+  vocabulary: readonly string[],
+) {
+  const { before, after } = around(input);
+  let text = result;
+  const first = FIRST_WORD.exec(text)?.[0];
+  const lower = FIRST_LOWER.exec(text)?.[0];
+  if (STARTS_SENTENCE.test(before)) {
+    if (lower && !input.words.includes(lower)) text = text.charAt(0).toUpperCase() + text.slice(1);
+  } else if (first && !keepsCapital(first, dropHesitations(input.transcript), vocabulary))
+    text = text.charAt(0).toLowerCase() + text.slice(1);
+  if (LIST_END.test(text)) return text;
+  if (!ENDS_SENTENCE.test(after) && RUNS_ON.test(after)) {
+    if (/[^.]\.$/u.test(text) && !ABBREVIATION.test(text)) text = text.slice(0, -1);
+  } else if (endsSentence(before, after) && OPEN_END.test(text)) text += ".";
+  return text;
 }
 
 const names: Record<Provider, string> = { claude: "Claude", codex: "Codex" };
@@ -230,10 +372,13 @@ export const makeCleanup = (
       return yield* cleanupError(
         `Dictation cleanup took longer than ${Math.round(Duration.toSeconds(limit))} seconds.`,
       );
-    const result = sanitize(output.value);
+    const result = dropCopies(sanitize(output.value), input);
     const rejected = checkResult(result, input);
     if (rejected) return yield* rejected;
-    return correctSpelling(result, vocabularyFor(input.words));
+    if (!result) return "";
+    const vocabulary = vocabularyFor(input.words);
+    const spelled = correctSpelling(result, vocabulary, around(input).before);
+    return fitSentence(keepCode(spelled, input.transcript), input, vocabulary);
   });
 };
 

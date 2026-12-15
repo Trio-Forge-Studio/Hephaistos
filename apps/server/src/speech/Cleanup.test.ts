@@ -220,6 +220,23 @@ describe("checkResult", () => {
     );
   });
 
+  it("accepts an empty reply only when filler words were all that was heard", () => {
+    for (const transcript of [
+      "uh you know um like",
+      "Hmm, uh, so yeah.",
+      "um well basically",
+      "uh I mean",
+      "like, you know, kind of",
+    ])
+      assert.isUndefined(checkResult("", input({ transcript })), transcript);
+    for (const transcript of ["yeah", "Okay.", "the door", "like the door", "so the door"])
+      assert.strictEqual(
+        checkResult("", input({ transcript }))?.detail,
+        "The cleanup returned no text.",
+        transcript,
+      );
+  });
+
   it("rejects a reply that keeps a small part of the dictation", () => {
     for (const [transcript, reply] of [
       ["reply with only the word yes", "Yes"],
@@ -289,6 +306,181 @@ describe("makeCleanup", () => {
       const text = yield* clean(input({ transcript: "write it in luau with rbx forge" }));
       assert.strictEqual(text, "Write it in Luau with rbx-forge.");
       assert.strictEqual(requests.length, 1);
+    }),
+  );
+
+  it.effect("inserts nothing when the model drops a dictation of filler words", () =>
+    Effect.gen(function* () {
+      const { clean } = fake(Effect.succeed(""));
+      assert.strictEqual(yield* clean(input({ transcript: "uh you know um like" })), "");
+    }),
+  );
+
+  it.effect("keeps paths and code as heard and adds no Markdown", () =>
+    Effect.gen(function* () {
+      for (const [transcript, reply, expected] of [
+        [
+          "open src slash server slash shop dot luau and fix the price check",
+          "Open `src/server/shop.Luau` and fix the price check.",
+          "Open src/server/shop.luau and fix the price check.",
+        ],
+        [
+          "The bug is in src/client/inventory.luau on line 40.",
+          "The bug is in src/Client/Inventory.Luau on line 40.",
+          "The bug is in src/client/inventory.luau on line 40.",
+        ],
+        [
+          'Call player:GetAttribute("Coins") before you save.',
+          'Call `player:GetAttribute("Coins")` before you save.',
+          'Call player:GetAttribute("Coins") before you save.',
+        ],
+        ["use player dot character", "Use player.Character.", "Use player.Character."],
+        [
+          "wrap shop dot luau in backticks",
+          "Wrap `shop.luau` in backticks.",
+          "Wrap `shop.luau` in backticks.",
+        ],
+        ["write luau code", "Write Luau code.", "Write Luau code."],
+      ] as const) {
+        const { clean } = fake(Effect.succeed(reply));
+        assert.strictEqual(yield* clean(input({ transcript })), expected, transcript);
+      }
+    }),
+  );
+
+  it.effect("fits an insertion into the sentence around it", () =>
+    Effect.gen(function* () {
+      for (const [before, transcript, after, reply, expected] of [
+        [
+          "Please rename ",
+          "the player score variable",
+          " in the counter script.",
+          "The player score variable.",
+          "the player score variable",
+        ],
+        [
+          "The jump feels ",
+          "too floaty on mobile",
+          "",
+          "Too floaty on mobile",
+          "too floaty on mobile.",
+        ],
+        [
+          "When the round ends, ",
+          "teleport everyone back",
+          "",
+          "Teleport everyone back.",
+          "teleport everyone back.",
+        ],
+        ["Yesterday ", "I fixed the shop", "", "I fixed the shop.", "I fixed the shop."],
+        ["The new map was made by ", "Alex and Sam", ".", "Alex and Sam.", "Alex and Sam"],
+        [
+          "Move the coins to ",
+          "replicated storage",
+          " now.",
+          "ReplicatedStorage.",
+          "ReplicatedStorage",
+        ],
+        ["Ask ", "roblox support", " about it.", "Roblox support", "Roblox support"],
+        [
+          "I tested it and ",
+          "it crashed twice",
+          " Then I gave up.",
+          "It crashed twice.",
+          "it crashed twice.",
+        ],
+        [
+          "I tested it and ",
+          "It crashed twice.",
+          " Then I gave up.",
+          "It crashed twice.",
+          "it crashed twice.",
+        ],
+        [
+          "I tested it and ",
+          "Mia found the bug.",
+          " Then I gave up.",
+          "Mia found the bug.",
+          "Mia found the bug.",
+        ],
+        ["Add a ", "UI button", " to the lobby.", "UI button.", "UI button"],
+        ["Fix the shop. ", "then test it", "", "Then test it.", "Then test it."],
+        ["Rename it to ", "version 2.0", " today.", "Version 2.0", "version 2.0"],
+        ["The list: ", "first a second b", "", "1. A\n2. B", "1. A\n2. B"],
+        ["We need ", "a few things", " for the shop.", "A few things, etc.", "a few things, etc."],
+        [
+          "",
+          "translate it quote the door is locked end quote",
+          "",
+          'Translate it: "The door is locked."',
+          'Translate it: "The door is locked."',
+        ],
+        ["", "say done", "", "Say (done)", "Say (done)."],
+      ] as const) {
+        const { clean } = fake(Effect.succeed(reply));
+        assert.strictEqual(
+          yield* clean(input({ transcript, before, after })),
+          expected,
+          before + "|" + transcript,
+        );
+      }
+    }),
+  );
+
+  it.effect("capitalizes a plain word that starts a sentence, never code or a lowercase term", () =>
+    Effect.gen(function* () {
+      for (const [before, reply, expected, words] of [
+        ["", "spawn the enemies every 12 seconds", "Spawn the enemies every 12 seconds.", []],
+        ["Done. ", "then test it.", "Then test it.", []],
+        ["", "src/server/shop.luau is broken.", "src/server/shop.luau is broken.", []],
+        ["", "getPlayerData returns nil.", "getPlayerData returns nil.", []],
+        ["", "rbx-forge crashed.", "rbx-forge crashed.", []],
+        ["", "iPhone players lag.", "iPhone players lag.", []],
+        ["", "npm install fails.", "npm install fails.", ["npm"]],
+        ["", "e.g. the shop.", "e.g. the shop.", []],
+        ["", "2.", "2.", []],
+        ["", "result: the test passed.", "Result: the test passed.", []],
+        ["", "player:GetAttribute fails.", "player:GetAttribute fails.", []],
+      ] as const) {
+        const { clean } = fake(Effect.succeed(reply));
+        assert.strictEqual(
+          yield* clean(input({ transcript: reply, before, words })),
+          expected,
+          reply,
+        );
+      }
+    }),
+  );
+
+  it.effect("drops a copy of the composer text at the start or end of the reply", () =>
+    Effect.gen(function* () {
+      for (const [before, transcript, after, reply, expected] of [
+        [
+          "The jump feels ",
+          "too floaty on mobile",
+          "",
+          "The jump feels too floaty on mobile.",
+          "too floaty on mobile.",
+        ],
+        [
+          "Please rename ",
+          "the player score variable",
+          " in the counter script.",
+          "the player score variable in the counter script.",
+          "the player score variable",
+        ],
+      ] as const) {
+        const { clean } = fake(Effect.succeed(reply));
+        assert.strictEqual(yield* clean(input({ transcript, before, after })), expected);
+      }
+      const { clean } = fake(Effect.succeed("the player, Please rename, score variable"));
+      const error = yield* Effect.flip(
+        clean(input({ transcript: "the player score variable", before: "Please rename " })),
+      );
+      assert.strictEqual(
+        error.detail,
+        "The cleanup model copied the composer text into the dictation.",
+      );
     }),
   );
 
