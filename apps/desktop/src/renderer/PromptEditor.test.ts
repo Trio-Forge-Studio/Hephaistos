@@ -1,12 +1,21 @@
 import { history, undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { RegistryProvider } from "@effect/atom-react";
-import { ThreadId } from "@hephaistos/contracts";
+import { DictationId, ThreadId } from "@hephaistos/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
-import { DictationStatus, dictationContext, insertDictation } from "./PromptEditor.tsx";
-import { dictationAtom, type DictationView } from "./speech/dictation.ts";
+import { describe, expect, it } from "vitest";
+import {
+  DictationStatus,
+  DictationText,
+  dictationContext,
+  dictationPreview,
+  insertDictation,
+  pinDictation,
+  showDictation,
+} from "./PromptEditor.tsx";
+import { dictationAtom, type Dictating, type DictationView } from "./speech/dictation.ts";
 
 function editor(doc: string, anchor: number, head = anchor) {
   return EditorState.create({ doc, selection: { anchor, head }, extensions: [history()] });
@@ -94,6 +103,11 @@ it("gives cleanup at most 4,000 characters before the cursor and 1,000 after it"
 it("announces listening, transcribing and cleaning up for its own composer only", () => {
   const thread = ThreadId.make(crypto.randomUUID());
   const preview = { committed: "", tentative: "" };
+  const id = DictationId.make(crypto.randomUUID());
+  const job = (phase: Dictating["phase"], target = thread): DictationView => ({
+    jobs: [{ id, phase, target, preview }],
+    failure: null,
+  });
   const announced = (view: DictationView) =>
     renderToStaticMarkup(
       createElement(
@@ -102,11 +116,124 @@ it("announces listening, transcribing and cleaning up for its own composer only"
         createElement(DictationStatus, { target: thread }),
       ),
     ).match(/role="status"[^>]*>(.*?)<\/span>/)?.[1];
-  expect(announced({ phase: "starting", target: thread, preview })).toBe("Listening");
-  expect(announced({ phase: "recording", target: thread, preview })).toBe("Listening");
-  expect(announced({ phase: "finishing", target: thread, preview })).toBe("Transcribing");
-  expect(announced({ phase: "cleaning", target: thread, preview })).toBe("Cleaning up");
-  expect(announced({ phase: "idle", failure: null })).toBe("");
+  expect(announced(job("starting"))).toBe("Listening");
+  expect(announced(job("recording"))).toBe("Listening");
+  expect(announced(job("finishing"))).toBe("Transcribing");
+  expect(announced(job("cleaning"))).toBe("Cleaning up");
+  expect(announced({ jobs: [], failure: null })).toBe("");
   const other = ThreadId.make(crypto.randomUUID());
-  expect(announced({ phase: "recording", target: other, preview })).toBe("");
+  expect(announced(job("recording", other))).toBe("");
+});
+
+describe("dictated text that waits for cleanup", () => {
+  const one = DictationId.make(crypto.randomUUID());
+  const two = DictationId.make(crypto.randomUUID());
+
+  function composer(doc: string, anchor: number, head = anchor) {
+    return EditorState.create({
+      doc,
+      selection: { anchor, head },
+      extensions: [history(), dictationPreview],
+    });
+  }
+
+  const pinned = (state: EditorState, id: DictationId, order: number) =>
+    state.update(pinDictation(state, { id, order })).state;
+
+  function placed(state: EditorState, id: DictationId, order: number, text: string) {
+    const insert = insertDictation(state, text, { id, order });
+    if (!insert) throw new Error("The composer refused the text.");
+    return state.update(insert).state;
+  }
+
+  const typedAt = (state: EditorState, at: number, text: string) =>
+    state.update({
+      changes: { from: at, insert: text },
+      selection: { anchor: at + text.length },
+      userEvent: "input.type",
+    }).state;
+
+  function widgets(state: EditorState) {
+    const shown: Array<{ at: number; phase: string }> = [];
+    for (const source of state.facet(EditorView.decorations)) {
+      if (typeof source === "function") continue;
+      source.between(0, state.doc.length, (from, _to, decoration) => {
+        const widget: unknown = decoration.spec.widget;
+        if (widget instanceof DictationText) shown.push({ at: from, phase: widget.spoken.phase });
+      });
+    }
+    return shown;
+  }
+
+  it("goes where the transcript arrived, though the cursor moved and text was typed elsewhere", () => {
+    let state = pinned(composer("Make the button", 8), one, 1);
+    state = typedAt(state, 15, " now");
+    state = placed(state, one, 1, "big red");
+    expect(state.doc.toString()).toBe("Make the big red button now");
+    expect(state.selection.main.head).toBe(state.doc.length);
+  });
+
+  it("goes before text typed at its place, and leaves the cursor after that typing", () => {
+    let state = pinned(composer("Fix ", 4), one, 1);
+    state = typedAt(state, 4, "now");
+    state = placed(state, one, 1, "it");
+    expect(state.doc.toString()).toBe("Fix it now");
+    expect(state.selection.main.head).toBe("Fix it now".length);
+  });
+
+  it("moves the cursor past the text when the cursor still sits at its place", () => {
+    const state = placed(pinned(composer("Make the button", 8), one, 1), one, 1, "big red");
+    expect(state.doc.toString()).toBe("Make the big red button");
+    expect(state.selection.main.head).toBe("Make the big red".length);
+  });
+
+  it.each([
+    ["the first", [one, two]],
+    ["the second", [two, one]],
+  ])("keeps two texts at one place in dictation order when %s cleans first", (_case, ids) => {
+    let state = pinned(pinned(composer("Make the button", 8), one, 1), two, 2);
+    const words = new Map([
+      [one, { order: 1, text: "big" }],
+      [two, { order: 2, text: "red" }],
+    ]);
+    for (const id of ids) {
+      const { order, text } = words.get(id)!;
+      state = placed(state, id, order, text);
+    }
+    expect(state.doc.toString()).toBe("Make the big red button");
+    expect(state.selection.main.head).toBe("Make the big red".length);
+  });
+
+  it("replaces the selection it was pinned to, unless that text changed meanwhile", () => {
+    const state = pinned(composer("Fix the bug", 4, 7), one, 1);
+    expect(placed(state, one, 1, "this").doc.toString()).toBe("Fix this bug");
+
+    const retyped = state.update({
+      changes: { from: 4, to: 7, insert: "a" },
+      selection: { anchor: 5 },
+      userEvent: "input.type",
+    }).state;
+    const next = placed(retyped, one, 1, "this");
+    expect(next.doc.toString()).toBe("Fix this a bug");
+    expect(next.selection.main.head).toBe("Fix this a".length);
+  });
+
+  it("draws a text that cleans at its place and a recording at the cursor", () => {
+    const preview = { committed: "big", tentative: "" };
+    const target = ThreadId.make(crypto.randomUUID());
+    let state = pinned(composer("Make the button", 8), one, 1);
+    state = state.update({
+      selection: { anchor: 15 },
+      effects: showDictation.of([
+        { id: one, phase: "cleaning", target, preview },
+        { id: two, phase: "recording", target, preview },
+      ]),
+    }).state;
+    expect(widgets(state)).toEqual([
+      { at: 8, phase: "cleaning" },
+      { at: 15, phase: "recording" },
+    ]);
+    state = placed(state, one, 1, "big");
+    expect(widgets(state)).toEqual([{ at: 19, phase: "recording" }]);
+  });
 });

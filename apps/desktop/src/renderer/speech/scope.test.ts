@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AutoLevel, loudness, Scope, STEP } from "./scope.ts";
+import { AutoLevel, Ink, loudness, Scope, STEP } from "./scope.ts";
 
 const TAU = Math.PI * 2;
 
@@ -186,5 +186,27 @@ describe("AutoLevel", () => {
     expect(loudness(0)).toBe(-60);
     expect(loudness(1)).toBe(0);
     expect(loudness(0.5)).toBe(-30);
+  });
+});
+
+describe("Ink", () => {
+  it("reads the plate's colour once, then only for a moment after something changed it", () => {
+    let reads = 0;
+    let colour = "ember";
+    const ink = new Ink(() => {
+      reads += 1;
+      return colour;
+    });
+    expect(ink.read(0)).toBe("ember");
+    for (let now = 16; now < 2_000; now += 16) ink.read(now);
+    expect(reads).toBe(1);
+
+    colour = "grey";
+    ink.stale(2_000);
+    for (let now = 2_000; now < 2_400; now += 16) expect(ink.read(now)).toBeTypeOf("string");
+    expect(ink.read(2_400)).toBe("grey");
+    const settled = reads;
+    for (let now = 2_416; now < 4_000; now += 16) ink.read(now);
+    expect(reads).toBe(settled);
   });
 });

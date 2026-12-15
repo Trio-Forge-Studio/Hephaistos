@@ -1,13 +1,20 @@
 import { useAtomValue } from "@effect/atom-react";
+import { LoaderCircle, Mic } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DraftKey } from "./drafts.ts";
-import { dictationAtom, dictationControlAtom, type DictationView } from "./speech/dictation.ts";
+import {
+  composerPhase,
+  dictationAtom,
+  dictationControlAtom,
+  type ComposerPhase,
+  type DictationView,
+} from "./speech/dictation.ts";
 import {
   voicePreferencesAtom,
   type IndicatorLook,
   type IndicatorPosition,
 } from "./speech/preferences.ts";
-import { AutoLevel, Scope, type ScopeMode } from "./speech/scope.ts";
+import { AutoLevel, Ink, Scope, type ScopeMode } from "./speech/scope.ts";
 import { Hint } from "./ui/tooltip.tsx";
 import "./voice-indicator.css";
 
@@ -23,8 +30,9 @@ export interface VoicePlate {
 }
 
 export function indicatorMode(view: DictationView, target: DraftKey): ScopeMode | null {
-  if (view.phase === "idle" || view.target !== target) return null;
-  return view.phase === "starting" || view.phase === "recording" ? "listening" : "processing";
+  const phase = composerPhase(view, target);
+  if (phase === "idle") return null;
+  return phase === "starting" || phase === "recording" ? "listening" : "processing";
 }
 
 /**
@@ -97,22 +105,11 @@ function paint(
 }
 
 /**
- * Hex's dot scope on a small plate: ember while it listens, grey with bands
- * sweeping through while the text is finished. In the composer position it
- * replaces the mic as the stop control; as an island on the composer's top
- * border it only shows.
+ * Hex's dot scope, drawn on the plate that holds it: ember while it listens,
+ * grey with bands sweeping through while the text is finished.
  */
-export function VoiceIndicator({
-  draftKey,
-  position,
-  plate,
-}: {
-  draftKey: DraftKey;
-  position: IndicatorPosition;
-  plate: VoicePlate;
-}) {
+function VoiceScope({ plate }: { plate: VoicePlate }) {
   const dictation = useAtomValue(dictationControlAtom);
-  const [element, setElement] = useState<HTMLElement | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef(plate);
   useLayoutEffect(() => {
@@ -121,9 +118,16 @@ export function VoiceIndicator({
 
   useEffect(() => {
     const surface = canvas.current;
+    const element = surface?.parentElement;
     const context = surface?.getContext("2d");
-    if (!element || !surface || !context) return undefined;
+    if (!surface || !element || !context) return undefined;
     const scope = new Scope({}, speaker);
+    const ink = new Ink(() => getComputedStyle(element).color);
+    const restyled = () => ink.stale(performance.now());
+    const theme = new MutationObserver(restyled);
+    theme.observe(document.documentElement, { attributes: true });
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    scheme.addEventListener("change", restyled);
     const motion = reducedMotion();
     const still = () => scope.setStill(motion.matches);
     still();
@@ -136,9 +140,13 @@ export function VoiceIndicator({
     let frame = 0;
     let last = performance.now();
     let glow = -1;
+    let drawn = live.current;
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
-      scope.setMode(live.current.mode);
+      const { mode, look } = live.current;
+      if (mode !== drawn.mode || look !== drawn.look) ink.stale(now);
+      drawn = live.current;
+      scope.setMode(mode);
       scope.step(dictation.level(), (now - last) / 1000);
       last = now;
       const scale = Math.max(2, window.devicePixelRatio || 1);
@@ -149,7 +157,7 @@ export function VoiceIndicator({
         surface.width = width;
         surface.height = height;
       }
-      paint(context, scope, live.current.look, getComputedStyle(element).color, width, height);
+      paint(context, scope, look, ink.read(now), width, height);
       const next = Math.round(scope.glow * 40) / 40;
       if (next !== glow) element.style.setProperty("--glow", String((glow = next)));
     };
@@ -168,41 +176,81 @@ export function VoiceIndicator({
       run(false);
       sight.disconnect();
       sizes.disconnect();
+      theme.disconnect();
+      scheme.removeEventListener("change", restyled);
       motion.removeEventListener("change", still);
+      element.style.removeProperty("--glow");
     };
-  }, [element, dictation]);
+  }, [dictation]);
 
-  const attributes = {
-    ref: setElement,
+  return <canvas ref={canvas} />;
+}
+
+function plateAttributes(position: IndicatorPosition, plate: VoicePlate) {
+  return {
     className: "voice-plate",
     "data-position": position,
     "data-mode": plate.mode,
     "data-look": plate.look,
     "data-leaving": plate.leaving || undefined,
   };
-  const field = <canvas ref={canvas} />;
-  if (position === "island")
-    return (
-      <div {...attributes} aria-hidden="true">
-        {field}
-      </div>
-    );
+}
+
+/** The island on the composer's top border only shows that the composer dictates. */
+export function VoiceIsland({ draftKey }: { draftKey: DraftKey }) {
+  const plate = useVoicePlate(draftKey, "island");
   return (
-    <Hint side="top" label="Stop dictation">
-      <button
-        {...attributes}
-        type="button"
-        aria-label="Stop dictation"
-        onPointerDown={(event) => event.preventDefault()}
-        onClick={() => dictation.toggle(draftKey)}
-      >
-        {field}
-      </button>
-    </Hint>
+    plate && (
+      <div {...plateAttributes("island", plate)} aria-hidden="true">
+        <VoiceScope plate={plate} />
+      </div>
+    )
   );
 }
 
-export function VoiceIsland({ draftKey }: { draftKey: DraftKey }) {
-  const plate = useVoicePlate(draftKey, "island");
-  return plate && <VoiceIndicator draftKey={draftKey} position="island" plate={plate} />;
+/** What a click on the mic does now, for the tooltip and for assistive technology. */
+function micAction(phase: ComposerPhase, cleanup: boolean) {
+  if (phase === "starting" || phase === "recording") return "Stop dictation";
+  if (phase === "cleaning" || (phase === "finishing" && cleanup)) return "Insert without cleanup";
+  if (phase === "finishing") return "Transcribing";
+  return null;
+}
+
+/**
+ * The composer's mic: one toggle button that keeps its name and focus. In the
+ * composer position the plate takes its place while the composer dictates.
+ * During cleanup a click inserts the text as heard.
+ */
+export function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; disabled: boolean }) {
+  const dictation = useAtomValue(dictationControlAtom);
+  const phase = useAtomValue(dictationAtom, (view) => composerPhase(view, draftKey));
+  const cleanup = useAtomValue(voicePreferencesAtom, (preferences) => preferences.cleanup);
+  const plate = useVoicePlate(draftKey, "composer");
+  const active = phase !== "idle";
+  const action = micAction(phase, cleanup);
+  const processing = phase === "finishing" || phase === "cleaning";
+  return (
+    <Hint side="top" label={action ?? "Dictate (hold Right Alt)"}>
+      <button
+        type="button"
+        {...(plate ? plateAttributes("composer", plate) : { className: "thread-mic" })}
+        data-phase={phase}
+        aria-label="Dictate"
+        aria-pressed={active}
+        aria-description={action ?? undefined}
+        disabled={disabled && !active}
+        onPointerDown={(event) => event.preventDefault()}
+        // A plate that collapses belongs to a dictation that ended.
+        onClick={() => plate?.leaving || dictation.toggle(draftKey)}
+      >
+        {plate ? (
+          <VoiceScope plate={plate} />
+        ) : processing ? (
+          <LoaderCircle size={17} className="motion-safe:animate-spin" />
+        ) : (
+          <Mic size={17} />
+        )}
+      </button>
+    </Hint>
+  );
 }

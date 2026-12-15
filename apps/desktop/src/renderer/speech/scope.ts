@@ -289,3 +289,29 @@ export class Scope {
     }
   }
 }
+
+/**
+ * The plate's colour from its style. Reading the computed style each frame is
+ * slow, so the colour is read once and again only for a moment after a change
+ * of mode, look or theme, long enough to follow the CSS colour transition.
+ */
+export class Ink {
+  readonly #read: () => string;
+  readonly #settle: number;
+  #colour = "";
+  #until = -Infinity;
+
+  constructor(read: () => string, settle = 300) {
+    this.#read = read;
+    this.#settle = settle;
+  }
+
+  stale(now: number) {
+    this.#until = now + this.#settle;
+  }
+
+  read(now: number) {
+    if (!this.#colour || now <= this.#until) this.#colour = this.#read();
+    return this.#colour;
+  }
+}
