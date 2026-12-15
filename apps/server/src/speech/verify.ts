@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 
 import * as Effect from "effect/Effect";
 
+import { correctSpelling, vocabularyFor } from "./Dictionary.ts";
 import { SpeechEngine } from "./Engine.ts";
 
 const { values } = parseArgs({
@@ -24,6 +25,7 @@ if (!values.model || !values.wav || !values.expected) {
 }
 const model = resolve(values.model);
 const words = values.words.split(",").filter(Boolean);
+const vocabulary = vocabularyFor(words);
 const expected = readFileSync(values.expected, "utf8");
 
 const wav = readFileSync(values.wav);
@@ -71,7 +73,7 @@ const program = Effect.gen(function* () {
   const loadMs = performance.now() - loadStart;
   const { text, previews, finishMs } = yield* Effect.scoped(
     Effect.gen(function* () {
-      const stream = yield* engine.open(model, words);
+      const stream = yield* engine.open(model, vocabulary);
       let count = 0;
       let lastFeed = 0;
       for (const chunk of chunks) {
@@ -88,9 +90,12 @@ const program = Effect.gen(function* () {
   console.log(`previews: ${previews}`);
   console.log(`last feed to final text: ${finishMs.toFixed(0)} ms`);
   console.log(`words: ${words.length ? words.join(", ") : "none"}`);
+  const corrected = correctSpelling(text, vocabulary);
   console.log(`text: ${text}`);
+  console.log(`corrected: ${corrected}`);
   console.log(`expected: ${expected.trim()}`);
   console.log(`WER: ${wordErrorRate(expected, text).toFixed(1)}%`);
+  console.log(`corrected WER: ${wordErrorRate(expected, corrected).toFixed(1)}%`);
 });
 
 await Effect.runPromise(

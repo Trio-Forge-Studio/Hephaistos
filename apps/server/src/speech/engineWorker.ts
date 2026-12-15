@@ -30,21 +30,62 @@ class EngineFailure extends Schema.TaggedError<EngineFailure>()("EngineFailure",
   message: Schema.String,
 }) {}
 
-const call = <A>(work: () => Promise<A>) =>
-  Effect.tryPromise({
-    try: work,
-    catch: (cause) => new EngineFailure({ message: String(cause) }),
-  });
+class AudioTooLong extends Schema.TaggedError<AudioTooLong>()("AudioTooLong", {
+  message: Schema.String,
+}) {}
+
+const SHORTEST_SPLIT = 4_000;
+
+const engineFailure = (cause: unknown) => new EngineFailure({ message: String(cause) });
+
+const call = <A>(work: () => Promise<A>) => Effect.tryPromise({ try: work, catch: engineFailure });
+
+interface Dictation {
+  readonly stream: Transcribe.Stream;
+  readonly vocabulary: readonly string[];
+  readonly audio: Float32Array[];
+}
 
 let session: Transcribe.Session | undefined;
-let stream: Transcribe.Stream | undefined;
+let dictation: Dictation | undefined;
 
 const loaded = Effect.suspend(() =>
   session ? Effect.succeed(session) : new EngineFailure({ message: "No model is loaded." }),
 );
 const open = Effect.suspend(() =>
-  stream ? Effect.succeed(stream) : new EngineFailure({ message: "No dictation is open." }),
+  dictation ? Effect.succeed(dictation) : new EngineFailure({ message: "No dictation is open." }),
 );
+
+const close = () => {
+  dictation?.stream.reset();
+  dictation = undefined;
+};
+
+const transcribe = (
+  current: Transcribe.Session,
+  pcm: Float32Array,
+  vocabulary: readonly string[],
+): Effect.Effect<string, EngineFailure> =>
+  Effect.gen(function* () {
+    const speech = yield* call(() => import("transcribe-cpp"));
+    return yield* Effect.tryPromise({
+      try: () => current.run(pcm, { language: "en", vocabulary }),
+      catch: (cause) =>
+        cause instanceof speech.InputTooLong || cause instanceof speech.OutputTruncated
+          ? new AudioTooLong({ message: String(cause) })
+          : engineFailure(cause),
+    }).pipe(
+      Effect.map((result) => result.text.trim()),
+      Effect.catchTag("AudioTooLong", (error) => {
+        if (pcm.length <= SHORTEST_SPLIT) return Effect.fail(engineFailure(error.message));
+        const middle = Math.floor(pcm.length / 2);
+        return Effect.all([
+          transcribe(current, pcm.subarray(0, middle), vocabulary),
+          transcribe(current, pcm.subarray(middle), vocabulary),
+        ]).pipe(Effect.map((halves) => halves.filter(Boolean).join(" ")));
+      }),
+    );
+  });
 
 const handle = Effect.fnUntraced(function* (request: EngineRequest) {
   switch (request.kind) {
@@ -69,32 +110,35 @@ const handle = Effect.fnUntraced(function* (request: EngineRequest) {
     }
     case "open": {
       const current = yield* loaded;
-      stream?.reset();
-      stream = yield* call(() =>
-        current.stream({ language: "en", vocabulary: request.vocabulary }),
-      );
+      close();
+      const stream = yield* call(() => current.stream({ language: "en" }));
+      dictation = { stream, vocabulary: request.vocabulary, audio: [] };
       return null;
     }
     case "feed": {
-      const current = yield* open;
+      const { stream, audio } = yield* open;
       const samples = Float32Array.from(request.pcm, (sample) => sample / 32768);
-      const update = yield* call(() => current.feed(samples));
+      audio.push(samples);
+      const update = yield* call(() => stream.feed(samples));
       if (!update.committedChanged && !update.tentativeChanged) return null;
-      const { committed, tentative } = current.text;
+      const { committed, tentative } = stream.text;
       return { committed, tentative };
     }
     case "finish": {
-      const current = yield* open;
-      yield* call(() => current.finalize());
-      const text = current.text.full;
-      current.reset();
-      stream = undefined;
-      return text;
+      const current = yield* loaded;
+      const { audio, vocabulary } = yield* open;
+      close();
+      const recording = new Float32Array(audio.reduce((length, chunk) => length + chunk.length, 0));
+      let offset = 0;
+      for (const chunk of audio) {
+        recording.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return recording.length === 0 ? "" : yield* transcribe(current, recording, vocabulary);
     }
     case "reset":
   }
-  stream?.reset();
-  stream = undefined;
+  close();
   return null;
 });
 
