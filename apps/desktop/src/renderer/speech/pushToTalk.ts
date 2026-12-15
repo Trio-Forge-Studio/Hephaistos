@@ -60,6 +60,8 @@ export function pushToTalk(hold: Hold, input: KeyInput): Step {
 }
 
 const dialog = '[role="dialog"], [role="alertdialog"], dialog[open]';
+/** Surfaces that close on Esc themselves, so Esc is theirs and not dictation's. */
+const surface = dialog + ', [role="menu"], [role="listbox"]';
 const editable = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 function activeComposer(dictation: Dictation) {
@@ -93,13 +95,17 @@ export function bindPushToTalk(dictation: Dictation) {
       dictation.start(pressed.target);
     }
     if (step.action === "release") dictation.release();
-    if (step.action === "cancel") dictation.cancel();
+    // Typing during the hold: only the recording this press started goes, never a text on its way.
+    if (step.action === "cancel") dictation.drop();
   };
   const keydown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && dictation.active) {
+    if (
+      event.key === "Escape" &&
+      !document.querySelector(surface) &&
+      dictation.escape(activeComposer(dictation)?.target)
+    ) {
       event.preventDefault();
       event.stopPropagation();
-      dictation.cancel();
     }
     const input = {
       type: "keydown",

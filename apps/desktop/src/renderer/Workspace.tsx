@@ -52,6 +52,7 @@ import {
   projectView,
   draftMessage,
   draftSetup,
+  keepHiddenDraft,
   turnSettings,
   type DraftKey,
 } from "./drafts.ts";
@@ -74,7 +75,6 @@ import {
   CircleCheck,
   GitBranch,
   LoaderCircle,
-  Mic,
   MicOff,
   Pause,
   FileDiff,
@@ -90,7 +90,7 @@ import { Diff } from "./Diff.tsx";
 import { PromptEditor } from "./PromptEditor.tsx";
 import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
-import { useVoicePlate, VoiceIndicator, VoiceIsland } from "./VoiceIndicator.tsx";
+import { DictationButton, VoiceIsland } from "./VoiceIndicator.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
 
@@ -297,6 +297,7 @@ function PanelHead({
   const point = anchor && anchor !== "trigger" ? anchor : null;
   const label = controls.focused ? "Restore panels" : "Focus thread";
   const registry = useContext(RegistryContext);
+  const dictation = useAtomValue(dictationControlAtom);
   return (
     <div
       className="thread-head"
@@ -348,11 +349,11 @@ function PanelHead({
                 {controls.onHide && (
                   <Popover.Close
                     disabled={busy}
-                    onClick={() => {
-                      const keep = !!draft && !!registry.get(draftMessage(draft));
-                      if (draft && !keep) registry.set(draftSetup(draft), undefined);
-                      controls.onHide?.(keep);
-                    }}
+                    onClick={() =>
+                      controls.onHide?.(
+                        !!draft && keepHiddenDraft(registry, draft, dictation.pending(draft)),
+                      )
+                    }
                   >
                     <X size={15} />
                     Hide panel
@@ -538,41 +539,10 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
   );
 }
 
-function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; disabled: boolean }) {
-  const dictation = useAtomValue(dictationControlAtom);
-  const phase = useAtomValue(dictationAtom, (view) =>
-    view.phase !== "idle" && view.target === draftKey ? view.phase : "idle",
-  );
-  const plate = useVoicePlate(draftKey, "composer");
-  if (plate) return <VoiceIndicator draftKey={draftKey} position="composer" plate={plate} />;
-  const active = phase !== "idle";
-  const processing = active && phase !== "starting" && phase !== "recording";
-  return (
-    <Hint side="top" label={active ? "Stop dictation" : "Dictate (hold Right Alt)"}>
-      <button
-        type="button"
-        className="thread-mic"
-        data-phase={phase}
-        aria-label="Dictate"
-        aria-pressed={active}
-        disabled={disabled && !active}
-        onPointerDown={(event) => event.preventDefault()}
-        onClick={() => dictation.toggle(draftKey)}
-      >
-        {processing ? (
-          <LoaderCircle size={17} className="motion-safe:animate-spin" />
-        ) : (
-          <Mic size={17} />
-        )}
-      </button>
-    </Hint>
-  );
-}
-
 function DictationFailure({ draftKey }: { draftKey: DraftKey }) {
   const dictation = useAtomValue(dictationControlAtom);
   const failure = useAtomValue(dictationAtom, (view) =>
-    view.phase === "idle" && view.failure?.target === draftKey ? view.failure : null,
+    view.failure?.target === draftKey ? view.failure : null,
   );
   const openVoiceSettings = useAtomSet(voiceSettingsAtom);
   if (!failure) return null;

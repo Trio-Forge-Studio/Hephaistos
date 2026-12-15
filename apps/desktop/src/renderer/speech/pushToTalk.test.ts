@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { pushToTalk, up, type Hold, type KeyInput } from "./pushToTalk.ts";
+import { ThreadId } from "@hephaistos/contracts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { Dictation } from "./dictation.ts";
+import { bindPushToTalk, pushToTalk, up, type Hold, type KeyInput } from "./pushToTalk.ts";
 
 const down = (code: string, timeStamp: number, repeat = false): KeyInput => ({
   type: "keydown",
@@ -138,4 +142,107 @@ describe("pushToTalk", () => {
       ]),
     ).toEqual(["-", "start", "release", "-", "start", "release"]);
   });
+});
+
+const thread = ThreadId.make(crypto.randomUUID());
+
+/** A window with one focused composer, and the surfaces that are open over it. */
+function page(open: readonly string[] = []) {
+  const listeners = new Map<string, (event: unknown) => void>();
+  const field = { focus: () => undefined, contains: () => true };
+  const editor = { dataset: { promptEditor: thread }, querySelector: () => field };
+  vi.stubGlobal("window", {
+    addEventListener: (type: string, listener: (event: unknown) => void) =>
+      listeners.set(type, listener),
+    removeEventListener: () => undefined,
+  });
+  vi.stubGlobal("document", {
+    activeElement: {
+      closest: (selector: string) => (selector === "[data-prompt-editor]" ? editor : null),
+    },
+    querySelector: (selector: string) => (open.some((role) => selector.includes(role)) ? {} : null),
+    querySelectorAll: () => [],
+  });
+  const calls: string[] = [];
+  const dictation = new Dictation(
+    {
+      now: () => 0,
+      delay: () => Promise.resolve(),
+      dictate: () => Stream.empty,
+      send: () => Effect.void,
+      finish: () => Effect.void,
+      warm: Effect.void,
+      prepare: () => Promise.resolve(),
+      capture: () => Promise.reject(new Error("No microphone in a test.")),
+      model: () => "ready",
+      words: () => [],
+      cleaner: () => "off",
+      clean: () => Effect.succeed(""),
+      keep: () => undefined,
+    },
+    () => undefined,
+  );
+  dictation.attach(thread, { pin: () => ({ before: "", after: "" }), insert: () => true });
+  vi.spyOn(dictation, "start").mockImplementation((target) => calls.push("start " + target));
+  vi.spyOn(dictation, "release").mockImplementation(() => calls.push("release"));
+  vi.spyOn(dictation, "drop").mockImplementation(() => calls.push("drop"));
+  vi.spyOn(dictation, "escape").mockImplementation((target) => {
+    calls.push("escape " + target);
+    return true;
+  });
+  const unbind = bindPushToTalk(dictation);
+  const press = (type: "keydown" | "keyup", code: string, key: string, timeStamp: number) => {
+    const event = {
+      code,
+      key,
+      timeStamp,
+      repeat: false,
+      prevented: false,
+      preventDefault() {
+        event.prevented = true;
+      },
+      stopPropagation: () => undefined,
+    };
+    listeners.get(type)?.(event);
+    return event;
+  };
+  return { calls, press, unbind };
+}
+
+describe("bindPushToTalk", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("drops only the press's own recording when an AltGr character follows a long hold", () => {
+    vi.useFakeTimers();
+    const p = page();
+    p.press("keydown", "ControlLeft", "Control", 100);
+    p.press("keydown", "AltRight", "AltGraph", 100);
+    vi.advanceTimersByTime(250);
+    p.press("keydown", "Digit2", "é", 400);
+    p.press("keyup", "AltRight", "AltGraph", 500);
+    expect(p.calls).toEqual(["start " + thread, "drop"]);
+    p.unbind();
+  });
+
+  it("escapes the dictation in the focused composer and keeps Esc from the page", () => {
+    const p = page();
+    const event = p.press("keydown", "Escape", "Escape", 100);
+    expect(p.calls).toEqual(["escape " + thread]);
+    expect(event.prevented).toBe(true);
+    p.unbind();
+  });
+
+  it.each(['[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="listbox"]'])(
+    "leaves Esc to an open %s",
+    (surface) => {
+      const p = page([surface]);
+      const event = p.press("keydown", "Escape", "Escape", 100);
+      expect(p.calls).toEqual([]);
+      expect(event.prevented).toBe(false);
+      p.unbind();
+    },
+  );
 });

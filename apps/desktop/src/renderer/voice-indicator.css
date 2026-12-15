@@ -28,9 +28,11 @@
     color: color-mix(in srgb, var(--color-ink) 70%, transparent);
     border-color: color-mix(in srgb, var(--color-ink) 25%, var(--color-edge));
   }
+  /* The dictation has ended: the plate only collapses and takes no click. */
   &[data-leaving] {
     width: var(--plate-height);
     opacity: 0;
+    pointer-events: none;
   }
 }
 

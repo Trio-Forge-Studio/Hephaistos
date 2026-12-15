@@ -13,6 +13,8 @@ import {
   projectPanels,
   draftSetup,
   turnSettings,
+  keepHiddenDraft,
+  revealDraft,
 } from "./drafts.ts";
 
 const first = ThreadId.make(crypto.randomUUID());
@@ -251,4 +253,34 @@ it("keeps a draft editable in memory after a storage failure", async () => {
   const next = makeRegistry();
   assert.strictEqual(next.get(draft), "saved");
   next.dispose();
+});
+
+it("keeps an empty draft listed when its panel hides while dictated text is on the way", () => {
+  profile();
+  const registry = AtomRegistry.make();
+  const id = `draft:${project}:waiting` as const;
+  registry.set(draftSetup(id), { provider: "codex" });
+  assert.isTrue(keepHiddenDraft(registry, id, true));
+  assert.deepStrictEqual(registry.get(draftSetup(id)), { provider: "codex" });
+  assert.isFalse(keepHiddenDraft(registry, id, false));
+  assert.strictEqual(registry.get(draftSetup(id)), undefined);
+  registry.set(draftMessage(id), "unsent");
+  assert.isTrue(keepHiddenDraft(registry, id, false));
+});
+
+it("lists a draft that neither a panel nor the drafts list holds any more", () => {
+  profile();
+  const registry = AtomRegistry.make();
+  const id = `draft:${project}:late` as const;
+  const shown = `draft:${project}:shown` as const;
+  registry.set(projectPanels(project), {
+    layout: { axis: "x", first: first, second: shown, ratio: 0.5 },
+    active: first,
+    focused: false,
+    hiddenDrafts: [],
+  });
+  revealDraft(registry, shown);
+  revealDraft(registry, id);
+  revealDraft(registry, id);
+  assert.deepStrictEqual(registry.get(projectPanels(project))?.hiddenDrafts, [id]);
 });

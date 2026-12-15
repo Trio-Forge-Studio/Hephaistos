@@ -1,4 +1,5 @@
 import { RegistryProvider } from "@effect/atom-react";
+import { DictationId } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";
@@ -18,7 +19,7 @@ import {
   voicePreferencesAtom,
   type VoicePreferences,
 } from "./speech/preferences.ts";
-import { indicatorMode, useVoicePlate, VoiceIsland } from "./VoiceIndicator.tsx";
+import { DictationButton, indicatorMode, useVoicePlate, VoiceIsland } from "./VoiceIndicator.tsx";
 
 const mine: DraftKey = "draft:mine";
 const other: DraftKey = "draft:other";
@@ -26,8 +27,11 @@ const preview = { committed: "", tentative: "" };
 const view = (
   phase: "starting" | "recording" | "finishing" | "cleaning",
   target: DraftKey = mine,
-): DictationView => ({ phase, target, preview });
-const idle: DictationView = { phase: "idle", failure: null };
+): DictationView => ({
+  jobs: [{ id: DictationId.make(crypto.randomUUID()), phase, target, preview }],
+  failure: null,
+});
+const idle: DictationView = { jobs: [], failure: null };
 const driver: DictationDriver = {
   now: () => 0,
   delay: () => Promise.resolve(),
@@ -81,6 +85,14 @@ const shown = (dictation: DictationView, preferences: Partial<VoicePreferences> 
 };
 
 describe("indicatorMode", () => {
+  it("listens while its composer records, though an earlier text still cleans", () => {
+    const both: DictationView = {
+      jobs: [...view("cleaning").jobs, ...view("recording").jobs],
+      failure: null,
+    };
+    expect(indicatorMode(both, mine)).toBe("listening");
+  });
+
   it("listens while the microphone starts and records, and processes after", () => {
     expect(indicatorMode(idle, mine)).toBeNull();
     expect(indicatorMode(view("starting"), mine)).toBe("listening");
@@ -126,5 +138,50 @@ describe("VoiceIndicator", () => {
     setVoicePreferences({ look: "dots" });
     setVoicePreferences({ position: "composer" });
     expect(seen).toEqual(["island dashes", "island dots", "composer dots"]);
+  });
+});
+
+describe("DictationButton", () => {
+  const button = (dictation: DictationView, preferences: Partial<VoicePreferences> = {}) => {
+    setVoicePreferences(preferences);
+    const html = render(dictation, <DictationButton draftKey={mine} disabled={false} />);
+    const buttons = html.match(/<button[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(1);
+    return { tag: buttons[0]!, html };
+  };
+
+  it("stays one Dictate toggle button when the plate replaces the mic in the composer", () => {
+    const rest = button(idle, { position: "composer" });
+    expect(rest.tag).toContain('class="thread-mic"');
+    expect(rest.tag).toContain('aria-label="Dictate"');
+    expect(rest.tag).toContain('aria-pressed="false"');
+    expect(rest.html).not.toContain("<canvas");
+
+    const recording = button(view("recording"), { position: "composer" });
+    expect(recording.tag).toContain('class="voice-plate"');
+    expect(recording.tag).toContain('aria-label="Dictate"');
+    expect(recording.tag).toContain('aria-pressed="true"');
+    expect(recording.tag).toContain('aria-description="Stop dictation"');
+    expect(recording.html).toContain("<canvas>");
+  });
+
+  it("offers to insert the text without cleanup while it cleans", () => {
+    for (const position of ["island", "composer"] as const) {
+      const { tag } = button(view("cleaning"), { position, cleanup: true });
+      expect(tag).toContain('aria-pressed="true"');
+      expect(tag).toContain('aria-description="Insert without cleanup"');
+    }
+    expect(button(view("finishing"), { cleanup: true }).tag).toContain(
+      'aria-description="Insert without cleanup"',
+    );
+    expect(button(view("finishing"), { cleanup: false }).tag).toContain(
+      'aria-description="Transcribing"',
+    );
+  });
+
+  it("stays a plain mic in a composer whose neighbour dictates", () => {
+    const { tag } = button(view("recording", other), { position: "composer" });
+    expect(tag).toContain('class="thread-mic"');
+    expect(tag).toContain('aria-pressed="false"');
   });
 });

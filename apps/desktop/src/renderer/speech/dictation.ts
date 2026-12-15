@@ -19,7 +19,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { RpcClientError } from "effect/rpc";
 import * as Stream from "effect/Stream";
 import { runtime, Session } from "../atoms.ts";
-import { draftMessage, type DraftKey } from "../drafts.ts";
+import { draftMessage, isDraft, revealDraft, type DraftKey } from "../drafts.ts";
 import { availableCleanupModel } from "../modelPreferences.ts";
 import { providerSettings } from "../providerSettings.ts";
 import { MicrophoneError, prepareCapture, startCapture, type Capture } from "./capture.ts";
@@ -48,15 +48,44 @@ export interface Failure extends Problem {
   readonly target: DraftKey;
 }
 
+export type DictationPhase = "starting" | "recording" | "finishing" | "cleaning";
+
+/**
+ * One dictation the hub still works on. At most one records at a time, because
+ * there is one microphone. The others wait for their transcript or clean it in
+ * the background, so a new dictation never waits for them.
+ */
 export interface Dictating {
-  readonly phase: "starting" | "recording" | "finishing" | "cleaning";
+  readonly id: DictationId;
+  readonly phase: DictationPhase;
   readonly target: DraftKey;
   readonly preview: Preview;
 }
 
-export type DictationView =
-  | { readonly phase: "idle"; readonly failure: Failure | null }
-  | Dictating;
+export interface DictationView {
+  readonly jobs: readonly Dictating[];
+  readonly failure: Failure | null;
+}
+
+export const quiet: DictationView = { jobs: [], failure: null };
+
+export type ComposerPhase = "idle" | DictationPhase;
+
+const rank: Record<ComposerPhase, number> = {
+  idle: 0,
+  finishing: 1,
+  cleaning: 2,
+  starting: 3,
+  recording: 3,
+};
+
+/** What a composer shows: its recording first, then a text that cleans, then one that finishes. */
+export function composerPhase(view: DictationView, target: DraftKey): ComposerPhase {
+  let phase: ComposerPhase = "idle";
+  for (const job of view.jobs)
+    if (job.target === target && rank[job.phase] > rank[phase]) phase = job.phase;
+  return phase;
+}
 
 export type SpeechFailure = SpeechError | RpcClientError.RpcClientError;
 
@@ -67,9 +96,14 @@ export interface ComposerContext {
 }
 
 export interface Composer {
-  /** Inserts the text at the cursor, or returns false when the composer is read-only. */
-  readonly insert: (text: string) => boolean;
-  readonly context: () => ComposerContext;
+  /**
+   * Remembers the selection as the place for this dictation's text, follows
+   * it through later edits and returns the text around it. `order` ranks
+   * texts that wait at the same place.
+   */
+  readonly pin: (id: DictationId, order: number) => ComposerContext;
+  /** Inserts the text at its pin, or else at the cursor. Returns false when the composer is read-only. */
+  readonly insert: (id: DictationId, order: number, text: string) => boolean;
 }
 
 /** Off, on without a model it can use, or the model that cleans transcripts. */
@@ -91,40 +125,40 @@ export interface DictationDriver {
   readonly keep: (target: DraftKey, text: string) => void;
 }
 
-interface Live {
+interface Base {
   readonly id: DictationId;
+  readonly order: number;
   readonly target: DraftKey;
+  readonly preview: Preview;
+}
+
+interface Live extends Base {
   readonly since: number;
   readonly chunks: Queue.Queue<string, Cause.Done>;
   readonly server: AbortController;
-  readonly preview: Preview;
+  /** Insert the transcript as heard, without cleanup. */
+  readonly raw: boolean;
 }
 
-/** What waits for the text: a press queued behind it and a send queued by Enter. */
-interface Queued {
-  readonly next: DraftKey | null;
-  readonly send: (() => void) | null;
-}
+type Listening =
+  | (Live & { readonly phase: "starting" })
+  | (Live & { readonly phase: "recording" | "finishing"; readonly capture: Capture });
 
-interface Cleaning extends Queued {
+interface Cleaning extends Base {
   readonly phase: "cleaning";
-  readonly id: DictationId;
-  readonly target: DraftKey;
-  readonly preview: Preview;
   readonly heard: string;
   readonly stop: AbortController;
 }
 
+type Job = Listening | Cleaning;
 type Heard = Exclude<DictationUpdate, { kind: "listening" }>;
-type Idle = { readonly phase: "idle"; readonly failure: Failure | null };
-type Listening =
-  | (Live & { readonly phase: "starting" })
-  | (Live & { readonly phase: "recording"; readonly capture: Capture })
-  | (Live & Queued & { readonly phase: "finishing"; readonly capture: Capture });
-type Active = Listening | Cleaning;
-type State = Idle | Active;
 
-const idle: Idle = { phase: "idle", failure: null };
+/** A send queued by Enter until the texts its composer waited for are in. */
+interface Send {
+  readonly awaiting: ReadonlySet<DictationId>;
+  readonly send: () => void;
+}
+
 const silence: Preview = { committed: "", tentative: "" };
 
 const speechProblems: Record<SpeechError["reason"], (detail: string) => Problem> = {
@@ -211,14 +245,19 @@ function stopQuietly(capture: Capture) {
   void capture.stop().then(constVoid, constVoid);
 }
 
-type Waiting = Extract<Active, Queued>;
-
-const waits = (state: State): state is Waiting =>
-  state.phase === "finishing" || state.phase === "cleaning";
+const records = (job: Job): job is Listening =>
+  job.phase === "starting" || job.phase === "recording";
 
 export class Dictation {
-  #state: State = idle;
+  #jobs: readonly Job[] = [];
+  #failure: Failure | null = null;
+  #order = 0;
   #serving: Fiber.Fiber<void, SpeechFailure> | undefined;
+  /** Ends the microphone tail of a released dictation at once. */
+  readonly #tails = new Map<DictationId, () => void>();
+  readonly #sends = new Map<DraftKey, Send>();
+  /** The composer whose queued send runs now, so its form submits without waiting again. */
+  #sending: DraftKey | undefined;
   readonly #composers = new Map<DraftKey, Composer>();
   readonly #driver: DictationDriver;
   readonly #publish: (view: DictationView) => void;
@@ -228,8 +267,9 @@ export class Dictation {
     this.#publish = publish;
   }
 
-  get active() {
-    return this.#state.phase !== "idle";
+  /** Whether this composer still waits for dictated text. */
+  pending(target: DraftKey) {
+    return this.#jobs.some((job) => job.target === target);
   }
 
   attach(target: DraftKey, composer: Composer) {
@@ -243,32 +283,148 @@ export class Dictation {
     return [...this.#composers.keys()].find((target) => target === key);
   }
 
+  /** Right Alt went down: it ends the recording that runs, or records here. */
   start(target: DraftKey) {
-    const state = this.#state;
-    if (waits(state)) this.#set({ ...state, next: target });
-    else if (state.phase === "idle") this.#begin(target);
-    else this.release();
+    if (this.#recording()) this.release();
+    else this.#begin(target);
+  }
+
+  release() {
+    const job = this.#recording();
+    if (!job) return;
+    if (job.phase === "starting") {
+      this.#drop(job);
+      return;
+    }
+    const { committed, tentative } = job.preview;
+    if (this.#driver.now() - job.since < TAP_MS && !(committed + tentative).trim()) {
+      this.#drop(job);
+      return;
+    }
+    this.#replace({ ...job, phase: "finishing" });
+    const end = () => Queue.endUnsafe(job.chunks);
+    this.#tails.set(job.id, () => {
+      this.#tails.delete(job.id);
+      void job.capture.stop().then(end, end);
+    });
+    void this.#driver.delay(TAIL_MS).then(() => this.#tails.get(job.id)?.());
+  }
+
+  /** Enter: sends once the texts this composer waits for are in. False when it waits for none. */
+  submit(target: DraftKey, send: () => void) {
+    if (this.#sending === target) return false;
+    if (this.#recording()?.target === target) this.release();
+    const awaiting = new Set(this.#mine(target).map(({ id }) => id));
+    if (!awaiting.size) return false;
+    this.#sends.set(target, { awaiting, send });
+    return true;
+  }
+
+  /**
+   * Esc: cancels the recording. With none, it inserts the texts that clean in
+   * this composer as heard, drops the ones still being transcribed and drops
+   * its queued send. Returns whether it did anything.
+   */
+  escape(target: DraftKey | undefined) {
+    const recording = this.#recording();
+    if (recording) {
+      this.#drop(recording);
+      return true;
+    }
+    if (!target || !this.pending(target)) return false;
+    this.#sends.delete(target);
+    for (const job of this.#mine(target)) {
+      if (job.phase === "cleaning") this.#cleaned(job.id, job.heard, null);
+      else this.#drop(job);
+    }
+    return true;
+  }
+
+  /** A key typed during a Right Alt hold: drops the recording the press started, never a text on its way. */
+  drop() {
+    const recording = this.#recording();
+    if (recording) this.#drop(recording);
+  }
+
+  /**
+   * The mic button: stops this composer's recording, inserts the texts it
+   * waits for without cleanup, or records here and ends a recording elsewhere.
+   */
+  toggle(target: DraftKey) {
+    const recording = this.#recording();
+    if (recording?.target === target) {
+      this.release();
+      return;
+    }
+    if (this.pending(target)) {
+      for (const job of this.#mine(target)) {
+        if (job.phase === "cleaning") this.#cleaned(job.id, job.heard, null);
+        else this.#replace({ ...job, raw: true });
+      }
+      return;
+    }
+    if (recording) this.release();
+    this.#begin(target);
+  }
+
+  dismiss() {
+    if (!this.#failure) return;
+    this.#failure = null;
+    this.#show();
+  }
+
+  level() {
+    const job = this.#recording();
+    return job?.phase === "recording" ? job.capture.level() : 0;
+  }
+
+  warm() {
+    Effect.runFork(Effect.ignore(this.#driver.warm));
+    void this.#driver.prepare().then(constVoid, constVoid);
+  }
+
+  #recording() {
+    return this.#jobs.find(records);
+  }
+
+  #mine(target: DraftKey) {
+    return this.#jobs.filter((job) => job.target === target);
   }
 
   #begin(target: DraftKey) {
     if (!this.#composers.has(target)) return;
     const problem = modelProblems[this.#driver.model() ?? "unknown"];
     if (problem) {
-      this.#set({ phase: "idle", failure: { target, ...problem } });
+      this.#failure = { target, ...problem };
+      this.#show();
       return;
     }
+    if (this.#failure?.target === target) this.#failure = null;
+    // One microphone: the new press takes over from a tail that still records.
+    for (const end of this.#tails.values()) end();
     const id = DictationId.make(crypto.randomUUID());
     const chunks = Effect.runSync(Queue.unbounded<string, Cause.Done>());
     const server = new AbortController();
     const since = this.#driver.now();
-    this.#set({ phase: "starting", id, target, since, chunks, server, preview: silence });
+    const order = ++this.#order;
+    const job = {
+      phase: "starting",
+      id,
+      order,
+      target,
+      since,
+      chunks,
+      server,
+      raw: false,
+    } as const;
+    this.#jobs = [...this.#jobs, { ...job, preview: silence }];
+    this.#show();
+    // The engine serves one dictation at a time. The audio waits in `chunks` until it is free.
     const previous = this.#serving?.pollUnsafe() ? undefined : this.#serving;
     const serve = this.#serve(id, chunks);
     this.#serving = Effect.runFork(
       previous ? Effect.andThen(Fiber.await(previous), serve) : serve,
-      {
-        signal: server.signal,
-      },
+      { signal: server.signal },
     );
     this.#serving.addObserver((exit) => this.#ended(id, exit));
     void this.#driver
@@ -277,63 +433,6 @@ export class Dictation {
         (capture) => this.#captured(id, capture),
         (error: unknown) => this.#fail(id, describeFailure(error)),
       );
-  }
-
-  release() {
-    const state = this.#state;
-    if (waits(state) && state.next) this.#set({ ...state, next: null });
-    if (state.phase === "starting") {
-      this.cancel();
-      return;
-    }
-    if (state.phase !== "recording") return;
-    const { committed, tentative } = state.preview;
-    if (this.#driver.now() - state.since < TAP_MS && !(committed + tentative).trim()) {
-      this.cancel();
-      return;
-    }
-    this.#set({ ...state, phase: "finishing", next: null, send: null });
-    const end = () => Queue.endUnsafe(state.chunks);
-    void this.#driver.delay(TAIL_MS).then(() => {
-      if (this.#listens(state.id)?.phase === "finishing") void state.capture.stop().then(end, end);
-    });
-  }
-
-  submit(target: DraftKey, send: () => void) {
-    const active = this.#state;
-    if (active.phase !== "idle" && !waits(active) && active.target === target) this.release();
-    const state = this.#state;
-    if (!waits(state) || state.target !== target) return false;
-    this.#set({ ...state, send });
-    return true;
-  }
-
-  /** Stops listening and drops what waits for the text. During cleanup it inserts the text as heard. */
-  cancel() {
-    const state = this.#state;
-    if (state.phase === "idle") return;
-    this.#halt(state);
-    this.#set(idle);
-    if (state.phase === "cleaning") this.#insert(state.target, state.heard);
-  }
-
-  toggle(target: DraftKey) {
-    const state = this.#state;
-    if (state.phase === "idle" || state.target !== target) this.start(target);
-    else if (!waits(state)) this.release();
-  }
-
-  dismiss() {
-    if (this.#state.phase === "idle" && this.#state.failure) this.#set(idle);
-  }
-
-  level() {
-    return this.#state.phase === "recording" ? this.#state.capture.level() : 0;
-  }
-
-  warm() {
-    Effect.runFork(Effect.ignore(this.#driver.warm));
-    void this.#driver.prepare().then(constVoid, constVoid);
   }
 
   #serve(id: DictationId, chunks: Queue.Dequeue<string, Cause.Done>) {
@@ -356,39 +455,33 @@ export class Dictation {
   }
 
   /** The dictation with this id while it still listens to the server, not once it cleans. */
-  #listens(id: DictationId): Listening | undefined {
-    const state = this.#state;
-    return state.phase !== "idle" && state.phase !== "cleaning" && state.id === id
-      ? state
-      : undefined;
+  #listens(id: DictationId) {
+    return this.#jobs.find((job): job is Listening => job.id === id && job.phase !== "cleaning");
   }
 
   #update(id: DictationId, update: Heard) {
-    const state = this.#listens(id);
-    if (!state) return;
+    const job = this.#listens(id);
+    if (!job) return;
     if (update.kind === "preview") {
       const { committed, tentative } = update;
-      this.#set({ ...state, preview: { committed, tentative } });
+      this.#replace({ ...job, preview: { committed, tentative } });
       return;
     }
-    if (state.phase !== "starting") stopQuietly(state.capture);
-    const queued: Queued =
-      state.phase === "finishing"
-        ? { next: state.next, send: state.send }
-        : { next: null, send: null };
+    this.#tails.delete(id);
+    if (job.phase !== "starting") stopQuietly(job.capture);
     const heard = update.text.trim();
-    const cleaner = heard ? this.#driver.cleaner() : "off";
-    if (cleaner === "off") this.#deliver(state.target, heard, queued, null);
-    else if (cleaner === "no-model") this.#deliver(state.target, heard, queued, noCleanupModel);
-    else this.#clean(state, heard, cleaner, queued);
+    const cleaner = heard && !job.raw ? this.#driver.cleaner() : "off";
+    if (cleaner === "off") this.#deliver(job, heard, null);
+    else if (cleaner === "no-model") this.#deliver(job, heard, noCleanupModel);
+    else this.#clean(job, heard, cleaner);
   }
 
-  #clean(state: Listening, heard: string, model: TextModel, queued: Queued) {
-    const { id, target } = state;
-    const { before, after } = this.#composers.get(target)?.context() ?? nothingAround;
+  #clean(job: Listening, heard: string, model: TextModel) {
+    const { id, order, target } = job;
+    const { before, after } = this.#composers.get(target)?.pin(id, order) ?? nothingAround;
     const stop = new AbortController();
     const preview = { committed: heard, tentative: "" };
-    this.#set({ phase: "cleaning", id, target, preview, heard, stop, ...queued });
+    this.#replace({ phase: "cleaning", id, order, target, preview, heard, stop });
     const input = {
       transcript: heard,
       before: before.slice(-CONTEXT_BEFORE),
@@ -407,26 +500,38 @@ export class Dictation {
   }
 
   #cleaned(id: DictationId, text: string, problem: Problem | null) {
-    const state = this.#state;
-    if (state.phase !== "cleaning" || state.id !== id) return;
-    state.stop.abort();
-    this.#deliver(state.target, text, state, problem);
+    const job = this.#jobs.find((each) => each.id === id);
+    if (job?.phase !== "cleaning") return;
+    job.stop.abort();
+    this.#deliver(job, text, problem);
   }
 
-  #deliver(target: DraftKey, text: string, { next, send }: Queued, problem: Problem | null) {
-    this.#set(problem ? { phase: "idle", failure: { target, ...problem } } : idle);
-    this.#insert(target, text);
-    send?.();
-    if (next) this.#begin(next);
-  }
-
-  #insert(target: DraftKey, text: string) {
-    if (!this.#composers.get(target)?.insert(text)) this.#driver.keep(target, text);
+  #deliver(job: Job, text: string, problem: Problem | null) {
+    const { id, order, target } = job;
+    this.#jobs = this.#jobs.filter((each) => each.id !== id);
+    if (problem) this.#failure = { target, ...problem };
+    if (!this.#composers.get(target)?.insert(id, order, text)) this.#driver.keep(target, text);
+    this.#show();
+    const waiting = this.#sends.get(target);
+    if (!waiting?.awaiting.has(id)) return;
+    const awaiting = new Set(waiting.awaiting);
+    awaiting.delete(id);
+    if (awaiting.size) {
+      this.#sends.set(target, { ...waiting, awaiting });
+      return;
+    }
+    this.#sends.delete(target);
+    this.#sending = target;
+    try {
+      waiting.send();
+    } finally {
+      this.#sending = undefined;
+    }
   }
 
   #captured(id: DictationId, capture: Capture) {
-    const state = this.#listens(id);
-    if (state?.phase === "starting") this.#set({ ...state, phase: "recording", capture });
+    const job = this.#listens(id);
+    if (job?.phase === "starting") this.#replace({ ...job, phase: "recording", capture });
     else stopQuietly(capture);
   }
 
@@ -434,32 +539,39 @@ export class Dictation {
     if (Exit.isSuccess(exit)) this.#fail(id, stoppedEarly);
     else if (!Cause.hasInterruptsOnly(exit.cause))
       this.#fail(id, describeFailure(Cause.squash(exit.cause)));
-    else if (this.#listens(id)) this.cancel();
+    else {
+      const job = this.#listens(id);
+      if (job) this.#drop(job);
+    }
   }
 
   #fail(id: DictationId, problem: Problem) {
-    const state = this.#listens(id);
-    if (!state) return;
-    this.#halt(state);
-    this.#set({ phase: "idle", failure: { target: state.target, ...problem } });
+    const job = this.#listens(id);
+    if (!job) return;
+    this.#failure = { target: job.target, ...problem };
+    this.#drop(job);
   }
 
-  #halt(state: Active) {
-    if (state.phase === "cleaning") {
-      state.stop.abort();
-      return;
-    }
-    state.server.abort();
-    if (state.phase !== "starting") stopQuietly(state.capture);
+  /** Stops a dictation that has no text yet, and the send that waited for it. */
+  #drop(job: Listening) {
+    job.server.abort();
+    this.#tails.delete(job.id);
+    if (job.phase !== "starting") stopQuietly(job.capture);
+    this.#jobs = this.#jobs.filter((each) => each.id !== job.id);
+    if (this.#sends.get(job.target)?.awaiting.has(job.id)) this.#sends.delete(job.target);
+    this.#show();
   }
 
-  #set(state: State) {
-    this.#state = state;
-    this.#publish(
-      state.phase === "idle"
-        ? state
-        : { phase: state.phase, target: state.target, preview: state.preview },
-    );
+  #replace(job: Job) {
+    this.#jobs = this.#jobs.map((each) => (each.id === job.id ? job : each));
+    this.#show();
+  }
+
+  #show() {
+    this.#publish({
+      jobs: this.#jobs.map(({ id, phase, target, preview }) => ({ id, phase, target, preview })),
+      failure: this.#failure,
+    });
   }
 }
 
@@ -492,17 +604,22 @@ function liveDriver(registry: AtomRegistry.AtomRegistry): DictationDriver {
         ? (availableCleanupModel(providerSettings()) ?? "no-model")
         : "off",
     clean: (input) => Effect.flatMap(client, (rpc) => rpc.cleanupDictation(input)),
-    keep: (target, text) => {
-      const draft = registry.get(draftMessage(target)) ?? "";
-      registry.set(
-        draftMessage(target),
-        draft + spaceDictation(text, draft.slice(-1), "") || undefined,
-      );
-    },
+    keep: (target, text) => keepDictation(registry, target, text),
   };
 }
 
-export const dictationAtom = Atom.make<DictationView>(idle).pipe(Atom.keepAlive);
+/**
+ * Writes dictated text to the end of a draft whose composer is gone or
+ * read-only, and lists the draft again if its panel was hidden meanwhile.
+ */
+export function keepDictation(registry: AtomRegistry.AtomRegistry, target: DraftKey, text: string) {
+  const draft = registry.get(draftMessage(target)) ?? "";
+  const next = draft + spaceDictation(text, draft.slice(-1), "");
+  registry.set(draftMessage(target), next || undefined);
+  if (isDraft(target) && next.trim()) revealDraft(registry, target);
+}
+
+export const dictationAtom = Atom.make<DictationView>(quiet).pipe(Atom.keepAlive);
 
 export const voiceSettingsAtom = Atom.make(false).pipe(Atom.keepAlive);
 

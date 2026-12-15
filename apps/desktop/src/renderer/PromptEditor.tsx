@@ -6,12 +6,19 @@ import {
   isolateHistory,
   standardKeymap,
 } from "@codemirror/commands";
-import { EditorState, StateEffect, StateField, type TransactionSpec } from "@codemirror/state";
+import {
+  EditorState,
+  StateEffect,
+  StateField,
+  type ChangeDesc,
+  type TransactionSpec,
+} from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, placeholder } from "@codemirror/view";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
   threadMentions,
   type Conversation,
+  type DictationId,
   type ProjectId,
   type Thread,
 } from "@hephaistos/contracts";
@@ -22,6 +29,7 @@ import { threadsAtom } from "./atoms.ts";
 import { fileIcon, fileMatches } from "./FileChip.tsx";
 import { draftMessage, isDraft, type DraftKey } from "./drafts.ts";
 import {
+  composerPhase,
   CONTEXT_AFTER,
   CONTEXT_BEFORE,
   dictationAtom,
@@ -29,8 +37,8 @@ import {
   needsSpace,
   spaceDictation,
   type ComposerContext,
+  type ComposerPhase,
   type Dictating,
-  type DictationView,
 } from "./speech/dictation.ts";
 import { speechStatusAtom } from "./speech/status.ts";
 
@@ -59,15 +67,28 @@ class FileIcon extends WidgetType {
   }
 }
 
-type Spoken = Omit<Dictating, "target">;
+export const showDictation = StateEffect.define<readonly Dictating[]>();
 
-const showDictation = StateEffect.define<Spoken | null>();
+/** Where a dictation's text goes, and its rank among texts that wait at the same place. */
+export interface Placement {
+  readonly id: DictationId;
+  readonly order: number;
+}
 
-class DictationText extends WidgetType {
-  readonly spoken: Spoken;
+interface Pin {
+  readonly from: number;
+  readonly to: number;
+  readonly order: number;
+}
+
+const pinned = StateEffect.define<Placement & Pin>();
+const placed = StateEffect.define<Placement>();
+
+export class DictationText extends WidgetType {
+  readonly spoken: Dictating;
   readonly lead: boolean;
 
-  constructor(spoken: Spoken, lead: boolean) {
+  constructor(spoken: Dictating, lead: boolean) {
     super();
     this.spoken = spoken;
     this.lead = lead;
@@ -108,45 +129,117 @@ class DictationText extends WidgetType {
   }
 }
 
-const dictationPreview = StateField.define<Spoken | null>({
-  create: () => null,
-  update: (value, transaction) =>
-    transaction.effects.reduce(
-      (current, effect) => (effect.is(showDictation) ? effect.value : current),
-      value,
-    ),
+/**
+ * Follows a pin through an edit. A pin keeps out text typed at its edges, so
+ * the dictated text goes before what was typed where it waits. A text placed at
+ * the same spot stays before the pins of later dictations. A selection that the
+ * edit changes is no longer replaced.
+ */
+function follow(pin: Pin, changes: ChangeDesc, placement: Placement | undefined): Pin {
+  let collapsed = pin.from === pin.to;
+  changes.iterChangedRanges((fromA, toA) => {
+    if (fromA < pin.to && toA > pin.from) collapsed = true;
+  });
+  if (!collapsed)
+    return { ...pin, from: changes.mapPos(pin.from, 1), to: changes.mapPos(pin.to, -1) };
+  const at = changes.mapPos(pin.from, placement && pin.order > placement.order ? 1 : -1);
+  return { ...pin, from: at, to: at };
+}
+
+interface Shown {
+  readonly jobs: readonly Dictating[];
+  readonly pins: ReadonlyMap<DictationId, Pin>;
+}
+
+export const dictationPreview = StateField.define<Shown>({
+  create: () => ({ jobs: [], pins: new Map() }),
+  update: (value, transaction) => {
+    let { jobs, pins } = value;
+    let placement: Placement | undefined;
+    for (const effect of transaction.effects) {
+      if (effect.is(showDictation)) jobs = effect.value;
+      if (effect.is(placed)) placement = effect.value;
+    }
+    if (transaction.docChanged || placement) {
+      const next = new Map<DictationId, Pin>();
+      for (const [id, pin] of pins)
+        if (id !== placement?.id)
+          next.set(id, transaction.docChanged ? follow(pin, transaction.changes, placement) : pin);
+      pins = next;
+    }
+    if (placement) {
+      const { id } = placement;
+      jobs = jobs.filter((job) => job.id !== id);
+    }
+    for (const effect of transaction.effects)
+      if (effect.is(pinned)) {
+        const { id, from, to, order } = effect.value;
+        pins = new Map(pins).set(id, { from, to, order });
+      }
+    return jobs === value.jobs && pins === value.pins ? value : { jobs, pins };
+  },
   provide: (field) =>
     EditorView.decorations.compute([field, "doc", "selection"], (state) => {
-      const spoken = state.field(field);
-      if (!spoken) return Decoration.none;
-      const at = state.selection.main.head;
-      const { committed, tentative } = spoken.preview;
-      const lead = needsSpace(
-        state.sliceDoc(Math.max(0, at - 1), at),
-        (committed + tentative).trimStart() || "…",
-      );
+      const { jobs, pins } = state.field(field);
+      if (!jobs.length) return Decoration.none;
+      const head = state.selection.main.head;
+      // A text that cleans sits at its pin, before the cursor. A recording follows the cursor.
+      const widgets = jobs
+        .map((job, index) => {
+          const pin = job.phase === "cleaning" ? pins.get(job.id) : undefined;
+          const side = job.phase === "cleaning" ? index - 1000 : index + 1;
+          return { job, at: pin?.to ?? head, side };
+        })
+        .toSorted((a, b) => a.at - b.at || a.side - b.side);
       return Decoration.set(
-        Decoration.widget({ widget: new DictationText(spoken, lead), side: 1 }).range(at),
+        widgets.map(({ job, at, side }, index) => {
+          const { committed, tentative } = job.preview;
+          const lead =
+            widgets[index - 1]?.at === at ||
+            needsSpace(
+              state.sliceDoc(Math.max(0, at - 1), at),
+              (committed + tentative).trimStart() || "…",
+            );
+          return Decoration.widget({ widget: new DictationText(job, lead), side }).range(at);
+        }),
       );
     }),
 });
 
-export function insertDictation(state: EditorState, text: string): TransactionSpec | undefined {
-  if (state.readOnly) return undefined;
+/** Pins the selection as the place for a dictation's text. */
+export function pinDictation(state: EditorState, placement: Placement): TransactionSpec {
   const { from, to } = state.selection.main;
+  return { effects: pinned.of({ ...placement, from, to }) };
+}
+
+/**
+ * Inserts dictated text at its pin, or at the selection. The cursor moves past
+ * the text only when it still sits where the text goes.
+ */
+export function insertDictation(
+  state: EditorState,
+  text: string,
+  placement?: Placement,
+): TransactionSpec | undefined {
+  if (state.readOnly) return undefined;
+  const selection = state.selection.main;
+  const pin = placement && state.field(dictationPreview, false)?.pins.get(placement.id);
+  const { from, to } = pin ?? selection;
   const insert = spaceDictation(
     text,
     state.sliceDoc(Math.max(0, from - 1), from),
     state.sliceDoc(to, Math.min(state.doc.length, to + 1)),
   );
-  if (!insert) return { effects: showDictation.of(null) };
+  const effects = placement ? [placed.of(placement)] : [];
+  if (!insert) return { effects };
+  const here = !pin || (selection.from >= pin.from && selection.to <= pin.to);
   return {
     changes: { from, to, insert },
-    selection: { anchor: from + insert.length },
-    effects: showDictation.of(null),
+    ...(here && { selection: { anchor: from + insert.length } }),
+    effects,
     annotations: isolateHistory.of("full"),
     userEvent: "input.dictation",
-    scrollIntoView: true,
+    scrollIntoView: here,
   };
 }
 
@@ -208,7 +301,7 @@ function mentions(threads: readonly Thread[]) {
   ];
 }
 
-const announcements: Record<DictationView["phase"], string> = {
+const announcements: Record<ComposerPhase, string> = {
   idle: "",
   starting: "Listening",
   recording: "Listening",
@@ -217,9 +310,7 @@ const announcements: Record<DictationView["phase"], string> = {
 };
 
 export function DictationStatus({ target }: { readonly target: DraftKey }) {
-  const phase = useAtomValue(dictationAtom, (view) =>
-    view.phase !== "idle" && view.target === target ? view.phase : "idle",
-  );
+  const phase = useAtomValue(dictationAtom, (view) => composerPhase(view, target));
   return (
     <span role="status" className="sr-only">
       {announcements[phase]}
@@ -256,8 +347,12 @@ export function PromptEditor({
   const [draft = "", setDraft] = useAtom(draftMessage(draftKey));
   const [dismissed, dismiss] = useAtom(dismissedSuggestion(draftKey));
   const dictation = useAtomValue(dictationControlAtom);
-  const spoken = useAtomValue(dictationAtom, (view) =>
-    view.phase !== "idle" && view.target === draftKey ? view : null,
+  const dictating = useAtomValue(dictationAtom, (view) =>
+    view.jobs.some(({ target }) => target === draftKey) ? view : null,
+  );
+  const spoken = useMemo(
+    () => dictating?.jobs.filter(({ target }) => target === draftKey) ?? [],
+    [dictating, draftKey],
   );
   const ready = useAtomValue(
     speechStatusAtom,
@@ -362,15 +457,18 @@ export function PromptEditor({
   useLayoutEffect(
     () =>
       dictation.attach(draftKey, {
-        insert: (text) => {
+        pin: (id, order) => {
           const view = editor.current;
-          const insert = view && insertDictation(view.state, text);
-          if (insert) view.dispatch(insert);
-          return !!insert;
+          if (!view) return { before: "", after: "" };
+          view.dispatch(pinDictation(view.state, { id, order }));
+          return dictationContext(view.state);
         },
-        context: () => {
+        insert: (id, order, text) => {
           const view = editor.current;
-          return view ? dictationContext(view.state) : { before: "", after: "" };
+          if (!view) return false;
+          const insert = insertDictation(view.state, text, { id, order });
+          view.dispatch(insert ?? { effects: placed.of({ id, order }) });
+          return !!insert;
         },
       }),
     [dictation, draftKey],
@@ -381,7 +479,7 @@ export function PromptEditor({
   return (
     <div
       data-prompt-editor={draftKey}
-      data-dictation={spoken?.phase}
+      data-dictation={dictating ? composerPhase(dictating, draftKey) : undefined}
       className="flex min-w-0 items-start"
     >
       <div className="min-w-0 flex-1" ref={host} />
