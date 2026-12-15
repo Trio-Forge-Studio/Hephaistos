@@ -6,7 +6,7 @@ import {
   isolateHistory,
   standardKeymap,
 } from "@codemirror/commands";
-import { EditorState, StateEffect } from "@codemirror/state";
+import { EditorState, StateEffect, StateField, type TransactionSpec } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, placeholder } from "@codemirror/view";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
@@ -21,6 +21,15 @@ import { useEffectEvent, useLayoutEffect, useMemo, useRef } from "react";
 import { threadsAtom } from "./atoms.ts";
 import { fileIcon, fileMatches } from "./FileChip.tsx";
 import { draftMessage, isDraft, type DraftKey } from "./drafts.ts";
+import {
+  dictationAtom,
+  dictationControlAtom,
+  needsSpace,
+  spaceDictation,
+  type Dictating,
+  type DictationView,
+} from "./speech/dictation.ts";
+import { speechStatusAtom } from "./speech/status.ts";
 
 class FileIcon extends WidgetType {
   readonly name: string;
@@ -45,6 +54,89 @@ class FileIcon extends WidgetType {
     wrapper.append(svg);
     return wrapper;
   }
+}
+
+type Spoken = Omit<Dictating, "target">;
+
+const showDictation = StateEffect.define<Spoken | null>();
+
+class DictationText extends WidgetType {
+  readonly spoken: Spoken;
+  readonly lead: boolean;
+
+  constructor(spoken: Spoken, lead: boolean) {
+    super();
+    this.spoken = spoken;
+    this.lead = lead;
+  }
+
+  override eq(other: DictationText) {
+    return (
+      this.lead === other.lead &&
+      this.spoken.phase === other.spoken.phase &&
+      this.spoken.preview.committed === other.spoken.preview.committed &&
+      this.spoken.preview.tentative === other.spoken.preview.tentative
+    );
+  }
+
+  toDOM() {
+    const root = document.createElement("span");
+    root.className = "dictation-preview";
+    const { committed, tentative } = this.spoken.preview;
+    const lead = this.lead ? " " : "";
+    if (!(committed + tentative).trim()) {
+      root.dataset.empty = "";
+      root.textContent = lead + (this.spoken.phase === "finishing" ? "…" : "Listening…");
+      return root;
+    }
+    const guess = document.createElement("span");
+    guess.className = "dictation-tentative";
+    guess.textContent = committed ? tentative : tentative.trimStart();
+    root.append(lead + committed.trimStart(), guess);
+    return root;
+  }
+}
+
+const dictationPreview = StateField.define<Spoken | null>({
+  create: () => null,
+  update: (value, transaction) =>
+    transaction.effects.reduce(
+      (current, effect) => (effect.is(showDictation) ? effect.value : current),
+      value,
+    ),
+  provide: (field) =>
+    EditorView.decorations.compute([field, "doc", "selection"], (state) => {
+      const spoken = state.field(field);
+      if (!spoken) return Decoration.none;
+      const at = state.selection.main.head;
+      const { committed, tentative } = spoken.preview;
+      const lead = needsSpace(
+        state.sliceDoc(Math.max(0, at - 1), at),
+        (committed + tentative).trimStart() || "…",
+      );
+      return Decoration.set(
+        Decoration.widget({ widget: new DictationText(spoken, lead), side: 1 }).range(at),
+      );
+    }),
+});
+
+export function insertDictation(state: EditorState, text: string): TransactionSpec | undefined {
+  if (state.readOnly) return undefined;
+  const { from, to } = state.selection.main;
+  const insert = spaceDictation(
+    text,
+    state.sliceDoc(Math.max(0, from - 1), from),
+    state.sliceDoc(to, Math.min(state.doc.length, to + 1)),
+  );
+  if (!insert) return { effects: showDictation.of(null) };
+  return {
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    effects: showDictation.of(null),
+    annotations: isolateHistory.of("full"),
+    userEvent: "input.dictation",
+    scrollIntoView: true,
+  };
 }
 
 const files = EditorView.decorations.compute(["doc"], (state) =>
@@ -96,6 +188,24 @@ function mentions(threads: readonly Thread[]) {
   ];
 }
 
+const announcements: Record<DictationView["phase"], string> = {
+  idle: "",
+  starting: "Listening",
+  recording: "Listening",
+  finishing: "Transcribing",
+};
+
+export function DictationStatus({ target }: { readonly target: DraftKey }) {
+  const phase = useAtomValue(dictationAtom, (view) =>
+    view.phase !== "idle" && view.target === target ? view.phase : "idle",
+  );
+  return (
+    <span role="status" className="sr-only">
+      {announcements[phase]}
+    </span>
+  );
+}
+
 const noThreads: readonly Thread[] = [];
 
 const dismissedSuggestion = Atom.family((_id: DraftKey) =>
@@ -124,6 +234,14 @@ export function PromptEditor({
   );
   const [draft = "", setDraft] = useAtom(draftMessage(draftKey));
   const [dismissed, dismiss] = useAtom(dismissedSuggestion(draftKey));
+  const dictation = useAtomValue(dictationControlAtom);
+  const spoken = useAtomValue(dictationAtom, (view) =>
+    view.phase !== "idle" && view.target === draftKey ? view : null,
+  );
+  const ready = useAtomValue(
+    speechStatusAtom,
+    (result) => AsyncResult.isSuccess(result) && result.value.download.state === "ready",
+  );
   const hint = !draft && suggestion?.turnId !== dismissed ? suggestion : undefined;
   const label = "Message " + name;
   const prompt =
@@ -139,6 +257,7 @@ export function PromptEditor({
   const extensions = useMemo(
     () => [
       files,
+      dictationPreview,
       history(),
       EditorState.transactionExtender.of((transaction) =>
         transaction.isUserEvent("input.paste") ? { annotations: isolateHistory.of("after") } : null,
@@ -158,6 +277,9 @@ export function PromptEditor({
         if (docChanged) setDraft(state.doc.toString() || undefined);
       }),
       EditorView.domEventHandlers({
+        focus() {
+          if (ready) dictation.warm();
+        },
         keydown(event, view) {
           if (event.isComposing || view.compositionStarted) return false;
           if (completionStatus(view.state) === "active") return false;
@@ -186,10 +308,13 @@ export function PromptEditor({
       keymap.of([...historyKeymap, ...standardKeymap]),
       mentions(others),
     ],
-    [pending, label, prompt, hint, setDraft, dismiss, others],
+    [pending, label, prompt, hint, setDraft, dismiss, others, ready, dictation],
   );
-  const initialState = useEffectEvent(() =>
-    EditorState.create({ doc: draft, selection: { anchor: draft.length }, extensions }),
+  const initialState = useEffectEvent(
+    () =>
+      EditorState.create({ doc: draft, selection: { anchor: draft.length }, extensions }).update({
+        effects: showDictation.of(spoken),
+      }).state,
   );
   useLayoutEffect(() => {
     const parent = host.current;
@@ -213,10 +338,27 @@ export function PromptEditor({
     const view = editor.current;
     if (view && view.state.doc.toString() !== draft) view.setState(initialState());
   }, [draft]);
+  useLayoutEffect(
+    () =>
+      dictation.attach(draftKey, (text) => {
+        const view = editor.current;
+        const insert = view && insertDictation(view.state, text);
+        if (insert) view.dispatch(insert);
+        return !!insert;
+      }),
+    [dictation, draftKey],
+  );
+  useLayoutEffect(() => {
+    editor.current?.dispatch({ effects: showDictation.of(spoken) });
+  }, [spoken]);
   return (
-    <div data-prompt-editor className="flex min-w-0 items-start">
-      <input type="hidden" name="prompt" value={draft} />
+    <div
+      data-prompt-editor={draftKey}
+      data-dictation={spoken?.phase}
+      className="flex min-w-0 items-start"
+    >
       <div className="min-w-0 flex-1" ref={host} />
+      <DictationStatus target={draftKey} />
       {hint && (
         <button
           type="button"
