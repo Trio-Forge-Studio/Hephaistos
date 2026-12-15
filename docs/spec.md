@@ -41,7 +41,7 @@ Hephaistos is a desktop hub where coding agents build a Roblox game and check th
 
 The [Windows x64 installer](../README.md#build-and-release-the-installer) ships the desktop app and local server together. The desktop app owns the local server's lifetime.
 
-The optional [WSL2 engine](../README.md#run-agents-in-wsl2) runs one persistent server inside the selected distribution. The Windows supervisor stages the bundled server, migrations and clean starter in a separate Linux profile for each desktop data directory. It pins the Linux Node version to Electron's Node version. Git, agent CLIs, the tool gateway, SQLite, builds and file watchers run on the Linux side. The renderer connects through the existing authenticated loopback RPC. An engine change closes the old server before the window reloads. A failed Linux start returns to Windows.
+The optional [WSL2 engine](../README.md#run-agents-in-wsl2) runs one persistent server inside the selected distribution. The Windows supervisor stages the bundled server, migrations and clean starter in a separate Linux profile for each desktop data directory. It pins the Linux Node version to Electron's Node version. It also downloads checksummed Linux x64 archives of transcribe.cpp 0.6.0 and koffi 3.5.0, so dictation runs on the Linux CPU. Git, agent CLIs, the tool gateway, SQLite, builds and file watchers run on the Linux side. The renderer connects through the existing authenticated loopback RPC. An engine change closes the old server before the window reloads. A failed Linux start returns to Windows.
 
 Windows retains the Studio plugin, Forge session ownership, Rojo and native capture. The Linux server sends the initial build and subsequent file changes over the launcher's private pipes. Only the starter's `out`, `include`, `map`, `node_modules/@rbxts` and `node_modules/@flamework` trees feed the per-thread Windows mirror. Reopen Studio after changing the Rojo project. The Windows host uses the bundled starter lockfile for its own Forge installation. Studio actions refer to the active thread and session, and native capture uses the owned Studio PID.
 
@@ -114,6 +114,8 @@ The first message creates the thread and its worktree. The thread keeps its star
 **Settings > Providers > Suggest next prompt** is off by default. When you turn it on, Claude or Codex can predict your next message after a successful turn. Each prediction makes an extra request that counts toward your plan. Claude skips the first turn. You can send another message while a prediction is pending.
 
 The suggestion appears in the empty composer. Press Tab to put it in your draft, then edit or send it as usual. Press Escape to dismiss it. Typing hides the suggestion. The hub keeps suggestions out of the saved conversation and saves the text as a draft only after you accept it.
+
+Hold Right Alt in a composer to dictate. A preview shows the words while you speak. Release the key to insert the text at the cursor. Esc cancels. Parakeet Unified English 0.6B transcribes on this computer through transcribe.cpp. Download the model once on the **Voice** page in **Settings**, where you can also add your own words to the dictionary. The inserted text comes from one more pass over the whole recording. transcribe.cpp 0.6.0 ignores the dictionary words. A spelling fix applies them to the inserted text only, so the preview can spell them differently. The server runs the engine in a separate child process. Under the WSL2 engine, transcription runs on the CPU. Only the main frame of the hub's own window can use the microphone. No page can use a camera.
 
 Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model, you can also set its reasoning effort. The selected provider receives the project name and first message for naming. The coding agent keeps its own model and effort. Hiding or removing the selected model or disabling its provider restores **Automatic**.
 
@@ -375,6 +377,7 @@ The hub is built on [Effect](https://effect.website) 4, in one pnpm monorepo. [t
 | Chat            | [Thread rendering](#thread-rendering) with Pierre Words, HAST to React and sandboxed HTML |
 | Diagrams        | [Pele](https://github.com/obsidianmd/pele), KaTeX and DOMPurify                           |
 | Code views      | [Pierre](https://github.com/pierrecomputer/pierre): highlights, diffs and trees           |
+| Dictation       | Parakeet Unified English 0.6B through transcribe.cpp 0.6.0 and koffi 3.5.0                |
 
 Pin each dependency in the `pnpm-workspace.yaml` catalog when its first use lands. Hephaistos uses [T3 Code’s Words build](https://github.com/pingdotgg/t3code/blob/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/package.json) (`0.2.2-t3.4-7c04b7f1`) for its `texDelimiters` option. The catalog pins the source commit and the lockfile records the archive checksum.
 
@@ -415,7 +418,7 @@ After M3, Hephaistos catches up with the rest of Vibestarter, in this order:
 2. **Assets (M5).** An asset library per project with revisions and provenance, image and icon generation, sound and music, 3D through Blender, an Accept before anything uploads, and a game map.
 3. **Go live (M6).** The game page (title, description, thumbnails, icon), thumbnail generation, a release history with rollback, server restarts, a maintenance fix, scheduled releases, and several places per game.
 4. **After launch (M7).** Analytics with an event plan, and community tools such as a Discord setup and a wiki.
-5. **Comfort.** Voice dictation, notifications for questions only, and a docs tool for agents.
+5. **Comfort.** Notifications for questions only and a docs tool for agents. [Voice dictation](#desktop-workspace) is done.
 
 ## Roadmap
 

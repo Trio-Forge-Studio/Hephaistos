@@ -4,6 +4,8 @@ Hephaistos is a Windows desktop hub for building Roblox games with coding agents
 
 You can review tool requests and Studio map additions, track usage per thread and share project memory between agents. Review each commit before publishing to staging or live.
 
+Hold Right Alt in a composer to dictate a message. Transcription runs on your computer after a one-time model download on the **Voice** page in **Settings**. Words you add to the dictionary on that page correct the spelling of the inserted text, not of the live preview.
+
 ## Install on Windows x64
 
 Download `Hephaistos-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.com/Trio-Forge-Studio/Hephaistos/releases). The installer and app are unsigned, so Windows may show an unknown publisher warning. Setup installs Hephaistos for your Windows account.
