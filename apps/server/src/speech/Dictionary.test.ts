@@ -65,6 +65,22 @@ describe("correctSpelling", () => {
     expect(fix("Restart rbx-forge.", ["RBX Forge"])).toBe("Restart RBX Forge.");
   });
 
+  it("reads the word before an insertion to join a spaced term", () => {
+    const words = vocabularyFor([]);
+    expect(correctSpelling("replicated storage", words, "Move the coins to ")).toBe(
+      "ReplicatedStorage",
+    );
+    expect(correctSpelling("replicated storage", words, "")).toBe("replicated storage");
+    expect(correctSpelling("replicated storage", words, "Keep it in the ")).toBe(
+      "replicated storage",
+    );
+    expect(correctSpelling("Replicated storage", words, "Done.\n")).toBe("Replicated storage");
+    expect(correctSpelling("to replicated storage", words, "Move it ")).toBe(
+      "to ReplicatedStorage",
+    );
+    expect(correctSpelling("in", words, "Put the luau ")).toBe("in");
+  });
+
   it("returns text without words unchanged", () => {
     expect(fix("")).toBe("");
     expect(fix("  ... 42 !  ")).toBe("  ... 42 !  ");

@@ -73,6 +73,38 @@ const cases: readonly Case[] = [
   },
   { heard: "Port the menu to Roblox TS.", fixed: "Port the menu to roblox-ts." },
   {
+    heard: "Put the module in replicated storage.",
+    fixed: "Put the module in ReplicatedStorage.",
+  },
+  {
+    heard: "Move the coins to replicated storage so players see them first.",
+    fixed: "Move the coins to ReplicatedStorage so players see them first.",
+  },
+  {
+    heard: "Put the script in server script service.",
+    fixed: "Put the script in ServerScriptService.",
+  },
+  {
+    heard: "Read the keys with user input service instead.",
+    fixed: "Read the keys with UserInputService instead.",
+  },
+  { heard: "Tween the door with tween service.", fixed: "Tween the door with TweenService." },
+  { heard: "Put the button in starter gui.", fixed: "Put the button in StarterGui." },
+  {
+    heard: "Listen to remote events from the client.",
+    fixed: "Listen to RemoteEvents from the client.",
+  },
+  {
+    heard: "The get player data function returns nil.",
+    fixed: "The getPlayerData function returns nil.",
+    words: ["getPlayerData"],
+  },
+  {
+    heard: "Set max health on the humanoid.",
+    fixed: "Set MaxHealth on the humanoid.",
+    words: ["MaxHealth"],
+  },
+  {
     heard: "The trailer opens in Zorbanya.",
     fixed: "The trailer opens in Zorbania.",
     words: ["Zorbania"],
@@ -169,6 +201,15 @@ const cases: readonly Case[] = [
   keep("Bobby met a nobby man in the lobby.", ["Lobby"]),
   keep("Witline is a new mode.", ["Line"]),
   keep("The wither rose fell into the moat."),
+  keep("I need to run service tests tonight."),
+  keep("We ran out of server storage last week."),
+  keep("Replicated storage systems are hard to build."),
+  keep("The remote event was cancelled because of the rain."),
+  keep("Save it to data store backups."),
+  keep("Use a module script for the shop."),
+  keep("The max health is too low.", ["MaxHealth"]),
+  keep("Open src/server/shop.luau and check player:GetAttribute first."),
+  keep("Edit shop.luau, then run the luau.json check.", ["ShopLuau"]),
 ];
 
 it.each(cases)("$heard", ({ heard, fixed, words = [] }) => {

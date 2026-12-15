@@ -58,12 +58,54 @@ const GLUED_PREFIXES = [
   "with",
 ];
 
+/** Words before a spaced built-in term, as in "put it in replicated storage", that mark it as the term. */
+const LEADS_TO_TERM = new Set([
+  "from",
+  "in",
+  "inside",
+  "into",
+  "on",
+  "through",
+  "to",
+  "under",
+  "use",
+  "uses",
+  "using",
+  "via",
+  "with",
+]);
+const DETERMINERS = new Set([
+  "a",
+  "an",
+  "any",
+  "each",
+  "every",
+  "her",
+  "his",
+  "its",
+  "my",
+  "no",
+  "our",
+  "some",
+  "that",
+  "the",
+  "their",
+  "these",
+  "this",
+  "those",
+  "your",
+]);
+/** Built-in terms whose two spoken words are also plain English, as in "a data store" or "run service tests". */
+const PLAIN_PHRASES = new Set(["datastore", "runservice", "serverstorage"]);
+
 type Entry = {
   readonly word: string;
   readonly key: string;
   readonly parts: number;
   readonly spoken: string;
   readonly sound: string;
+  /** The words of a joined term such as "ReplicatedStorage", lowercase, or none. */
+  readonly pieces: readonly string[];
 };
 
 type Word = {
@@ -88,11 +130,19 @@ const spokenOf = (key: string) =>
 const soundOf = (spoken: string) =>
   spoken.replaceAll(/[aeiouy]+/g, "a").replaceAll(/(.)\1+/g, "$1");
 
+const piecesOf = (word: string) => {
+  if (!/^[\p{L}\p{N}]+$/u.test(word) || !/\p{Ll}\p{Lu}/u.test(word)) return [];
+  const pieces = word.match(/\p{Lu}?\p{Ll}+|\p{Lu}+(?!\p{Ll})|\p{N}+/gu) ?? [];
+  return pieces.every((piece) => piece.length >= 2)
+    ? pieces.map((piece) => piece.toLowerCase())
+    : [];
+};
+
 const entryOf = (word: string): Entry => {
   const key = keyOf(word);
   const spoken = spokenOf(key);
   const parts = word.split(/[\s-]+/u).filter((part) => part !== "").length;
-  return { word, key, parts, spoken, sound: soundOf(spoken) };
+  return { word, key, parts, spoken, sound: soundOf(spoken), pieces: piecesOf(word) };
 };
 
 const BASE_KEYS = new Set(BASE_WORDS.map(keyOf));
@@ -159,10 +209,33 @@ const misheardPrefix = (prefix: string) => {
 const looksLikeName = (word: Word) =>
   /\p{Lu}/u.test(word.sentenceStart ? word.text.slice(1) : word.text);
 
-const fits = (entry: Entry, run: readonly Word[]) =>
+/**
+ * Whether lowercase words spell out a joined term, as "replicated storage" does ReplicatedStorage.
+ * Three words always do. Two words of a built-in term do only after a word such as "in" or "with",
+ * and never when they are also plain English. Two words of the user's own term do unless an article
+ * or another determiner comes first.
+ */
+const spellsOut = (entry: Entry, run: readonly Word[], previous: Word | undefined) => {
+  if (entry.pieces.length !== run.length) return false;
+  const lowercase = run.every(
+    (word, index) => (index === 0 && word.sentenceStart) || !/\p{Lu}/u.test(word.text),
+  );
+  if (
+    !lowercase ||
+    run.slice(0, -1).some((word, index) => keyOf(word.text) !== entry.pieces[index])
+  )
+    return false;
+  if (run.length >= 3) return true;
+  const before = run[0]!.sentenceStart ? undefined : previous?.text.toLowerCase();
+  if (!BASE_KEYS.has(entry.key)) return before === undefined || !DETERMINERS.has(before);
+  return !PLAIN_PHRASES.has(entry.key) && before !== undefined && LEADS_TO_TERM.has(before);
+};
+
+const fits = (entry: Entry, run: readonly Word[], previous: Word | undefined) =>
   run.length === 1 ||
   entry.parts === run.length ||
-  (entry.parts === 1 && run.every((word) => capitalized(word.text)));
+  (entry.parts === 1 && run.every((word) => capitalized(word.text))) ||
+  spellsOut(entry, run, previous);
 
 const formsOf = (run: readonly Word[]) => {
   const key = keyOf(run.map((word) => word.text).join(""));
@@ -190,7 +263,12 @@ const onlyCapitalizes = (entry: Entry, run: readonly Word[], rewrite: string) =>
   );
 };
 
-export const correctSpelling = (text: string, words: readonly string[]): string => {
+/** The last word before an insertion on the same line, which can show that a spaced term follows. */
+const leadOf = (before: string) =>
+  /\n\s*$/u.test(before) ? "" : (/(\S+)\s*$/u.exec(before)?.[1] ?? "");
+
+/** Fixes the spelling of the dictionary words in the text inserted after `before`. */
+export const correctSpelling = (text: string, words: readonly string[], before = ""): string => {
   const entries = words.map(entryOf).filter((entry) => entry.key.length >= 2);
   const exact = new Map<string, Entry>();
   for (const entry of entries) if (!exact.has(entry.key)) exact.set(entry.key, entry);
@@ -236,7 +314,7 @@ export const correctSpelling = (text: string, words: readonly string[]): string 
       if (run.length < count || run.slice(0, -1).some((word) => !word.joinsNext)) continue;
       for (const { key, suffix } of formsOf(run)) {
         const entry = exact.get(key);
-        if (entry === undefined || !fits(entry, run)) continue;
+        if (entry === undefined || !fits(entry, run, found[index - 1])) continue;
         const rewrite = spell(entry, run[0]!) + suffix;
         if (!onlyCapitalizes(entry, run, rewrite)) return { count, text: rewrite };
       }
@@ -251,18 +329,24 @@ export const correctSpelling = (text: string, words: readonly string[]): string 
     return split === undefined ? undefined : { count: 1, text: split };
   };
 
-  const found = wordsOf(text);
+  const lead = leadOf(before);
+  const prefix = lead && lead + " ";
+  const whole = prefix + text;
+  const found = wordsOf(whole);
   let output = "";
-  let cursor = 0;
-  for (let index = 0; index < found.length;) {
+  let cursor = prefix.length;
+  for (
+    let index = found.findIndex((word) => word.start >= cursor);
+    index >= 0 && index < found.length;
+  ) {
     const fix = fixAt(found, index);
     if (fix === undefined) {
       index += 1;
       continue;
     }
-    output += text.slice(cursor, found[index]!.start) + fix.text;
+    output += whole.slice(cursor, found[index]!.start) + fix.text;
     cursor = found[index + fix.count - 1]!.end;
     index += fix.count;
   }
-  return output + text.slice(cursor);
+  return output + whole.slice(cursor);
 };
