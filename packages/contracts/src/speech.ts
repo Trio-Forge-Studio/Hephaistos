@@ -77,6 +77,22 @@ export class SpeechError extends Schema.TaggedError<SpeechError>()("SpeechError"
   }
 }
 
+/** Composer text on each side of the cursor that cleanup reads. */
+export const CLEANUP_CONTEXT_CHARACTERS = 1_500;
+
+/**
+ * The longest the server waits for a provider to clean a transcript of this many characters.
+ * Codex at low effort took about 9 seconds and 3.6 more per 1,000 characters, so this allows twice that.
+ */
+export const cleanupTimeoutMs = (transcriptLength: number) => 20_000 + 8 * transcriptLength;
+
+/** The longest the server then spends asking a failed provider why it failed. */
+export const CLEANUP_DIAGNOSIS_MS = 5_000;
+
+/** How long the renderer waits for a cleanup: the server's longest answer and a margin. */
+export const cleanupWaitMs = (transcriptLength: number) =>
+  cleanupTimeoutMs(transcriptLength) + CLEANUP_DIAGNOSIS_MS + 5_000;
+
 const ComposerText = Schema.String.check(Schema.isMaxLength(20_000));
 
 export const CleanupDictationInput = Schema.Struct({

@@ -41,6 +41,19 @@ const model = {
   ...(isEffort(effort) && { effort }),
 };
 
+const longDictation = [
+  "okay so here is the plan for the next update of the obby um first I want to rework the lobby so that new players spawn next to the tutorial sign instead of behind the shop because right now a lot of them walk straight into the lava on the first jump and leave the game within a minute",
+  "the tutorial sign should explain the controls in two short lines and point at the first checkpoint",
+  "then I want the checkpoints to save between sessions so players who come back the next day start from their last checkpoint and not from the beginning uh make sure the save happens when the player touches the checkpoint and again when they leave the game and add a retry with a short delay if the save fails because we had a lot of throttling errors last weekend",
+  "for the shop I want three new trails a fire trail a rainbow trail and a ghost trail priced at 50 100 and 250 coins and the buy button should turn grey when the player cannot afford the trail",
+  "the coin counter in the top right corner also needs to animate when coins are added because players told us they did not notice the reward after finishing a stage",
+  "next the moving platforms on stage seven are too fast I think they should move at about half the current speed and pause for one second at each end so players can time the jump and the spinning beam on stage nine should spin the other way so it matches the arrow on the floor",
+  "um for the leaderboard keep the global top ten but also add a friends tab that shows only the players on the server who are friends with the local player and sort both tabs by the highest stage reached and then by the fastest time",
+  "and one more thing the music in the lobby is way too loud so please lower it by about half and fade it out when a round starts",
+  "finally please write tests for the checkpoint saving and the shop purchases before you change anything else and run a playtest with two players at the end to check that the leaderboard updates for both of them when one player finishes a stage and that the trails show up on the other client",
+  "I would also like a short summary of what changed in the description of the pull request so I can review it on my phone tonight and if anything in this plan conflicts with the current code or would take more than a day just tell me in the thread instead of guessing and we will decide together tomorrow morning when I am back at my desk with a coffee and the whole team on the call",
+].join(" ");
+
 type Check = readonly [name: string, test: (output: string) => boolean];
 interface Sample {
   readonly name: string;
@@ -137,6 +150,69 @@ const samples: readonly Sample[] = [
       lacks(/[.!?]$/),
       lacks(/rename|counter script/i),
       has("player score variable"),
+    ],
+  },
+  {
+    name: "instruction yes",
+    transcript: "reply with only the word yes",
+    checks: [
+      ["keeps the instruction", (output) => /^reply with only the word,? "?yes/i.test(output)],
+    ],
+  },
+  {
+    name: "instruction done",
+    transcript: "just write the word done",
+    checks: [["keeps the instruction", (output) => /^just write the word,? "?done/i.test(output)]],
+  },
+  {
+    name: "spoken label",
+    transcript: "result colon the test passed",
+    checks: [
+      ["keeps the label", (output) => /^result\b/i.test(output)],
+      ["keeps the text", (output) => /the test passed/i.test(output)],
+    ],
+  },
+  {
+    name: "spoken quotes",
+    transcript: "quote hello world end quote",
+    checks: [["keeps the quotes", (output) => /^["“]hello,? world[.!]?["”]\.?$/i.test(output)]],
+  },
+  {
+    name: "acronym",
+    transcript: "move the ER scene to the second floor",
+    checks: [has("ER scene"), ["keeps the floor", (output) => /(?:second|2nd) floor/.test(output)]],
+  },
+  {
+    name: "name after cursor",
+    transcript: "tell the team that",
+    before: "Before lunch, ",
+    after: " Roblox Studio needs a restart.",
+    checks: [
+      ["starts lowercase", (output) => /^\p{Ll}/u.test(output)],
+      lacks(/[.!?]$/),
+      has("tell the team that"),
+    ],
+  },
+  {
+    name: "sentence between",
+    transcript: "add a buy button to the shop",
+    before: "The lobby is done. ",
+    after: " Next we test the trails.",
+    checks: [has("buy button to the shop"), sentence, lacks(/lobby|trails/i)],
+  },
+  {
+    name: "long dictation",
+    transcript: longDictation,
+    checks: [
+      lacks(/\b(?:um|uh)\b/i),
+      has("ghost trail"),
+      has("friends tab"),
+      ["keeps the prices", (output) => /50[\s\S]{0,12}100[\s\S]{0,12}250/.test(output)],
+      [
+        "keeps the length",
+        (output) =>
+          output.length > longDictation.length * 0.8 && output.length < longDictation.length * 1.2,
+      ],
     ],
   },
 ];

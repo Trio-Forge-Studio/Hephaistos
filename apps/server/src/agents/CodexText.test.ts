@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 import { CodexError } from "./Codex.ts";
-import { generateText } from "./CodexText.ts";
+import { codexProblem, generateText } from "./CodexText.ts";
 
 const execFile = vi.hoisted(() =>
   vi.fn<
@@ -11,7 +11,7 @@ const execFile = vi.hoisted(() =>
       executable: string,
       args: string[],
       options: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal },
-      finish: (error: Error | null, stdout: string) => void,
+      finish: (error: Error | null, stdout: string, stderr?: string) => void,
     ) => { stdin: PassThrough }
   >(),
 );
@@ -99,14 +99,45 @@ it("uses the chosen text model for the Codex title process", async () => {
 
 it("discards failed output and CLI diagnostics", async () => {
   execFile.mockImplementation((_file, _args, _options, finish) => {
-    finish(new Error("private diagnostic"), "private output");
+    finish(new Error("private diagnostic"), "private output", "ERROR: private stderr");
     return { stdin: new PassThrough() };
   });
   const failure = await Effect.runPromise(
     Effect.flip(generateText("home", titleRequest("Counter", "Faster"))),
   );
   expect(failure).toBeInstanceOf(CodexError);
+  expect(failure.problem).toBeUndefined();
   expect(JSON.stringify(failure)).not.toContain("private");
+});
+
+it("names the problem in the CLI's error lines and keeps their text private", async () => {
+  execFile.mockImplementation((_file, _args, _options, finish) => {
+    finish(
+      new Error("Command failed"),
+      "",
+      "workdir: C:\\Users\\private\nERROR: You've hit your usage limit. Upgrade to Pro or try again in 2 hours.\n",
+    );
+    return { stdin: new PassThrough() };
+  });
+  const failure = await Effect.runPromise(
+    Effect.flip(generateText("home", titleRequest("Counter", "Faster"))),
+  );
+  expect(failure).toBeInstanceOf(CodexError);
+  expect(failure.problem).toBe("limit");
+  expect(JSON.stringify(failure)).not.toMatch(/private|Upgrade/);
+});
+
+it.each([
+  ["ERROR: You've hit your usage limit. Try again in 3 hours.", "limit"],
+  ["ERROR: exceeded retry limit, last status: 429 Too Many Requests", "limit"],
+  ["ERROR: The 'nope' model is not supported when using Codex with a ChatGPT account.", "model"],
+  ["ERROR: unexpected status 503 Service Unavailable: overloaded", "overloaded"],
+  ["ERROR: unexpected status 500 Internal Server Error", "server"],
+  ["ERROR: unexpected status 401 Unauthorized", "authentication"],
+  ["ERROR: something else", undefined],
+  ['user\n{"transcript":"we hit the rate limit and the model is not supported"}', undefined],
+] as const)("reads %j as %s", (stderr, problem) => {
+  expect(codexProblem(stderr)).toBe(problem);
 });
 
 it("cancels the title process when the request is interrupted", async () => {
