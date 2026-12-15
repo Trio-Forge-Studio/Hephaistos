@@ -10,7 +10,7 @@ import {
   type VoicePreferences,
 } from "./speech/preferences.ts";
 import { speechStatusAtom } from "./speech/status.ts";
-import { VoiceSettings } from "./VoiceSettings.tsx";
+import { separateCleanupModel, VoiceSettings } from "./VoiceSettings.tsx";
 
 const providers = vi.hoisted(() => ({ settings: undefined as ProviderSettings | undefined }));
 
@@ -134,6 +134,65 @@ describe("Cleanup", () => {
     expect(checked(html, "Use a separate cleanup model")).toBe(true);
     expect(control(html, "Cleanup model")).toContain('title="Claude Code · Haiku 4.5"');
     expect(disabled(html, "Cleanup model")).toBe(false);
+  });
+
+  const measured = {
+    ...defaults,
+    models: [
+      { id: "claude-haiku-5-5", name: "Haiku 5.5", efforts: ["low", "medium", "high"] as const },
+      { id: "claude-sonnet-5-5", name: "Sonnet 5.5", efforts: ["low", "medium", "high"] as const },
+    ],
+  };
+  const terra = {
+    ...defaults,
+    models: [{ id: "gpt-6.1-terra", name: "GPT-6.1-Terra", efforts: ["low", "medium"] as const }],
+  };
+
+  it("preselects the best measured cleanup model the catalog has", () => {
+    expect(separateCleanupModel(true, settings({ claude: measured, codex: terra }))).toEqual({
+      provider: "claude",
+      model: "claude-sonnet-5-5",
+      effort: "medium",
+    });
+    expect(
+      separateCleanupModel(
+        true,
+        settings({ claude: { ...measured, hidden: ["claude-sonnet-5-5"] }, codex: terra }),
+      ),
+    ).toEqual({ provider: "codex", model: "gpt-6.1-terra", effort: "low" });
+    expect(
+      separateCleanupModel(
+        true,
+        settings({ claude: { ...measured, enabled: false }, codex: terra }),
+      ),
+    ).toEqual({ provider: "codex", model: "gpt-6.1-terra", effort: "low" });
+    expect(separateCleanupModel(false, settings({ claude: measured }))).toBeUndefined();
+  });
+
+  it("falls back to the text model when the catalog has no measured model", () => {
+    const textModel = { provider: "claude", model: "claude-sonnet-4-5" } as const;
+    expect(separateCleanupModel(true, settings({ textModel }))).toEqual(textModel);
+    expect(separateCleanupModel(true, settings())).toBeUndefined();
+  });
+
+  it("names the suggested model in the cleanup model row until it is used", () => {
+    providers.settings = settings({
+      claude: measured,
+      textModel: { provider: "claude", model: "claude-haiku-5-5" },
+    });
+    expect(text(render({ state: "ready" }, { cleanup: true }))).toContain(
+      "Suggested: Claude Code · Sonnet 5.5, medium effort.",
+    );
+    providers.settings = settings({
+      claude: measured,
+      textModel: { provider: "claude", model: "claude-haiku-5-5" },
+      cleanupModel: { provider: "claude", model: "claude-sonnet-5-5", effort: "medium" },
+    });
+    expect(text(render({ state: "ready" }, { cleanup: true }))).not.toContain("Suggested:");
+    providers.settings = settings({
+      textModel: { provider: "claude", model: "claude-sonnet-4-5" },
+    });
+    expect(text(render({ state: "ready" }, { cleanup: true }))).not.toContain("Suggested:");
   });
 
   it("keeps the separate model but disables its picker while cleanup is off", () => {

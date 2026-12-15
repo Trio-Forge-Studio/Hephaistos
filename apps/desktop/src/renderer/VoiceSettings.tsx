@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { SpeechDevice, SpeechModel, SpeechModelState } from "@hephaistos/contracts";
+import type { SpeechDevice, SpeechModel, SpeechModelState, TextModel } from "@hephaistos/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
@@ -7,8 +7,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlert, CircleCheck, Download, Plus, X } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import {
+  availableCleanupModel,
   availableOwnCleanupModel,
   availableTextModel,
+  recommendedCleanupModel,
   visibleModels,
   type ProviderSettings,
 } from "./modelPreferences.ts";
@@ -273,12 +275,23 @@ function Dictionary() {
   );
 }
 
-function textModelName(prefs: ProviderSettings, names: Record<string, string>) {
-  const text = availableTextModel(prefs);
-  if (!text) return undefined;
-  const model = visibleModels(prefs[text.provider]).find(({ id }) => id === text.model);
-  return names[text.provider] + " · " + (model?.name ?? text.model);
+function modelName(
+  prefs: ProviderSettings,
+  names: Record<string, string>,
+  choice: TextModel | undefined,
+) {
+  if (!choice) return undefined;
+  const model = visibleModels(prefs[choice.provider]).find(({ id }) => id === choice.model);
+  return names[choice.provider] + " · " + (model?.name ?? choice.model);
 }
+
+/** The model a newly separate cleanup model starts with: the best measured one, else the text model. */
+export function separateCleanupModel(on: boolean, prefs: ProviderSettings) {
+  return on ? (recommendedCleanupModel(prefs) ?? availableTextModel(prefs)) : undefined;
+}
+
+const sameModel = (left: TextModel | undefined, right: TextModel) =>
+  left?.provider === right.provider && left.model === right.model && left.effort === right.effort;
 
 function Cleanup({ openProviders }: { openProviders: () => void }) {
   const { cleanup } = useAtomValue(voicePreferencesAtom);
@@ -287,10 +300,16 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
   const own = availableOwnCleanupModel(prefs);
   const [chosen, choose] = useState(own !== undefined);
   const separate = chosen || own !== undefined;
-  const text = textModelName(prefs, names);
+  const text = modelName(prefs, names, availableTextModel(prefs));
+  const recommended = recommendedCleanupModel(prefs);
+  const suggestion =
+    recommended && !sameModel(availableCleanupModel(prefs), recommended)
+      ? modelName(prefs, names, recommended) +
+        (recommended.effort ? `, ${recommended.effort} effort` : "")
+      : undefined;
   const useSeparate = (on: boolean) => {
     choose(on);
-    setCleanupModel(on ? availableTextModel(prefs) : undefined);
+    setCleanupModel(separateCleanupModel(on, prefs));
   };
   return (
     <>
@@ -334,6 +353,7 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
                 , or turn on to choose a separate one.
               </p>
             )}
+            {suggestion && <p>Suggested: {suggestion}.</p>}
           </div>
           {separate && (
             <ModelSetting

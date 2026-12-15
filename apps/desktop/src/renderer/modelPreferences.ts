@@ -76,6 +76,31 @@ export function availableCleanupModel(settings: ProviderSettings) {
   return availableOwnCleanupModel(settings) ?? availableTextModel(settings);
 }
 
+/**
+ * Cleanup models with the effort they were measured at, best first, from the dictation cleanup
+ * eval (`apps/server/src/speech/evalCleanup.ts`).
+ */
+export const cleanupRecommendations: readonly TextModel[] = [
+  { provider: "claude", model: "claude-sonnet-5-5", effort: "medium" },
+  { provider: "codex", model: "gpt-6.1-terra", effort: "low" },
+  { provider: "claude", model: "claude-opus-5-5", effort: "low" },
+  { provider: "codex", model: "gpt-6-luna", effort: "low" },
+  { provider: "claude", model: "claude-haiku-5-5", effort: "low" },
+];
+
+/** The best measured cleanup model the enabled providers list, at the effort it was measured at. */
+export function recommendedCleanupModel(settings: ProviderSettings) {
+  return cleanupRecommendations.find((choice) => {
+    const pref = settings[choice.provider];
+    const model = visibleModels(pref).find(({ id }) => id === choice.model);
+    return (
+      pref.enabled &&
+      model !== undefined &&
+      (!choice.effort || !model.efforts?.length || model.efforts.includes(choice.effort))
+    );
+  });
+}
+
 function availableModel(settings: ProviderSettings, choice?: TextModel) {
   if (!choice) return undefined;
   const pref = settings[choice.provider];
