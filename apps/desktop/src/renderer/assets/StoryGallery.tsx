@@ -6,6 +6,7 @@ import { LoaderCircle, PanelsTopLeft, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import { runtime, Session } from "../atoms.ts";
+import { Hint } from "../ui/tooltip.tsx";
 
 type Story = { threadId: ThreadId; story: string };
 
@@ -17,10 +18,11 @@ function Thumbnail({ threadId, story }: Story) {
   const preview = useAtomValue(source);
   if (AsyncResult.isFailure(preview)) {
     const reason = Cause.squash(preview.cause);
-    return (
-      <span className="text-xs text-muted" title={reason instanceof Error ? reason.message : ""}>
-        Preview unavailable
-      </span>
+    const label = <span className="text-xs text-muted">Preview unavailable</span>;
+    return reason instanceof Error && reason.message ? (
+      <Hint label={reason.message}>{label}</Hint>
+    ) : (
+      label
     );
   }
   if (!AsyncResult.isSuccess(preview))
