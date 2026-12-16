@@ -9,16 +9,30 @@ export interface TraceEnv {
   AXIOM_INGEST_TOKEN?: string;
 }
 
+// A path outside this list can hold a token, as `/api/auth/reset-password/<token>` does.
+const routes = new Set([
+  "/device",
+  "/reset-password",
+  "/v1/health",
+  "/v1/me",
+  "/api/auth/device",
+  "/api/auth/device/approve",
+  "/api/auth/device/code",
+  "/api/auth/device/deny",
+  "/api/auth/device/token",
+  "/api/auth/get-session",
+  "/api/auth/request-password-reset",
+  "/api/auth/reset-password",
+  "/api/auth/send-verification-email",
+  "/api/auth/sign-in/email",
+  "/api/auth/sign-out",
+  "/api/auth/sign-up/email",
+  "/api/auth/verify-email",
+]);
+
 function routeName(path: string) {
-  switch (path) {
-    case "/device":
-    case "/reset-password":
-    case "/v1/health":
-    case "/v1/me":
-      return path;
-    default:
-      return path.startsWith("/api/auth/") ? "/api/auth/*" : "/*";
-  }
+  if (routes.has(path)) return path;
+  return path.startsWith("/api/auth/") ? "/api/auth/*" : "/*";
 }
 
 const exportRequest = Effect.fnUntraced(function* (

@@ -98,6 +98,9 @@ test(
     });
     await expect.poll(spans).toHaveLength(3);
     expect(spans()[2]?.name).toBe("GET /api/auth/*");
+    await fetch(origin + "/api/auth/verify-email?token=" + marker);
+    await expect.poll(spans).toHaveLength(4);
+    expect(spans()[3]?.name).toBe("GET /api/auth/verify-email");
     expect(JSON.stringify(batches)).not.toContain(marker);
     expect(JSON.stringify(batches)).not.toMatch(/url\.(query|full)/);
 
@@ -105,12 +108,12 @@ test(
     try {
       const response = await fetch(health, { signal: AbortSignal.timeout(2000) });
       expect(await response.json()).toEqual({ status: "ok" });
-      await expect.poll(spans).toHaveLength(4);
+      await expect.poll(spans).toHaveLength(5);
     } finally {
       gate.resolve();
     }
     mode = "fail";
     expect(await (await fetch(health)).json()).toEqual({ status: "ok" });
-    await expect.poll(() => spans().length).toBeGreaterThanOrEqual(5);
+    await expect.poll(() => spans().length).toBeGreaterThanOrEqual(6);
   },
 );
