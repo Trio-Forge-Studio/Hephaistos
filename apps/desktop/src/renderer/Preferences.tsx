@@ -21,6 +21,7 @@ import {
   Check,
   Copy,
   LoaderCircle,
+  Mic,
   RefreshCw,
   Settings2,
   Palette,
@@ -53,11 +54,13 @@ import { StudioPluginSettings } from "./StudioPluginSettings.tsx";
 import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
 import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
+import { VoiceSettings } from "./VoiceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 
 const sections = [
   ["Appearance", Palette],
   ["Keyboard", Keyboard],
+  ["Voice", Mic],
   ["Environment", Terminal],
   ["Providers", Boxes],
   ["Connectors", KeyRound],
@@ -66,6 +69,12 @@ const sections = [
   ["About", Info],
 ] as const;
 type Page = (typeof sections)[number][0] | "Usage";
+const initialPages = {
+  settings: "Appearance",
+  usage: "Usage",
+  projectSettings: "Projects",
+  voice: "Voice",
+} as const satisfies Record<string, Page>;
 
 export function Preferences({
   creating,
@@ -77,12 +86,10 @@ export function Preferences({
   creating: boolean;
   projects: readonly Project[];
   active: ProjectId | undefined;
-  initial: "settings" | "usage" | "projectSettings";
+  initial: keyof typeof initialPages;
   dismiss: () => void;
 }) {
-  const [page, setPage] = useState<Page>(
-    initial === "usage" ? "Usage" : initial === "projectSettings" ? "Projects" : "Appearance",
-  );
+  const [page, setPage] = useState<Page>(initialPages[initial]);
   const saveError = useAppearanceSaveError();
   const [selected, select] = useState<Provider>("codex");
   return (
@@ -146,6 +153,8 @@ export function Preferences({
                     <AppearanceSettings />
                   ) : page === "Keyboard" ? (
                     <KeyboardSettings />
+                  ) : page === "Voice" ? (
+                    <VoiceSettings openProviders={() => setPage("Providers")} />
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (

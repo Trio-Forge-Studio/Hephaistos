@@ -79,6 +79,42 @@ it("runs a single tool-free text request with the supplied instructions", async 
   );
 });
 
+it.each([
+  ["overloaded", "overloaded"],
+  ["rate_limit", "limit"],
+  ["model_not_found", "model"],
+  ["billing_error", "billing"],
+  ["server_error", "server"],
+  ["authentication_failed", "authentication"],
+  ["invalid_request", undefined],
+] as const)("names the %s problem a failed text request reported", async (error, problem) => {
+  const { close } = fixture(async function* () {
+    yield { type: "assistant", error, message: { content: [{ type: "text", text: token }] } };
+    yield { ...result, is_error: true, result: "API Error: " + token };
+  });
+  const failure = await Effect.runPromise(
+    Effect.flip(generateText("home", { instructions: "Clean", input: "text" })),
+  );
+  expect(failure).toBeInstanceOf(ClaudeError);
+  expect(failure.problem).toBe(problem);
+  expect(failure.message).toBe("Claude could not generate text.");
+  expect(JSON.stringify(failure)).not.toContain(token);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("reports the tokens and cost of a text request when the caller asks for usage", async () => {
+  fixture(async function* () {
+    yield { ...result, result: "Hello there." };
+  });
+  const onUsage = vi.fn();
+  expect(
+    await Effect.runPromise(
+      generateText("home", { instructions: "Clean", input: "hello there", onUsage }),
+    ),
+  ).toBe("Hello there.");
+  expect(onUsage).toHaveBeenCalledExactlyOnceWith({ tokens: 60, usd: 0.125 });
+});
+
 it("names the conversation separately without tools, credentials in the prompt or a saved session", async () => {
   const { start, close } = fixture(async function* () {
     yield { ...result, result: "Counter speed " + token };

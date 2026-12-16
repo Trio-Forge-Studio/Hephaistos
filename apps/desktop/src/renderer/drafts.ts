@@ -1,5 +1,5 @@
 import {
-  type ProjectId,
+  ProjectId,
   Provider,
   type Thread,
   type ThreadId,
@@ -132,6 +132,34 @@ export function hidePanel(state: Panels, id: string, keepDraft: boolean): Panels
     focused: false,
     hiddenDrafts: keepDraft && isDraft(id) ? [...state.hiddenDrafts, id] : state.hiddenDrafts,
   };
+}
+
+/** The project a draft belongs to: `draft:<project>` or `draft:<project>:<id>`. */
+export function draftProject(id: DraftId) {
+  return ProjectId.make(id.slice("draft:".length).split(":")[0]!);
+}
+
+/**
+ * Decides whether hiding a draft's panel keeps the draft in the drafts list.
+ * A draft with text, or with dictated text still on the way, stays. Hiding
+ * forgets the setup of any other draft.
+ */
+export function keepHiddenDraft(
+  registry: AtomRegistry.AtomRegistry,
+  id: DraftId,
+  dictating: boolean,
+) {
+  const keep = dictating || !!registry.get(draftMessage(id));
+  if (!keep) registry.set(draftSetup(id), undefined);
+  return keep;
+}
+
+/** Lists a draft among the hidden drafts when neither a panel nor that list holds it. */
+export function revealDraft(registry: AtomRegistry.AtomRegistry, id: DraftId) {
+  const atom = projectPanels(draftProject(id));
+  const state = registry.get(atom);
+  if (!state || panelIds(state.layout).includes(id) || state.hiddenDrafts.includes(id)) return;
+  registry.set(atom, { ...state, hiddenDrafts: [...state.hiddenDrafts, id] });
 }
 
 export function acceptStartedThread(

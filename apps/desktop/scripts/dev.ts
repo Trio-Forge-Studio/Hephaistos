@@ -18,7 +18,7 @@ import { unpackStories } from "./stories.ts";
 const electronBinary = ensureElectron();
 const home = NodePath.join(repositoryRoot, ".hephaistos");
 const BUNDLE_DEBOUNCE_MS = 500;
-const waiting = new Set(["main", "preload", "server", "renderer"]);
+const waiting = new Set(["main", "preload", "server", "speechWorker", "renderer"]);
 
 let electron: NodeChildProcess.ChildProcess | undefined;
 let pending: NodeJS.Timeout | undefined;

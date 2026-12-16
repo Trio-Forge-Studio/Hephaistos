@@ -1,5 +1,7 @@
 import type { TurnOptions, TurnUsage } from "@hephaistos/contracts";
 import type * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 export type AgentEvent =
   | { type: "session"; sessionId: string }
   | { type: "text"; text: string }
@@ -46,13 +48,37 @@ export function runWithSuggestion(
   };
 }
 
+export interface TextUsage {
+  tokens: number;
+  usd?: number;
+}
+
 export interface TextRequest {
   instructions: string;
   input: string;
   model?: string | undefined;
   effort?: TurnOptions["effort"];
   title?: boolean;
+  onUsage?: (usage: TextUsage) => void;
 }
+
+/** A failure the provider named when a text request failed. */
+export const TextProblem = Schema.Literals([
+  "authentication",
+  "limit",
+  "overloaded",
+  "model",
+  "billing",
+  "server",
+]);
+export type TextProblem = typeof TextProblem.Type;
+
+const isTextProblem = Schema.is(TextProblem);
+
+export const textProblem = (error: unknown): TextProblem | undefined =>
+  Predicate.hasProperty(error, "problem") && isTextProblem(error.problem)
+    ? error.problem
+    : undefined;
 
 export interface AgentAdapter {
   readonly run: (input: AgentInput) => Effect.Effect<void, Error>;

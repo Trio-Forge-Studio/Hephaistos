@@ -18,7 +18,7 @@ export const profileId = (home: string) =>
 const renderer = "apps/desktop/dist-electron/rur";
 const rendererHome = (digest: string) => "rur-0.20.0-" + digest;
 
-export const runtimeHome = "runtime-24.23.0-0.177.1-0.3.341";
+export const runtimeHome = "runtime-24.23.0-0.177.1-0.3.341-0.6.0-3.5.0";
 export const setup = `set -eu
 umask 077
 fail() { echo "Hephaistos: $1" >&2; exit 1; }
@@ -54,6 +54,10 @@ if [ ! -d "$tools" ]; then
   package @anthropic-ai/claude-agent-sdk claude-agent-sdk-0.3.341 '9GtZkaI4F8a9l9PwbpVuVge9APCz60EfLYSHCeVH8QaBq9WYtvPlLRasBFqTrD7MetGCnQQgf0uuHCaFA0n4nA=='
   package @anthropic-ai/claude-agent-sdk-linux-x64 claude-agent-sdk-linux-x64-0.3.341 '7gEHGizE/TRsx8PBGa3IPx0ix+ClA57l/dBkz1SPRvJHsvTZE5ShvmGuyro2uHxgjh3nNZn2/BK4Y+LvwaOdfA=='
   package @openai/codex codex-0.177.1-linux-x64 'Mc+UOWLJuphmX1b19+VbfEF1nGslYIhrI5Rpn69LRFDmadZiC3GyfcV76y7VbT/7mh8/Kvkz9RRvtkceho5VGQ=='
+  package transcribe-cpp transcribe-cpp-0.6.0 'tWm0W3i+Z6momq8xEV303TdD2tUCfg7OCeZBZ/C3X/8YmQVE7ncjYkwFtYNAuigrT7/uOQQp7NP5A76VKZn0HQ=='
+  package @transcribe-cpp/linux-x64-cpu-vulkan linux-x64-cpu-vulkan-0.6.0 'e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=='
+  package koffi koffi-3.5.0 '1csUJlk/M0evwpzrppEldrjExoNW+MHDOIfiunvNaWNL6bi9TlQxE/eUjKDSfKrW8Wy3QHjILd+1hYLh1dM5Lw=='
+  package @koromix/koffi-linux-x64 koffi-linux-x64-3.5.0 'X7PbJvrqh9M6Z+lQsZB9Mr9YbOYlHVoUUdrS1wfXhAvXB3NYzPcqpoMHZMbdAbjoB8poW6/xCkZcOiPgjFEtNg=='
   mv -T "$stage/tools" "$tools" || [ -d "$tools" ]
 fi
 [ "$("$tools/node" --version)" = v24.23.0 ] || fail "Unexpected Linux Node version."
@@ -146,6 +150,7 @@ export async function prepareLinux(
       "--exclude=include",
       "--exclude=rur-native.exe",
       "apps/server/dist/server.cjs",
+      "apps/server/dist/speechWorker.cjs",
       "apps/server/drizzle",
       "packages/game-template/template",
       ...(rur && !staged ? [renderer] : []),

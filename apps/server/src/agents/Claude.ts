@@ -1,4 +1,9 @@
-import type { CanUseTool, Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  CanUseTool,
+  Options,
+  SDKAssistantMessageError,
+  SDKMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import type { PermissionMode, ReasoningEffort } from "@hephaistos/contracts";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -10,6 +15,7 @@ import {
   redactor,
   claudeCredentials,
   runWithSuggestion,
+  TextProblem,
   type TextRequest,
   validGateway,
 } from "./Agent.ts";
@@ -17,7 +23,17 @@ import { claudeEnvironment } from "./Binaries.ts";
 export class ClaudeError extends Schema.TaggedError<ClaudeError>()("ClaudeError", {
   reason: Schema.Literals(["cancelled", "gateway", "authentication", "turn", "sdk"]),
   message: Schema.String,
+  problem: Schema.optional(TextProblem),
 }) {}
+
+const problems: Partial<Record<SDKAssistantMessageError, TextProblem>> = {
+  authentication_failed: "authentication",
+  rate_limit: "limit",
+  overloaded: "overloaded",
+  model_not_found: "model",
+  billing_error: "billing",
+  server_error: "server",
+};
 
 const supportsEffort = Schema.is(Schema.Literals(["low", "medium", "high", "xhigh", "max"]));
 const reasoning = (effort?: ReasoningEffort) => (supportsEffort(effort) ? { effort } : {});
@@ -36,9 +52,11 @@ const policies = {
   { permissionMode: Options["permissionMode"]; ask: readonly string[] }
 >;
 
+const textFailure = "Claude could not generate text.";
+
 export const generateText = (
   cwd: string,
-  { instructions, input, model = "claude-haiku-5-5", effort }: TextRequest,
+  { instructions, input, model = "claude-haiku-5-5", effort, onUsage }: TextRequest,
 ) =>
   Effect.tryPromise({
     try: async (signal) => {
@@ -67,19 +85,33 @@ export const generateText = (
       });
       const cancel = () => abortController.abort();
       signal.addEventListener("abort", cancel, { once: true });
+      let problem: TextProblem | undefined;
       try {
         for await (const frame of stream) {
+          if (frame.type === "assistant" && frame.error) problem = problems[frame.error];
           if (frame.type !== "result") continue;
+          const { usage } = frame;
+          onUsage?.({
+            tokens:
+              usage.input_tokens +
+              (usage.cache_read_input_tokens ?? 0) +
+              (usage.cache_creation_input_tokens ?? 0) +
+              usage.output_tokens,
+            usd: frame.total_cost_usd,
+          });
           if (frame.subtype === "success" && !frame.is_error) return clean(frame.result);
           break;
         }
-        throw new ClaudeError({ reason: "sdk", message: "Claude returned no result." });
+        throw new ClaudeError({ reason: "sdk", message: textFailure, problem });
       } finally {
         signal.removeEventListener("abort", cancel);
         stream.close();
       }
     },
-    catch: () => new ClaudeError({ reason: "sdk", message: "Claude could not generate text." }),
+    catch: (cause) =>
+      cause instanceof ClaudeError
+        ? cause
+        : new ClaudeError({ reason: "sdk", message: textFailure }),
   });
 
 function permissions(

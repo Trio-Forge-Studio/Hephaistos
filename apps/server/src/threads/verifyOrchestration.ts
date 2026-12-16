@@ -13,11 +13,16 @@ import { prepare } from "../toolchain/Toolchain.ts";
 
 const home = await mkdtemp(join(tmpdir(), "hephaistos-orchestration-"));
 const server = Effect.gen(function* () {
-  const layer = Server.layer(home, resolve("apps/server/drizzle"), {
-    template: resolve("packages/game-template/template"),
-    prepare: (folder) =>
-      prepare(home, folder).pipe(Effect.mapError((e) => new ProjectError({ reason: e.message }))),
-  });
+  const layer = Server.layer(
+    home,
+    resolve("apps/server/drizzle"),
+    {
+      template: resolve("packages/game-template/template"),
+      prepare: (folder) =>
+        prepare(home, folder).pipe(Effect.mapError((e) => new ProjectError({ reason: e.message }))),
+    },
+    resolve("apps/server/src/speech/engineWorker.ts"),
+  );
   const connection = yield* Server.listen.pipe(Effect.provide(yield* Layer.build(layer)));
   const client = yield* connect(connection);
   const enabled = { enabled: true, custom: [], hidden: [] };

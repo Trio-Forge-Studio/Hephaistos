@@ -1,11 +1,11 @@
-import { defineConfig } from "vite-plus/pack";
+import { defineConfig, type UserConfig } from "vite-plus/pack";
 
-export default defineConfig({
-  entry: { server: "src/main.ts" },
+const external = new Set(["@anthropic-ai/claude-agent-sdk", "transcribe-cpp", "koffi"]);
+
+const bundle = {
   format: "cjs",
   platform: "node",
   outDir: "dist",
-  clean: true,
   dts: false,
   sourcemap: true,
   outExtensions: () => ({ js: ".cjs" }),
@@ -13,7 +13,13 @@ export default defineConfig({
   minify: true,
   outputOptions: { codeSplitting: false, charset: "ascii", keepNames: true },
   deps: {
-    alwaysBundle: (id) => !id.startsWith("node:") && id !== "@anthropic-ai/claude-agent-sdk",
+    alwaysBundle: (id) =>
+      !id.startsWith("node:") && !external.has(id) && !id.startsWith("@transcribe-cpp/"),
     onlyBundle: false,
   },
-});
+} satisfies UserConfig;
+
+export default defineConfig([
+  { ...bundle, entry: { server: "src/main.ts" }, clean: true },
+  { ...bundle, entry: { speechWorker: "src/speech/engineWorker.ts" }, clean: false },
+]);

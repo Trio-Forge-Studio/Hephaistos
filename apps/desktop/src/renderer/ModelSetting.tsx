@@ -14,7 +14,7 @@ export function ModelSetting({
   onChange,
   disabled = false,
 }: {
-  scope: "text" | "script" | "project" | Provider;
+  scope: "text" | "script" | "cleanup" | "project" | Provider;
   disabled?: boolean;
   value: TextModel | undefined;
   onChange: (choice: TextModel | undefined, models?: readonly Model[]) => void;
@@ -25,12 +25,18 @@ export function ModelSetting({
     claude: useModelCatalog("claude", discover),
   };
   const names = useProviderNames();
+  const anyProvider = discover || scope === "text" || scope === "cleanup";
   const providers = ids.filter((id) =>
-    discover || scope === "text" ? catalogs[id].preference.enabled : id === scope,
+    anyProvider ? catalogs[id].preference.enabled : id === scope,
   );
-  const label = scope === "script" ? "3D model" : scope === "text" ? "Text model" : "Default model";
-  const resetLabel =
-    scope === "script" ? "Blender presets" : scope === "text" ? "Automatic" : "Provider default";
+  const [label, resetLabel] =
+    scope === "script"
+      ? ["3D model", "Blender presets"]
+      : scope === "text"
+        ? ["Text model", "Automatic"]
+        : scope === "cleanup"
+          ? ["Cleanup model", "Same as text model"]
+          : ["Default model", "Provider default"];
   const provider = value?.provider ?? providers[0];
   if (!provider) return <span className="shrink-0 text-xs text-muted">No providers enabled</span>;
   const selected = providers.includes(provider)
@@ -86,7 +92,9 @@ export function ModelSetting({
         <p role="status" className="w-full text-right">
           {scope === "script"
             ? "Choose an available 3D model."
-            : "New threads will use the provider default."}
+            : scope === "cleanup"
+              ? "Cleanup will use the text model."
+              : "New threads will use the provider default."}
         </p>
       )}
       {value && selectedEffort && items.length > 1 && (

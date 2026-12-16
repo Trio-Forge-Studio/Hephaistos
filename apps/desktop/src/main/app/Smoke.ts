@@ -67,6 +67,14 @@ export const selectEngine = (window: Electron.BrowserWindow, target: string) =>
     catch: (cause) => new SmokeError({ reason: String(cause) }),
   });
 
+const editorText = `(field) => field && [...field.querySelectorAll(".cm-line")].map(line => {
+  const text = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let value = "";
+  for (let node = text.nextNode(); node; node = text.nextNode())
+    if (!node.parentElement.closest('.cm-line [contenteditable="false"]')) value += node.data;
+  return value;
+}).join("\\n")`;
+
 const readPage = (parent: string | undefined, reopen: boolean, stories: string) => `(async () => {
   const waitFor = async (condition, timeout = 20000) => {
     if (condition()) return;
@@ -119,7 +127,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   const activePanel = () => find('.mosaic-panel[data-active="true"]');
   const inPanel = selector => activePanel()?.querySelector(selector);
   const prompt = () => inPanel('.thread-composer [role="textbox"]');
-  const promptValue = (field = prompt()) => field?.closest("form").elements.namedItem("prompt").value;
+  const promptValue = (field = prompt()) => (${editorText})(field);
   const editorKey = (key, options = {}) => prompt().dispatchEvent(
     new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options })
   );
@@ -1419,9 +1427,9 @@ export const run = Effect.fn("Smoke.run")(function* (
           `(async () => {
         [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Add to draft").click();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const draft = document.querySelector('.mosaic-panel[data-active="true"] .thread-composer [role="textbox"]').closest("form").elements.namedItem("prompt");
+        const draft = (${editorText})(document.querySelector('.mosaic-panel[data-active="true"] .thread-composer [role="textbox"]'));
         for (const part of ["Unsent draft", "hud.story.luau", "Counter.Panel.Count", "Use a bolder count.", "Counter.Panel.Press", "Make this button wider."])
-          if (!draft.value.includes(part)) throw new Error("Story comment lost " + part);
+          if (!draft.includes(part)) throw new Error("Story comment lost " + part);
       })()`,
           true,
         ),

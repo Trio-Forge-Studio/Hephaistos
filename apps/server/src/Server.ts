@@ -42,6 +42,10 @@ import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
+import { DictationCleanup } from "./speech/Cleanup.ts";
+import { SpeechEngine } from "./speech/Engine.ts";
+import { ModelStore } from "./speech/ModelStore.ts";
+import { Speech } from "./speech/Speech.ts";
 
 const pluginAction = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -56,6 +60,7 @@ export const layer = (
   dataDirectory: string,
   migrationsFolder: string,
   starter: Starter,
+  speechWorker: string,
   injected: {
     threads?: Threads.Services;
     studio?: Effect.Success<ReturnType<typeof StudioHost.make>>;
@@ -65,6 +70,8 @@ export const layer = (
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
+      const speech = yield* Speech;
+      const cleanup = yield* DictationCleanup;
       const sql = yield* SqliteClient.SqliteClient;
       const canLaunch = yield* Threads.launchGuard;
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
@@ -242,6 +249,15 @@ export const layer = (
         closeStudio: ({ threadId }) => studio.close(threadId),
         createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
+        watchSpeech: () => speech.status,
+        downloadSpeechModel: () => speech.download,
+        cancelSpeechModelDownload: () => speech.cancel,
+        deleteSpeechModel: () => speech.remove,
+        warmDictation: () => speech.warm,
+        dictate: ({ id, words }) => speech.dictate(id, words),
+        dictationAudio: ({ id, pcm }) => speech.audio(id, pcm),
+        finishDictation: ({ id }) => speech.finish(id),
+        cleanupDictation: (input) => cleanup.clean(input),
         updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
         getProjectArtwork: ({ projectId }) => projects.getArtwork(projectId),
         updateProjectArtwork: ({ projectId, artwork }) =>
@@ -269,6 +285,10 @@ export const layer = (
         Path.resolve(migrationsFolder, "../../desktop/dist-electron/rur"),
       ),
     ),
+    Layer.provide(Speech.layer),
+    Layer.provide(DictationCleanup.layer(dataDirectory)),
+    Layer.provide(ModelStore.layer(dataDirectory)),
+    Layer.provide(SpeechEngine.layer({ workerPath: speechWorker })),
     Layer.provide(ProjectStore.layer),
     Layer.provide(NodeFileSystem.layer),
     Layer.provide(Database.layer({ filename: databasePath, migrationsFolder })),
