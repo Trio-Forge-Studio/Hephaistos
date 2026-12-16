@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { main, compatibility, migrations } from "./runtime.ts";
+import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
+import {
+  getCompatibility,
+  getToolingCompatibility,
+} from "@alchemy.run/cloudflare/Workers/Compatibility";
+import {
+  WorkerBundle,
+  workerBundleOptions,
+} from "@alchemy.run/cloudflare/Workers/Sources/Rolldown";
+import {
+  MigrationError,
+  normalizeMigrationsInput,
+  runMigrations,
+} from "@alchemy.run/sql/Migrations";
+import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
+import { PlatformServices } from "alchemy/Util/PlatformServices";
+import { Effect, Schema } from "effect";
+import { Miniflare, type Request, Response } from "miniflare";
+
+const Mail = Schema.Struct({
+  from: Schema.String,
+  to: Schema.String,
+  subject: Schema.String,
+  text: Schema.String,
+});
+
+// Stands in for the send_email binding and hands each message to Node.
+const mailbox = `import { WorkerEntrypoint } from "cloudflare:workers";
+export class Mailbox extends WorkerEntrypoint {
+  async send(message) {
+    const response = await fetch("http://mailbox", { method: "POST", body: JSON.stringify(message) });
+    if (!response.ok) throw new Error("Local email delivery failed");
+    return { messageId: crypto.randomUUID() };
+  }
+}
+export default { fetch: () => new Response(null, { status: 404 }) };`;
+
+export async function startLocal(
+  secret: string,
+  from: string,
+  deliver: (mail: typeof Mail.Type) => void | Promise<void>,
+  provider: "cloudflare" | "resend" = "cloudflare",
+) {
+  const key = crypto.randomUUID();
+  const outboundService = {
+    type: "fetcher" as const,
+    handler: async (request: Request) => {
+      try {
+        if (provider === "resend") {
+          assert.equal(request.url, "https://api.resend.com/emails");
+          assert.equal(request.headers.get("authorization"), "Bearer " + key);
+        }
+        await deliver(Schema.decodeUnknownSync(Mail)(await request.json()));
+        return new Response(null, { status: 204 });
+      } catch {
+        return new Response(null, { status: 502 });
+      }
+    },
+  };
+  const props = { main, compatibility, isExternal: true };
+  const runtime = getCompatibility(props);
+  const { files } = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bundler = yield* WorkerBundle;
+      return yield* bundler.build(
+        workerBundleOptions({
+          id: "Cloud",
+          props,
+          compatibility: getToolingCompatibility(runtime, main),
+          stack: { name: "Rofoundry", stage: "dev_local" },
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(PlatformServices)),
+  );
+  const modules = Object.fromEntries(
+    files
+      .filter((file) => !file.path.endsWith(".map"))
+      .map(({ path, content }) => [
+        path,
+        {
+          type: "esm" as const,
+          contents: typeof content === "string" ? content : new TextDecoder().decode(content),
+        },
+      ]),
+  );
+  const host = "127.0.0.1";
+  const socket = createServer().listen(0, host);
+  await once(socket, "listening");
+  const address = socket.address();
+  await socket[Symbol.asyncDispose]();
+  if (!address || typeof address === "string") throw new Error("Missing local port");
+  const { port } = address;
+  const worker = new Miniflare({
+    host,
+    port,
+    workers: [
+      {
+        dev: provider === "resend" ? { outboundService } : {},
+        config: {
+          name: "cloud",
+          compatibilityDate: runtime.date,
+          compatibilityFlags: runtime.flags,
+          manifest: {
+            mainModule: files[0].path,
+            modules,
+          },
+          env: {
+            BETTER_AUTH_SECRET: { type: "text", value: secret },
+            BASE_URL: { type: "text", value: `http://${host}:${port}` },
+            EMAIL_FROM: { type: "text", value: from },
+            EMAIL_PROVIDER: { type: "text", value: provider },
+            ...(provider === "resend"
+              ? { RESEND_API_KEY: { type: "text" as const, value: key } }
+              : {
+                  EMAIL: { type: "worker" as const, worker: "mailbox", exportName: "Mailbox" },
+                }),
+            DB: { type: "d1", id: "auth" },
+          },
+        },
+      },
+      {
+        dev: { outboundService },
+        config: {
+          name: "mailbox",
+          compatibilityDate: runtime.date,
+          manifest: {
+            mainModule: "mailbox.js",
+            modules: { "mailbox.js": { type: "esm", contents: mailbox } },
+          },
+        },
+      },
+    ],
+  });
+  try {
+    const db = await worker.getD1Database("DB");
+    const executor = makeD1MigrationExecutor((sql) =>
+      Effect.tryPromise({
+        try: async () => ({
+          result: await db.batch(
+            splitSqliteStatements(sql).map((statement) => db.prepare(statement)),
+          ),
+        }),
+        catch: (cause) => new MigrationError({ message: "Local D1 query failed", cause }),
+      }),
+    );
+    await Effect.runPromise(
+      runMigrations({
+        input: normalizeMigrationsInput(migrations),
+        stamped: {},
+        withExecutor: (apply) => apply(executor),
+      }).pipe(Effect.provide(PlatformServices)),
+    );
+    return worker;
+  } catch (error) {
+    await worker.dispose();
+    throw error;
+  }
+}
+
+if (import.meta.main) {
+  const worker = await startLocal(
+    process.env.BETTER_AUTH_SECRET || crypto.randomUUID(),
+    process.env.EMAIL_FROM || "local@example.com",
+    ({ text }) => console.log(text),
+  );
+  console.log("Local Worker", (await worker.ready).origin);
+}

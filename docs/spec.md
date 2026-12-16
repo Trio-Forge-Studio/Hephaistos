@@ -506,7 +506,7 @@ These offline checks are planned for the agent gateway. The desktop already uses
 
 ## Commercial use
 
-Selling the hub needs these settled first. None of them blocks personal use.
+Selling the hub needs these settled first. None of them blocks personal use. [Cloud backend and paid features](cloud.md) records the pricing decisions and the backend sketch.
 
 - **Agent sign-in.** The Agent SDK docs say: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK. Use the API key authentication methods described in the Quickstart instead." A product for others therefore uses API keys, or gets Anthropic's approval. The Codex terms for third-party products still have to be checked. The adapter keeps the sign-in method separate so it can change.
 - **Branding.** The same docs forbid naming a product "Claude Code" or imitating its look. Allowed labels include "Claude Agent".

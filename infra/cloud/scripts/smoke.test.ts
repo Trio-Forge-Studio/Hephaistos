@@ -1,0 +1,51 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { expect, test } from "vitest";
+import { emailLink, post } from "../flow.ts";
+import { startLocal } from "../local.ts";
+
+const smoke = (env: NodeJS.ProcessEnv) =>
+  promisify(execFile)(process.execPath, ["scripts/smoke.ts"], {
+    env: { ...process.env, ...env },
+    timeout: 90000,
+  });
+
+test("the smoke check signs the canary in, pairs a device and sends one email", async ({
+  onTestFinished,
+}) => {
+  const messages: { to: string; text: string }[] = [];
+  let fail = false;
+  const worker = await startLocal(crypto.randomUUID(), "accounts@example.com", (mail) => {
+    if (fail) throw new Error("refused");
+    messages.push(mail);
+  });
+  onTestFinished(() => worker.dispose());
+  const { origin } = await worker.ready;
+  const email = "canary@example.com";
+  const password = crypto.randomUUID();
+  expect((await post(origin, "sign-up/email", { email, password, name: "Canary" })).status).toBe(
+    200,
+  );
+  expect((await fetch(emailLink(origin, messages[0]?.text ?? ""))).status).toBe(200);
+  const env = { BASE_URL: origin, CANARY_EMAIL: email, CANARY_PASSWORD: password };
+  await smoke(env);
+  const db = await worker.getD1Database("DB");
+  const sessions = () => db.prepare("SELECT count(*) FROM session").first("count(*)");
+  expect(await sessions()).toBe(0);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]).toMatchObject({ to: email, text: expect.stringContaining("Reset") });
+  emailLink(origin, messages[1]?.text ?? "");
+
+  await expect(smoke({ ...env, CANARY_PASSWORD: crypto.randomUUID() })).rejects.toMatchObject({
+    code: 1,
+    stderr: "Smoke check failed at canary sign-in\n",
+    stdout: "",
+  });
+  fail = true;
+  await expect(smoke(env)).rejects.toMatchObject({
+    code: 1,
+    stderr: "Smoke check failed at canary password reset email\n",
+  });
+  expect(await sessions()).toBe(0);
+  expect(messages).toHaveLength(2);
+}, 180000);
