@@ -19,7 +19,7 @@ test("only production uses the organization's three monitors", () => {
   }
   expect(monitors.map(({ aplQuery }) => aplQuery)).toEqual([
     `['rofoundry-traces-prod']
-| where kind == "server" and toint(['attributes.http.response.status_code']) >= 500
+| where kind == "server" and toint(['attributes.http.response.status_code']) >= 500 and not (toint(['attributes.http.response.status_code']) == 502 and ['attributes.http.route'] in ("/api/auth/sign-up/email", "/api/auth/send-verification-email", "/api/auth/request-password-reset")) and not (toint(['attributes.http.response.status_code']) >= 500 and ['attributes.http.route'] == "/v1/telemetry")
 | summarize count()`,
     `['rofoundry-traces-prod']
 | where kind == "server" and toint(['attributes.http.response.status_code']) == 502 and ['attributes.http.route'] in ("/api/auth/sign-up/email", "/api/auth/send-verification-email", "/api/auth/request-password-reset")

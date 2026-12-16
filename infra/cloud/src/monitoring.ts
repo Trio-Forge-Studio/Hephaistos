@@ -4,6 +4,8 @@ import { Config, Effect } from "effect";
 
 const status = "toint(['attributes.http.response.status_code'])";
 const route = "['attributes.http.route']";
+const emailFailure = `${status} == 502 and ${route} in ("/api/auth/sign-up/email", "/api/auth/send-verification-email", "/api/auth/request-password-reset")`;
+const telemetryFailure = `${status} >= 500 and ${route} == "/v1/telemetry"`;
 
 export function monitorPlan(stage: string, dataset: string | Output.Output<string>) {
   if (stage !== "prod") return [];
@@ -25,17 +27,14 @@ export function monitorPlan(stage: string, dataset: string | Output.Output<strin
     };
   };
   return [
-    threshold("WorkerErrors", "Worker errors", `${status} >= 500`),
+    // The other two name their failures, so one failure raises one alert.
     threshold(
-      "EmailFailures",
-      "Email sends failing",
-      `${status} == 502 and ${route} in ("/api/auth/sign-up/email", "/api/auth/send-verification-email", "/api/auth/request-password-reset")`,
+      "WorkerErrors",
+      "Worker errors",
+      `${status} >= 500 and not (${emailFailure}) and not (${telemetryFailure})`,
     ),
-    threshold(
-      "TelemetryFailures",
-      "Telemetry route rejecting",
-      `${status} >= 500 and ${route} == "/v1/telemetry"`,
-    ),
+    threshold("EmailFailures", "Email sends failing", emailFailure),
+    threshold("TelemetryFailures", "Telemetry route failing", telemetryFailure),
   ];
 }
 

@@ -86,13 +86,13 @@ Production uses all three Axiom monitor slots. Its management token also needs p
 
 Every minute, each monitor checks the last five minutes of server spans in `rofoundry-traces-prod`. The overlap allows for late spans. One failure triggers an alert even at low traffic. No traffic is normal, so these checks cannot detect a stopped exporter.
 
-| Alert                     | What happened and where to look first                                                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Worker errors             | A request returned 500 or higher. One request may be the only report of a broken route. Group failing spans by `attributes.http.route` and check the latest deploy. |
-| Email sends failing       | A 502 on sign-up, verification resend or password reset can block one user. Check Cloudflare Email Sending for a rejected send.                                     |
-| Telemetry route rejecting | A 500 or higher on `/v1/telemetry` can lose a whole batch. Check the Worker's export errors and Axiom ingest status.                                                |
+| Alert                   | What happened and where to look first                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker errors           | A request outside the next two rows returned 500 or higher. One request may be the only report of a broken route. Group failing spans by `attributes.http.route` and check the latest deploy. |
+| Email sends failing     | A 502 on sign-up, verification resend or password reset can block one user. Check Cloudflare Email Sending for a rejected send.                                                               |
+| Telemetry route failing | A 500 or higher on `/v1/telemetry` can lose a whole batch. Check the Worker's export errors and Axiom ingest status.                                                                          |
 
-The last two alerts also count toward Worker errors. The APL and notification delivery have yet to be tested live.
+The three alerts cover separate failures, so one failure raises one alert. The APL and notification delivery have yet to be tested live.
 
 ### Hostnames
 
