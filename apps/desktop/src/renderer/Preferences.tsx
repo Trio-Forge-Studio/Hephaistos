@@ -25,13 +25,14 @@ import {
   Mic,
   RefreshCw,
   Settings2,
+  Shield,
   Palette,
   Terminal,
   Plug,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import type { UpdateState } from "../shared/updates.ts";
-import { appInfoAtom, updateAtom } from "./atoms.ts";
+import { appInfoAtom, updateAtom, telemetrySettingAtom, setTelemetryAtom } from "./atoms.ts";
 import {
   displayName,
   accountChanged,
@@ -67,6 +68,7 @@ const sections = [
   ["Connectors", KeyRound],
   ["Projects", FolderClosed],
   ["Studio Plugin", Plug],
+  ["Privacy", Shield],
   ["About", Info],
 ] as const;
 type Page = (typeof sections)[number][0] | "Usage";
@@ -166,6 +168,8 @@ export function Preferences({
                     <EnvironmentSettings creating={creating} />
                   ) : page === "Studio Plugin" ? (
                     <StudioPluginSettings />
+                  ) : page === "Privacy" ? (
+                    <Privacy />
                   ) : (
                     <About />
                   )}
@@ -176,6 +180,65 @@ export function Preferences({
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+function Privacy() {
+  const setting = useAtomValue(telemetrySettingAtom);
+  const refresh = useAtomRefresh(telemetrySettingAtom);
+  const save = useAtomSet(setTelemetryAtom, { mode: "promiseExit" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const setSharing = async (enabled: boolean) => {
+    setBusy(true);
+    setError("");
+    const result = await save(enabled);
+    if (Exit.isFailure(result))
+      setError(
+        enabled
+          ? "Could not turn on diagnostics."
+          : "Diagnostics are off for this session. Could not save your choice for the next launch.",
+      );
+    refresh();
+    setBusy(false);
+  };
+  return (
+    <div className="pref-content">
+      <h2 className="mb-4">Diagnostics</h2>
+      <div className="setting-group">
+        <div className="pref-line">
+          <div>
+            <strong>Share performance traces</strong>
+            <p>Help us find slow or failed operations in Rofoundry’s local server.</p>
+          </div>
+          {AsyncResult.isSuccess(setting) && (
+            <Toggle
+              label="Share performance traces"
+              checked={setting.value}
+              disabled={busy || setting.waiting}
+              set={setSharing}
+            />
+          )}
+        </div>
+      </div>
+      {AsyncResult.isFailure(setting) && (
+        <p role="alert" className="mt-3 text-danger">
+          Could not load diagnostics settings.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-danger">
+          {error}
+        </p>
+      )}
+      <p className="mt-4 text-muted">
+        Rofoundry sends operation names, timing, durations, outcomes, random trace and session IDs,
+        your platform, app version and release channel to its cloud service for analysis in Axiom.
+      </p>
+      <p className="mt-3 text-muted">
+        Traces never include prompts, file contents, paths, keys or account details. Turning this
+        off discards queued traces immediately.
+      </p>
+    </div>
   );
 }
 function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {

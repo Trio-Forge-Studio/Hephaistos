@@ -71,7 +71,7 @@ The packaged Windows app uses electron-updater with the public GitHub release fe
 
 ### Internal diagnostics
 
-The Electron main process, renderer and server each keep their last 256 log entries and 256 completed spans in memory. The app writes no diagnostic files and sends no telemetry. The records disappear when the runtime stops.
+The Electron main process, renderer and server each keep their last 256 log entries and 256 completed spans in memory. These local records disappear when the runtime stops. On stable and canary builds with a cloud origin, the local server also sends scrubbed spans through Rofoundry’s Cloudflare Worker to Axiom by default. **Settings > Privacy > Share performance traces** stops export and clears the queue immediately. See [Telemetry](telemetry.md) for the fields and other opt-outs.
 
 Inside an Effect with the app's services, import `Diagnostics` from `@rofoundry/contracts/diagnostics` and read `yield* Diagnostics.use((service) => service.snapshot)`. Match `traceId` across the renderer and server, then follow `parentSpanId` to see which operation started each span. Times and durations are in milliseconds. Agent turns and tool calls also record the thread ID.
 
