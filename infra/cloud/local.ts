@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { main, compatibility, migrations } from "./runtime.ts";
+import { main, compatibility, migrations, telemetryRateLimit } from "./runtime.ts";
 import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
 import {
   getCompatibility,
@@ -127,6 +127,11 @@ export async function startLocal(
                   EMAIL: { type: "worker" as const, worker: "mailbox", exportName: "Mailbox" },
                 }),
             DB: { type: "d1", id: "auth" },
+            TELEMETRY_RATE_LIMIT: {
+              type: "rate-limit",
+              namespace: telemetryRateLimit.namespaceId,
+              simple: telemetryRateLimit.simple,
+            },
           },
         },
       },

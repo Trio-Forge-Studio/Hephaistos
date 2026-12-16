@@ -1,4 +1,4 @@
-import { main, compatibility, migrations } from "./runtime.ts";
+import { main, compatibility, migrations, telemetryRateLimit } from "./runtime.ts";
 import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
@@ -82,7 +82,14 @@ export default Alchemy.Stack(
         enabled: true,
         logs: { enabled: true, invocationLogs: false, headSamplingRate: 0.01 },
       },
-      env: { ...env, ...email, ...(yield* traceBindings(stage)), EMAIL_PROVIDER: provider, DB },
+      env: {
+        ...env,
+        ...email,
+        ...(yield* traceBindings(stage)),
+        EMAIL_PROVIDER: provider,
+        DB,
+        TELEMETRY_RATE_LIMIT: Cloudflare.RateLimit("TELEMETRY_RATE_LIMIT", telemetryRateLimit),
+      },
     });
     return { url: worker.url };
   }),

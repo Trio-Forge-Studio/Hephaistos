@@ -5,6 +5,7 @@ import {
   CurrentUser,
   Unauthorized,
 } from "@rofoundry/contracts/cloud";
+import { telemetryPath } from "@rofoundry/contracts/telemetry";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins/bearer";
@@ -15,10 +16,11 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { devicePage, resetPage } from "./device.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
-import { withTracing, type TraceEnv } from "./observability.ts";
+import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
+import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 
-interface Env extends EmailEnv, TraceEnv {
+interface Env extends EmailEnv, TelemetryEnv {
   BASE_URL: string;
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
@@ -102,6 +104,7 @@ let router: ReturnType<typeof api>;
 export default {
   fetch: withTracing(async (request: Request, env: Env) => {
     const { pathname } = new URL(request.url);
+    if (pathname === telemetryPath && request.method === "POST") return postTelemetry(request, env);
     if ((pathname === "/device" || pathname === "/reset-password") && request.method === "GET") {
       return new Response(pathname === "/device" ? devicePage : resetPage, {
         headers: {
