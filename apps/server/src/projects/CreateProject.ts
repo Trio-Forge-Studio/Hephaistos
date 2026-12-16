@@ -5,7 +5,7 @@ import { cp, statfs } from "node:fs/promises";
 import * as Path from "node:path";
 import { promisify } from "node:util";
 
-import { type NewProject, type Project, ProjectError, ProjectId } from "@hephaistos/contracts";
+import { type NewProject, type Project, ProjectError, ProjectId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
@@ -58,7 +58,7 @@ export const create = Effect.fn("Projects.create")(
     }
     const staging = yield* fs.makeTempDirectoryScoped({
       directory: parent,
-      prefix: ".hephaistos-",
+      prefix: ".rofoundry-",
     });
     const game = Path.join(staging, "game");
     yield* Effect.tryPromise({
@@ -78,13 +78,13 @@ export const create = Effect.fn("Projects.create")(
     yield* git(game, ["add", "--all"]);
     yield* git(game, [
       "-c",
-      "user.name=Hephaistos",
+      "user.name=Rofoundry",
       "-c",
-      "user.email=hephaistos@localhost",
+      "user.email=rofoundry@localhost",
       "commit",
       "--no-gpg-sign",
       "-m",
-      "Create game from Hephaistos starter",
+      "Create game from Rofoundry starter",
     ]);
     const project: Project = {
       id: ProjectId.make(randomUUID()),

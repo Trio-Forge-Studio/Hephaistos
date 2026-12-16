@@ -1,10 +1,10 @@
 import process from "node:process";
-import type { ThreadError } from "@hephaistos/contracts";
+import type { ThreadError } from "@rofoundry/contracts";
 import {
   AssetUploadCommand,
   type AssetUploadInput,
   type AssetUploadResult,
-} from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";

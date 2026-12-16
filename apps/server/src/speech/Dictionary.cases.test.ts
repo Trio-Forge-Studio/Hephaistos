@@ -41,10 +41,10 @@ const cases: readonly Case[] = [
     heard: "Install the roblox and luau tooling.",
     fixed: "Install the Roblox and Luau tooling.",
   },
-  { heard: "I asked Hephaestus to open Studio.", fixed: "I asked Hephaistos to open Studio." },
+  { heard: "I asked Ro Foundry to open Studio.", fixed: "I asked Rofoundry to open Studio." },
   {
-    heard: "Open Hephaestus's sidebar and pick the thread.",
-    fixed: "Open Hephaistos's sidebar and pick the thread.",
+    heard: "Open Rofoundary's sidebar and pick the thread.",
+    fixed: "Open Rofoundry's sidebar and pick the thread.",
   },
   {
     heard: "Tween the door open with TwinService.",
@@ -149,9 +149,9 @@ const cases: readonly Case[] = [
     said: "Then run a playtest on the server.",
   },
   {
-    heard: "Hephaestus opened the thread.",
-    fixed: "Hephaestus opened the thread.",
-    said: "Hephaistos opened the thread.",
+    heard: "Row Foundry opened the thread.",
+    fixed: "Row Foundry opened the thread.",
+    said: "Rofoundry opened the thread.",
   },
   {
     heard: "Upload it to roblocks.",
@@ -191,7 +191,7 @@ const cases: readonly Case[] = [
   keep("Light up the Crystal Cave.", ["Crystalia"]),
   keep("Inject the TokenService into the shop."),
   keep("Add a GunService for the blasters."),
-  keep("Hephaistos runs the playtest in Rojo."),
+  keep("Rofoundry runs the playtest in Rojo."),
   keep("Read src/rojo.json and default.project.json."),
   keep("I will forge a new sword. The moon is up.", ["Forge", "Moon"]),
   keep("He forges blades under the moon's light.", ["Forge", "Moon"]),

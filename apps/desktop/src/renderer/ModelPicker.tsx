@@ -5,7 +5,7 @@ import {
   PermissionMode,
   type Provider,
   type TurnOptions,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import { ChevronUp, Zap } from "lucide-react";
 import { useRef, useState, type RefObject } from "react";
 import { EffortMeter, EffortSlider, type Effort } from "./Effort.tsx";

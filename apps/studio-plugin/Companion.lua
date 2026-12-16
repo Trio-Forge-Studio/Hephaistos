@@ -49,7 +49,7 @@ end
 
 local function compile(code)
 	local module = Instance.new("ModuleScript")
-	module.Name = "HephaistosRun"
+	module.Name = "RofoundryRun"
 	local ok, chunk = pcall(function()
 		module.Source = "return function()\n" .. code .. "\nend"
 		return require(module)
@@ -113,7 +113,7 @@ local function screenshot(request)
 	return capture(request)
 end
 
-local relayName = "HephaistosPlay"
+local relayName = "RofoundryPlay"
 local chunkSize = 48 * 1024
 local maxReply = 24 * 1024 * 1024
 local compression = Enum.CompressionAlgorithm.Zstd
@@ -364,7 +364,7 @@ local function preparePoll(plan)
 	end
 end
 
-local windowSetting = "HephaistosScreen"
+local windowSetting = "RofoundryScreen"
 
 local function captureWindow(round, request)
 	local viewport = workspace.CurrentCamera.ViewportSize
@@ -761,10 +761,10 @@ if not RunService:IsEdit() then
 		playClient()
 	elseif RunService:IsServer() then
 		local test = Test:GetTestArgs()
-		if type(test) ~= "table" or type(test.hephaistos) ~= "string" then return end
+		if type(test) ~= "table" or type(test.rofoundry) ~= "string" then return end
 		local key = roundKey(test.round)
-		if key and test.proof == proofFor(key, "scenario", test.hephaistos) then
-			playServer(Http:JSONDecode(test.hephaistos), key)
+		if key and test.proof == proofFor(key, "scenario", test.rofoundry) then
+			playServer(Http:JSONDecode(test.rofoundry), key)
 		end
 	end
 	return
@@ -788,7 +788,7 @@ local function play(request)
 		local ok, result = pcall(function()
 			plugin:SetSetting(relayName .. round, key)
 			assert(roundKey(round) == key, "Cannot store Play key")
-			local args = { round = round, hephaistos = body, proof = proofFor(key, "scenario", body) }
+			local args = { round = round, rofoundry = body, proof = proofFor(key, "scenario", body) }
 			local reply = if count == 2 then Test:ExecuteMultiplayerTestAsync(count, args) else Test:ExecutePlayModeAsync(args)
 			code = "playtest-did-not-stop"
 			assert(Test.EditModeActive, "Studio did not return to edit mode")
@@ -922,7 +922,7 @@ local function confirmPart(request)
 		if not request.finish then return copy == nil end
 		if copy and matches(snapshot, copy) then
 			local history = game:GetService("ChangeHistoryService")
-			local recording = history:TryBeginRecording("HephaistosMap", "Use synced " .. snapshot.name)
+			local recording = history:TryBeginRecording("RofoundryMap", "Use synced " .. snapshot.name)
 			if not recording then return false end
 			snapshot.part.Parent = nil
 			history:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
@@ -973,7 +973,7 @@ local function post(endpoint, route, token, body)
 	local response = Http:RequestAsync({
 		Url = endpoint .. route,
 		Method = "POST",
-		Headers = { ["Content-Type"] = "application/json", ["X-Hephaistos"] = token },
+		Headers = { ["Content-Type"] = "application/json", ["X-Rofoundry"] = token },
 		Body = encoded,
 	})
 	if response.Success then return Http:JSONDecode(response.Body) end
@@ -1001,9 +1001,9 @@ end
 
 local function createWidget()
 	local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, true, 332, 180, 240, 160)
-	local widget = plugin:CreateDockWidgetPluginGuiAsync("HephaistosStatus", info)
-	widget.Name = "HephaistosStatus"
-	widget.Title = "Hephaistos"
+	local widget = plugin:CreateDockWidgetPluginGuiAsync("RofoundryStatus", info)
+	widget.Name = "RofoundryStatus"
+	widget.Title = "Rofoundry"
 
 	local panel = Instance.new("Frame")
 	panel.BorderSizePixel = 0
@@ -1032,7 +1032,7 @@ local function createWidget()
 		return item
 	end
 
-	local title = label("Hephaistos", Enum.Font.BuilderSansBold, 19, 42, 0, 32)
+	local title = label("Rofoundry", Enum.Font.BuilderSansBold, 19, 42, 0, 32)
 	local release = label("v" .. version, Enum.Font.BuilderSans, 14, 0, 0, 32)
 	release.TextXAlignment = Enum.TextXAlignment.Right
 
@@ -1069,8 +1069,8 @@ local function createWidget()
 	session.refresh = refresh
 	studio.ThemeChanged:Connect(refresh)
 
-	local toolbar = plugin:CreateToolbar("Hephaistos")
-	local button = toolbar:CreateButton("HephaistosStatus", "Show Hephaistos connection status", if session.isDev then devIconUri else iconUri, "Hephaistos")
+	local toolbar = plugin:CreateToolbar("Rofoundry")
+	local button = toolbar:CreateButton("RofoundryStatus", "Show Rofoundry connection status", if session.isDev then devIconUri else iconUri, "Rofoundry")
 	button.ClickableWhenViewportHidden = true
 	button.Click:Connect(function()
 		widget.Enabled = not widget.Enabled
@@ -1112,14 +1112,14 @@ local function poll(endpoint, token, serverProof)
 end
 
 local function serve(id, key)
-	local ports = digest("Hephaistos:ports:" .. key)
+	local ports = digest("Rofoundry:ports:" .. key)
 	local deadline = os.clock() + 30
 	repeat
 		for offset = 0, 4, 2 do
 			local port = 16384 + buffer.readu16(ports, offset) % 32768
 			local endpoint = "http://127.0.0.1:" .. port
 			local function proof(role)
-				local hash = digest("Hephaistos:" .. role .. ":" .. id .. ":" .. port .. ":" .. key)
+				local hash = digest("Rofoundry:" .. role .. ":" .. id .. ":" .. port .. ":" .. key)
 				return buffer.tostring(encoding:Base64Encode(hash))
 			end
 			local ok, reply = pcall(post, endpoint, "/pair", proof("pair"), { version = version, sessionId = id })
@@ -1152,7 +1152,7 @@ local function observe(marker)
 		session.busy = false
 		session.endpoint = nil
 		if session.refresh then task.defer(session.refresh) end
-		if not ok then warn("Hephaistos companion disconnected. Check localhost access.") end
+		if not ok then warn("Rofoundry companion disconnected. Check localhost access.") end
 	end)
 end
 

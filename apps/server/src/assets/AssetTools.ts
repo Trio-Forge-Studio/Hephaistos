@@ -7,7 +7,7 @@ import {
   TextModel,
   type Asset,
   type ThreadError,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Tool } from "../mcp/Gateway.ts";

@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { expect, it } from "vitest";
 import { runtimeHome, setup, wslExecutable } from "./Setup.ts";
 
-const distro = process.env.HEPHAISTOS_TEST_WSL;
+const distro = process.env.ROFOUNDRY_TEST_WSL;
 const digest = "a".repeat(64);
 const renderer = "apps/desktop/dist-electron/rur";
 const entries = [
@@ -58,7 +58,7 @@ it.skipIf(!distro)(
         input,
         encoding: "utf8",
       }).trimEnd();
-    const temp = await mkdtemp(join(tmpdir(), "hephaistos-setup-"));
+    const temp = await mkdtemp(join(tmpdir(), "rofoundry-setup-"));
     try {
       await writeFile(join(temp, "server.cjs"), "");
       const bundle = execFileSync(
@@ -70,19 +70,19 @@ it.skipIf(!distro)(
       const home = wsl([
         "sh",
         "-c",
-        "mkdir -p ~/.cache && mktemp -d ~/.cache/hephaistos-setup-test.XXXXXXXX",
+        "mkdir -p ~/.cache && mktemp -d ~/.cache/rofoundry-setup-test.XXXXXXXX",
       ]);
-      expect(home).toMatch(/^\/(?:[^/\r\n]+\/)*\.cache\/hephaistos-setup-test\.[a-zA-Z0-9]{8}$/);
+      expect(home).toMatch(/^\/(?:[^/\r\n]+\/)*\.cache\/rofoundry-setup-test\.[a-zA-Z0-9]{8}$/);
       const env = ["env", `HOME=${home}`];
-      const root = `${home}/.local/share/hephaistos`;
+      const root = `${home}/.local/share/rofoundry`;
       const shell = (script: string) =>
         wsl(
           [...env, "sh", "-s"],
-          `set -eu\nmkdir -p "$HOME/.local/share/hephaistos"\ncd "$HOME/.local/share/hephaistos"\n${script}\n`,
+          `set -eu\nmkdir -p "$HOME/.local/share/rofoundry"\ncd "$HOME/.local/share/rofoundry"\n${script}\n`,
         );
       const run = () => {
         const stdout = wsl(
-          [...env, "sh", "-c", setup, "hephaistos", sha, "current", digest],
+          [...env, "sh", "-c", setup, "rofoundry", sha, "current", digest],
           bundle,
         );
         expect(stdout.split(/\r?\n/)).toEqual([
@@ -125,7 +125,7 @@ it.skipIf(!distro)(
           ...env,
           "sh",
           "-c",
-          'case "$HOME" in "$PWD"/.cache/hephaistos-setup-test.????????) chmod -R u+w "$HOME" && rm -rf -- "$HOME";; *) exit 1;; esac',
+          'case "$HOME" in "$PWD"/.cache/rofoundry-setup-test.????????) chmod -R u+w "$HOME" && rm -rf -- "$HOME";; *) exit 1;; esac',
         ]);
       }
     } finally {

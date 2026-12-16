@@ -7,7 +7,7 @@ import { readGameMap } from "./GameMap.ts";
 const empty = { features: [], links: [], incomplete: false };
 
 async function fixture() {
-  const folder = await mkdtemp(join(await realpath(tmpdir()), "hephaistos-map-"));
+  const folder = await mkdtemp(join(await realpath(tmpdir()), "rofoundry-map-"));
   onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 3 }));
   const write = async (path: string, text: string) => {
     const file = join(folder, path);

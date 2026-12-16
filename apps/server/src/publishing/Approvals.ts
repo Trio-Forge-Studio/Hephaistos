@@ -10,7 +10,7 @@ import {
   type PublishResult,
   Thread,
   ThreadId,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import { desc, eq, sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

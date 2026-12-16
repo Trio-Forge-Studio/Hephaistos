@@ -11,10 +11,10 @@ import {
   ProjectIcon,
   ProjectSettings,
   rpcUrl,
-} from "@hephaistos/contracts";
-import { storyUrl } from "@hephaistos/contracts/ipc";
-import { connect } from "@hephaistos/contracts/client";
-import { Diagnostics } from "@hephaistos/contracts/diagnostics";
+} from "@rofoundry/contracts";
+import { storyUrl } from "@rofoundry/contracts/ipc";
+import { connect } from "@rofoundry/contracts/client";
+import { Diagnostics } from "@rofoundry/contracts/diagnostics";
 import * as Schema from "effect/Schema";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -331,7 +331,7 @@ it.live("only the launcher credential can ask for a story bundle", () =>
     const connection = yield* start;
     const read = (authorization?: string) =>
       Effect.promise(() =>
-        fetch(storyUrl(connection, "hephaistos-story-closed", "bundle.json"), {
+        fetch(storyUrl(connection, "rofoundry-story-closed", "bundle.json"), {
           headers: authorization ? { authorization } : {},
         }),
       ).pipe(Effect.map((response) => response.status));

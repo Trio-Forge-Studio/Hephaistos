@@ -2,7 +2,7 @@ import * as Path from "node:path";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
-import { connect } from "@hephaistos/contracts/client";
+import { connect } from "@rofoundry/contracts/client";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -17,8 +17,8 @@ it.live(
       const fs = yield* FileSystem.FileSystem;
       const home = yield* fs.makeTempDirectoryScoped();
       const template = yield* fs.makeTempDirectoryScoped();
-      vi.stubEnv("HEPHAISTOS_SMOKE_CREATE", "1");
-      vi.stubEnv("HEPHAISTOS_SMOKE_DIR", home);
+      vi.stubEnv("ROFOUNDRY_SMOKE_CREATE", "1");
+      vi.stubEnv("ROFOUNDRY_SMOKE_DIR", home);
       const services = yield* Layer.build(
         Server.layer(
           home,

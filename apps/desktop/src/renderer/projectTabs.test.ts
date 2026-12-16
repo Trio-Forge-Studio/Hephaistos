@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId } from "@hephaistos/contracts";
+import { ProjectId } from "@rofoundry/contracts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 
 const a = ProjectId.make("a");

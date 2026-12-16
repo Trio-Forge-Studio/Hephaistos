@@ -1,4 +1,4 @@
-import type { TurnOptions, TurnUsage } from "@hephaistos/contracts";
+import type { TurnOptions, TurnUsage } from "@rofoundry/contracts";
 import type * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";

@@ -10,7 +10,7 @@ import {
   type ProviderInfo,
   ReasoningEffort,
   type SpeechError,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -59,7 +59,7 @@ const { values } = parseArgs({
     only: { type: "string" },
     split: { type: "string" },
     instructions: { type: "string" },
-    out: { type: "string", default: join(tmpdir(), "hephaistos-cleanup-eval") },
+    out: { type: "string", default: join(tmpdir(), "rofoundry-cleanup-eval") },
     name: { type: "string" },
     merge: { type: "string" },
     replay: { type: "string" },
@@ -582,7 +582,7 @@ if (values.list) {
 const chosenConfigs = configs(catalogs, instructions);
 if (!chosenConfigs.length) fail("Name models with --models or use --discover.");
 
-const cwd = mkdtempSync(join(tmpdir(), "Hephaistos-"));
+const cwd = mkdtempSync(join(tmpdir(), "Rofoundry-"));
 const records: RunRecord[] = [];
 const tasks = Array.from({ length: runs }, (_, run) =>
   chosen.flatMap((item) => chosenConfigs.map((config) => ({ config, item, run: run + 1 }))),

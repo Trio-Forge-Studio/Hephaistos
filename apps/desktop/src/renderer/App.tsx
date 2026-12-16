@@ -7,7 +7,7 @@ import {
   useAtomSet,
   useAtomValue,
 } from "@effect/atom-react";
-import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
+import type { NewProject, Project, ProjectId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -331,7 +331,7 @@ function ProjectShell({
       <header className="titlebar">
         <div className="brand">
           <Anvil dev={import.meta.env.DEV} size={20} />
-          <span>Hephaistos</span>
+          <span>Rofoundry</span>
         </div>
         <button
           ref={picker}
@@ -449,8 +449,8 @@ function ProjectShell({
             <button
               className="toolbar text-ember"
               disabled={creation?.status === "preparing"}
-              title={`Install Hephaistos ${update.version}`}
-              onClick={() => window.hephaistos.restartUpdate()}
+              title={`Install Rofoundry ${update.version}`}
+              onClick={() => window.rofoundry.restartUpdate()}
             >
               <RefreshCw size={15} /> Restart to update
             </button>
@@ -608,7 +608,7 @@ function WorkspaceSlot(props: React.ComponentProps<typeof import("./Workspace.ts
   if (AsyncResult.isSuccess(result)) return <result.value.Workspace {...props} />;
   return AsyncResult.isFailure(result) ? (
     <p className="p-5 text-muted" role="alert">
-      Could not load the workspace. Restart Hephaistos to try again.
+      Could not load the workspace. Restart Rofoundry to try again.
     </p>
   ) : (
     <p className="p-5 text-muted" role="status">

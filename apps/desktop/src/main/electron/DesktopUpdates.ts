@@ -11,7 +11,7 @@ import { MainWindow } from "./MainWindow.ts";
 export class DesktopUpdates extends Context.Service<
   DesktopUpdates,
   ReturnType<typeof startUpdates>
->()("@hephaistos/desktop/electron/DesktopUpdates") {
+>()("@rofoundry/desktop/electron/DesktopUpdates") {
   static readonly layer = Layer.effect(
     DesktopUpdates,
     Effect.gen(function* () {
@@ -21,8 +21,8 @@ export class DesktopUpdates extends Context.Service<
       const enabled = updatesEnabled({
         platform: process.platform,
         packaged: app.isPackaged,
-        dev: !!process.env["HEPHAISTOS_DEV_SERVER_URL"],
-        smoke: !!process.env["HEPHAISTOS_SMOKE_DIR"],
+        dev: !!process.env["ROFOUNDRY_DEV_SERVER_URL"],
+        smoke: !!process.env["ROFOUNDRY_SMOKE_DIR"],
       });
       if (!enabled) return startUpdates(undefined, window.sendUpdate);
       const updater = new NsisUpdater();

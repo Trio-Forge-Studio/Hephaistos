@@ -1,4 +1,4 @@
-import type { SpeechModelId } from "@hephaistos/contracts";
+import type { SpeechModelId } from "@rofoundry/contracts";
 
 export interface SpeechModelEntry {
   readonly id: SpeechModelId;

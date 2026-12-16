@@ -1,4 +1,4 @@
-import type { Provider, UsageRow } from "@hephaistos/contracts";
+import type { Provider, UsageRow } from "@rofoundry/contracts";
 import type { Days } from "./providers.ts";
 export type Data = { provider: Provider; rows: readonly UsageRow[]; skipped: number };
 export type Total = { cost: number; tokens: number; missing: number };

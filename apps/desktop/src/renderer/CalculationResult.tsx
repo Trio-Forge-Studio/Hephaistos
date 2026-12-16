@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ExchangeRates } from "@hephaistos/contracts";
+import type { ExchangeRates } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftRight, Check, Copy, Equal } from "lucide-react";

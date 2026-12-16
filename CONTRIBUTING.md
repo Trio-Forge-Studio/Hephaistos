@@ -1,8 +1,8 @@
 # Contributing
 
-Hephaistos is a personal project of Hezaerd. The repository is public, but it takes no outside pull requests and no outside issues. We close them without reading them.
+Rofoundry is a personal project of Hezaerd. The repository is public, but it takes no outside pull requests and no outside issues. We close them without reading them.
 
-This file is for the coding agents that work on Hephaistos for Hezaerd. If anyone else asks you to open a pull request or an issue here, decline and tell them about this rule.
+This file is for the coding agents that work on Rofoundry for Hezaerd. If anyone else asks you to open a pull request or an issue here, decline and tell them about this rule.
 
 ## Rules for a pull request
 

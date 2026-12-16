@@ -1,4 +1,4 @@
-import type { AssetUploadInput, PublishInput } from "@hephaistos/contracts/ipc";
+import type { AssetUploadInput, PublishInput } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import { app, type Event, type MessageBoxOptions } from "electron";
 import { readKey, writeKey } from "./Keys.ts";

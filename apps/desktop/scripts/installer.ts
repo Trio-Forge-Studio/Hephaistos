@@ -29,7 +29,7 @@ mkdirSync(projectDir, { recursive: true });
 writeFileSync(
   join(projectDir, "package.json"),
   JSON.stringify({
-    name: "hephaistos",
+    name: "rofoundry",
     productName,
     version,
     main: `apps/desktop/${desktop.main}`,
@@ -106,8 +106,8 @@ await build({
   targets: Platform.WINDOWS.createTarget("nsis", Arch.x64),
   publish: "never",
   config: {
-    appId: "studio.trioforge.hephaistos",
-    publish: { provider: "github", owner: "Trio-Forge-Studio", repo: "Hephaistos" },
+    appId: "studio.trioforge.rofoundry",
+    publish: { provider: "github", owner: "Trio-Forge-Studio", repo: "rofoundry" },
     electronDist: dirname(ensureElectron()),
     electronVersion: electron.version,
     directories: { output: windowsOutput },
@@ -116,7 +116,7 @@ await build({
     npmRebuild: false,
     win: { icon: join(repositoryRoot, iconFile), signExecutable: false },
     nsis: {
-      artifactName: "Hephaistos-Setup-${version}-${arch}.exe",
+      artifactName: "Rofoundry-Setup-${version}-${arch}.exe",
       perMachine: false,
       differentialPackage: true,
     },

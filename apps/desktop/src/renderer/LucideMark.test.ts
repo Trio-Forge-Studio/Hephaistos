@@ -1,4 +1,4 @@
-import { ProjectIcon } from "@hephaistos/contracts";
+import { ProjectIcon } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { icons } from "lucide-react";
 import { expect, it } from "vitest";

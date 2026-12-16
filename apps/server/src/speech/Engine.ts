@@ -1,6 +1,6 @@
 import * as ChildProcess from "node:child_process";
 
-import { SpeechDevice, SpeechError } from "@hephaistos/contracts";
+import { SpeechDevice, SpeechError } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -142,7 +142,7 @@ export class SpeechEngine extends Context.Service<
       vocabulary: readonly string[],
     ) => Effect.Effect<EngineStream, SpeechError, Scope.Scope>;
   }
->()("@hephaistos/server/speech/Engine") {
+>()("@rofoundry/server/speech/Engine") {
   static readonly layer = (options: EngineOptions) =>
     Layer.effect(
       SpeechEngine,

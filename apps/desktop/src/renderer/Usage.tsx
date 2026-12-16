@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { Provider, ProviderInfo } from "@hephaistos/contracts";
+import type { Provider, ProviderInfo } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Clock3, Info, LoaderCircle, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";

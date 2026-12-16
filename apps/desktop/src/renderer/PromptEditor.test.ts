@@ -2,7 +2,7 @@ import { history, undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { RegistryProvider } from "@effect/atom-react";
-import { DictationId, ThreadId } from "@hephaistos/contracts";
+import { DictationId, ThreadId } from "@rofoundry/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

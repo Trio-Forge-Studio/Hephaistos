@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { appendFile, cp, mkdtemp, realpath, rm } from "node:fs/promises";
 import { freemem, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { ProjectId, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { verifyAudits } from "../audits/verify.ts";
 import { build } from "../mcp/Build.ts";
@@ -17,7 +17,7 @@ import * as Threads from "../threads/Threads.ts";
 import { makeServices } from "../threads/Runtime.ts";
 import { hasOwner } from "./Ownership.ts";
 
-const home = await realpath(await mkdtemp(join(tmpdir(), "hephaistos-depth-")));
+const home = await realpath(await mkdtemp(join(tmpdir(), "rofoundry-depth-")));
 const threadId = ThreadId.make(randomUUID());
 const projectId = ProjectId.make(randomUUID());
 const folder = join(home, "worktrees", threadId);
@@ -198,9 +198,9 @@ try {
   git("add", "--all");
   git(
     "-c",
-    "user.name=Hephaistos",
+    "user.name=Rofoundry",
     "-c",
-    "user.email=hephaistos@localhost",
+    "user.email=rofoundry@localhost",
     "commit",
     "--no-gpg-sign",
     "-m",

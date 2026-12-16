@@ -3,16 +3,16 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
-import { ProjectId, ThreadId, type Thread, type Message } from "@hephaistos/contracts";
+import { ProjectId, ThreadId, type Thread, type Message } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { makeServices } from "../threads/Runtime.ts";
 
-it.skipIf(process.env.HEPHAISTOS_TEST_CODEX !== "1")(
+it.skipIf(process.env.ROFOUNDRY_TEST_CODEX !== "1")(
   "runs the pinned Codex CLI against a local model and resumes with isolated tools",
   { timeout: 60000 },
   async () => {
-    const root = resolve(import.meta.dirname, "../../../../.hephaistos");
+    const root = resolve(import.meta.dirname, "../../../../.rofoundry");
     await mkdir(root, { recursive: true });
     const home = await mkdtemp(join(root, "codex-test-"));
     const folder = join(home, "game");

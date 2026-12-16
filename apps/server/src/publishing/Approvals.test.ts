@@ -6,7 +6,7 @@ import { it as test, onTestFinished, vi } from "vitest";
 import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { it, assert } from "@effect/vitest";
-import { ProjectId, ThreadId, type Thread } from "@hephaistos/contracts";
+import { ProjectId, ThreadId, type Thread } from "@rofoundry/contracts";
 import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -310,7 +310,7 @@ it.live(
   20000,
 );
 
-test.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(
+test.runIf(process.env.ROFOUNDRY_TEST_TOOLCHAIN === "1")(
   "builds a new game at the reviewed commit and publishes identical bytes after two approvals",
   async () => {
     const key = "synthetic-project-key";

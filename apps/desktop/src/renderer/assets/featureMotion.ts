@@ -1,4 +1,4 @@
-import type { GameMap } from "@hephaistos/contracts";
+import type { GameMap } from "@rofoundry/contracts";
 import {
   forceCollide,
   forceLink,

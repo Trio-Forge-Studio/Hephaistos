@@ -21,15 +21,15 @@ const rendererHome = (digest: string) => "rur-0.20.0-" + digest;
 export const runtimeHome = "runtime-24.23.0-0.177.1-0.3.341-0.6.0-3.5.0";
 export const setup = `set -eu
 umask 077
-fail() { echo "Hephaistos: $1" >&2; exit 1; }
+fail() { echo "Rofoundry: $1" >&2; exit 1; }
 [ "$(id -u)" != 0 ] || fail "Set a non-root default user in your WSL distribution first."
-[ "$(uname -m)" = x86_64 ] || fail "Hephaistos needs an x86-64 Linux distribution."
+[ "$(uname -m)" = x86_64 ] || fail "Rofoundry needs an x86-64 Linux distribution."
 for tool in git curl tar xz unzip sha256sum openssl; do
   command -v "$tool" >/dev/null || fail "Install git, curl, ca-certificates, tar, xz-utils, unzip and openssl in the distribution."
 done
-root="$HOME/.local/share/hephaistos"
+root="$HOME/.local/share/rofoundry"
 profile="$root/profiles/$2"
-mkdir -p "$profile" "$HOME/Hephaistos"
+mkdir -p "$profile" "$HOME/Rofoundry"
 cd "$root"
 case "$(stat -f -c %T .)" in 9p|drvfs|ntfs*) fail "Use a Linux home directory for WSL projects.";; esac
 exec 9<"$root"
@@ -123,8 +123,8 @@ export async function prepareLinux(
       "--exec",
       "sh",
       "-c",
-      'uname -r; [ ! -d "$HOME/.local/share/hephaistos/$1" ] || echo staged',
-      "hephaistos",
+      'uname -r; [ ! -d "$HOME/.local/share/rofoundry/$1" ] || echo staged',
+      "rofoundry",
       rendererHome(rur),
     ],
     { ...options, timeout: 45000 },
@@ -176,7 +176,7 @@ export async function prepareLinux(
       "sh",
       "-c",
       setup,
-      "hephaistos",
+      "rofoundry",
       digest,
       profileId(home),
       rur,
@@ -188,7 +188,7 @@ export async function prepareLinux(
     const stderr = cause instanceof Error && "stderr" in cause ? String(cause.stderr) : "";
     throw new WslError({
       message:
-        /Hephaistos: (.+)/.exec(stderr)?.[1] ??
+        /Rofoundry: (.+)/.exec(stderr)?.[1] ??
         "Could not prepare WSL. Finish Linux setup in your terminal, check the network and retry.",
     });
   });

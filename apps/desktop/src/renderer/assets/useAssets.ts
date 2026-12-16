@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { Asset, AssetRef, AssetRequest, AssetSave, ProjectId } from "@hephaistos/contracts";
+import type { Asset, AssetRef, AssetRequest, AssetSave, ProjectId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -48,7 +48,7 @@ export function useAssets(projectId: ProjectId) {
         apiKey: string,
       ) => {
         const { version, sha256 } = asset.revisions[0];
-        const reply = await window.hephaistos.acceptAssetUpload({
+        const reply = await window.rofoundry.acceptAssetUpload({
           projectId,
           assetId: asset.id,
           kind: asset.kind,

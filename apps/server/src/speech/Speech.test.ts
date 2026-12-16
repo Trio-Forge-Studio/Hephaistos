@@ -9,7 +9,7 @@ import {
   type SpeechDevice,
   type SpeechModelState,
   type SpeechStatus,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";

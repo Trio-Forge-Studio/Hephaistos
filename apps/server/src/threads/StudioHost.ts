@@ -12,8 +12,8 @@ import {
   type StudioSession,
   type ThreadError,
   ThreadId,
-} from "@hephaistos/contracts";
-import { log } from "@hephaistos/contracts/diagnostics";
+} from "@rofoundry/contracts";
+import { log } from "@rofoundry/contracts/diagnostics";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Latch from "effect/Latch";
@@ -174,7 +174,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
     pluginSource: options.pluginSource ?? bundledPlugin(),
     desktop:
       options.desktop ??
-      (process.env["HEPHAISTOS_STUDIO_HIDDEN"] === "1" ? ("hidden" as const) : ("user" as const)),
+      (process.env["ROFOUNDRY_STUDIO_HIDDEN"] === "1" ? ("hidden" as const) : ("user" as const)),
   });
   const startCompiler = Effect.fn("StudioHost.startCompiler")(
     function* (workspace: Workspace) {

@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 export class Database extends Context.Service<Database, Drizzle.EffectSQLiteNodeDatabase>()(
-  "@hephaistos/server/persistence/Database",
+  "@rofoundry/server/persistence/Database",
 ) {}
 
 /** Opens the database and applies every pending migration before anything can query it. */

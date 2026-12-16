@@ -1,4 +1,4 @@
-import { ProjectId, type Project, type Thread, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, type Project, type Thread, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";

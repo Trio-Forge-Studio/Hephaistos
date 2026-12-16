@@ -1,4 +1,4 @@
-import type { PermissionMode } from "@hephaistos/contracts";
+import type { PermissionMode } from "@rofoundry/contracts";
 import { Lock, Pencil, ShieldCheck, ShieldOff } from "lucide-react";
 
 export const modes = {

@@ -38,7 +38,7 @@ const electron = packaged
       installed ?? NodePath.join(windowsOutput, "win-unpacked", desktop.productName + ".exe"),
     )
   : ensureElectron();
-const workDirectory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "hephaistos-smoke-"));
+const workDirectory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rofoundry-smoke-"));
 const home = NodePath.join(workDirectory, "home");
 const reportPath = NodePath.join(workDirectory, "report.json");
 
@@ -91,11 +91,11 @@ function prepareSmoke(distro: string) {
       throw new Error(`WSL ${args[0]} failed: ${result.stderr || result.stdout || args.join(" ")}`);
     return result.stdout.trim();
   };
-  const root = exec(["printenv", "HOME"]) + "/.local/share/hephaistos/profiles";
+  const root = exec(["printenv", "HOME"]) + "/.local/share/rofoundry/profiles";
   const id = profileId(home);
   const profile = root + "/" + id;
   const parent = profile + "/smoke";
-  if (!/^\/(?:[^/\r\n]+\/)+\.local\/share\/hephaistos\/profiles\/[a-f0-9]{24}$/.test(profile))
+  if (!/^\/(?:[^/\r\n]+\/)+\.local\/share\/rofoundry\/profiles\/[a-f0-9]{24}$/.test(profile))
     throw new Error("Invalid smoke profile: " + profile);
   exec([
     "sh",
@@ -139,7 +139,7 @@ process.once("SIGINT", () => {
 
 const linux = target ? prepareSmoke(target) : undefined;
 const path = linux ? NodePath.posix : NodePath;
-const database = path.join(linux?.profile ?? home, "hephaistos.sqlite");
+const database = path.join(linux?.profile ?? home, "rofoundry.sqlite");
 const folder = path.join(linux?.parent ?? workDirectory, "Smoke Game");
 
 function addHistory() {
@@ -170,12 +170,12 @@ function launch(first: boolean) {
     cwd: packaged ? workDirectory : desktopDirectory,
     stdio: "inherit",
     env: electronEnvironment({
-      HEPHAISTOS_HOME: home,
-      HEPHAISTOS_SMOKE_WSL: linux?.distro ?? "",
-      HEPHAISTOS_SMOKE_PARENT: linux?.parent ?? workDirectory,
-      HEPHAISTOS_SMOKE_DIR: workDirectory,
-      HEPHAISTOS_SMOKE_STORIES: stories ?? "",
-      HEPHAISTOS_SMOKE_CREATE: create ? (first ? "1" : "reopen") : "0",
+      ROFOUNDRY_HOME: home,
+      ROFOUNDRY_SMOKE_WSL: linux?.distro ?? "",
+      ROFOUNDRY_SMOKE_PARENT: linux?.parent ?? workDirectory,
+      ROFOUNDRY_SMOKE_DIR: workDirectory,
+      ROFOUNDRY_SMOKE_STORIES: stories ?? "",
+      ROFOUNDRY_SMOKE_CREATE: create ? (first ? "1" : "reopen") : "0",
     }),
   });
   active = child;
@@ -219,7 +219,7 @@ function launch(first: boolean) {
         }
       }
       process.stdout.write(
-        `smoke: ${report.offscreen ? "offscreen" : "headed"} window "${report.title}", Hephaistos ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
+        `smoke: ${report.offscreen ? "offscreen" : "headed"} window "${report.title}", Rofoundry ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
           `SQLite ${info.sqliteVersion}, ${report.projectCount} projects, ` +
           `${first ? "home" : "thread"} ready in ${report.readyAt - startedAt} ms, ` +
           `Settings ${report.settingsMs} ms, Projects ${report.projectsMs} ms\n`,

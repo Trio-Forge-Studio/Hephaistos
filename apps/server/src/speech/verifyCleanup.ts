@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { type CleanupDictationInput, Provider, ReasoningEffort } from "@hephaistos/contracts";
+import { type CleanupDictationInput, Provider, ReasoningEffort } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -217,7 +217,7 @@ const samples: readonly Sample[] = [
   },
 ];
 
-const cwd = mkdtempSync(join(tmpdir(), "Hephaistos-"));
+const cwd = mkdtempSync(join(tmpdir(), "Rofoundry-"));
 let raw = "";
 const clean = makeCleanup({
   generateText: (name, request) =>

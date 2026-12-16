@@ -5,7 +5,7 @@ import {
   type ThreadId,
   type TurnInput,
   TurnOptions,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";

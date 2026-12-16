@@ -7,13 +7,13 @@ async function setup({ timeout = 10000, isDev = false, openPanel = false } = {})
   const bridge = await listenCompanion({ sessionId: "owned", key }, { timeout, isDev, openPanel });
   const proof = (role: string) =>
     createHash("sha256")
-      .update(`Hephaistos:${role}:owned:${new URL(bridge.endpoint).port}:${key}`)
+      .update(`Rofoundry:${role}:owned:${new URL(bridge.endpoint).port}:${key}`)
       .digest("base64");
   const secret = proof("pair");
   const post = (route: string, token: string, body: unknown) =>
     fetch(bridge.endpoint + route, {
       method: "POST",
-      headers: { "X-Hephaistos": token },
+      headers: { "X-Rofoundry": token },
       body: JSON.stringify(body),
     });
   const hello = { sessionId: "owned", version: companionVersion };
@@ -45,11 +45,11 @@ test("a busy launch port falls back to another port with independent credentials
   onTestFinished(() => second.close());
   expect(second.endpoint).not.toBe(first.endpoint);
   const wrongPort = createHash("sha256")
-    .update(`Hephaistos:pair:owned:${new URL(first.endpoint).port}:${launch.key}`)
+    .update(`Rofoundry:pair:owned:${new URL(first.endpoint).port}:${launch.key}`)
     .digest("base64");
   const response = await fetch(second.endpoint + "/pair", {
     method: "POST",
-    headers: { "X-Hephaistos": wrongPort },
+    headers: { "X-Rofoundry": wrongPort },
     body: JSON.stringify({ sessionId: "owned", version: companionVersion }),
   });
   expect(response.status).toBe(403);

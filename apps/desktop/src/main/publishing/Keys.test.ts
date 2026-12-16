@@ -8,7 +8,7 @@ import {
   ProjectId,
   type PublishInput,
   ThreadId,
-} from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts/ipc";
 import { app, safeStorage } from "electron";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";

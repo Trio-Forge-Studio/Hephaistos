@@ -10,7 +10,7 @@ import {
   type Thread,
   type ThreadError,
   type ThreadId,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -122,7 +122,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
   // Studio is a Windows program. The Linux engine reads its fonts through the Windows drive mount.
   const environment = Effect.gen(function* () {
     if (!linux) return { ...process.env, RUR_STATE_DIR: join(homedir(), "AppData/Local/rur") };
-    const versions = process.env.HEPHAISTOS_STUDIO_VERSIONS;
+    const versions = process.env.ROFOUNDRY_STUDIO_VERSIONS;
     const content = versions ? yield* Effect.promise(() => studioContent(versions)) : undefined;
     if (!content)
       return yield* problem(
@@ -141,7 +141,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
   ) {
     if (thread.paused) return yield* problem("Resume this thread to preview stories.");
     if (!existsSync(engine))
-      return yield* problem("The bundled story renderer is missing. Reinstall Hephaistos.");
+      return yield* problem("The bundled story renderer is missing. Reinstall Rofoundry.");
     const { folder } = thread;
     if (!(yield* list(folder)).includes(story))
       return yield* problem("This story is no longer in the worktree.");
@@ -173,7 +173,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
   });
   const directory = () =>
     fs
-      .makeTempDirectoryScoped({ prefix: "hephaistos-story-" + randomUUID() + "-" })
+      .makeTempDirectoryScoped({ prefix: "rofoundry-story-" + randomUUID() + "-" })
       .pipe(Effect.mapError(() => problem("Could not create a temporary story directory.")));
   const renders = Semaphore.makeUnsafe(2);
   const thumbnail = Effect.fn("Stories.thumbnail")(function* (thread: Thread, story: string) {
@@ -289,7 +289,7 @@ export class Stories extends Context.Service<
     /** One part of an open bundle. */
     readonly read: (id: string, file: string) => Effect.Effect<Option.Option<Uint8Array>>;
   }
->()("@hephaistos/server/threads/Stories") {
+>()("@rofoundry/server/threads/Stories") {
   static readonly layer = (dataDirectory: string, tool: string) =>
     Layer.effect(Stories, make(dataDirectory, tool));
 }

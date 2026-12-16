@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import type { Provider } from "@hephaistos/contracts";
+import type { Provider } from "@rofoundry/contracts";
 export function claudeEnvironment() {
   const keys = new Set([
     "APPDATA",

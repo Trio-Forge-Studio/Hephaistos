@@ -4,7 +4,7 @@ import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
-import { type Project, type ProjectId, type Provider } from "@hephaistos/contracts";
+import { type Project, type ProjectId, type Provider } from "@rofoundry/contracts";
 import { type Preference, availableScriptModel, availableTextModel } from "./modelPreferences.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
 import * as Exit from "effect/Exit";
@@ -461,9 +461,9 @@ function updateMessage(state: UpdateState) {
     case "checking":
       return "Checking for updates…";
     case "current":
-      return "Hephaistos is up to date.";
+      return "Rofoundry is up to date.";
     case "downloading":
-      return `Downloading Hephaistos ${state.version}… ${state.percent}%`;
+      return `Downloading Rofoundry ${state.version}… ${state.percent}%`;
     case "ready":
       return `Version ${state.version} will install when you quit.`;
     default:
@@ -485,7 +485,7 @@ function About() {
     );
   const app = result.value;
   const runtime = [
-    ["Hephaistos", app.appVersion],
+    ["Rofoundry", app.appVersion],
     ["Electron", app.electronVersion],
     ["Chromium", app.chromeVersion],
     ["Node.js", app.nodeVersion],
@@ -517,7 +517,7 @@ function About() {
           <button
             className="secondary shrink-0"
             disabled={update.status === "checking" || update.status === "downloading"}
-            onClick={() => window.hephaistos.checkUpdate()}
+            onClick={() => window.rofoundry.checkUpdate()}
           >
             <RefreshCw size={14} /> {update.status === "failed" ? "Try again" : "Check for updates"}
           </button>

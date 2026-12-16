@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import type { StudioPlugin } from "@hephaistos/contracts";
+import type { StudioPlugin } from "@rofoundry/contracts";
 import { companionVersion, StudioError } from "./Companion.ts";
 import { readOptional } from "./Ownership.ts";
 
@@ -52,7 +52,7 @@ async function toolbarIcon(content: string, pluginSource: string, name: string) 
   const ico = await readFile(join(dirname(pluginSource), "../desktop/resources", name));
   const png = toolbarPng(ico);
   if (!png) return undefined;
-  const filename = "Hephaistos-" + hash(png) + ".png";
+  const filename = "Rofoundry-" + hash(png) + ".png";
   const path = join(content, filename);
   const current = await readOptional(path);
   if (current && !current.equals(png)) return undefined;
@@ -76,11 +76,11 @@ export const opensPanel = async (home: string) => Boolean(await readOptional(pan
 export const setOpenPanel = (home: string, open: boolean) =>
   open ? writeFile(panelSetting(home), "1") : rm(panelSetting(home), { force: true });
 
-const header = (body: Buffer) => Buffer.from("-- Hephaistos companion " + hash(body) + "\n");
+const header = (body: Buffer) => Buffer.from("-- Rofoundry companion " + hash(body) + "\n");
 
 async function inspect(pluginSource: string, env: NodeJS.ProcessEnv) {
   const plugins = pluginFolder(env);
-  const path = join(plugins, "Hephaistos.lua");
+  const path = join(plugins, "Rofoundry.lua");
   const source = await readFile(pluginSource, "utf8");
   const content = await contentFolder(plugins, env).catch(() => undefined);
   const icons = content
@@ -124,7 +124,7 @@ export async function studioPlugin(
     path,
     installedVersion,
     bundledVersion: companionVersion,
-    isDev: Boolean(env["HEPHAISTOS_DEV_SERVER_URL"]),
+    isDev: Boolean(env["ROFOUNDRY_DEV_SERVER_URL"]),
     openPanel: await opensPanel(home),
   };
 }
@@ -136,7 +136,7 @@ export async function installPlugin(pluginSource: string, env: NodeJS.ProcessEnv
     throw new StudioError({ message: "Refusing to overwrite an unfamiliar or edited " + path });
   if (status === "newer")
     throw new StudioError({
-      message: "A newer Studio plugin is installed. Update Hephaistos to connect.",
+      message: "A newer Studio plugin is installed. Update Rofoundry to connect.",
     });
   await Promise.all(
     icons.map(async (icon) => {

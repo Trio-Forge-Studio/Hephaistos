@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
-import type { Thread } from "@hephaistos/contracts";
+import type { Thread } from "@rofoundry/contracts";
 import { problem } from "./Conversation.ts";
 
 const execute = promisify(execFile);

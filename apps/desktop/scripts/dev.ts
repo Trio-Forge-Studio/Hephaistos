@@ -16,7 +16,7 @@ import {
 import { unpackStories } from "./stories.ts";
 
 const electronBinary = ensureElectron();
-const home = NodePath.join(repositoryRoot, ".hephaistos");
+const home = NodePath.join(repositoryRoot, ".rofoundry");
 const BUNDLE_DEBOUNCE_MS = 500;
 const waiting = new Set(["main", "preload", "server", "speechWorker", "renderer"]);
 
@@ -96,7 +96,7 @@ const [server, ...bundlers] = await Promise.all([
 ]);
 const devServerUrl = server.resolvedUrls?.local[0];
 if (devServerUrl === undefined) throw new Error("The Vite dev server reported no local URL.");
-const env = electronEnvironment({ HEPHAISTOS_DEV_SERVER_URL: devServerUrl, HEPHAISTOS_HOME: home });
+const env = electronEnvironment({ ROFOUNDRY_DEV_SERVER_URL: devServerUrl, ROFOUNDRY_HOME: home });
 process.stdout.write(`[dev] renderer at ${devServerUrl}\n`);
 
 process.on("SIGINT", () => stop(0));

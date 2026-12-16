@@ -1,4 +1,4 @@
-import { AssetPrompt, ThreadError, type TextModel } from "@hephaistos/contracts";
+import { AssetPrompt, ThreadError, type TextModel } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { blenderVersion } from "./BlenderProp.ts";
 import { providers } from "../agents/Adapters.ts";

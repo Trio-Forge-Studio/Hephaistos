@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId } from "@hephaistos/contracts/ipc";
+import { ProjectId } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import { safeStorage } from "electron";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";

@@ -3,7 +3,7 @@ import {
   type DictationUpdate,
   SpeechError,
   type SpeechStatus,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -61,7 +61,7 @@ export class Speech extends Context.Service<
     readonly audio: (id: DictationId, pcm: string) => Effect.Effect<void, SpeechError>;
     readonly finish: (id: DictationId) => Effect.Effect<void, SpeechError>;
   }
->()("@hephaistos/server/speech/Speech") {
+>()("@rofoundry/server/speech/Speech") {
   static readonly layer = Layer.effect(
     Speech,
     Effect.gen(function* () {

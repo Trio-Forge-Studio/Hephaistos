@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { defaultStudioMemoryThresholdGiB, StudioMemoryThresholdGiB } from "@hephaistos/contracts";
+import { defaultStudioMemoryThresholdGiB, StudioMemoryThresholdGiB } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -14,7 +14,7 @@ import {
   threadActivityAtom,
 } from "./atoms.ts";
 
-const distributions = Atom.make(Effect.promise(() => window.hephaistos.listWsl().catch(() => [])));
+const distributions = Atom.make(Effect.promise(() => window.rofoundry.listWsl().catch(() => [])));
 
 function StudioMemorySetting({ saved }: { saved: number }) {
   const save = useAtomSet(setStudioMemoryThresholdAtom, { mode: "promiseExit" });
@@ -91,7 +91,7 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
   const select = async (target: string | null) => {
     setPending(target ?? "Windows");
     setFailure("");
-    if (!(await window.hephaistos.switchEngine(target).catch(() => false))) {
+    if (!(await window.rofoundry.switchEngine(target).catch(() => false))) {
       setPending("");
       setFailure("Could not switch. Finish any uploads and refresh the list.");
     }
@@ -106,7 +106,7 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
         </button>
       </div>
       <p className="mb-4 text-muted">
-        Switching reloads Hephaistos. Each environment keeps its own projects, threads and provider
+        Switching reloads Rofoundry. Each environment keeps its own projects, threads and provider
         sign-ins. Studio always runs on Windows.
       </p>
       {[null, ...new Set([...(distro ? [distro] : []), ...(distros ?? [])])].map((target) => (

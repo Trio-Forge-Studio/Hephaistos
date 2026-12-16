@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import { makeServices } from "../threads/Runtime.ts";
 import * as Memory from "../projects/Memory.ts";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
@@ -232,7 +232,7 @@ it("resumes in the worktree and reports successful edits once in result order", 
       settingSources: [],
       mcpServersDelivery: "initialize",
       mcpServers: {
-        hephaistos: {
+        rofoundry: {
           type: "http",
           url: input.mcp.url,
           headers: { Authorization: "Bearer " + token },
@@ -258,7 +258,7 @@ it("approves only the requested call and denies foreign MCP tools and failed app
   const decisions: unknown[] = [];
   const { input } = fixture(async function* ({ canUseTool }) {
     if (!canUseTool) throw Error();
-    const tools = ["Bash", "Edit", "mcp__hephaistos__build", "mcp__other__build"];
+    const tools = ["Bash", "Edit", "mcp__rofoundry__build", "mcp__other__build"];
     decisions.push(
       ...(await Promise.all(
         tools.map(async (tool) => {
@@ -379,7 +379,7 @@ it("streams a text block once and holds the longest credential prefix across chu
 });
 
 it("tells Claude the project memory index and who sent an agent message", async () => {
-  const home = await mkdtemp(join(tmpdir(), "hephaistos-claude-"));
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-claude-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
   const memory = Memory.make(home);
@@ -461,7 +461,7 @@ for (const resume of [false, true]) {
       expect(options.resume).toBe(resume ? "session" : undefined);
       expect(
         typeof options.settings === "object" ? options.settings.permissions?.ask : undefined,
-      ).toEqual(mode === "acceptEdits" ? ["Bash", "mcp__hephaistos__*"] : undefined);
+      ).toEqual(mode === "acceptEdits" ? ["Bash", "mcp__rofoundry__*"] : undefined);
       expect(ask).toHaveBeenCalledTimes(mode === "full" ? 0 : 1);
     },
   );

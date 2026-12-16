@@ -3,8 +3,8 @@ import { WslError } from "./wsl/Setup.ts";
 import * as Path from "node:path";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import { ProjectError } from "@hephaistos/contracts";
-import { Diagnostics, log, logFailure } from "@hephaistos/contracts/diagnostics";
+import { ProjectError } from "@rofoundry/contracts";
+import { Diagnostics, log, logFailure } from "@rofoundry/contracts/diagnostics";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -16,7 +16,7 @@ import * as Server from "./Server.ts";
 
 const services = Layer.unwrap(
   Effect.gen(function* () {
-    const home = yield* Config.NonEmptyString("HEPHAISTOS_HOME");
+    const home = yield* Config.NonEmptyString("ROFOUNDRY_HOME");
     if (process.platform === "win32") {
       yield* Effect.tryPromise({
         try: () => installPlugin(bundledPlugin(), process.env),
@@ -59,9 +59,9 @@ const program = Effect.gen(function* () {
   yield* log("server.disconnected");
 });
 
-const distro = process.env.HEPHAISTOS_WSL_DISTRO;
+const distro = process.env.ROFOUNDRY_WSL_DISTRO;
 const startLinux = Effect.gen(function* () {
-  const home = yield* Config.NonEmptyString("HEPHAISTOS_HOME");
+  const home = yield* Config.NonEmptyString("ROFOUNDRY_HOME");
   yield* Effect.tryPromise({
     try: () => launchLinux(distro ?? "", home, Path.resolve(__dirname, "../../..")),
     catch: (cause) =>

@@ -3,7 +3,7 @@
   "categories": {
     "correctness": "error"
   },
-  "jsPlugins": ["./lint/hephaistos.mjs"],
+  "jsPlugins": ["./lint/rofoundry.mjs"],
   "ignorePatterns": ["out", "include", "node_modules"],
   "rules": {
     "no-unused-vars": [
@@ -17,7 +17,7 @@
     {
       "files": ["src/**"],
       "rules": {
-        "hephaistos/no-raw-text": "error"
+        "rofoundry/no-raw-text": "error"
       }
     }
   ]

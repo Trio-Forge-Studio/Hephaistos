@@ -6,8 +6,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve, relative } from "node:path";
 import { promisify } from "node:util";
-import { ProjectError, type Thread } from "@hephaistos/contracts";
-import { connect } from "@hephaistos/contracts/client";
+import { ProjectError, type Thread } from "@rofoundry/contracts";
+import { connect } from "@rofoundry/contracts/client";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
@@ -21,7 +21,7 @@ import { prepare, provision, versions } from "../toolchain/Toolchain.ts";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const fixture = join(root, "benchmarks/bramble-bay");
-const output = join(root, ".hephaistos/bramble-bay");
+const output = join(root, ".rofoundry/bramble-bay");
 const verify = process.argv.includes("--verify");
 const studio = process.argv.includes("--studio");
 const execute = promisify(execFile);
@@ -336,7 +336,7 @@ if (!verify) {
   if (process.argv.includes("--open")) {
     const desktop = spawn(process.execPath, [join(root, "apps/desktop/scripts/start.ts")], {
       cwd: root,
-      env: { ...process.env, HEPHAISTOS_HOME: home },
+      env: { ...process.env, ROFOUNDRY_HOME: home },
       stdio: "inherit",
     });
     const [status] = await once(desktop, "exit");

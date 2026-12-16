@@ -369,9 +369,6 @@ importers:
       '@fontsource-variable/inter':
         specifier: 'catalog:'
         version: 5.2.8
-      '@hephaistos/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
       '@pierre/highlights':
         specifier: 'catalog:'
         version: 0.7.0
@@ -381,6 +378,9 @@ importers:
       '@pierre/words':
         specifier: 'catalog:'
         version: https://raw.githubusercontent.com/pingdotgg/t3code/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz(@pierre/highlights@0.7.0)(react@19.3.1)
+      '@rofoundry/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       d3-force:
         specifier: 'catalog:'
         version: 3.0.0
@@ -482,12 +482,12 @@ importers:
       '@effect/sql-sqlite-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)
-      '@hephaistos/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
       '@openai/codex':
         specifier: 'catalog:'
         version: 0.177.1
+      '@rofoundry/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7)

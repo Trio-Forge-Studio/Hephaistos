@@ -7,7 +7,7 @@ import {
   ThreadError,
   type Provider,
   type ProviderInfo,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -452,7 +452,7 @@ it("starts attributed turns in order after a busy turn and resumes its session",
   ));
 
 it("keeps an accepted message visible after shutdown without replaying it", async () => {
-  const home = await mkdtemp(resolve(tmpdir(), "hephaistos-relay-"));
+  const home = await mkdtemp(resolve(tmpdir(), "rofoundry-relay-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const storage = () =>
     Database.layer({

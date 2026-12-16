@@ -18,7 +18,7 @@ const states = {
   missing: "Not installed",
   update: "Update available",
   repair: "Allow writes to Studio’s content folder before repairing icons.",
-  newer: "Update Hephaistos to use this newer plugin.",
+  newer: "Update Rofoundry to use this newer plugin.",
   conflict: "Move the unrecognized file out of the Plugins folder, then check again.",
 };
 const actions = { missing: "Install plugin", update: "Update plugin", repair: "Repair icons" };
@@ -86,7 +86,7 @@ export function StudioPluginSettings() {
                 <Anvil dev={plugin.isDev} size={32} />
                 <div>
                   <strong>
-                    Hephaistos{plugin.installedVersion && " v" + plugin.installedVersion}
+                    Rofoundry{plugin.installedVersion && " v" + plugin.installedVersion}
                   </strong>
                   <div role="status" className="mt-1 flex items-center gap-1.5 text-sm text-muted">
                     {status === "current" ? (

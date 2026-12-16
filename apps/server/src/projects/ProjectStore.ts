@@ -10,7 +10,7 @@ import {
   ProjectError,
   type ProjectId,
   type ProjectSettings,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import { Database } from "../persistence/Database.ts";
 import { projectArtwork, projects } from "../persistence/schema.ts";
 
@@ -32,7 +32,7 @@ export class ProjectStore extends Context.Service<
     /** Oldest first. */
     readonly list: Effect.Effect<ReadonlyArray<Project>>;
   }
->()("@hephaistos/server/projects/ProjectStore") {
+>()("@rofoundry/server/projects/ProjectStore") {
   static readonly layer = Layer.effect(
     ProjectStore,
     Effect.gen(function* () {

@@ -4,7 +4,7 @@ import type {
   SDKAssistantMessageError,
   SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { PermissionMode, ReasoningEffort } from "@hephaistos/contracts";
+import type { PermissionMode, ReasoningEffort } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -40,11 +40,11 @@ const reasoning = (effort?: ReasoningEffort) => (supportsEffort(effort) ? { effo
 
 const supervised = {
   permissionMode: "default",
-  ask: ["Bash", "Write", "Edit", "mcp__hephaistos__*"],
+  ask: ["Bash", "Write", "Edit", "mcp__rofoundry__*"],
 } as const;
 const policies = {
   ask: supervised,
-  acceptEdits: { permissionMode: "acceptEdits", ask: ["Bash", "mcp__hephaistos__*"] },
+  acceptEdits: { permissionMode: "acceptEdits", ask: ["Bash", "mcp__rofoundry__*"] },
   auto: { permissionMode: "auto", ask: [] },
   full: { permissionMode: "bypassPermissions", ask: [] },
 } satisfies Record<
@@ -124,12 +124,12 @@ function permissions(
     const deny = { behavior: "deny", message: "Permission denied." } as const;
     if (
       pending.aborted ||
-      (request.mcpServer && request.mcpServer.name !== "hephaistos") ||
-      (tool.startsWith("mcp__") && !tool.startsWith("mcp__hephaistos__"))
+      (request.mcpServer && request.mcpServer.name !== "rofoundry") ||
+      (tool.startsWith("mcp__") && !tool.startsWith("mcp__rofoundry__"))
     )
       return deny;
     const target =
-      tool.startsWith("mcp__hephaistos__") && Object.keys(args).length
+      tool.startsWith("mcp__rofoundry__") && Object.keys(args).length
         ? JSON.stringify(args, null, 2)
         : (args.command ?? args.file_path ?? args.path);
     const description =
@@ -293,13 +293,13 @@ export const run = (input: AgentInput) =>
               type: "preset",
               preset: "claude_code",
               append:
-                "Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the hephaistos MCP tools for builds and Studio operations. Only request staging publication when the user asks.",
+                "Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the rofoundry MCP tools for builds and Studio operations. Only request staging publication when the user asks.",
             },
             tools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "ToolSearch"],
             strictMcpConfig: true,
             mcpServersDelivery: "initialize",
             mcpServers: {
-              hephaistos: { type: "http", url, headers: { Authorization: `Bearer ${token}` } },
+              rofoundry: { type: "http", url, headers: { Authorization: `Bearer ${token}` } },
             },
           },
         });

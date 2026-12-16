@@ -17,7 +17,7 @@ const CONTENT_SECURITY_POLICY = [
 
 // Only for the built page. The dev server injects inline scripts for hot reload.
 const contentSecurityPolicy = (): Plugin => ({
-  name: "hephaistos:content-security-policy",
+  name: "rofoundry:content-security-policy",
   apply: "build",
   transformIndexHtml: () => [
     {

@@ -8,7 +8,7 @@ import {
   type GenerationProvider,
   type KeySource,
   type ProjectId,
-} from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { keySlot, type KeyError } from "./EncryptedKeys.ts";

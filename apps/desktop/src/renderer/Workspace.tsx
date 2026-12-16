@@ -22,7 +22,7 @@ import type {
   ThreadId,
   Provider,
   TurnOptions,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -61,7 +61,7 @@ import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx"
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
 import { useModelCatalog } from "./useModelCatalog.ts";
-import { projectModel } from "@hephaistos/contracts";
+import { projectModel } from "@rofoundry/contracts";
 import {
   ArrowUp,
   Columns2,

@@ -1,4 +1,4 @@
-import { ThreadId } from "@hephaistos/contracts";
+import { ThreadId } from "@rofoundry/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";

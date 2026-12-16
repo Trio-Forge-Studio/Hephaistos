@@ -1,4 +1,4 @@
-import { Int16PcmBase64, SPEECH_SAMPLE_RATE } from "@hephaistos/contracts";
+import { Int16PcmBase64, SPEECH_SAMPLE_RATE } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 

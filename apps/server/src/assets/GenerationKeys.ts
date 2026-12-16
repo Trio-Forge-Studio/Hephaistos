@@ -5,7 +5,7 @@ import {
   type GenerationKeyRequest,
   type GenerationProvider,
   type ProjectId,
-} from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
 

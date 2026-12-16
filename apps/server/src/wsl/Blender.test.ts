@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, ThreadError } from "@hephaistos/contracts";
+import { ProjectId, ThreadError } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vitest";
 import { blenderModel } from "../assets/Models.ts";
@@ -31,7 +31,7 @@ const output = {
 } as const;
 
 it("accepts only validated preset and script jobs for a Windows render without a Studio session", async () => {
-  const home = await mkdtemp(join(tmpdir(), "hephaistos-host-"));
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-host-"));
   try {
     const windows = await windowsHost(home, home, home);
     const render = (arg: unknown) =>

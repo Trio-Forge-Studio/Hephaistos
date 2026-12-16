@@ -1,4 +1,4 @@
-import { DictionaryWords } from "@hephaistos/contracts";
+import { DictionaryWords } from "@rofoundry/contracts";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -31,9 +31,9 @@ async function open() {
 
 it("splits on commas and newlines, trims, and skips blanks and exact duplicates", async () => {
   const dictionary = await open();
-  dictionary.addDictionaryWords(" Hephaistos, rbx-forge\r\n\nLuau ,, Hephaistos");
+  dictionary.addDictionaryWords(" Rofoundry, rbx-forge\r\n\nLuau ,, Rofoundry");
   dictionary.addDictionaryWords("Luau,Rojo");
-  expect(dictionary.words()).toEqual(["Hephaistos", "rbx-forge", "Luau", "Rojo"]);
+  expect(dictionary.words()).toEqual(["Rofoundry", "rbx-forge", "Luau", "Rojo"]);
 });
 
 it("replaces a saved word in place when only its capitals change", async () => {
@@ -54,10 +54,10 @@ it("replaces a word at the word limit instead of reporting it", async () => {
 
 it("keeps added and removed words after a reload", async () => {
   const first = await open();
-  first.addDictionaryWords("Hephaistos, Rojo, Knit");
+  first.addDictionaryWords("Rofoundry, Rojo, Knit");
   first.removeDictionaryWord("Rojo");
   const reloaded = await open();
-  expect(reloaded.words()).toEqual(["Hephaistos", "Knit"]);
+  expect(reloaded.words()).toEqual(["Rofoundry", "Knit"]);
 });
 
 it("reports words over the length limit and leaves them out", async () => {

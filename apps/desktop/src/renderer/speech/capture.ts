@@ -1,4 +1,4 @@
-import { SPEECH_SAMPLE_RATE } from "@hephaistos/contracts";
+import { SPEECH_SAMPLE_RATE } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 
 import { inputLevel, toBase64 } from "./pcm.ts";
@@ -34,7 +34,7 @@ const REASONS: Partial<Record<string, MicrophoneError["reason"]>> = {
 
 const DETAILS = {
   denied:
-    "Hephaistos can't use the microphone. Allow microphone access in Windows Settings, under Privacy & security.",
+    "Rofoundry can't use the microphone. Allow microphone access in Windows Settings, under Privacy & security.",
   unavailable: "No microphone is available, or another app holds it.",
   failed: "The microphone could not start.",
 } as const;
@@ -79,7 +79,7 @@ export const prepareCapture = () => {
 const openGraph = async (context: AudioContext, stream: MediaStream) => {
   const source = context.createMediaStreamSource(stream);
   const analyser = new AnalyserNode(context, { fftSize: 2048 });
-  const worklet = new AudioWorkletNode(context, "hephaistos-pcm-capture", {
+  const worklet = new AudioWorkletNode(context, "rofoundry-pcm-capture", {
     numberOfOutputs: 0,
     channelCount: 1,
     channelCountMode: "explicit",

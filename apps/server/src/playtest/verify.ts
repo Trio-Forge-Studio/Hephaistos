@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { ProjectId, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { build } from "../mcp/Build.ts";
@@ -69,7 +69,7 @@ const decode = Schema.decodeUnknownSync(
   }),
 );
 
-const home = await realpath(await mkdtemp(join(tmpdir(), "hephaistos-play-")));
+const home = await realpath(await mkdtemp(join(tmpdir(), "rofoundry-play-")));
 const threadId = ThreadId.make(randomUUID());
 const folder = join(home, "worktrees", threadId);
 const workspace = { threadId, folder, projectId: ProjectId.make(randomUUID()) };
@@ -370,9 +370,9 @@ try {
     "git",
     [
       "-c",
-      "user.name=Hephaistos",
+      "user.name=Rofoundry",
       "-c",
-      "user.email=hephaistos@localhost",
+      "user.email=rofoundry@localhost",
       "commit",
       "--no-gpg-sign",
       "-m",

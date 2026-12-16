@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { copyFile, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { StudioMemoryThresholdGiB } from "@hephaistos/contracts";
+import { StudioMemoryThresholdGiB } from "@rofoundry/contracts";
 import { BlenderJob } from "../assets/Script.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -105,7 +105,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
         env,
         worktree,
         pluginSource,
-        desktop: process.env.HEPHAISTOS_STUDIO_HIDDEN === "1" ? "hidden" : "user",
+        desktop: process.env.ROFOUNDRY_STUDIO_HIDDEN === "1" ? "hidden" : "user",
       });
       sessions.set(thread, opened);
       const { threadId, sessionId, studio, rojo, rojoSessionId, companionVersion } = opened;

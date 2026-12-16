@@ -6,14 +6,14 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Connection, PublishReply, type Review } from "@hephaistos/contracts";
-import { connect } from "@hephaistos/contracts/client";
+import { Connection, PublishReply, type Review } from "@rofoundry/contracts";
+import { connect } from "@rofoundry/contracts/client";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 const studio = process.argv.includes("--studio");
-const parentFolder = await mkdtemp(join(tmpdir(), "hephaistos-agent-"));
+const parentFolder = await mkdtemp(join(tmpdir(), "rofoundry-agent-"));
 const home = join(parentFolder, "home");
 await mkdir(home);
 const execPath = process.execPath;
@@ -27,8 +27,8 @@ const runServer = async <A>(
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: "1",
-      HEPHAISTOS_STUDIO_HIDDEN: "1",
-      HEPHAISTOS_HOME: home,
+      ROFOUNDRY_STUDIO_HIDDEN: "1",
+      ROFOUNDRY_HOME: home,
     },
     windowsHide: true,
   });
@@ -79,9 +79,9 @@ const result = await runServer((connection, checkExpired) =>
         prompt:
           "In src/shared/config.ts change only startingCount from 0 to " +
           change +
-          ". Use Read then Edit, then run the hephaistos MCP build tool. Do not run shell commands or commit. Report the build result briefly." +
+          ". Use Read then Edit, then run the rofoundry MCP build tool. Do not run shell commands or commit. Report the build result briefly." +
           (studio
-            ? ' Then call hephaistos studio_query with path ["ReplicatedStorage","TS","config"] and properties ["Source"] to prove the changed startingCount synced. Read only this module.'
+            ? ' Then call rofoundry studio_query with path ["ReplicatedStorage","TS","config"] and properties ["Source"] to prove the changed startingCount synced. Read only this module.'
             : ""),
       });
       const threadId = thread.id;
@@ -111,9 +111,9 @@ const result = await runServer((connection, checkExpired) =>
               const { tool, description } = request;
               const allow =
                 (tool === "Edit" && resolve(thread.folder, description) === config) ||
-                tool === "mcp__hephaistos__build" ||
+                tool === "mcp__rofoundry__build" ||
                 (studio &&
-                  tool === "mcp__hephaistos__studio_query" &&
+                  tool === "mcp__rofoundry__studio_query" &&
                   description.includes("config") &&
                   description.includes("Source"));
               console.log(tool, allow ? "approved for fixture" : "denied");
@@ -134,7 +134,7 @@ const result = await runServer((connection, checkExpired) =>
         before.replace("startingCount: 0", "startingCount: " + change),
       );
       assert.equal(readFileSync(join(project.folder, source), "utf8"), original);
-      assert(messages.some((m) => m.kind === "tool" && m.text === "mcp__hephaistos__build"));
+      assert(messages.some((m) => m.kind === "tool" && m.text === "mcp__rofoundry__build"));
       assert(readFileSync(join(thread.folder, "out/shared/config.luau"), "utf8").includes(change));
       console.log("Compiled worktree edit verified. Project stayed unchanged.");
       if (studio) {
@@ -169,9 +169,9 @@ const result = await runServer((connection, checkExpired) =>
       git("add", source);
       git(
         "-c",
-        "user.name=Hephaistos",
+        "user.name=Rofoundry",
         "-c",
-        "user.email=hephaistos@localhost",
+        "user.email=rofoundry@localhost",
         "commit",
         "--no-gpg-sign",
         "-m",

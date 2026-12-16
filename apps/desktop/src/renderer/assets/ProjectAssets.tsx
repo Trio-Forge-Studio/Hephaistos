@@ -1,6 +1,6 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtom } from "@effect/atom-react";
-import type { Asset, Project, ProjectId, Thread, ThreadId } from "@hephaistos/contracts";
+import type { Asset, Project, ProjectId, Thread, ThreadId } from "@rofoundry/contracts";
 import { projectViews, type ProjectView } from "../projectViews.tsx";
 import type { CreatorStart } from "./creatorState.ts";
 import * as Atom from "effect/reactivity/Atom";

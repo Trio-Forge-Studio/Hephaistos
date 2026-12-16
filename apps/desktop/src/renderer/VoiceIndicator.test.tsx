@@ -1,5 +1,5 @@
 import { RegistryProvider } from "@effect/atom-react";
-import { DictationId } from "@hephaistos/contracts";
+import { DictationId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";

@@ -1,4 +1,4 @@
-import type { AssetFile, AssetSample } from "@hephaistos/contracts";
+import type { AssetFile, AssetSample } from "@rofoundry/contracts";
 import {
   Box3,
   DirectionalLight,

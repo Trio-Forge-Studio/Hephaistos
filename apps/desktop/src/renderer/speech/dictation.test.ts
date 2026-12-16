@@ -7,7 +7,7 @@ import {
   type DictationId,
   type DictationUpdate,
   type SpeechModelState,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -137,7 +137,7 @@ function rig({
         microphones.push(new Microphone(onChunk, resolve, reject));
       }),
     model: () => (model === "unknown" ? undefined : model),
-    words: () => ["Roblox", "Hephaistos"],
+    words: () => ["Roblox", "Rofoundry"],
     cleaner: () => cleaner,
     clean: (input) => {
       cleanups.push(input);
@@ -823,7 +823,7 @@ describe("Dictation cleanup", () => {
         transcript: "um the jump uh button",
         before: "Fix the ",
         after: " please",
-        words: ["Roblox", "Hephaistos"],
+        words: ["Roblox", "Rofoundry"],
         model: sonnet,
       },
     ]);

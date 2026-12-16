@@ -4,7 +4,7 @@ import {
   type GenerationProvider,
   type KeySource,
   type ProjectId,
-} from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts/ipc";
 import { ArrowUpRight, Check, KeyRound, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -21,7 +21,7 @@ export function useApiKeyStatus(projectId: ProjectId | null, enabled = true) {
     let version = 0;
     function refresh() {
       const current = ++version;
-      void window.hephaistos.apiKeySettings({ projectId }).then(
+      void window.rofoundry.apiKeySettings({ projectId }).then(
         (result) => {
           if (current === version) setStatus(result);
         },
@@ -58,7 +58,7 @@ function KeyRow({
   const cancelConnection = useCallback(() => {
     const id = connection.current;
     if (id)
-      void window.hephaistos.connectElevenLabs({ action: "cancel", id }).catch(() => undefined);
+      void window.rofoundry.connectElevenLabs({ action: "cancel", id }).catch(() => undefined);
   }, []);
   useEffect(() => cancelConnection, [cancelConnection]);
   const saved = source === (projectId ? "override" : "default");
@@ -81,7 +81,7 @@ function KeyRow({
     connection.current = id;
     setSaving(true);
     setError("");
-    const result = await window.hephaistos
+    const result = await window.rofoundry
       .connectElevenLabs({ action: "connect", id, projectId })
       .catch(() => ({
         ok: false as const,
@@ -103,7 +103,7 @@ function KeyRow({
       return;
     }
     setSaving(true);
-    const result = await window.hephaistos
+    const result = await window.rofoundry
       .apiKeySettings({ projectId, change: { provider, apiKey } })
       .catch(() => ({ ok: false }));
     setSaving(false);
@@ -166,7 +166,7 @@ function KeyRow({
               <>
                 Approve a new {projectId ? "project" : "default"} key in your browser.
                 {saved && " This will replace your saved key after approval."} The ElevenLabs CLI
-                uses your clipboard and a temporary file. Hephaistos removes the file and saves the
+                uses your clipboard and a temporary file. Rofoundry removes the file and saves the
                 key encrypted on this device.
               </>
             )}

@@ -4,7 +4,7 @@ import {
   type Asset,
   type AssetRevision,
   type Project,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";

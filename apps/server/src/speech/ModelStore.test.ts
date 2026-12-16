@@ -4,7 +4,7 @@ import * as Path from "node:path";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
-import type { SpeechModelState } from "@hephaistos/contracts";
+import type { SpeechModelState } from "@rofoundry/contracts";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

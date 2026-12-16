@@ -5,7 +5,7 @@ import {
   PublishInput,
   type AssetUploadResult,
   type PublishResult,
-} from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts/ipc";
 import {
   assetConfirmation,
   confirmation,
@@ -61,7 +61,7 @@ const run = (
       Effect.sync(() => makeConnection(paths.dataDirectory)),
       (connection) => Effect.promise(connection.cancel),
     );
-    const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
+    const smoke = yield* Config.option(Config.NonEmptyString("ROFOUNDRY_SMOKE_DIR"));
     const splash = yield* Effect.acquireRelease(
       Latch.make(Option.isNone(smoke)),
       (gate) => gate.open,
@@ -112,7 +112,7 @@ const run = (
           if (action === "uploading") {
             await Electron.dialog.showMessageBox(owner, {
               type: "info",
-              message: "Hephaistos can't restart yet.",
+              message: "Rofoundry can't restart yet.",
               detail: "Wait for the upload to finish, then try again.",
             });
           }
@@ -265,7 +265,7 @@ const run = (
     );
 
     const headless = yield* Headless.windowSize(
-      yield* Config.option(Config.NonEmptyString("HEPHAISTOS_HEADLESS")),
+      yield* Config.option(Config.NonEmptyString("ROFOUNDRY_HEADLESS")),
       Electron.app.isPackaged,
     );
     const mode = Option.isSome(headless)
@@ -278,7 +278,7 @@ const run = (
       yield* Smoke.checkSplash(window, smoke.value);
       yield* splash.open;
       const { pid } = yield* ready;
-      const target = process.env.HEPHAISTOS_SMOKE_WSL;
+      const target = process.env.ROFOUNDRY_SMOKE_WSL;
       if (target && !distro && !engineError) {
         yield* Smoke.selectEngine(window, target);
         return yield* Deferred.await(next);

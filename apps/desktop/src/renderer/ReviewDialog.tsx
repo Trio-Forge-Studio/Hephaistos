@@ -6,7 +6,7 @@ import {
   type Review,
   type ReviewStatus,
   type ThreadId,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -114,7 +114,7 @@ export default function ReviewDialog({
             setBusy(true);
             setError("");
             try {
-              const response = await window.hephaistos.acceptPublication({
+              const response = await window.rofoundry.acceptPublication({
                 threadId,
                 projectId,
                 commit,

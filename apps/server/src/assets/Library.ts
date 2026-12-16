@@ -12,8 +12,8 @@ import {
   type ProjectId,
   type ThreadId,
   ThreadError,
-} from "@hephaistos/contracts";
-import type { AssetUploadInput } from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts";
+import type { AssetUploadInput } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Queue from "effect/Queue";

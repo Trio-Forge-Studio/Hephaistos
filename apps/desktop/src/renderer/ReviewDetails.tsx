@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { BranchReview, Review, ReviewEvidence, ThreadId } from "@hephaistos/contracts";
+import type { BranchReview, Review, ReviewEvidence, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Download, Film, Image, Users } from "lucide-react";
 import { useMemo, useState } from "react";

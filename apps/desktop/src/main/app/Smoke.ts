@@ -25,7 +25,7 @@ const PageReport = Schema.Struct({
 });
 
 const splashVisible = `[...document.querySelectorAll('[role="status"]')].some(
-  node => node.checkVisibility() && node.innerText.includes("Hephaistos")
+  node => node.checkVisibility() && node.innerText.includes("Rofoundry")
 )`;
 
 export const checkSplash = Effect.fn("Smoke.checkSplash")(function* (
@@ -428,7 +428,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     buttonWithText("Studio Plugin").click();
     const autoPanel = () => find(modal + ' [aria-label="Open panel on connect"]');
     await waitFor(() => autoPanel() && !autoPanel().disabled);
-    if (!find(modal).innerText.includes("Hephaistos.lua") || autoPanel().getAttribute("aria-checked") !== "false")
+    if (!find(modal).innerText.includes("Rofoundry.lua") || autoPanel().getAttribute("aria-checked") !== "false")
       throw new Error("Missing Studio plugin path or incorrect panel default");
     autoPanel().click();
     await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="true" && !autoPanel().disabled);
@@ -570,7 +570,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   await waitFor(() => find(modal + " dl"));
   const rows = Object.fromEntries([...document.querySelectorAll(modal + " dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
   const appInfo = {
-    appVersion: rows.Hephaistos, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
+    appVersion: rows.Rofoundry, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
     nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
   };
   await closeDialog();
@@ -1165,7 +1165,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     find(".panel-actions").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await waitFor(() => !find(".panel-actions"));
     const branch = inPanel(".thread-branch");
-    if (!branch?.checkVisibility() || branch.innerText !== "hephaistos/counter-updates")
+    if (!branch?.checkVisibility() || branch.innerText !== "rofoundry/counter-updates")
       throw new Error("Expected a branch from the generated title, got " + branch?.innerText);
     if (inPanel('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
     if (!parent && promptValue() !== "Unsent draft") throw new Error("Lost the thread draft");
@@ -1386,9 +1386,9 @@ export const run = Effect.fn("Smoke.run")(function* (
 
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
-  const mode = process.env["HEPHAISTOS_SMOKE_CREATE"];
-  const parent = process.env["HEPHAISTOS_SMOKE_PARENT"] || directory;
-  const stories = mode === "reopen" ? (process.env["HEPHAISTOS_SMOKE_STORIES"] ?? "") : "";
+  const mode = process.env["ROFOUNDRY_SMOKE_CREATE"];
+  const parent = process.env["ROFOUNDRY_SMOKE_PARENT"] || directory;
+  const stories = mode === "reopen" ? (process.env["ROFOUNDRY_SMOKE_STORIES"] ?? "") : "";
   const page = yield* Effect.tryPromise({
     try: () =>
       window.webContents.executeJavaScript(

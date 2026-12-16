@@ -30,7 +30,7 @@ it("maps Rojo paths only into the managed Windows mirror", () => {
 });
 
 it("applies binary edits and removals, rejecting invalid batches before writing", async () => {
-  const root = await mkdtemp(join(tmpdir(), "hephaistos-mirror-"));
+  const root = await mkdtemp(join(tmpdir(), "rofoundry-mirror-"));
   const file = "map/Map.rbxm";
   const script = "out/shared/config.luau";
   const before = new Map([

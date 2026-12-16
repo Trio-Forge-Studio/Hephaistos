@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
-import type { BranchReview } from "@hephaistos/contracts";
+import type { BranchReview } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { GitMerge } from "lucide-react";

@@ -55,7 +55,7 @@ const files = [
   ".",
   ...[
     ".forge",
-    ".hephaistos",
+    ".rofoundry",
     ".env",
     ".env.*",
     ".npmrc",
@@ -92,7 +92,7 @@ const repository = Effect.fn("Publisher.repository")(function* (
     return yield* failure("Cannot read the game repository layout.");
   const root = yield* Effect.acquireRelease(
     io("Cannot create the staging build folder.", () =>
-      mkdtemp(join(tmpdir(), "hephaistos-publish-")),
+      mkdtemp(join(tmpdir(), "rofoundry-publish-")),
     ),
     (path) => Effect.promise(() => rm(path, { recursive: true, force: true, maxRetries: 3 })),
   );

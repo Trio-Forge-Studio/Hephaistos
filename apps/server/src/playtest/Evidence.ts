@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, open, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ReviewEvidence, type Thread } from "@hephaistos/contracts";
+import { ReviewEvidence, type Thread } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Workspace } from "../mcp/Gateway.ts";

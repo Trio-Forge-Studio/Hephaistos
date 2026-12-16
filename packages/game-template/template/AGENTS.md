@@ -1,4 +1,4 @@
-# Hephaistos game pack 1.3.0
+# Rofoundry game pack 1.3.0
 
 Work in this thread's Git worktree. Keep these instructions and the project skills at their committed version unless the user asks for an update. Keep credentials, private notes and Studio screenshots out of Git.
 
