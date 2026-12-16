@@ -24,16 +24,17 @@ The Worker is the `infra/cloud` package. It runs locally and has never been depl
 | `/api/auth/*`         | Better Auth. Email and password, the device authorization flow, and bearer sessions |
 | `GET /v1/health`      | Returns `{ "status": "ok" }`                                                        |
 | `GET /v1/me`          | Returns the signed-in user. Needs `Authorization: Bearer <token>`                   |
+| `POST /v1/telemetry`  | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required       |
 | `GET /device`         | The page where a person signs in and approves or denies a device code               |
 | `GET /reset-password` | The page a password reset link opens                                                |
 
-`packages/contracts/src/cloud.ts` declares the `/v1` routes as an Effect `HttpApi`. The hub will import the same contract.
+`packages/contracts/src/cloud.ts` declares health and account routes as an Effect `HttpApi`. The Worker handles [desktop telemetry](#desktop-telemetry) directly in `fetch` so it can limit requests and count bytes before decoding JSON.
 
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `infra/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `infra/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `infra/cloud` after a schema change.
 - **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other.
 - **Email.** `infra/cloud/src/email.ts` sends through the provider that `EMAIL_PROVIDER` names: `cloudflare` uses a `send_email` binding named `EMAIL`, and `resend` calls Resend's HTTP API with `RESEND_API_KEY`. A failed send fails the request with a 502. [Deploying the cloud Worker](cloud-deploy.md#email) says which stage uses which.
 - **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `infra/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host.
-- **Tracing.** The Worker exports one `rofoundry-cloud` span per request. A valid W3C `traceparent` links it to the caller. Spans record the HTTP method, route and status. Auth routes share `/api/auth/*` and unknown paths use `/*` to keep tokens and identifiers out of traces. The Worker flushes through `waitUntil` after handling the request.
+- **Tracing.** The Worker exports one `rofoundry-cloud` span per request, except for 4xx responses on the telemetry route. A valid W3C `traceparent` links it to the caller. Spans record the HTTP method, route and status. Auth routes share `/api/auth/*` and unknown paths use `/*` to keep tokens and identifiers out of traces. The Worker flushes through `waitUntil` after handling the request.
 - **Trace configuration.** [Alchemy binds a separate Axiom dataset per deployed stage](cloud-deploy.md#axiom). The resource attribute `deployment.environment.name` is `production` on `prod`, `staging` on `staging` and `development` elsewhere. Local export is off by default. To enable it, set `AXIOM_TRACES_URL` to an OTLP HTTP traces endpoint, `AXIOM_TRACES_DATASET` to the dataset name and `AXIOM_INGEST_TOKEN` to its ingest token. Leave the URL unset to disable export.
 
 To run it:
@@ -42,6 +43,20 @@ To run it:
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `vp run @rofoundry/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. It sends no email and prints each email to the console                                                    |
 | `vp run @rofoundry/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, and password reset. It needs no Cloudflare account |
+
+### Desktop telemetry
+
+`POST /v1/telemetry` takes a JSON [TelemetryBatch](../packages/contracts/src/telemetry.ts) with 1 to 512 spans from one desktop runtime. Desktop sign-in does not exist yet, so anyone can submit a batch. Cloudflare's rate limit binding counts up to 120 requests per minute per `CF-Connecting-IP`. Requests without that header share a counter.
+
+The Worker builds OTLP JSON from the decoded fields and uses its own ingest token. One resource identifies `rofoundry-main`, `rofoundry-renderer` or `rofoundry-server`, the app version, instance ID, platform and release channel. The channel determines the desktop environment (`production` for stable and canary, `development` for dev). The Worker stage determines the destination dataset. Each span keeps its trace and parent IDs, name, kind, timing and outcome. A failure sets the OTLP error status.
+
+| Response | Meaning                                                                                                  |
+| -------- | -------------------------------------------------------------------------------------------------------- |
+| 200      | Axiom accepted the upload, or the Worker validated and discarded it because `AXIOM_TRACES_URL` is unset. |
+| 400      | Invalid JSON, a schema mismatch including unknown batch or span fields, or a `dev` batch on `prod`.      |
+| 413      | The declared or streamed body exceeds 1 MiB (1,048,576 bytes).                                           |
+| 429      | The client exceeded the limit. `Retry-After` asks it to wait 60 seconds.                                 |
+| 502      | Axiom refused the upload, the connection failed or no response arrived within five seconds.              |
 
 ### Before the first deploy
 
@@ -57,7 +72,7 @@ These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) desc
 
 t3code's relay is the reference. Its sources are at `infra/relay` in [pingdotgg/t3code](https://github.com/pingdotgg/t3code). Three of its choices carry over.
 
-- **One Worker, one contract.** `/api/auth/*` goes to Better Auth. `/v1/*` is an Effect `HttpApi` declared in `packages/contracts` and shared with the hub.
+- **One Worker, one contract.** `/api/auth/*` goes to Better Auth. The hub and Worker share the `/v1` schemas in `packages/contracts`.
 - **The Worker is a control plane.** It links machines, issues credentials and stores records. Traffic between a client and a host goes direct. A lifetime buyer must not cost bandwidth for as long as they use the hub.
 - **Stages.** `prod` deploys from `main`. A pull request can deploy its own stage. Each developer has a personal stage.
 
