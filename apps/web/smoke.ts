@@ -1,6 +1,37 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
 import { preview } from "vite-plus";
+
+async function checkCrossing(page: Page, path: string) {
+  await page.evaluate(() => {
+    scrollTo({ top: scrollY / 2, behavior: "instant" });
+    return new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
+  });
+  const request = page.getByRole("heading", { name: /Make each stone fall/ });
+  const clear = await request.evaluate(
+    (heading) =>
+      !heading.checkVisibility({ opacityProperty: true }) ||
+      heading.getBoundingClientRect().top >= innerHeight,
+  );
+  assert(clear, "The request must stay out of the way during the jump");
+  const frame = await page.screenshot({ path });
+  const acrossScreen = await page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + png;
+    await image.decode();
+    const strip = new OffscreenCanvas(3, 1).getContext("2d");
+    if (!strip) return false;
+    strip.imageSmoothingQuality = "high";
+    strip.drawImage(image, 0, image.height * 0.4, image.width, 1, 0, 0, 3, 1);
+    const pixels = strip.getImageData(0, 0, 3, 1).data;
+    const reds = pixels.filter((_, i) => i % 4 === 0);
+    const blues = pixels.filter((_, i) => i % 4 === 2);
+    return Math.min(...reds) > 200 && Math.max(...blues) < 128;
+  }, frame.toString("base64"));
+  assert(acrossScreen, "Molten metal must cross the full width between the two runners");
+}
 
 await using browser = await chromium.launch();
 const site = await preview({ preview: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -26,9 +57,8 @@ try {
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         const title = page.getByRole("heading", { level: 1 });
         assert.match(await title.innerText(), /What if the bridge\s+fell apart behind you\?/i);
-        await page.screenshot({
-          path: `../../.headless/site/${viewport.width}-${reducedMotion}.png`,
-        });
+        const path = `../../.headless/site/${viewport.width}-${reducedMotion}`;
+        await page.screenshot({ path: `${path}.png` });
         await page.getByRole("link", { name: "See how it works" }).click();
         await page.waitForURL(new URL("#request", url).href);
         await page.waitForFunction(() => {
@@ -37,12 +67,12 @@ try {
         });
         const request = page.getByRole("heading", { name: /Make each stone fall/ });
         assert.match(await request.innerText(), /one second/);
+        await page.screenshot({ path: `${path}-bridge.png` });
         if (reducedMotion === "reduce") {
           assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+        } else {
+          await checkCrossing(page, `${path}-crossing.png`);
         }
-        await page.screenshot({
-          path: `../../.headless/site/${viewport.width}-${reducedMotion}-bridge.png`,
-        });
         const recording = page.getByRole("figure");
         await recording.scrollIntoViewIfNeeded();
         assert.match(await recording.innerText(), /Recording coming soon/);
@@ -55,6 +85,9 @@ try {
           return heading && heading.top >= 0 && heading.bottom <= innerHeight;
         });
         assert.match(await page.locator("#license").innerText(), /lifetime/i);
+        await page.getByRole("link", { name: "Check what you’ll need" }).click();
+        await page.waitForURL(new URL("#setup", url).href);
+        await page.locator("#setup").waitFor({ state: "visible" });
         const question = page.locator("summary").first();
         const answer = page.locator("details p").first();
         await question.click();

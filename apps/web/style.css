@@ -373,10 +373,23 @@ figcaption strong {
   font-size: clamp(3rem, 6vw, 7rem);
 }
 
-#license p:last-child,
+#license p:last-of-type,
 details p,
 footer {
   color: var(--ash);
+}
+
+#license a {
+  margin-top: 1.25rem;
+  color: var(--spark);
+}
+
+#license a:hover {
+  color: white;
+}
+
+#setup {
+  scroll-margin-top: 6rem;
 }
 
 #faq,
