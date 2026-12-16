@@ -2,7 +2,7 @@
 
 This document explains how the Worker in `infra/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
 
-The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Nothing is deployed, and no workflow has run. Email has two providers, Resend on staging and Cloudflare Email Sending on production, and neither has sent yet. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
+The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Staging is deployed and its smoke check passes. Production is not deployed. Email has two providers, Resend on staging and Cloudflare Email Sending on production, and only Resend has sent. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
 
 ## The shape
 
@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 - A pull request runs the checks and gets no secret.
-- A merge to `main` plans staging, then plans production. A stage whose plan finds no change is left alone. Until staging has passed once, the workflow has no push trigger and a maintainer starts it by hand.
+- A merge to `main` plans staging, then plans production. A stage whose plan finds no change is left alone. Until production is configured, the workflow has no push trigger and a maintainer starts it by hand.
 - Production is planned only after staging is deployed and healthy at the same commit.
 - A production deploy waits for a maintainer. A plan that finds no change asks nobody.
 
@@ -247,16 +247,24 @@ Two reviewers ran these against the code at commit `b2741a2`, with Alchemy's loc
 | The Worker starts under `alchemy dev`                                        | Failed, now fixed. The compatibility date `2026-12-08` was newer than the runtime Alchemy 2.0.0-beta.88 ships, which stops at `2026-11-24`. The date is now `2026-11-24`. Alchemy reported the failed deploy as applied |
 | An unchanged Worker plans as no change, locally                              | Cannot be shown. Alchemy's local Worker provider plans an update in every new process                                                                                                                                   |
 
+Two runs of `cloud-deploy.yml` against the staging account on 16 December 2026 settled these.
+
+| Claim                                                                  | Result                                                                                                                                   |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The token permissions are enough for a deploy                          | Held. The first run created the Worker and the database and applied the migration                                                        |
+| The Cloudflare Worker provider plans no change for an unchanged Worker | Held. The second run was a later commit with the same Worker, and it printed `Cloud apply: no changes`                                   |
+| The guard lets a hand-started run pass after a failed attempt          | Held. The first run failed its smoke check, and the second ran the smoke check for that reason                                           |
+| Resend, with no verified domain, sends only to the account owner       | Held. It answered 403 for another address, with "You can only send testing emails to your own email address", and delivered to the owner |
+| The smoke check passes against the deployed Worker                     | Held on staging, with the canary                                                                                                         |
+
 Still unproven, because each needs a live account:
 
-- That the Cloudflare Worker provider plans no change for an unchanged Worker. This is the core of "does not redeploy".
+- That an unchanged Worker plans no change when the commit is also the same. The second run was a different commit.
 - Whether remote D1 rolls back a migration that fails halfway.
-- That the token permissions are enough for a deploy. They are enough for the state store and for a plan.
 - That a Worker with a `send_email` binding deploys with the token permissions above.
 - That Cloudflare accepts a send from the production Worker.
-- That Resend, with no verified domain, delivers to the account owner's address and refuses any other real recipient.
 - How GitHub records a rejected or expired approval. The guard halts the stage if GitHub records it as a failure.
-- The workflows themselves. `actionlint` 1.7.12 accepts both files, and neither has run on GitHub.
+- The two production jobs. `production-plan` has only failed, for lack of configuration.
 
 ## Order of work
 
@@ -264,9 +272,9 @@ Each step ends in a check that can run.
 
 1. **Prepare the stack.** Done. `Cloudflare.state()` for deployed stages, the stage guard, the explicit names, the deploy script, and a compatibility date that every local runtime supports.
 2. **Test through the deploy bundle.** Done. The device-flow test loads the bundle from Alchemy's deploy bundler into the local Workers runtime, not through `alchemy dev`, which reports success even when the Worker did not start.
-3. **Add the workflows.** Written. `ci.yml` first runs when a pull request opens. `cloud-deploy.yml` runs only by hand for now. Staging cannot pass before it has a sending domain and a canary, and a push trigger would fail on every merge until then. Add `push` on `main` to the workflow after the first green staging run.
-4. **Create staging.** Partly done. The staging account, its token, its state store and the `staging` environment exist. `RESEND_API_KEY` and the canary are missing, and the deploy fails at configuration without the key. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
-5. **Run the smoke check on staging.** Written, and it passes against a local Worker with a stand-in for the email provider. The first staging deploy shows whether Resend sends.
+3. **Add the workflows.** Done. `ci.yml` runs on every pull request. `cloud-deploy.yml` runs only by hand for now. With a push trigger, every merge to `main` would fail at `production-plan` until production is configured. Add `push` on `main` to the workflow after step 7.
+4. **Create staging.** Done. The first run deployed, and the second reported no changes.
+5. **Run the smoke check on staging.** Done. It passes with the staging canary, and Resend delivers its email.
 6. **Harden for production.** Rate limits stored in D1, Turnstile on sign-up and on the routes that send email, and a 10 minute device code. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
 7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the canary account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Until then the `production-plan` job fails after staging succeeds.
 

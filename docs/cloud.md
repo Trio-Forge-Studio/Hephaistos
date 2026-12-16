@@ -17,7 +17,7 @@ The local hub stays the product. The cloud holds the account, what the account b
 
 ## Built
 
-The Worker is the `infra/cloud` package. It runs locally and has never been deployed.
+The Worker is the `infra/cloud` package. It runs locally and on staging. Production is not deployed.
 
 | Route                 | What it does                                                                        |
 | --------------------- | ----------------------------------------------------------------------------------- |

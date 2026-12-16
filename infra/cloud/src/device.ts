@@ -53,6 +53,9 @@ export const devicePage = `${head}
   const params = new URLSearchParams(location.search);
   code.value = params.get("user_code") || "";
   if (params.has("error")) statusLine.textContent = "Verification failed. Request a new link.";
+  else if (params.has("verified")) statusLine.textContent = code.value
+    ? "Email verified. Sign in to approve this device."
+    : "Email verified. You can close this page. Sign in here when Rofoundry shows you a device code.";
 
   let reviewed;
   function review(user) {
