@@ -53,7 +53,7 @@ export async function startLocal(
           id: "Cloud",
           props,
           compatibility: getToolingCompatibility(runtime, main),
-          stack: { name: "Hephaistos", stage: "dev_local" },
+          stack: { name: "Rofoundry", stage: "dev_local" },
         }),
       );
     }).pipe(Effect.scoped, Effect.provide(PlatformServices)),

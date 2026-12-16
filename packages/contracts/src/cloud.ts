@@ -16,7 +16,7 @@ export const CloudUser = Schema.Struct({
 export type CloudUser = typeof CloudUser.Type;
 
 export class CurrentUser extends Context.Service<CurrentUser, CloudUser>()(
-  "@hephaistos/cloud/CurrentUser",
+  "@rofoundry/cloud/CurrentUser",
 ) {}
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
@@ -28,7 +28,7 @@ export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
 export class Authentication extends HttpApiMiddleware.Service<
   Authentication,
   { provides: CurrentUser }
->()("@hephaistos/cloud/Authentication", {
+>()("@rofoundry/cloud/Authentication", {
   security: { bearer: HttpApiSecurity.bearer },
   error: Unauthorized,
 }) {}

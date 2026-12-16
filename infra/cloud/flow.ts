@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { Schema } from "effect";
-import { CloudUser, Unauthorized } from "@hephaistos/contracts/cloud";
+import { CloudUser, Unauthorized } from "@rofoundry/contracts/cloud";
 
 export class CheckFailed extends Schema.TaggedError<CheckFailed>()("CheckFailed", {
   message: Schema.String,
@@ -58,7 +58,7 @@ export function emailLink(origin: string, text: string) {
   return url;
 }
 
-const client_id = "hephaistos-desktop";
+const client_id = "rofoundry-desktop";
 
 export function issueCode(origin: string) {
   return step("issue device code", async () => {

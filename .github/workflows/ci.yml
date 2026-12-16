@@ -33,4 +33,4 @@ jobs:
 
       - run: vp install --frozen-lockfile
       - run: vp run check
-      - run: vp run @hephaistos/cloud#test
+      - run: vp run @rofoundry/cloud#test

@@ -2,7 +2,7 @@ const head = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hephaistos</title>
+<title>Rofoundry</title>
 <style>
   body { color-scheme: light dark; background: Canvas; color: CanvasText; font: 1rem/1.5 system-ui; margin: 8vh auto; max-width: 24rem; padding: 1rem }
   label, input { display: block; width: 100%; box-sizing: border-box }
@@ -27,7 +27,7 @@ const actions = `
 
 export const devicePage = `${head}
 <main>
-  <h1>Connect Hephaistos</h1>
+  <h1>Connect Rofoundry</h1>
   <p>Only approve a code that matches the one on your own device.</p>
   <label>Device code<input id="code" autocomplete="off"></label>
   <form id="account" method="post">
@@ -59,7 +59,7 @@ export const devicePage = `${head}
     reviewed = user.email;
     account.hidden = true;
     decision.hidden = false;
-    statusLine.textContent = "Signed in as " + user.email + ". Approve only a request you started in Hephaistos.";
+    statusLine.textContent = "Signed in as " + user.email + ". Approve only a request you started in Rofoundry.";
   }
   auth("get-session").then(session => session && review(session.user), () => {});
 
@@ -98,7 +98,7 @@ export const devicePage = `${head}
     if (!action) return;
     const userCode = code.value.trim();
     if (!userCode) {
-      statusLine.textContent = "Enter the code shown in Hephaistos.";
+      statusLine.textContent = "Enter the code shown in Rofoundry.";
       return;
     }
     const buttons = decision.querySelectorAll("button");
@@ -115,7 +115,7 @@ export const devicePage = `${head}
       await auth("device/" + action, { userCode });
       decision.hidden = true;
       code.disabled = true;
-      statusLine.textContent = action === "approve" ? "Approved. Return to Hephaistos." : "Access denied.";
+      statusLine.textContent = action === "approve" ? "Approved. Return to Rofoundry." : "Access denied.";
     } catch (error) { statusLine.textContent = error.message; }
     finally { buttons.forEach(button => { button.disabled = false; }); }
   };

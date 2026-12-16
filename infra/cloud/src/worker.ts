@@ -4,7 +4,7 @@ import {
   CloudUserId,
   CurrentUser,
   Unauthorized,
-} from "@hephaistos/contracts/cloud";
+} from "@rofoundry/contracts/cloud";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins/bearer";
@@ -35,7 +35,7 @@ function makeAuth(env: Env) {
         const link = new URL(url);
         if (!link.searchParams.get("callbackURL"))
           link.searchParams.set("callbackURL", "/reset-password");
-        return sendEmail(env, user.email, "Reset your Hephaistos password", link.href);
+        return sendEmail(env, user.email, "Reset your Rofoundry password", link.href);
       },
     },
     emailVerification: {
@@ -44,13 +44,13 @@ function makeAuth(env: Env) {
         const link = new URL(url);
         if (link.searchParams.get("callbackURL") === "/")
           link.searchParams.set("callbackURL", "/device");
-        return sendEmail(env, user.email, "Verify your Hephaistos email", link.href);
+        return sendEmail(env, user.email, "Verify your Rofoundry email", link.href);
       },
     },
     plugins: [
       deviceAuthorization({
         verificationUri: "/device",
-        validateClient: (id) => id === "hephaistos-desktop",
+        validateClient: (id) => id === "rofoundry-desktop",
       }),
       bearer(),
     ],

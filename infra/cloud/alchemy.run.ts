@@ -12,7 +12,7 @@ export const deployed = (stage: string) => stage === "staging" || stage === "pro
 const secret = (key: string) => Config.schema(Schema.Redacted(Schema.NonEmptyString), key);
 
 export default Alchemy.Stack(
-  "Hephaistos",
+  "Rofoundry",
   {
     providers: Cloudflare.providers(),
     state: Layer.unwrap(
@@ -30,11 +30,11 @@ export default Alchemy.Stack(
       EMAIL_FROM: yield* Config.NonEmptyString("EMAIL_FROM"),
     };
     const DB = yield* Cloudflare.D1.Database("Auth", {
-      name: `hephaistos-auth-${stage}`,
+      name: `rofoundry-auth-${stage}`,
       migrations,
     });
     const worker = yield* Cloudflare.Worker("Cloud", {
-      name: `hephaistos-cloud-${stage}`,
+      name: `rofoundry-cloud-${stage}`,
       main,
       compatibility,
       dev: { host: "127.0.0.1", port: 0 },

@@ -30,16 +30,16 @@ The Worker is the `infra/cloud` package. It runs locally and has never been depl
 `packages/contracts/src/cloud.ts` declares the `/v1` routes as an Effect `HttpApi`. The hub will import the same contract.
 
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `infra/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `infra/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `infra/cloud` after a schema change.
-- **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `hephaistos-desktop`. The Worker rejects any other.
+- **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other.
 - **Email.** `infra/cloud/src/email.ts` sends through a Cloudflare `send_email` binding named `EMAIL`. A failed send fails the request with a 502.
 - **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET` and `EMAIL_FROM`. `infra/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host.
 
 To run it:
 
-| Command                         | What it does                                                                                                                                                                                     |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `vp run @hephaistos/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. It sends no email and prints each email to the console                                                    |
-| `vp run @hephaistos/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, and password reset. It needs no Cloudflare account |
+| Command                        | What it does                                                                                                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vp run @rofoundry/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. It sends no email and prints each email to the console                                                    |
+| `vp run @rofoundry/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, and password reset. It needs no Cloudflare account |
 
 ### Before the first deploy
 
@@ -59,7 +59,7 @@ t3code's relay is the reference. Its sources are at `infra/relay` in [pingdotgg/
 - **The Worker is a control plane.** It links machines, issues credentials and stores records. Traffic between a client and a host goes direct. A lifetime buyer must not cost bandwidth for as long as they use the hub.
 - **Stages.** `prod` deploys from `main`. A pull request can deploy its own stage. Each developer has a personal stage.
 
-t3code uses Clerk and PlanetScale Postgres. Hephaistos uses Better Auth and D1, so the Worker needs no region pin and no connection pool.
+t3code uses Clerk and PlanetScale Postgres. Rofoundry uses Better Auth and D1, so the Worker needs no region pin and no connection pool.
 
 Alchemy declares the Worker and the D1 database, and applies the Drizzle migrations at deploy. Two of its packages are left out on purpose.
 
@@ -103,7 +103,7 @@ The repository is public, so the check inside the hub is honor-level. It gates t
 
 ### Multi-machine environments
 
-A host is a machine that runs the Hephaistos server. A client on another machine drives it. Follow t3code:
+A host is a machine that runs the Rofoundry server. A client on another machine drives it. Follow t3code:
 
 1. The host links to the account with the device flow and registers a public key.
 2. The Worker allocates a tunnel hostname for the host.
@@ -138,7 +138,7 @@ A wiki matters through the life of a Roblox game. The hub can build one from the
 - **Build on the host.** An agent keeps an Astro project in the game repository. A generator script reads the game data, such as item tables, and writes the content. `astro build` runs on the host, so the build costs the cloud nothing.
 - **Upload by digest.** The hub sends a manifest of paths and digests, then uploads only the files R2 does not have. A deployment is one manifest row. Publishing flips a pointer, and so does rollback.
 - **Serve static files only.** A wildcard route maps `<slug>.<wiki-domain>` to the game's active manifest and reads from R2. No user code runs on the Worker.
-- **Use a separate domain.** A wiki is HTML that the user wrote. On a subdomain of the account domain it could set cookies for the parent domain and phish under the Hephaistos name. Serve wikis from a domain used for nothing else.
+- **Use a separate domain.** A wiki is HTML that the user wrote. On a subdomain of the account domain it could set cookies for the parent domain and phish under the Rofoundry name. Serve wikis from a domain used for nothing else.
 - **Publish with the game.** Rebuild the wiki on **Promote to live**, behind the same human **Accept**.
 - **Later.** Custom domains, and a wiki template in `packages/` with static search.
 
@@ -148,7 +148,7 @@ Public hosting needs reserved slugs, terms of use and a takedown path.
 
 The user creates the server and invites the bot. The desktop scaffolds and manages the server.
 
-- **One Discord application, owned by Hephaistos.** The desktop opens the install link. The redirect returns the guild id to the Worker with a signed state that names the account and the game.
+- **One Discord application, owned by Rofoundry.** The desktop opens the install link. The redirect returns the guild id to the Worker with a signed state that names the account and the game.
 - **A server plan in the game repository.** The plan declares channels, roles and permissions. An agent edits it, a human approves it, and the Worker applies the difference through the Discord REST API. Applying the same plan twice changes nothing.
 - **Slash commands over the HTTP interactions endpoint.** That fits a Worker. Events such as a member joining need a gateway WebSocket that stays open. Leave them out at first.
 - **Announcements.** Post release notes on **Promote to live** and link the wiki.
@@ -156,7 +156,7 @@ The user creates the server and invites the bot. The desktop scaffolds and manag
 
 ### Analytics
 
-Custom analytics on the Hephaistos backend, close to real time, with a live dashboard in the desktop.
+Custom analytics on the Rofoundry backend, close to real time, with a live dashboard in the desktop.
 
 - **The game template ships the sender.** A server-side module batches events and posts them with `HttpService`. The ingest key is a Roblox secret. Client events go through the game server, so the key never reaches a player.
 - **Typed events.** The hub owns the template, so the event schema can live with the game's types. An agent that adds a feature adds its events.

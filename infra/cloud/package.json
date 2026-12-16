@@ -1,5 +1,5 @@
 {
-  "name": "@hephaistos/cloud",
+  "name": "@rofoundry/cloud",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "test": "vp test run"
   },
   "dependencies": {
-    "@hephaistos/contracts": "workspace:*",
+    "@rofoundry/contracts": "workspace:*",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:"

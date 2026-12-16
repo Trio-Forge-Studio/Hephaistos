@@ -61,14 +61,14 @@ A maintainer creates the store once per account. Alchemy refuses to create a mis
 vp exec alchemy state bootstrap --backend cloudflare --no-input
 ```
 
-|                    | Staging                                            | Production                          |
-| ------------------ | -------------------------------------------------- | ----------------------------------- |
-| Cloudflare account | Its own, Workers Free                              | Its own, Workers Paid at $5 a month |
-| Alchemy stage      | `staging`                                          | `prod`                              |
-| Hostname           | `hephaistos-cloud-staging.<subdomain>.workers.dev` | `api.<domain>`, a custom domain     |
-| D1 restore window  | 7 days                                             | 30 days                             |
-| Email              | Only addresses verified in the staging account     | Real recipients                     |
-| Data               | Throwaway accounts. Never a copy of production     | Real accounts                       |
+|                    | Staging                                           | Production                          |
+| ------------------ | ------------------------------------------------- | ----------------------------------- |
+| Cloudflare account | Its own, Workers Free                             | Its own, Workers Paid at $5 a month |
+| Alchemy stage      | `staging`                                         | `prod`                              |
+| Hostname           | `rofoundry-cloud-staging.<subdomain>.workers.dev` | `api.<domain>`, a custom domain     |
+| D1 restore window  | 7 days                                            | 30 days                             |
+| Email              | Only addresses verified in the staging account    | Real recipients                     |
+| Data               | Throwaway accounts. Never a copy of production    | Real accounts                       |
 
 ### Hostnames
 
@@ -97,11 +97,11 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 ## The workflows
 
-| File               | Runs on                                              | Jobs                                                                 | Secrets            |
-| ------------------ | ---------------------------------------------------- | -------------------------------------------------------------------- | ------------------ |
-| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml` | `vp run check` and `vp run @hephaistos/cloud#test` on `ubuntu-24.04` | None               |
-| `cloud-deploy.yml` | Every push to `main`, and by hand                    | `verify`, `staging`, `production-plan`, `production`                 | Three environments |
-| `release.yml`      | A version tag                                        | The Windows installer. Unchanged                                     | None new           |
+| File               | Runs on                                              | Jobs                                                                | Secrets            |
+| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------- | ------------------ |
+| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml` | `vp run check` and `vp run @rofoundry/cloud#test` on `ubuntu-24.04` | None               |
+| `cloud-deploy.yml` | Every push to `main`, and by hand                    | `verify`, `staging`, `production-plan`, `production`                | Three environments |
+| `release.yml`      | A version tag                                        | The Windows installer. Unchanged                                    | None new           |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `infra/cloud/drizzle` that exists on `main`.
 
