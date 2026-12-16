@@ -28,10 +28,8 @@ it("exports only scrubbed server operations, never its own HTTP request", async 
       try {
         expect(req.url).toBe(telemetryPath);
         expect(req.method).toBe("POST");
-        const batch = decode(body);
-        const first = batch.spans[0]!;
-        expect(req.headers.traceparent).toBe(`00-${first.traceId}-${first.spanId}-01`);
-        batches.push(batch);
+        expect(req.headers.traceparent).toBeUndefined();
+        batches.push(decode(body));
         res.writeHead(204).end();
       } catch {
         rejected.push("invalid request");

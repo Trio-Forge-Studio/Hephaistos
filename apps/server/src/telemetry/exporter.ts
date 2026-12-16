@@ -28,15 +28,11 @@ export function makeExporter(origin: string, platform: TelemetryBatch["platform"
       instanceId,
       spans,
     };
-    const first = spans[0]!;
     const response = await fetch(origin + telemetryPath, {
       method: "POST",
       redirect: "error",
       signal,
-      headers: {
-        "content-type": "application/json",
-        traceparent: `00-${first.traceId}-${first.spanId}-01`,
-      },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify(batch),
     });
     await response.body?.cancel();
