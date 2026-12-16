@@ -67,6 +67,16 @@ The packaged Windows app uses electron-updater with the public GitHub release fe
 
 **Restart to update** works during agent turns. A staging upload blocks the restart until the user retries after the upload finishes. The desktop waits for the server to save eligible turns and exit before it starts setup. The new version opens automatically and follows the usual [thread recovery rules](#agent-orchestration).
 
+### Windows releases
+
+Run [Windows release](../.github/workflows/release.yml) on `main`. Both channels publish the unsigned Windows x64 installer, its `.exe.blockmap` and `latest.yml` to GitHub after the packaged and installed apps pass smoke tests. Electron-builder's GitHub provider uses that same metadata filename on each release. Only builds in `Trio-Forge-Studio/rofoundry` receive the selected channel stamp. Forks build as `dev`.
+
+- **Canary.** Every half hour the workflow checks for new commits on `main` and a gap of at least six hours since the last canary was published. Set the repository variable `PAUSE_CANARY=true` to pause scheduled builds. Dispatch `channel=canary` to build immediately, even while paused. The workflow takes the next stable version from `apps/desktop/package.json` and adds `-canary.YYYYMMDD.N` only in the build checkout. The UTC date and a counter starting at 1 give each prerelease a higher version.
+- **Stable.** Dispatch `channel=stable` to rebuild the commit tagged with the highest published canary version as `vX.Y.Z`. Pushing a tag starts no build. The channels share a queue, and each new canary must preserve the previous build's database migrations. Stable cannot skip back to an older canary, even if the newest one was pulled.
+- **Next version.** After stable, merge the workflow's patch bump PR or manually raise the version in `apps/desktop/package.json` on `main`. Do this manually for the first canary too. A canary with the same base as an existing stable release sorts below it, so builds refuse to proceed until the base is higher.
+
+To pull a bad canary, pause the schedule and remove its GitHub prerelease while keeping its tag. The tag reserves the version and protects migrations already installed. Fix forward on `main`, manually dispatch a replacement canary and verify it before resuming the schedule or promoting stable. Removing a release cannot roll back installed copies.
+
 ### Internal diagnostics
 
 The Electron main process, renderer and server each keep their last 256 log entries and 256 completed spans in memory. The app writes no diagnostic files and sends no telemetry. The records disappear when the runtime stops.
