@@ -67,8 +67,17 @@ vp exec alchemy state bootstrap --backend cloudflare --no-input
 | Alchemy stage      | `staging`                                         | `prod`                              |
 | Hostname           | `rofoundry-cloud-staging.<subdomain>.workers.dev` | `api.<domain>`, a custom domain     |
 | D1 restore window  | 7 days                                            | 30 days                             |
+| Axiom traces       | `rofoundry-traces-staging`, 7 days                | `rofoundry-traces-prod`, 30 days    |
 | Email              | Resend, from its shared test sender               | Cloudflare Email Sending            |
 | Data               | Throwaway accounts. Never a copy of production    | Real accounts                       |
+
+### Axiom
+
+Alchemy creates one `otel:traces:v1` dataset per deployed stage and one token that can only ingest into that dataset. It binds the dataset's OTLP endpoint as `AXIOM_TRACES_URL`, its name as `AXIOM_TRACES_DATASET` and the token as the Worker secret `AXIOM_INGEST_TOKEN`. Personal stages create no Axiom resources.
+
+The GitHub environments hold separate management credentials. Alchemy needs to manage datasets and API tokens and grant ingest access to new datasets. **The staging management token can read production spans.** The stages share an Axiom organization and Axiom cannot scope dataset creation by name. Keep the management tokens out of the Worker.
+
+Workers Logs samples 1% of requests. Invocation logs are off because they would record the full request URL, including verification and password reset tokens.
 
 ### Hostnames
 
@@ -128,18 +137,20 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 All three accept the `main` branch only.
 
-| Name                    | Kind     | Where                               |
-| ----------------------- | -------- | ----------------------------------- |
-| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`      |
-| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                           |
-| `BASE_URL`              | Variable | All three. The origin, with no path |
-| `EMAIL_FROM`            | Variable | All three                           |
-| `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare` |
-| `RESEND_API_KEY`        | Secret   | `staging`                           |
-| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                           |
-| `BETTER_AUTH_SECRET`    | Secret   | All three                           |
-| `CANARY_EMAIL`          | Secret   | `staging` and `production`          |
-| `CANARY_PASSWORD`       | Secret   | `staging` and `production`          |
+| Name                    | Kind     | Where                                                                      |
+| ----------------------- | -------- | -------------------------------------------------------------------------- |
+| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`                                             |
+| `AXIOM_TOKEN`           | Secret   | All three. Axiom management token                                          |
+| `AXIOM_ORG_ID`          | Secret   | All three when using a personal access token. Leave unset for an API token |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                                                                  |
+| `BASE_URL`              | Variable | All three. The origin, with no path                                        |
+| `EMAIL_FROM`            | Variable | All three                                                                  |
+| `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare`                                        |
+| `RESEND_API_KEY`        | Secret   | `staging`                                                                  |
+| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                                                                  |
+| `BETTER_AUTH_SECRET`    | Secret   | All three                                                                  |
+| `CANARY_EMAIL`          | Secret   | `staging` and `production`                                                 |
+| `CANARY_PASSWORD`       | Secret   | `staging` and `production`                                                 |
 
 GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the canary's address are secrets for that reason, so GitHub masks them.
 
@@ -249,6 +260,7 @@ Two reviewers ran these against the code at commit `b2741a2`, with Alchemy's loc
 
 Still unproven, because each needs a live account:
 
+- That Alchemy creates each Axiom dataset and ingest token, applies retention and configures Workers Logs. Query the stage's dataset for the smoke check's `rofoundry-cloud` spans, then repeat the plan at the same commit and check for no changes.
 - That the Cloudflare Worker provider plans no change for an unchanged Worker. This is the core of "does not redeploy".
 - Whether remote D1 rolls back a migration that fails halfway.
 - That the token permissions are enough for a deploy. They are enough for the state store and for a plan.
