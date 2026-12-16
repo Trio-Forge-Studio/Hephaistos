@@ -1,4 +1,3 @@
-import { releaseChannel, releaseResourceAttributes } from "@rofoundry/contracts/release";
 import {
   AssetUploadInput,
   ApiKeySettings,
@@ -140,11 +139,7 @@ const run = (
         Electron.ipcMain.handle(BOOTSTRAP, (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
           return runWithContext(
-            Effect.andThen(splash.await, bootstrap).pipe(
-              Effect.withSpan("Desktop.bootstrap", {
-                attributes: releaseResourceAttributes(releaseChannel),
-              }),
-            ),
+            Effect.andThen(splash.await, bootstrap).pipe(Effect.withSpan("Desktop.bootstrap")),
           );
         });
         Electron.ipcMain.handle(
