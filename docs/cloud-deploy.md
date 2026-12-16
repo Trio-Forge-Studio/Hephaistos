@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 - A pull request runs the checks and gets no secret.
-- A merge to `main` plans staging, then plans production. A stage whose plan finds no change is left alone.
+- A merge to `main` plans staging, then plans production. A stage whose plan finds no change is left alone. Until staging has passed once, the workflow has no push trigger and a maintainer starts it by hand.
 - Production is planned only after staging is deployed and healthy at the same commit.
 - A production deploy waits for a maintainer. A plan that finds no change asks nobody.
 
@@ -100,7 +100,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | File               | Runs on                                              | Jobs                                                                | Secrets            |
 | ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------- | ------------------ |
 | `ci.yml`           | Every pull request, and called by `cloud-deploy.yml` | `vp run check` and `vp run @rofoundry/cloud#test` on `ubuntu-24.04` | None               |
-| `cloud-deploy.yml` | Every push to `main`, and by hand                    | `verify`, `staging`, `production-plan`, `production`                | Three environments |
+| `cloud-deploy.yml` | By hand for now, then every push to `main`           | `verify`, `staging`, `production-plan`, `production`                | Three environments |
 | `release.yml`      | A version tag                                        | The Windows installer. Unchanged                                    | None new           |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `infra/cloud/drizzle` that exists on `main`.
@@ -253,7 +253,7 @@ Each step ends in a check that can run.
 
 1. **Prepare the stack.** Done. `Cloudflare.state()` for deployed stages, the stage guard, the explicit names, the deploy script, and a compatibility date that every local runtime supports.
 2. **Test through the deploy bundle.** Done. The device-flow test loads the bundle from Alchemy's deploy bundler into the local Workers runtime, not through `alchemy dev`, which reports success even when the Worker did not start.
-3. **Add the workflows.** Written. `ci.yml` first runs when a pull request opens. `cloud-deploy.yml` first runs on the merge to `main`, and its staging job fails until step 4 is done.
+3. **Add the workflows.** Written. `ci.yml` first runs when a pull request opens. `cloud-deploy.yml` runs only by hand for now. Staging cannot pass before it has a sending domain and a canary, and a push trigger would fail on every merge until then. Add `push` on `main` to the workflow after the first green staging run.
 4. **Create staging.** Partly done. The staging account, its token, its state store and the `staging` environment exist. A sending domain in the staging account, `EMAIL_FROM` and the canary are missing, and the deploy fails at configuration without `EMAIL_FROM`. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
 5. **Run the smoke check on staging.** Written, and it passes against a local Worker with a stand-in for the email binding. The first staging deploy shows whether Cloudflare sends.
 6. **Harden for production.** Rate limits stored in D1, Turnstile on sign-up and on the routes that send email, and a 10 minute device code. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
