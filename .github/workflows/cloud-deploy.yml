@@ -58,7 +58,7 @@ jobs:
         run: vp exec node scripts/deploy.ts apply ${{ inputs.force && '--force' || '' }}
         env: &cloud
           ALCHEMY_STAGE: ${{ vars.ALCHEMY_STAGE }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BASE_URL: ${{ vars.BASE_URL }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
@@ -70,7 +70,7 @@ jobs:
         run: vp exec node scripts/smoke.ts
         env: &canary
           BASE_URL: ${{ vars.BASE_URL }}
-          CANARY_EMAIL: ${{ vars.CANARY_EMAIL }}
+          CANARY_EMAIL: ${{ secrets.CANARY_EMAIL }}
           CANARY_PASSWORD: ${{ secrets.CANARY_PASSWORD }}
 
       - &summary
