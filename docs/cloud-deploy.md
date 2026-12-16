@@ -131,15 +131,17 @@ All three accept the `main` branch only.
 | Name                    | Kind     | Where                               |
 | ----------------------- | -------- | ----------------------------------- |
 | `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`      |
-| `CLOUDFLARE_ACCOUNT_ID` | Variable | All three                           |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                           |
 | `BASE_URL`              | Variable | All three. The origin, with no path |
 | `EMAIL_FROM`            | Variable | All three                           |
 | `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare` |
 | `RESEND_API_KEY`        | Secret   | `staging`                           |
 | `CLOUDFLARE_API_TOKEN`  | Secret   | All three                           |
 | `BETTER_AUTH_SECRET`    | Secret   | All three                           |
-| `CANARY_EMAIL`          | Variable | `staging` and `production`          |
+| `CANARY_EMAIL`          | Secret   | `staging` and `production`          |
 | `CANARY_PASSWORD`       | Secret   | `staging` and `production`          |
+
+GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the canary's address are secrets for that reason, so GitHub masks them.
 
 The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every merge, without an approval. The approval decides when production changes. It does not hide the production credentials from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
 
