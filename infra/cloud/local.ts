@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { main, compatibility, migrations } from "./runtime.ts";
@@ -18,7 +19,7 @@ import {
 import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import { Effect, Schema } from "effect";
-import { Miniflare, Response } from "miniflare";
+import { Miniflare, type Request, Response } from "miniflare";
 
 const Mail = Schema.Struct({
   from: Schema.String,
@@ -42,7 +43,24 @@ export async function startLocal(
   secret: string,
   from: string,
   deliver: (mail: typeof Mail.Type) => void | Promise<void>,
+  provider: "cloudflare" | "resend" = "cloudflare",
 ) {
+  const key = crypto.randomUUID();
+  const outboundService = {
+    type: "fetcher" as const,
+    handler: async (request: Request) => {
+      try {
+        if (provider === "resend") {
+          assert.equal(request.url, "https://api.resend.com/emails");
+          assert.equal(request.headers.get("authorization"), "Bearer " + key);
+        }
+        await deliver(Schema.decodeUnknownSync(Mail)(await request.json()));
+        return new Response(null, { status: 204 });
+      } catch {
+        return new Response(null, { status: 502 });
+      }
+    },
+  };
   const props = { main, compatibility, isExternal: true };
   const runtime = getCompatibility(props);
   const { files } = await Effect.runPromise(
@@ -81,7 +99,7 @@ export async function startLocal(
     port,
     workers: [
       {
-        dev: {},
+        dev: provider === "resend" ? { outboundService } : {},
         config: {
           name: "cloud",
           compatibilityDate: runtime.date,
@@ -94,25 +112,18 @@ export async function startLocal(
             BETTER_AUTH_SECRET: { type: "text", value: secret },
             BASE_URL: { type: "text", value: `http://${host}:${port}` },
             EMAIL_FROM: { type: "text", value: from },
-            EMAIL: { type: "worker", worker: "mailbox", exportName: "Mailbox" },
+            EMAIL_PROVIDER: { type: "text", value: provider },
+            ...(provider === "resend"
+              ? { RESEND_API_KEY: { type: "text" as const, value: key } }
+              : {
+                  EMAIL: { type: "worker" as const, worker: "mailbox", exportName: "Mailbox" },
+                }),
             DB: { type: "d1", id: "auth" },
           },
         },
       },
       {
-        dev: {
-          outboundService: {
-            type: "fetcher",
-            handler: async (request) => {
-              try {
-                await deliver(Schema.decodeUnknownSync(Mail)(await request.json()));
-                return new Response(null, { status: 204 });
-              } catch {
-                return new Response(null, { status: 502 });
-              }
-            },
-          },
-        },
+        dev: { outboundService },
         config: {
           name: "mailbox",
           compatibilityDate: runtime.date,

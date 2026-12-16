@@ -13,7 +13,7 @@ The local hub stays the product. The cloud holds the account, what the account b
 - **Platform.** One Cloudflare Worker, deployed with [Alchemy](https://alchemy.run). TypeScript, D1, Drizzle ORM, Better Auth and Stripe.
 - **Tax.** Stripe Managed Payments is the merchant of record. Stripe collects and remits sales tax and VAT for a 3.5% fee on top of the processing fee.
 - **Sign-in.** The desktop and a headless host both use the OAuth device authorization flow. `apps/server` asks for a code, opens the browser and polls for a session token. The preload stays as it is.
-- **Sign-in method.** Email and password. Cloudflare Email Sending sends the verification and password reset emails. It replaced Resend on 16 December 2026. No Google.
+- **Sign-in method.** Email and password. Cloudflare Email Sending sends the verification and password reset emails in production, and [Resend](https://resend.com) sends them on staging. No Google.
 
 ## Built
 
@@ -31,8 +31,8 @@ The Worker is the `infra/cloud` package. It runs locally and has never been depl
 
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `infra/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `infra/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `infra/cloud` after a schema change.
 - **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other.
-- **Email.** `infra/cloud/src/email.ts` sends through a Cloudflare `send_email` binding named `EMAIL`. A failed send fails the request with a 502.
-- **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET` and `EMAIL_FROM`. `infra/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host.
+- **Email.** `infra/cloud/src/email.ts` sends through the provider that `EMAIL_PROVIDER` names: `cloudflare` uses a `send_email` binding named `EMAIL`, and `resend` calls Resend's HTTP API with `RESEND_API_KEY`. A failed send fails the request with a 502. [Deploying the cloud Worker](cloud-deploy.md#email) says which stage uses which.
+- **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `infra/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host.
 
 To run it:
 
@@ -49,7 +49,7 @@ These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) desc
 - **Device code life.** Better Auth's default is 30 minutes. Use 10.
 - **Concurrent approve and deny.** Better Auth 1.7.30 lets both succeed, and the last write wins. The page disables its buttons during a request. The fix belongs upstream.
 - **Sign-up abuse.** Add Turnstile to sign-up and to the two routes that send email.
-- **Sending domain.** Onboard a domain for Email Sending in each Cloudflare account and set `EMAIL_FROM` to an address on it.
+- **Sending domain.** Onboard `rofoundry.com` for Email Sending in the production account and set `EMAIL_FROM` to an address on it.
 
 ## The Worker (sketch)
 

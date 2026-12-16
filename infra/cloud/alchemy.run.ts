@@ -29,6 +29,14 @@ export default Alchemy.Stack(
       BASE_URL: yield* Config.NonEmptyString("BASE_URL"),
       EMAIL_FROM: yield* Config.NonEmptyString("EMAIL_FROM"),
     };
+    const provider = yield* Config.schema(
+      Schema.Literals(["cloudflare", "resend"]),
+      "EMAIL_PROVIDER",
+    );
+    const email =
+      provider === "resend"
+        ? { RESEND_API_KEY: yield* secret("RESEND_API_KEY") }
+        : { EMAIL: yield* Cloudflare.Email.SendEmail("EMAIL") };
     const DB = yield* Cloudflare.D1.Database("Auth", {
       name: `rofoundry-auth-${stage}`,
       migrations,
@@ -38,7 +46,7 @@ export default Alchemy.Stack(
       main,
       compatibility,
       dev: { host: "127.0.0.1", port: 0 },
-      env: { ...env, DB, EMAIL: yield* Cloudflare.Email.SendEmail("EMAIL") },
+      env: { ...env, ...email, EMAIL_PROVIDER: provider, DB },
     });
     return { url: worker.url };
   }),

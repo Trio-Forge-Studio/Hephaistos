@@ -18,7 +18,9 @@ test("the stack rejects unknown stages and a personal deployment serves health l
   vi.stubEnv("GITHUB_OUTPUT", file);
   vi.stubEnv("BASE_URL", "http://localhost");
   vi.stubEnv("EMAIL_FROM", "local@example.com");
+  vi.stubEnv("EMAIL_PROVIDER", "resend");
   vi.stubEnv("BETTER_AUTH_SECRET", crypto.randomUUID());
+  vi.stubEnv("RESEND_API_KEY", "local");
   vi.stubEnv("ALCHEMY_STAGE", undefined);
   await Effect.runPromise(
     Effect.gen(function* () {
@@ -27,12 +29,22 @@ test("the stack rejects unknown stages and a personal deployment serves health l
       const refused = yield* Effect.flip(deploy("plan"));
       expect(String(refused)).toContain("ALCHEMY_STAGE");
       vi.stubEnv("ALCHEMY_STAGE", "dev_" + crypto.randomUUID());
-      for (const key of ["BASE_URL", "EMAIL_FROM", "BETTER_AUTH_SECRET"]) {
+      for (const key of [
+        "BASE_URL",
+        "EMAIL_FROM",
+        "BETTER_AUTH_SECRET",
+        "EMAIL_PROVIDER",
+        "RESEND_API_KEY",
+      ]) {
         const value = process.env[key];
         vi.stubEnv(key, "");
         expect(yield* Effect.flip(deploy("plan"))).toMatchObject({ _tag: "ConfigError" });
         vi.stubEnv(key, value);
       }
+      vi.stubEnv("EMAIL_PROVIDER", "smtp");
+      expect(yield* Effect.flip(deploy("plan"))).toMatchObject({ _tag: "ConfigError" });
+      vi.stubEnv("EMAIL_PROVIDER", "cloudflare");
+      vi.stubEnv("RESEND_API_KEY", "");
       expect(yield* deploy("plan")).toMatchObject({ changed: true, applied: false });
       const result = yield* deploy("apply");
       expect(result.applied).toBe(true);
