@@ -46,7 +46,7 @@ To run it:
 
 ### Desktop telemetry
 
-`POST /v1/telemetry` takes a JSON [TelemetryBatch](../packages/contracts/src/telemetry.ts) with 1 to 512 spans from one desktop runtime. Desktop sign-in does not exist yet, so anyone can submit a batch. Cloudflare's rate limit binding counts up to 120 requests per minute per `CF-Connecting-IP`. Requests without that header share a counter.
+`POST /v1/telemetry` takes a JSON [TelemetryBatch](../packages/contracts/src/telemetry.ts) with 1 to 512 spans from one desktop runtime. Desktop sign-in does not exist yet, so anyone can submit a batch. Cloudflare's rate limit binding counts up to 30 requests per minute per `CF-Connecting-IP`. One local server sends at most 6 batches a minute outside a burst, and a batch over the limit is lost. Requests without that header share a counter.
 
 The Worker builds OTLP JSON from the decoded fields and uses its own ingest token. One resource identifies `rofoundry-main`, `rofoundry-renderer` or `rofoundry-server`, the app version, instance ID, platform and release channel. The channel determines the desktop environment (`production` for stable and canary, `development` for dev). The Worker stage determines the destination dataset. Each span keeps its trace and parent IDs, name, kind, timing and outcome. A failure sets the OTLP error status.
 

@@ -153,7 +153,7 @@ test(
     // Miniflare resets counters at the wall-clock minute boundary.
     async function burst(ip: string) {
       const minute = Math.floor(Date.now() / 60000);
-      const responses = await Promise.all(Array.from({ length: 120 }, () => post(ip, "192.0.2.3")));
+      const responses = await Promise.all(Array.from({ length: 30 }, () => post(ip, "192.0.2.3")));
       expect(responses.every((response) => response.status === 200)).toBe(true);
       const limited = await post(ip, "192.0.2.4");
       return minute === Math.floor(Date.now() / 60000) ? limited : undefined;
