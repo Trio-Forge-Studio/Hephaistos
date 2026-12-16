@@ -1,3 +1,4 @@
+import { releaseChannel, releaseResourceAttributes } from "@rofoundry/contracts/release";
 import { launchLinux, linuxLauncher } from "./wsl/Launcher.ts";
 import { WslError } from "./wsl/Setup.ts";
 import * as Path from "node:path";
@@ -42,7 +43,7 @@ const program = Effect.gen(function* () {
   const connection = yield* Layer.build(services).pipe(
     Effect.flatMap((context) => Server.listen.pipe(Effect.provide(context))),
     Effect.tap(() => log("server.listening")),
-    Effect.withSpan("Server.start"),
+    Effect.withSpan("Server.start", { attributes: releaseResourceAttributes(releaseChannel) }),
   );
   yield* Effect.callback<void>((resume) => {
     if (!process.send) return resume(Effect.die("Missing launcher IPC"));
