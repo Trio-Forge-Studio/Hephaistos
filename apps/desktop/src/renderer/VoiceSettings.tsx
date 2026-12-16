@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { SpeechDevice, SpeechModel, SpeechModelState, TextModel } from "@hephaistos/contracts";
+import type { SpeechDevice, SpeechModel, SpeechModelState, TextModel } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
@@ -195,7 +195,7 @@ function ModelRow({ model, download }: { model: SpeechModel; download: SpeechMod
 }
 
 function deviceText(device: SpeechDevice | null) {
-  if (!device) return "Hephaistos picks the GPU or the CPU the first time you dictate.";
+  if (!device) return "Rofoundry picks the GPU or the CPU the first time you dictate.";
   return device.kind === "gpu" ? "Runs on " + device.name + "." : "Runs on the CPU.";
 }
 

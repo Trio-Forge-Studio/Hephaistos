@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { Project, ThreadId } from "@hephaistos/contracts";
+import type { Project, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { GitBranch, Network, RefreshCw } from "lucide-react";
 import { useEffect, useMemo } from "react";

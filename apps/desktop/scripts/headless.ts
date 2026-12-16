@@ -116,12 +116,12 @@ const isAlive = (pid: number) => {
   }
 };
 
-/** The browser endpoint of the session's app, if a Hephaistos app answers on its DevTools port. */
+/** The browser endpoint of the session's app, if a Rofoundry app answers on its DevTools port. */
 const browserEndpoint = async (port: number) => {
   const response = await fetch(`http://127.0.0.1:${port}/json/version`).catch(() => undefined);
   if (response === undefined) return undefined;
   const version = decodeVersion(await response.json());
-  return version["User-Agent"].includes(" Hephaistos/") ? version.webSocketDebuggerUrl : undefined;
+  return version["User-Agent"].includes(" Rofoundry/") ? version.webSocketDebuggerUrl : undefined;
 };
 
 /** The recorded session, when its app still runs. A PID alone could belong to another process. */
@@ -283,14 +283,14 @@ const isInside = (path: string, folder: string) => {
 const checkProfile = (source: string) => {
   const appData = process.env["APPDATA"];
   const protectedFolders = [
-    NodePath.join(repositoryRoot, ".hephaistos"),
-    ...(appData === undefined ? [] : [NodePath.join(appData, "Hephaistos")]),
+    NodePath.join(repositoryRoot, ".rofoundry"),
+    ...(appData === undefined ? [] : [NodePath.join(appData, "Rofoundry")]),
   ];
   if (protectedFolders.some((folder) => isInside(source, folder)))
     fail("--profile cannot copy the real or dev data folder: its threads point at your projects");
   if (isInside(source, sessionDirectory)) fail("--profile cannot copy the headless profile");
-  if (!NodeFS.existsSync(NodePath.join(source, "hephaistos.sqlite")))
-    fail(`${source} holds no hephaistos.sqlite`);
+  if (!NodeFS.existsSync(NodePath.join(source, "rofoundry.sqlite")))
+    fail(`${source} holds no rofoundry.sqlite`);
 };
 
 const isReady = async (port: number) => {
@@ -381,7 +381,7 @@ const start = async () => {
   const port = await freePort();
   const pid = launch(
     [ensureElectron(), desktopDirectory, `--remote-debugging-port=${port}`, ...microphone],
-    electronEnvironment({ HEPHAISTOS_HOME: profileDirectory, HEPHAISTOS_HEADLESS: size }),
+    electronEnvironment({ ROFOUNDRY_HOME: profileDirectory, ROFOUNDRY_HEADLESS: size }),
   );
   NodeFS.writeFileSync(sessionFile, JSON.stringify({ pid, port, size }));
 

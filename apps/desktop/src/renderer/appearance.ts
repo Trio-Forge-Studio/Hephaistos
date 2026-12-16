@@ -31,7 +31,7 @@ function caption() {
   );
   if (symbols !== color) {
     symbols = color;
-    void window.hephaistos.setCaptionColor(color);
+    void window.rofoundry.setCaptionColor(color);
   }
 }
 

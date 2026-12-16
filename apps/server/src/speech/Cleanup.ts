@@ -6,7 +6,7 @@ import {
   type Provider,
   type ProviderInfo,
   SpeechError,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -393,8 +393,8 @@ export const smokeClean = (input: CleanupDictationInput) => {
 };
 
 const smoke = () => {
-  const mode = process.env.HEPHAISTOS_SMOKE_CREATE;
-  return (mode === "1" || mode === "reopen") && !!process.env.HEPHAISTOS_SMOKE_DIR;
+  const mode = process.env.ROFOUNDRY_SMOKE_CREATE;
+  return (mode === "1" || mode === "reopen") && !!process.env.ROFOUNDRY_SMOKE_DIR;
 };
 
 export class DictationCleanup extends Context.Service<
@@ -402,7 +402,7 @@ export class DictationCleanup extends Context.Service<
   {
     readonly clean: (input: CleanupDictationInput) => Effect.Effect<string, SpeechError>;
   }
->()("@hephaistos/server/speech/Cleanup") {
+>()("@rofoundry/server/speech/Cleanup") {
   static readonly layer = (dataDirectory: string) =>
     Layer.sync(DictationCleanup, () =>
       DictationCleanup.of({

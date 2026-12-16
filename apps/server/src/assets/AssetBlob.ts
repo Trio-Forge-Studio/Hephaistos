@@ -1,4 +1,4 @@
-import type { AssetMime } from "@hephaistos/contracts";
+import type { AssetMime } from "@rofoundry/contracts";
 
 export function assetBlob(bytes: Buffer, type: AssetMime): Blob {
   const view =

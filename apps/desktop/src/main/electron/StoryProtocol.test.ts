@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { storyResource as resolveResource } from "./StoryProtocol.ts";
 
 const storyResource = (url: string) => resolveResource(url, "rur");
-const id = "hephaistos-story-a03d7dc5-d3d8-4679-873f-8ffcc8261060-jAi7CE";
+const id = "rofoundry-story-a03d7dc5-d3d8-4679-873f-8ffcc8261060-jAi7CE";
 const base = "story://local/" + id + "/";
 
 describe("story resources", () => {

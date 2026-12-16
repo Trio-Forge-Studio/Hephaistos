@@ -34,4 +34,4 @@ class PcmCapture extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("hephaistos-pcm-capture", PcmCapture);
+registerProcessor("rofoundry-pcm-capture", PcmCapture);

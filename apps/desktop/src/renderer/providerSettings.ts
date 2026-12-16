@@ -5,7 +5,7 @@ import {
   type Provider,
   type Model,
   type TextModel,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";

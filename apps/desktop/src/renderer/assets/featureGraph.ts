@@ -1,4 +1,4 @@
-import type { GameMap } from "@hephaistos/contracts";
+import type { GameMap } from "@rofoundry/contracts";
 
 export type Point = { x: number; y: number };
 export type GraphNode = Point & {

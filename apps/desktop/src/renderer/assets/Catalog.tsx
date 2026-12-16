@@ -7,8 +7,8 @@ import type {
   Project,
   ProjectId,
   ThreadId,
-} from "@hephaistos/contracts";
-import { TargetId } from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts";
+import { TargetId } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import {

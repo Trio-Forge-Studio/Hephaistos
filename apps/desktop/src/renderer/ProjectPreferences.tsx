@@ -6,7 +6,7 @@ import {
   projectNameLimit,
   type Project,
   type ProjectId,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 
 import * as Schema from "effect/Schema";
 import * as Exit from "effect/Exit";

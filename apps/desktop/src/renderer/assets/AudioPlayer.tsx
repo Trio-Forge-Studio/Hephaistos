@@ -1,4 +1,4 @@
-import type { AssetSample } from "@hephaistos/contracts";
+import type { AssetSample } from "@rofoundry/contracts";
 import { LoaderCircle, Pause, Play, Repeat, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { formats, generatorLabels, kindIcons } from "./catalogModel.ts";

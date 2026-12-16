@@ -93,4 +93,4 @@ const noRawText = {
   },
 };
 
-export default { meta: { name: "hephaistos" }, rules: { "no-raw-text": noRawText } };
+export default { meta: { name: "rofoundry" }, rules: { "no-raw-text": noRawText } };

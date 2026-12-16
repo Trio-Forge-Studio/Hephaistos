@@ -9,7 +9,7 @@ import {
   type Thread,
   ThreadError,
   ThreadId,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

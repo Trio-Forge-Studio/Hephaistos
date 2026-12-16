@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 import { encodePng } from "../studio/Screenshot.ts";

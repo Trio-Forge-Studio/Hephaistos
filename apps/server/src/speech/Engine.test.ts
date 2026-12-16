@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, it } from "@effect/vitest";
-import type { SpeechDevice } from "@hephaistos/contracts";
+import type { SpeechDevice } from "@rofoundry/contracts";
 import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -22,9 +22,9 @@ const hang = Int16Array.of(2);
 const slow = Int16Array.of(3);
 
 const fakeEngine = (options: Omit<EngineOptions, "workerPath"> = {}) => {
-  const log = join(mkdtempSync(join(tmpdir(), "hephaistos-engine-")), "spawns");
+  const log = join(mkdtempSync(join(tmpdir(), "rofoundry-engine-")), "spawns");
   writeFileSync(log, "");
-  process.env["HEPHAISTOS_FAKE_ENGINE_LOG"] = log;
+  process.env["ROFOUNDRY_FAKE_ENGINE_LOG"] = log;
   return {
     layer: SpeechEngine.layer({
       workerPath: join(import.meta.dirname, "Engine.fake.ts"),

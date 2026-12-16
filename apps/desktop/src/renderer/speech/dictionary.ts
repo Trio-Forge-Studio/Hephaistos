@@ -1,4 +1,4 @@
-import { DictionaryWords } from "@hephaistos/contracts";
+import { DictionaryWords } from "@rofoundry/contracts";
 import * as Atom from "effect/reactivity/Atom";
 import { readWorkspaceValue } from "../workspaceStorage.ts";
 

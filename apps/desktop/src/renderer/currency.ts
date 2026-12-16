@@ -1,4 +1,4 @@
-import type { ExchangeRates } from "@hephaistos/contracts";
+import type { ExchangeRates } from "@rofoundry/contracts";
 import type { Calculation } from "./calculator.ts";
 
 type Conversion = Extract<Calculation, { kind: "conversion" }>;

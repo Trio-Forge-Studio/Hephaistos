@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { StoryBundle, StoryControl, StoryNode, ThreadId } from "@hephaistos/contracts";
+import type { StoryBundle, StoryControl, StoryNode, ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as Stream from "effect/Stream";

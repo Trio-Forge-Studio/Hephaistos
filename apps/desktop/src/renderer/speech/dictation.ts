@@ -7,7 +7,7 @@ import {
   type DictationUpdate,
   type SpeechModelState,
   type TextModel,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -186,7 +186,7 @@ const speechProblems: Record<SpeechError["reason"], (detail: string) => Problem>
 
 const notConnected = new SpeechError({
   reason: "engine",
-  detail: "Hephaistos is still connecting to its server.",
+  detail: "Rofoundry is still connecting to its server.",
 });
 
 const stoppedEarly: Problem = {

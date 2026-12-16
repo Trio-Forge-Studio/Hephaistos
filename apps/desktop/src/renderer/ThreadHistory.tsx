@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
 import { useAtomValue } from "@effect/atom-react";
-import type { Project, StudioSession, Thread } from "@hephaistos/contracts";
+import type { Project, StudioSession, Thread } from "@rofoundry/contracts";
 import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";

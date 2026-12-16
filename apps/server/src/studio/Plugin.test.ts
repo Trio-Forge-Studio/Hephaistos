@@ -10,7 +10,7 @@ async function setup() {
   onTestFinished(() => rm(home, { recursive: true, force: true }));
   const env = { USERPROFILE: home };
   const folder = pluginFolder(env);
-  const path = join(folder, "Hephaistos.lua");
+  const path = join(folder, "Rofoundry.lua");
   const source = join(home, "Companion.lua");
   await writeFile(source, "print('first')");
   const install = () => installPlugin(source, env);
@@ -33,7 +33,7 @@ test("concurrent installs, relaunches, updates and repairs keep a single local p
   await rm(path);
   await install();
   expect(await readFile(path, "utf8")).toBe(updated);
-  expect(await readdir(folder)).toEqual(["Hephaistos.lua"]);
+  expect(await readdir(folder)).toEqual(["Rofoundry.lua"]);
 });
 
 test.each(["edited", "unrelated", "empty"])("an %s file survives an update", async (kind) => {
@@ -51,7 +51,7 @@ test.each(["edited", "unrelated", "empty"])("an %s file survives an update", asy
 
 test("development and production share the installation but keep separate panel preferences", async () => {
   const { home, source, env, path, folder } = await setup();
-  const dev = { ...env, HEPHAISTOS_DEV_SERVER_URL: "http://localhost:5173/" };
+  const dev = { ...env, ROFOUNDRY_DEV_SERVER_URL: "http://localhost:5173/" };
   const devHome = join(home, "dev");
   await mkdir(devHome);
   const production = () => studioPlugin(home, source, env);
@@ -63,7 +63,7 @@ test("development and production share the installation but keep separate panel 
   });
   await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
   await Promise.all([installPlugin(source, env), installPlugin(source, dev)]);
-  expect(await readdir(folder)).toEqual(["Hephaistos.lua"]);
+  expect(await readdir(folder)).toEqual(["Rofoundry.lua"]);
   await utimes(path, 1, 1);
   await setOpenPanel(devHome, true);
   await Promise.all([installPlugin(source, dev), installPlugin(source, env)]);
@@ -91,7 +91,7 @@ test("an older hub reports a newer plugin without replacing it", async () => {
   await install();
   const body = 'local version = "1.100.0"\nreturn';
   const installed =
-    "-- Hephaistos companion " + createHash("sha256").update(body).digest("hex") + "\n" + body;
+    "-- Rofoundry companion " + createHash("sha256").update(body).digest("hex") + "\n" + body;
   await writeFile(path, installed);
   expect(await studioPlugin(home, source, env)).toMatchObject({
     status: "newer",

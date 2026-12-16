@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { ProjectArtwork as Artwork, type ProjectId } from "@hephaistos/contracts";
+import { ProjectArtwork as Artwork, type ProjectId } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";

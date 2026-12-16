@@ -1,8 +1,8 @@
-import type { ProjectId } from "@hephaistos/contracts";
+import type { ProjectId } from "@rofoundry/contracts";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import { log, logFailure } from "@hephaistos/contracts/diagnostics";
+import { log, logFailure } from "@rofoundry/contracts/diagnostics";
 import * as ByteSize from "effect/ByteSize";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -140,7 +140,7 @@ export const make = Effect.fn("Gateway.make")(function* (
         return reply({
           protocolVersion: versions.includes(requested) ? requested : versions[0],
           capabilities: { tools: {} },
-          serverInfo: { name: "hephaistos", version: "0.0.0" },
+          serverInfo: { name: "rofoundry", version: "0.0.0" },
         });
       }
       case "ping":

@@ -1,5 +1,5 @@
 import { RegistryProvider } from "@effect/atom-react";
-import type { SpeechModelState } from "@hephaistos/contracts";
+import type { SpeechModelState } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";

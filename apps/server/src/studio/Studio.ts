@@ -109,8 +109,8 @@ function commands(worktree: string, env: NodeJS.ProcessEnv) {
 
 async function removeLegacyPlugin(plugins: string, owner: Owner) {
   if (!owner.pluginId) return;
-  const plugin = join(plugins, `Hephaistos-${owner.sessionId}.lua`);
-  if ((await readOptional(plugin))?.toString().startsWith("-- Hephaistos " + owner.pluginId + "\n"))
+  const plugin = join(plugins, `Rofoundry-${owner.sessionId}.lua`);
+  if ((await readOptional(plugin))?.toString().startsWith("-- Rofoundry " + owner.pluginId + "\n"))
     await rm(plugin, { force: true });
   if (owner.icon) {
     const path = join(
@@ -119,7 +119,7 @@ async function removeLegacyPlugin(plugins: string, owner: Owner) {
       "Versions",
       owner.icon.version,
       "content",
-      `Hephaistos-${owner.pluginId}.png`,
+      `Rofoundry-${owner.pluginId}.png`,
     );
     const bytes = await readOptional(path);
     if (bytes && createHash("sha256").update(bytes).digest("hex") === owner.icon.hash)
@@ -277,7 +277,7 @@ export async function createStudio(
     studioPid = studio.pid;
     const marker = join(worktree, ".forge", "sessions", sessionId, "studio-marker.lua");
     const bridge = await listenCompanion(readLaunch(await readFile(marker, "utf8"), rojo.port), {
-      isDev: Boolean(env["HEPHAISTOS_DEV_SERVER_URL"]),
+      isDev: Boolean(env["ROFOUNDRY_DEV_SERVER_URL"]),
       openPanel: await opensPanel(dataDirectory),
     });
     companion = bridge;

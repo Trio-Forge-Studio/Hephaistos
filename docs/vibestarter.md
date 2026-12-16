@@ -1,6 +1,6 @@
 # Vibestarter 4.6.0: what it does
 
-Read from its public docs and site on 11 December 2026: 131 pages, for app version 4.6.0. The spec compares Hephaistos with it in [Where we go further](spec.md#where-we-go-further).
+Read from its public docs and site on 11 December 2026: 131 pages, for app version 4.6.0. The spec compares Rofoundry with it in [Where we go further](spec.md#where-we-go-further).
 
 Sources: **D** is `https://docs.vibestarter.pro/en/` and **S** is `https://vibestarter.pro/en/`. Each path below goes after one of them.
 

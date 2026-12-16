@@ -1,5 +1,5 @@
 import { useState, type PointerEvent } from "react";
-import { modelEffort, type Model, type ReasoningEffort } from "@hephaistos/contracts";
+import { modelEffort, type Model, type ReasoningEffort } from "@rofoundry/contracts";
 
 export type Effort = ReasoningEffort;
 type Control = {

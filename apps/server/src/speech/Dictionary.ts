@@ -5,7 +5,7 @@ export const BASE_WORDS: readonly string[] = [
   "Rojo",
   "rbx-forge",
   "roblox-ts",
-  "Hephaistos",
+  "Rofoundry",
   "playtest",
   "obby",
   "ModuleScript",

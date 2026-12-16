@@ -10,7 +10,7 @@ assert.deepEqual(first, { count: 11, receipts: { one: true } });
 assert.deepEqual(grant(JSON.parse(JSON.stringify(first)), "one", 10), first);
 assert.equal(grant(first, "two", 10).count, 21);
 
-const cwd = mkdtempSync(join(tmpdir(), "hephaistos game "));
+const cwd = mkdtempSync(join(tmpdir(), "rofoundry game "));
 function run(command, args, expected = 0) {
   const { status, stdout, stderr, error } = spawnSync(command, args, { cwd, encoding: "utf8" });
   if (error) throw error;
@@ -28,9 +28,9 @@ try {
   run("git", ["add", "--all"]);
   run("git", [
     "-c",
-    "user.name=Hephaistos",
+    "user.name=Rofoundry",
     "-c",
-    "user.email=hephaistos@localhost",
+    "user.email=rofoundry@localhost",
     "commit",
     "--no-gpg-sign",
     "-m",
@@ -38,7 +38,7 @@ try {
   ]);
   run("git", ["worktree", "add", "--detach", "thread"]);
   assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
-  assert.match(read("thread/AGENTS.md"), /^# Hephaistos game pack 1\.3\.0\r?\n/);
+  assert.match(read("thread/AGENTS.md"), /^# Rofoundry game pack 1\.3\.0\r?\n/);
   const skills = [
     "game-engineering",
     "game-verification",

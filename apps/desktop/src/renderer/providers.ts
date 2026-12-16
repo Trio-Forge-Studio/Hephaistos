@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Provider, ProviderInfo, UsageRow } from "@hephaistos/contracts";
+import type { Provider, ProviderInfo, UsageRow } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Effect from "effect/Effect";
 import type { Preference } from "./modelPreferences.ts";

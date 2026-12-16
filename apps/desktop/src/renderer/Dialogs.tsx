@@ -1,7 +1,7 @@
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Combobox } from "@base-ui/react/combobox";
 import { Dialog } from "@base-ui/react/dialog";
-import type { NewProject, Project, ProjectId } from "@hephaistos/contracts";
+import type { NewProject, Project, ProjectId } from "@rofoundry/contracts";
 import { Box, FolderOpen, Plus, Search, X } from "lucide-react";
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -288,7 +288,7 @@ function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
                   type="button"
                   className="secondary"
                   onClick={async () => {
-                    const path = await window.hephaistos.chooseFolder();
+                    const path = await window.rofoundry.chooseFolder();
                     if (path) setFolder(path);
                   }}
                 >
@@ -299,7 +299,7 @@ function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
             </div>
           </div>
           <p className="text-[13px] text-muted">
-            Hephaistos creates a new folder and commits the starter files to Git.
+            Rofoundry creates a new folder and commits the starter files to Git.
           </p>
           <div className="flex justify-end gap-2 pt-2">
             <Dialog.Close className="secondary">Cancel</Dialog.Close>

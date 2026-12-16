@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import process from "node:process";
-import { ThreadError } from "@hephaistos/contracts";
-import { ProjectId, type AssetUploadInput } from "@hephaistos/contracts/ipc";
+import { ThreadError } from "@rofoundry/contracts";
+import { ProjectId, type AssetUploadInput } from "@rofoundry/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";

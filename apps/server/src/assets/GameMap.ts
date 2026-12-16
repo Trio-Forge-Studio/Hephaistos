@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { lstat, open, opendir, realpath } from "node:fs/promises";
 import { extname, join, relative, resolve } from "node:path";
-import type { GameMap } from "@hephaistos/contracts";
+import type { GameMap } from "@rofoundry/contracts";
 
 const maxEntries = 4_096;
 const maxDepth = 24;

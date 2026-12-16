@@ -1,5 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import { ProjectId, type StudioSession, type Thread, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, type StudioSession, type Thread, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";

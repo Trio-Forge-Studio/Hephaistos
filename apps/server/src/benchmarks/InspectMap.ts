@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { MapAction, Thread } from "@hephaistos/contracts";
-import type { connect } from "@hephaistos/contracts/client";
+import type { MapAction, Thread } from "@rofoundry/contracts";
+import type { connect } from "@rofoundry/contracts/client";
 import * as Effect from "effect/Effect";
 import type { createStudio } from "../studio/Studio.ts";
 

@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import type { ProjectId, ThreadId } from "@hephaistos/contracts";
+import type { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { threadsAtom } from "../atoms.ts";

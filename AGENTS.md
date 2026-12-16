@@ -1,6 +1,6 @@
 # Agent instructions
 
-Hephaistos is a desktop hub where coding agents build Roblox games and check their own work. It is an Electron app built on Effect 4. The project restarted on 11 December 2026. The app shell exists, and the first milestone, M0, is not finished.
+Rofoundry is a desktop hub where coding agents build Roblox games and check their own work. It is an Electron app built on Effect 4. The project restarted on 11 December 2026. Until 16 December 2026 the product was named Hephaistos, and the engine that came before the restart keeps that name in these docs. The app shell exists, and the first milestone, M0, is not finished.
 
 Read [docs/spec.md](docs/spec.md) before you change anything. It holds the architecture and the roadmap. [docs/lessons.md](docs/lessons.md) holds what the first Hephaistos proved. Check it before you decide how to drive Studio, ree, the compiler or a playtest.
 
@@ -23,7 +23,7 @@ packages/
 docs/
   spec.md           The product spec, the stack and the roadmap
   lessons.md        What the first Hephaistos proved
-  vibestarter.md    What Vibestarter 4.6.0 does, the bar Hephaistos must clear
+  vibestarter.md    What Vibestarter 4.6.0 does, the bar Rofoundry must clear
 ```
 
 The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read it with `git show 1cb4bae:<path>`, and do not restore it into the tree as it is.
@@ -41,8 +41,8 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 | `vp run build`         | Builds the local server, Electron main process, preload and renderer                               |
 | `vp run smoke`         | Starts the built app on an empty data folder, checks what its window shows, and saves a screenshot |
 | `vp run smoke:project` | Creates a temporary game and worktree, then checks the thread after restarting Electron            |
-| `vp run dev`           | Starts the app with hot reload. Its data goes to `.hephaistos/`, never to the real data folder     |
-| `vp run start`         | Starts the built app on the real data folder, `%APPDATA%\Hephaistos`                               |
+| `vp run dev`           | Starts the app with hot reload. Its data goes to `.rofoundry/`, never to the real data folder      |
+| `vp run start`         | Starts the built app on the real data folder, `%APPDATA%\Rofoundry`                                |
 | `vp run headless`      | Runs the built app offscreen on a throwaway profile, and drives and screenshots it                 |
 
 - `vp run check` must pass before a commit. A lint rule is an error or it is off.

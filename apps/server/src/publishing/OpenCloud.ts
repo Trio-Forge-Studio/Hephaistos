@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { PublishTarget } from "@hephaistos/contracts";
+import type { PublishTarget } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

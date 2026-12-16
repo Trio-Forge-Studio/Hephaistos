@@ -31,7 +31,7 @@ export class MainWindow extends Context.Service<
     /** True when an IPC message comes from the top frame of the hub's own window. */
     readonly isTrustedSender: (event: Electron.IpcMainInvokeEvent) => boolean;
   }
->()("@hephaistos/desktop/electron/MainWindow") {
+>()("@rofoundry/desktop/electron/MainWindow") {
   /** `devServerUrl` is the Vite dev server in development, and absent in a built app. */
   static readonly layer = (options: { readonly devServerUrl: Option.Option<string> }) =>
     Layer.effect(
@@ -40,7 +40,7 @@ export class MainWindow extends Context.Service<
         const paths = yield* AppPaths;
         const isDev = Option.isSome(options.devServerUrl);
         if (process.platform === "win32" && isDev) {
-          Electron.app.setAppUserModelId("studio.trioforge.hephaistos.dev");
+          Electron.app.setAppUserModelId("studio.trioforge.rofoundry.dev");
         }
         let current: Electron.BrowserWindow | undefined;
 
@@ -69,7 +69,7 @@ export class MainWindow extends Context.Service<
                   titleBarOverlay: captionOverlay(dark ? "#fafafa" : "#131313"),
                 }
               : {}),
-            title: "Hephaistos",
+            title: "Rofoundry",
             autoHideMenuBar: true,
             webPreferences: {
               offscreen: mode !== "visible",

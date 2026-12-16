@@ -1,6 +1,6 @@
 ---
 name: roblox-principle-leave-publishing-to-the-human
-description: Prepare a staging publish request for human review in Hephaistos.
+description: Prepare a staging publish request for human review in Rofoundry.
 ---
 
 Identify the requested commit and summarize its diff. Run the relevant scenarios on a clean checkout of that commit in this thread. List verdicts, missing checks and available captures. Local edits or a changed commit during Play prevent the hub from attaching that run.

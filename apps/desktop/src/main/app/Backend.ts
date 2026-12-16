@@ -1,7 +1,7 @@
 import * as ChildProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 
-import { log } from "@hephaistos/contracts/diagnostics";
+import { log } from "@rofoundry/contracts/diagnostics";
 import {
   AssetUploadReply,
   Connection,
@@ -10,7 +10,7 @@ import {
   type AssetUploadResult,
   type PublishInput,
   type PublishResult,
-} from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -90,8 +90,8 @@ const launch = Effect.fn("Backend.launch")(function* (distro: string | null) {
           env: {
             ...process.env,
             ELECTRON_RUN_AS_NODE: "1",
-            HEPHAISTOS_HOME: paths.dataDirectory,
-            HEPHAISTOS_WSL_DISTRO: distro ?? "",
+            ROFOUNDRY_HOME: paths.dataDirectory,
+            ROFOUNDRY_WSL_DISTRO: distro ?? "",
           },
           windowsHide: true,
         });

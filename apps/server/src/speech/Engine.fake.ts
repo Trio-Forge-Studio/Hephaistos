@@ -7,7 +7,7 @@ const HANG = 2;
 const SLOW = 3;
 const SLOW_MILLIS = 300;
 
-const spawnLog = process.env["HEPHAISTOS_FAKE_ENGINE_LOG"];
+const spawnLog = process.env["ROFOUNDRY_FAKE_ENGINE_LOG"];
 if (spawnLog) appendFileSync(spawnLog, `${process.pid}\n`);
 
 let samples = 0;

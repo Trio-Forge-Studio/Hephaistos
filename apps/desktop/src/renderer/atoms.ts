@@ -11,10 +11,10 @@ import type {
   ThreadId,
   StartThreadInput,
   TurnInput,
-} from "@hephaistos/contracts";
-import { ThreadError } from "@hephaistos/contracts";
-import { connect } from "@hephaistos/contracts/client";
-import { Diagnostics, log } from "@hephaistos/contracts/diagnostics";
+} from "@rofoundry/contracts";
+import { ThreadError } from "@rofoundry/contracts";
+import { connect } from "@rofoundry/contracts/client";
+import { Diagnostics, log } from "@rofoundry/contracts/diagnostics";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -30,23 +30,23 @@ import { withThreadUsage } from "./threadUsage.ts";
 
 declare global {
   interface Window {
-    readonly hephaistos: {
+    readonly rofoundry: {
       readonly onUpdate: (receive: (state: UpdateState) => void) => () => void;
       readonly checkUpdate: () => Promise<void>;
       readonly restartUpdate: () => Promise<void>;
       readonly setCaptionColor: (color: string) => Promise<void>;
       readonly apiKeySettings: (
-        input: import("@hephaistos/contracts/ipc").ApiKeySettings,
-      ) => Promise<import("@hephaistos/contracts/ipc").ApiKeyStatus>;
+        input: import("@rofoundry/contracts/ipc").ApiKeySettings,
+      ) => Promise<import("@rofoundry/contracts/ipc").ApiKeyStatus>;
       readonly connectElevenLabs: (
-        input: import("@hephaistos/contracts/ipc").ElevenLabsConnection,
-      ) => Promise<import("@hephaistos/contracts/ipc").ConnectionResult>;
+        input: import("@rofoundry/contracts/ipc").ElevenLabsConnection,
+      ) => Promise<import("@rofoundry/contracts/ipc").ConnectionResult>;
       readonly acceptPublication: (
-        input: import("@hephaistos/contracts").PublishInput,
+        input: import("@rofoundry/contracts").PublishInput,
       ) => Promise<unknown>;
       readonly acceptAssetUpload: (
-        input: import("@hephaistos/contracts/ipc").AssetUploadInput,
-      ) => Promise<import("@hephaistos/contracts/ipc").AssetUploadResult>;
+        input: import("@rofoundry/contracts/ipc").AssetUploadInput,
+      ) => Promise<import("@rofoundry/contracts/ipc").AssetUploadResult>;
       readonly chooseFolder: () => Promise<string | undefined>;
       readonly listWsl: () => Promise<string[]>;
       readonly switchEngine: (distro: string | null) => Promise<boolean>;
@@ -61,7 +61,7 @@ class BootstrapError extends Schema.TaggedError<BootstrapError>()("BootstrapErro
 
 const makeClient = Effect.gen(function* () {
   const { connection, ...desktop } = yield* Effect.tryPromise({
-    try: () => window.hephaistos.bootstrap(),
+    try: () => window.rofoundry.bootstrap(),
     catch: (cause) => new BootstrapError({ cause }),
   }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(DesktopBootstrap)));
   const client = yield* connect(connection);
@@ -71,7 +71,7 @@ const makeClient = Effect.gen(function* () {
 }).pipe(Effect.withSpan("Session.bootstrap"));
 
 export class Session extends Context.Service<Session, Effect.Success<typeof makeClient>>()(
-  "@hephaistos/desktop/renderer/Session",
+  "@rofoundry/desktop/renderer/Session",
 ) {
   static readonly layer = Layer.effect(Session, makeClient);
 }
@@ -79,7 +79,7 @@ export class Session extends Context.Service<Session, Effect.Success<typeof make
 export const runtime = Atom.runtime(Session.layer.pipe(Layer.provideMerge(Diagnostics.layer)));
 
 export const updateAtom = Atom.make((ctx): UpdateState => {
-  ctx.addFinalizer(window.hephaistos.onUpdate((state) => ctx.setSelf(state)));
+  ctx.addFinalizer(window.rofoundry.onUpdate((state) => ctx.setSelf(state)));
   return { status: "unavailable" };
 });
 

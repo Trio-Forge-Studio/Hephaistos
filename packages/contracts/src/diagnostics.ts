@@ -89,7 +89,7 @@ export class Diagnostics extends Context.Service<
       readonly spans: ReadonlyArray<Span>;
     }>;
   }
->()("@hephaistos/contracts/Diagnostics") {
+>()("@rofoundry/contracts/Diagnostics") {
   static readonly layer = Layer.syncContext(() => {
     const logs = history<Log>();
     const spans = history<Span>();

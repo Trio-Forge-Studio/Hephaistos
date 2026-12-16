@@ -1,4 +1,4 @@
-import type { StoryNode } from "@hephaistos/contracts";
+import type { StoryNode } from "@rofoundry/contracts";
 import { expect, it } from "vitest";
 import { appendStoryComments, hits, pick } from "./storyScene.ts";
 

@@ -19,7 +19,7 @@ import { prepare, provision, ToolchainError } from "./Toolchain.ts";
 const pins = { "rbx-forge": "2.4.1", "roblox-ts": "3.0.0" };
 
 function fixture(source: string) {
-  const home = mkdtempSync(join(tmpdir(), "hephaistos tools "));
+  const home = mkdtempSync(join(tmpdir(), "rofoundry tools "));
   onTestFinished(() => rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
   const folder = join(home, "game & test");
   mkdirSync(folder);
@@ -136,7 +136,7 @@ windows("cleans up when the response stream fails", async () => {
   expect(downloadedFiles(home)).toHaveLength(0);
 });
 
-it.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(
+it.runIf(process.env.ROFOUNDRY_TEST_TOOLCHAIN === "1")(
   "installs and reuses private tools without running template scripts",
   async () => {
     const project = {

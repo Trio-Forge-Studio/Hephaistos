@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { assert, it } from "@effect/vitest";
-import { type Message, ProjectId, ThreadId } from "@hephaistos/contracts";
+import { type Message, ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

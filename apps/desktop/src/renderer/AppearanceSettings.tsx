@@ -141,7 +141,7 @@ export function AppearanceSettings() {
       const theme = file.size <= 64 * 1024 ? readTheme(await file.text()) : undefined;
       if (theme) edit(theme);
       else
-        setError("Choose a Hephaistos theme JSON file under 64 KB with a name and both palettes.");
+        setError("Choose a Rofoundry theme JSON file under 64 KB with a name and both palettes.");
     } catch {
       setError("Could not read the theme file.");
     }

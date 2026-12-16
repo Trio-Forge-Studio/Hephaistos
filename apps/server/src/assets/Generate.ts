@@ -1,4 +1,4 @@
-import type { AssetKind, AssetMime } from "@hephaistos/contracts";
+import type { AssetKind, AssetMime } from "@rofoundry/contracts";
 export interface Input {
   readonly kind: AssetKind;
   readonly prompt: string;

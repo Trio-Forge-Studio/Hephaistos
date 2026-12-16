@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { ThreadId } from "@hephaistos/contracts";
+import type { ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LoaderCircle, PanelsTopLeft, RefreshCw } from "lucide-react";

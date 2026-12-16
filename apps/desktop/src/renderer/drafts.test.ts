@@ -1,6 +1,6 @@
 import { panelIds } from "./mosaic.ts";
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterEach, vi } from "vitest";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";

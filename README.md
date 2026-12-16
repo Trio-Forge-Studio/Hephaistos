@@ -1,6 +1,6 @@
-# Hephaistos
+# Rofoundry
 
-Hephaistos is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Claude Code and Codex can work on the same game in parallel. Each thread has its own Git worktree and opens its own Studio on demand.
+Rofoundry is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Claude Code and Codex can work on the same game in parallel. Each thread has its own Git worktree and opens its own Studio on demand.
 
 You can review tool requests and Studio map additions, track usage per thread and share project memory between agents. Review each commit before publishing to staging or live.
 
@@ -8,15 +8,15 @@ Hold Right Alt in a composer to dictate a message. Transcription runs on your co
 
 ## Install on Windows x64
 
-Download `Hephaistos-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.com/Trio-Forge-Studio/Hephaistos/releases). The installer and app are unsigned, so Windows may show an unknown publisher warning. Setup installs Hephaistos for your Windows account.
+Download `Rofoundry-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.com/Trio-Forge-Studio/rofoundry/releases). The installer and app are unsigned, so Windows may show an unknown publisher warning. Setup installs Rofoundry for your Windows account.
 
-Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Hephaistos keeps your projects and the profile in `%APPDATA%\Hephaistos`.
+Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Rofoundry keeps your projects and the profile in `%APPDATA%\Rofoundry`.
 
 If your version has no update controls in **Settings > About**, run the latest installer once under the same Windows account. Leave your existing installation in place.
 
-Hephaistos checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
+Rofoundry checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
 
-Select **Restart to update** in the title bar even while agents are working. Finish any staging uploads first. By default, eligible threads continue when Hephaistos reopens. Turns waiting for approval or without a confirmed provider session won't resume. You can turn off **Continue threads after restart** in **Settings > Providers**.
+Select **Restart to update** in the title bar even while agents are working. Finish any staging uploads first. By default, eligible threads continue when Rofoundry reopens. Turns waiting for approval or without a confirmed provider session won't resume. You can turn off **Continue threads after restart** in **Settings > Providers**.
 
 These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
 
@@ -60,9 +60,9 @@ Windows is the default. To run agents, Git and game builds in a Linux filesystem
 1. If needed, run `wsl --install -d Debian` in Windows and finish creating a regular Linux user. Use an x64 distribution with WSL localhost forwarding enabled.
 2. In Debian 13, run `sudo apt update` and `sudo apt install git curl ca-certificates tar xz-utils unzip openssl`.
 3. Stop active agents, close managed Studio sessions and choose **Use Debian**. The first launch downloads verified Linux tools. **Settings > Providers** shows how to sign in with each Linux CLI.
-4. Create games under `~/Hephaistos`. Windows mounts such as `/mnt/d` can miss file changes. Each environment keeps separate projects, threads and sign-ins. Select **Use Windows** to reopen your Windows projects.
+4. Create games under `~/Rofoundry`. Windows mounts such as `/mnt/d` can miss file changes. Each environment keeps separate projects, threads and sign-ins. Select **Use Windows** to reopen your Windows projects.
 
-Hephaistos remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/hephaistos`. Each Linux start removes tool folders there that no profile has used for a day. For Play films, install FFmpeg and ffprobe 9.0.1 on the Linux PATH. For story thumbnails in **Assets → UI**, run `sudo apt install mesa-vulkan-drivers`. The first thumbnail compiles shaders for about half a minute. A story opens without the driver.
+Rofoundry remembers the selection. If Linux startup fails, it reopens Windows and shows the reason. Fix the issue and select the distribution again. The Linux data and tools remain under `~/.local/share/rofoundry`. Each Linux start removes tool folders there that no profile has used for a day. For Play films, install FFmpeg and ffprobe 9.0.1 on the Linux PATH. For story thumbnails in **Assets → UI**, run `sudo apt install mesa-vulkan-drivers`. The first thumbnail compiles shaders for about half a minute. A story opens without the driver.
 
 ## Run from source
 
@@ -77,7 +77,7 @@ Sign in to Claude Code or Codex for agent turns. The hub provisions the pinned g
 
 In **Threads**, click **New thread** to add a panel. Drag a header onto another panel to swap them, or drop it at an edge to split that panel. Drag a divider to resize. Double-click a header to focus one thread. Press Escape to restore the layout.
 
-Hephaistos saves your layout and unsent messages on this device. After a restart, open **Thread history** to retrieve a hidden draft. Restoring a draft never sends it.
+Rofoundry saves your layout and unsent messages on this device. After a restart, open **Thread history** to retrieve a hidden draft. Restoring a draft never sends it.
 
 Ask an agent to start an independent thread, delegate a task to a subagent, or message another thread in the same game. For example, try "Launch a Codex thread to plan the lobby. Delegate a review of the spawn rules to Claude and ask it to send its findings to the lobby thread." Each agent gets a separate worktree. Open **Thread history** to find threads that need approval. Open a subagent and click **Subagent of** to return to its parent.
 
@@ -122,7 +122,7 @@ For **GPT Image · ChatGPT plan**, sign in to Codex with ChatGPT under **Setting
 
 For **GPT Image · API key** or ElevenLabs, open **Settings → Connectors** and save a default for each provider you use. In **Settings → Projects**, select a project and choose **Override** under **Asset API keys** to use a different key for that provider. Remove the override to resume using the default. The creator shows which key will be used. Online generators receive the prompt and any selected reference. API providers can charge per result.
 
-For ElevenLabs, choose **Connect with ElevenLabs → Continue in browser** in either location. Keep Settings open and approve a new key in the browser. The [ElevenLabs CLI](https://elevenlabs.io/docs/eleven-api/quickstart) uses the clipboard and a temporary file during sign-in. Hephaistos removes the file and encrypts the verified key in the selected profile. Manual key entry remains available. Removing a key from Hephaistos leaves it active in ElevenLabs.
+For ElevenLabs, choose **Connect with ElevenLabs → Continue in browser** in either location. Keep Settings open and approve a new key in the browser. The [ElevenLabs CLI](https://elevenlabs.io/docs/eleven-api/quickstart) uses the clipboard and a temporary file during sign-in. Rofoundry removes the file and encrypts the verified key in the selected profile. Manual key entry remains available. Removing a key from Rofoundry leaves it active in ElevenLabs.
 
 The hub encrypts these keys on this device. Changes take effect on the next request. If you previously used environment variables for asset generation, enter the keys in Settings once. The hub no longer reads or imports those variables for generation.
 
@@ -154,11 +154,11 @@ After `vp run build`, run `vp run smoke --wsl=Debian` to switch to Debian in Set
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | [`docs/spec.md`](docs/spec.md)               | What the hub does, its architecture, the stack, the roadmap, and what selling it would need             |
 | [`docs/lessons.md`](docs/lessons.md)         | What the first Hephaistos proved about Studio, ree, the compiler, the playtest verdict and the template |
-| [`docs/vibestarter.md`](docs/vibestarter.md) | What Vibestarter 4.6.0 does, the bar Hephaistos must clear                                              |
+| [`docs/vibestarter.md`](docs/vibestarter.md) | What Vibestarter 4.6.0 does, the bar Rofoundry must clear                                               |
 
 ## Build and release the installer
 
-Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Hephaistos-Setup-X.Y.Z-x64.exe` and tests the unpacked app with a temporary profile. Run `vp run smoke:packaged --create` to check project creation and restart.
+Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Rofoundry-Setup-X.Y.Z-x64.exe` and tests the unpacked app with a temporary profile. Run `vp run smoke:packaged --create` to check project creation and restart.
 
 To publish, set `version` in [apps/desktop/package.json](apps/desktop/package.json) and merge the change. Tag that commit with the matching version and push the tag. For example, for version `0.1.0`, run these commands on the merged commit.
 
@@ -167,12 +167,12 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Hephaistos. After the installed app passes its smoke test, the workflow uploads the tested installer, its `.blockmap` and `latest.yml` to the same GitHub release. Keep all three files together so installed copies can find the release and download changed blocks.
+The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Rofoundry. After the installed app passes its smoke test, the workflow uploads the tested installer, its `.blockmap` and `latest.yml` to the same GitHub release. Keep all three files together so installed copies can find the release and download changed blocks.
 
 ## Contributing
 
-Hephaistos takes no outside pull requests and no outside issues. The agents that work on it follow [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+Rofoundry takes no outside pull requests and no outside issues. The agents that work on it follow [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
 ## License
 
-Hephaistos has no license. Copyright 2026 Hezaerd. All rights reserved. The repository is public, but you have no right to use, copy, change or share the code beyond what the GitHub terms of service allow.
+Rofoundry has no license. Copyright 2026 Hezaerd. All rights reserved. The repository is public, but you have no right to use, copy, change or share the code beyond what the GitHub terms of service allow.

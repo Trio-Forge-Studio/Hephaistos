@@ -56,7 +56,7 @@ export async function localImage(input: Input, signal?: AbortSignal): Promise<Ou
   const raster = drawImage(input, reference);
   await setImmediate();
   checkCancelled(signal);
-  return output(input, "hephaistos-procedural-image-v1", encodePng(raster), raster);
+  return output(input, "rofoundry-procedural-image-v1", encodePng(raster), raster);
 }
 
 export async function chatGPTImage(input: Input, signal: AbortSignal): Promise<Output> {

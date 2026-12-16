@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ThreadError, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, ThreadError, ThreadId } from "@rofoundry/contracts";
 import { sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

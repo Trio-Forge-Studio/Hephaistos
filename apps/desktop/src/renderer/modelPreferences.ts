@@ -7,7 +7,7 @@ import {
   ReasoningEffort,
   TextModel,
   type TurnOptions,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 
 export const Preference = Schema.Struct({

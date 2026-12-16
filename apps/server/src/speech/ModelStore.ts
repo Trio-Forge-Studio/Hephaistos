@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as Path from "node:path";
 
-import { SpeechError, type SpeechModelState } from "@hephaistos/contracts";
+import { SpeechError, type SpeechModelState } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -42,7 +42,7 @@ export class ModelStore extends Context.Service<
     readonly remove: Effect.Effect<void, SpeechError>;
     readonly modelPath: Effect.Effect<string, SpeechError>;
   }
->()("@hephaistos/server/speech/ModelStore") {
+>()("@rofoundry/server/speech/ModelStore") {
   static readonly layer = (dataDirectory: string) =>
     Layer.effect(ModelStore, make(dataDirectory)).pipe(Layer.provide(FetchHttpClient.layer));
 }

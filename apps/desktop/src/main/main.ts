@@ -2,7 +2,7 @@ import * as NodeFS from "node:fs";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Diagnostics, logFailure } from "@hephaistos/contracts/diagnostics";
+import { Diagnostics, logFailure } from "@rofoundry/contracts/diagnostics";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,18 +27,18 @@ Electron.protocol.registerSchemesAsPrivileged([
 // Electron reads its name and profile path while it starts, so this part runs before any Effect.
 const paths = AppPaths.make({
   dataDirectory: AppPaths.resolveDataDirectory({
-    home: process.env["HEPHAISTOS_HOME"],
+    home: process.env["ROFOUNDRY_HOME"],
     appData: Electron.app.getPath("appData"),
   }),
   bundleDirectory: __dirname,
 });
 NodeFS.mkdirSync(paths.dataDirectory, { recursive: true });
-Electron.app.setName("Hephaistos");
+Electron.app.setName("Rofoundry");
 Electron.app.setPath("userData", paths.electronUserData);
 
 const layerMainWindow = Layer.unwrap(
   Effect.gen(function* () {
-    const devServerUrl = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_DEV_SERVER_URL"));
+    const devServerUrl = yield* Config.option(Config.NonEmptyString("ROFOUNDRY_DEV_SERVER_URL"));
     return MainWindow.layer({ devServerUrl });
   }),
 );

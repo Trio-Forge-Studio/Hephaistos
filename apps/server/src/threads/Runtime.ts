@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
-import type { ReasoningEffort } from "@hephaistos/contracts";
+import type { ReasoningEffort } from "@rofoundry/contracts";
 import { titleRequest } from "../agents/Agent.ts";
 import { providers } from "../agents/Adapters.ts";
 import * as Worktrees from "../worktrees/Worktrees.ts";
@@ -35,8 +35,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
     discard: (project, threadId, worktree) =>
       Worktrees.cleanup({ dataDirectory, project, threadId, worktree }),
   };
-  const smoke = process.env.HEPHAISTOS_SMOKE_CREATE;
-  if ((smoke === "1" || smoke === "reopen") && process.env.HEPHAISTOS_SMOKE_DIR) {
+  const smoke = process.env.ROFOUNDRY_SMOKE_CREATE;
+  if ((smoke === "1" || smoke === "reopen") && process.env.ROFOUNDRY_SMOKE_DIR) {
     return {
       ...worktrees,
       generateTitle: (provider, _project, _prompt, model?: string, effort?: ReasoningEffort) =>

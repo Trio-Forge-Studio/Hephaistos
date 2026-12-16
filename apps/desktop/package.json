@@ -1,5 +1,5 @@
 {
-  "name": "@hephaistos/desktop",
+  "name": "@rofoundry/desktop",
   "version": "0.4.0",
   "private": true,
   "type": "module",
@@ -22,10 +22,10 @@
     "@effect/atom-react": "catalog:",
     "@effect/platform-node": "catalog:",
     "@fontsource-variable/inter": "catalog:",
-    "@hephaistos/contracts": "workspace:*",
     "@pierre/highlights": "catalog:",
     "@pierre/trees": "catalog:",
     "@pierre/words": "catalog:",
+    "@rofoundry/contracts": "workspace:*",
     "d3-force": "catalog:",
     "dompurify": "catalog:",
     "effect": "catalog:",
@@ -60,5 +60,5 @@
   "optionalDependencies": {
     "@elevenlabs/cli-win32-x64": "catalog:"
   },
-  "productName": "Hephaistos"
+  "productName": "Rofoundry"
 }

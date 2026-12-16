@@ -10,8 +10,8 @@ import {
   type ThreadId,
   type TurnOptions,
   ThreadError,
-} from "@hephaistos/contracts";
-import { logFailure } from "@hephaistos/contracts/diagnostics";
+} from "@rofoundry/contracts";
+import { logFailure } from "@rofoundry/contracts/diagnostics";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";

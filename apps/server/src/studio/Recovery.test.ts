@@ -28,8 +28,8 @@ async function orphan(icon?: { version: string; hash: string }) {
     join(home, "studio-owner-" + threadId + ".json"),
     JSON.stringify({ owner, signature }),
   );
-  const plugin = join(plugins, `Hephaistos-${sessionId}.lua`);
-  await writeFile(plugin, "-- Hephaistos " + owner.pluginId + "\n");
+  const plugin = join(plugins, `Rofoundry-${sessionId}.lua`);
+  await writeFile(plugin, "-- Rofoundry " + owner.pluginId + "\n");
   const recover = () => recoverStudio(home, { USERPROFILE: home });
   const commands: string[] = [];
   const status = { sessionId };
@@ -56,8 +56,8 @@ test.each([true, false])(
     const { plugins, owner, recover } = await orphan({ version, hash });
     const folder = join(plugins, "..", "Versions", version, "content");
     await mkdir(folder, { recursive: true });
-    const icon = join(folder, `Hephaistos-${owner.pluginId}.png`);
-    const other = join(folder, `Hephaistos-${randomUUID()}.png`);
+    const icon = join(folder, `Rofoundry-${owner.pluginId}.png`);
+    const other = join(folder, `Rofoundry-${randomUUID()}.png`);
     await writeFile(icon, replaced ? "replacement" : "original");
     await writeFile(other, "original");
     await recover();
@@ -69,7 +69,7 @@ test.each([true, false])(
 
 test("restart stops only the recorded Forge session and removes only its plugin once", async () => {
   const { home, plugin, plugins, recover, commands } = await orphan();
-  const unrelated = join(plugins, `Hephaistos-${randomUUID()}.lua`);
+  const unrelated = join(plugins, `Rofoundry-${randomUUID()}.lua`);
   await writeFile(unrelated, "unrelated");
   await recover();
   await recover();
@@ -160,7 +160,7 @@ test("the launch is recoverable before Forge opens Studio", async () => {
   ).rejects.toThrow("launch failed");
   expect(recorded).toBe(sessionId);
   expect(
-    await readFile(join(home, "AppData", "Local", "Roblox", "Plugins", "Hephaistos.lua"), "utf8"),
+    await readFile(join(home, "AppData", "Local", "Roblox", "Plugins", "Rofoundry.lua"), "utf8"),
   ).toContain("return");
   expect(await readOwner(home)).toBeUndefined();
 });

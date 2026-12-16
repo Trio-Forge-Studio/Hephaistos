@@ -4,7 +4,7 @@ import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 
 export interface AppPathsShape {
-  /** Root of everything the hub stores: `%APPDATA%\Hephaistos` unless `HEPHAISTOS_HOME` is set. */
+  /** Root of everything the hub stores: `%APPDATA%\Rofoundry` unless `ROFOUNDRY_HOME` is set. */
   readonly dataDirectory: string;
   readonly serverPath: string;
   /** Chromium's own profile, kept inside the data directory. */
@@ -17,7 +17,7 @@ export interface AppPathsShape {
 }
 
 export class AppPaths extends Context.Service<AppPaths, AppPathsShape>()(
-  "@hephaistos/desktop/app/AppPaths",
+  "@rofoundry/desktop/app/AppPaths",
 ) {}
 
 export const resolveDataDirectory = (input: {
@@ -25,7 +25,7 @@ export const resolveDataDirectory = (input: {
   readonly appData: string;
 }): string => {
   const home = input.home?.trim();
-  return home ? NodePath.resolve(home) : NodePath.join(input.appData, "Hephaistos");
+  return home ? NodePath.resolve(home) : NodePath.join(input.appData, "Rofoundry");
 };
 
 /** `bundleDirectory` is `dist-electron`, where the main bundle and the preload live. */

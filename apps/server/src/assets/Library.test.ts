@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AssetRequest, ProjectId, ThreadId, type Asset } from "@hephaistos/contracts";
+import { AssetRequest, ProjectId, ThreadId, type Asset } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -12,7 +12,7 @@ import { make } from "./Library.ts";
 const run = Effect.runPromise;
 const request = { kind: "icon", generator: "local", prompt: "Rising tide", count: 1 } as const;
 async function setup() {
-  const home = await mkdtemp(join(tmpdir(), "hephaistos-assets-"));
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-assets-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
   const upload = vi.fn(async () => "2345");

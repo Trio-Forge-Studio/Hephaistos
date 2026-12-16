@@ -21,7 +21,7 @@ export class ElectronApp extends Context.Service<
       effect: Effect.Effect<void>,
     ) => Effect.Effect<void, never, Scope.Scope>;
   }
->()("@hephaistos/desktop/electron/ElectronApp") {
+>()("@rofoundry/desktop/electron/ElectronApp") {
   static readonly layer = Layer.effect(
     ElectronApp,
     Effect.gen(function* () {

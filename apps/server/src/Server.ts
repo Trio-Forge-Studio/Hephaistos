@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { host, inLinuxEngine } from "./wsl/Channel.ts";
 import * as Schema from "effect/Schema";
-import { StudioPlugin } from "@hephaistos/contracts";
+import { StudioPlugin } from "@rofoundry/contracts";
 import * as MapEdits from "./threads/MapEdits.ts";
 import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
@@ -14,7 +14,7 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { type Connection, Hub, PluginError, RPC_PATH, STORY_PATH } from "@hephaistos/contracts";
+import { type Connection, Hub, PluginError, RPC_PATH, STORY_PATH } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -66,7 +66,7 @@ export const layer = (
     studio?: Effect.Success<ReturnType<typeof StudioHost.make>>;
   } = {},
 ) => {
-  const databasePath = Path.join(dataDirectory, "hephaistos.sqlite");
+  const databasePath = Path.join(dataDirectory, "rofoundry.sqlite");
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
@@ -272,7 +272,7 @@ export const layer = (
               sqliteVersion: rows[0]?.version ?? "unknown",
               dataDirectory,
               databasePath,
-              ...(inLinuxEngine ? { linuxProjects: Path.join(homedir(), "Hephaistos") } : {}),
+              ...(inLinuxEngine ? { linuxProjects: Path.join(homedir(), "Rofoundry") } : {}),
             };
           }),
       };
@@ -322,7 +322,7 @@ export const listen = Effect.gen(function* () {
       if (inLinuxEngine && request.method === "HEAD" && request.url === "/wsl-ready")
         return HttpServerResponse.empty({
           status: 204,
-          headers: { "x-hephaistos-server": identity },
+          headers: { "x-rofoundry-server": identity },
         });
       // The desktop cannot read the server's disk when the server runs in Linux.
       const part = request.method === "GET" && storyPart.exec(request.url);

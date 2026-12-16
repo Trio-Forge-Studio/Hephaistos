@@ -22,7 +22,7 @@ import {
   type DictationId,
   type ProjectId,
   type Thread,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffectEvent, useLayoutEffect, useMemo, useRef } from "react";

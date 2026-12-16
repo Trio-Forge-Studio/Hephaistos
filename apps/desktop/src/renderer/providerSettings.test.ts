@@ -1,4 +1,4 @@
-import { type AgentModelSettings } from "@hephaistos/contracts";
+import { type AgentModelSettings } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import { expect, it, vi } from "vitest";

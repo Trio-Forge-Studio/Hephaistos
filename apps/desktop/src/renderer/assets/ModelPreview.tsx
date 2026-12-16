@@ -1,4 +1,4 @@
-import type { AssetSample } from "@hephaistos/contracts";
+import type { AssetSample } from "@rofoundry/contracts";
 import { Box, LoaderCircle, Minus, Plus, RotateCcw, Rotate3D } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { mountModel } from "./modelScene.ts";

@@ -3,8 +3,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import * as Effect from "effect/Effect";
-import type { connect } from "@hephaistos/contracts/client";
-import { ThreadId, type Thread } from "@hephaistos/contracts";
+import type { connect } from "@rofoundry/contracts/client";
+import { ThreadId, type Thread } from "@rofoundry/contracts";
 import type { make } from "../threads/StudioHost.ts";
 import { inspectMap } from "./InspectMap.ts";
 

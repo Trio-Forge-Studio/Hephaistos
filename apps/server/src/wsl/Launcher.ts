@@ -5,8 +5,8 @@ import { join, dirname, posix } from "node:path";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
-import { Connection } from "@hephaistos/contracts";
-import { AssetUploadReply, GenerationKeyRequest, PublishReply } from "@hephaistos/contracts/ipc";
+import { Connection } from "@rofoundry/contracts";
+import { AssetUploadReply, GenerationKeyRequest, PublishReply } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { toolDirectories } from "../toolchain/Toolchain.ts";
 import { prepareLinux, profileId, wslExecutable, WslError } from "./Setup.ts";
@@ -27,8 +27,8 @@ export function linuxLauncher(profile: string) {
           .split(":")
           .filter((p) => p.startsWith("/") && !p.startsWith("/mnt/")),
       ].join(":"),
-      HEPHAISTOS_HOME: profile,
-      HEPHAISTOS_WSL: "1",
+      ROFOUNDRY_HOME: profile,
+      ROFOUNDRY_WSL: "1",
     },
   });
   const reader = createInterface({ input: process.stdin });
@@ -64,7 +64,7 @@ async function waitForLoopback(
     }).catch(() => undefined);
     if (
       response?.status === 204 &&
-      response.headers.get("x-hephaistos-server") ===
+      response.headers.get("x-rofoundry-server") ===
         createHash("sha256").update(connection.token).digest("hex")
     )
       return;
@@ -103,16 +103,16 @@ export async function launchLinux(distro: string, home: string, root: string) {
           ...process.env,
           WSL_UTF8: "1",
           // Stories draw with Studio's fonts. WSL translates this path to its Windows drive mount.
-          HEPHAISTOS_STUDIO_VERSIONS: join(
+          ROFOUNDRY_STUDIO_VERSIONS: join(
             process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
             "Roblox",
             "Versions",
           ),
           WSLENV: [
             process.env.WSLENV,
-            "HEPHAISTOS_STUDIO_VERSIONS/p",
-            "HEPHAISTOS_SMOKE_CREATE",
-            "HEPHAISTOS_SMOKE_DIR",
+            "ROFOUNDRY_STUDIO_VERSIONS/p",
+            "ROFOUNDRY_SMOKE_CREATE",
+            "ROFOUNDRY_SMOKE_DIR",
           ]
             .filter(Boolean)
             .join(":"),

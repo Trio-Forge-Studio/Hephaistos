@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
-import type { PermissionMode } from "@hephaistos/contracts";
+import type { PermissionMode } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type AgentInput, output, runWithSuggestion, TextProblem, validGateway } from "./Agent.ts";
@@ -123,7 +123,7 @@ export async function exchange(
     id: 1,
     method: "initialize",
     params: {
-      clientInfo: { name: "hephaistos", title: "Hephaistos", version: "0.0.0" },
+      clientInfo: { name: "rofoundry", title: "Rofoundry", version: "0.0.0" },
       capabilities: { experimentalApi: true },
     },
   });

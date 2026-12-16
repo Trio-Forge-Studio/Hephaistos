@@ -1,4 +1,4 @@
-import { type Connection, storyUrl } from "@hephaistos/contracts/ipc";
+import { type Connection, storyUrl } from "@rofoundry/contracts/ipc";
 import * as Electron from "electron";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ export function storyResource(url: string, root: string): StoryResource | undefi
   if (pathname === "/host.js") return { script: join(root, "native/web/host.js") };
   if (pathname === "/rur-web.js") return { script: join(root, "native/web/rur-web.js") };
   const resource =
-    /^\/(hephaistos-story-[a-f0-9-]{36}-[a-zA-Z0-9]{6})\/(bundle\.json|(?:rur-web|bundle\.\d+)\.gz\.wasm)$/.exec(
+    /^\/(rofoundry-story-[a-f0-9-]{36}-[a-zA-Z0-9]{6})\/(bundle\.json|(?:rur-web|bundle\.\d+)\.gz\.wasm)$/.exec(
       pathname,
     );
   return resource ? { bundle: resource[1]!, file: resource[2]! } : undefined;

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ConnectionResult, ElevenLabsConnection, ProjectId } from "@hephaistos/contracts/ipc";
+import type { ConnectionResult, ElevenLabsConnection, ProjectId } from "@rofoundry/contracts/ipc";
 import { safeStorage } from "electron";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -72,7 +72,7 @@ const connect = Effect.fnUntraced(
   function* (home: string, projectId: ProjectId | null, signal: AbortSignal) {
     if (!(yield* attempt(() => safeStorage.isAsyncEncryptionAvailable()))) return failed(storage);
     const key = yield* Effect.acquireUseRelease(
-      attempt(() => mkdtemp(join(tmpdir(), "hephaistos-elevenlabs-"))),
+      attempt(() => mkdtemp(join(tmpdir(), "rofoundry-elevenlabs-"))),
       (cwd) => receive(cwd, signal),
       (cwd) =>
         attempt(() => rm(cwd, { recursive: true, force: true, maxRetries: 3 })).pipe(Effect.orDie),

@@ -1,4 +1,4 @@
-import { ThreadId } from "@hephaistos/contracts";
+import { ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";

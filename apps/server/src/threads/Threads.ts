@@ -16,8 +16,8 @@ import {
   ThreadId,
   type TurnInput,
   TurnOptions,
-} from "@hephaistos/contracts";
-import { log } from "@hephaistos/contracts/diagnostics";
+} from "@rofoundry/contracts";
+import { log } from "@rofoundry/contracts/diagnostics";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

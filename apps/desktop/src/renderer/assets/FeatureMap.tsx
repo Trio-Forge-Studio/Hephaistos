@@ -1,4 +1,4 @@
-import type { GameMap, Project } from "@hephaistos/contracts";
+import type { GameMap, Project } from "@rofoundry/contracts";
 import { ArrowUpRight, Maximize, Minus, Network, Plus, Search, X } from "lucide-react";
 import {
   useLayoutEffect,

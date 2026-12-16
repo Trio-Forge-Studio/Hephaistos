@@ -1,4 +1,4 @@
-import type { Conversation, Message } from "@hephaistos/contracts";
+import type { Conversation, Message } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { expect, it } from "vitest";

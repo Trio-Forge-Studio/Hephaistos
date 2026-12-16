@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, utimes, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import { ProjectId, type Thread, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, type Thread, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -34,7 +34,7 @@ async function studioVersions(folder: string) {
 }
 
 it("reads fonts from the newest Studio install and ignores the player", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "hephaistos-studio-"));
+  const folder = await mkdtemp(join(tmpdir(), "rofoundry-studio-"));
   try {
     const { versions, content } = await studioVersions(folder);
     expect(await studioContent(versions)).toBe(content);
@@ -45,8 +45,8 @@ it("reads fonts from the newest Studio install and ignores the player", async ()
 });
 
 it("serves the parts of a bundle only while the story stays open", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "hephaistos-stories-"));
-  const previous = process.env.HEPHAISTOS_STUDIO_VERSIONS;
+  const folder = await mkdtemp(join(tmpdir(), "rofoundry-stories-"));
+  const previous = process.env.ROFOUNDRY_STUDIO_VERSIONS;
   try {
     const tool = join(folder, "rur");
     const worktree = join(folder, "game");
@@ -67,7 +67,7 @@ writeFileSync(join(value("--out"), "bundle-summary.json"), "{}");`,
       ),
       writeFile(join(worktree, "tests/hud.story.luau"), ""),
     ]);
-    process.env.HEPHAISTOS_STUDIO_VERSIONS = (await studioVersions(folder)).versions;
+    process.env.ROFOUNDRY_STUDIO_VERSIONS = (await studioVersions(folder)).versions;
     const thread: Thread = {
       id: ThreadId.make(randomUUID()),
       projectId: ProjectId.make(randomUUID()),
@@ -85,7 +85,7 @@ writeFileSync(join(value("--out"), "bundle-summary.json"), "{}");`,
       const bundle = yield* stories
         .open(thread, "tests/hud.story.luau", false)
         .pipe(Effect.flatMap(Stream.runHead), Effect.map(Option.getOrThrow), Scope.provide(open));
-      expect(bundle.id).toMatch(/^hephaistos-story-[a-f0-9-]{36}-[a-zA-Z0-9]{6}$/);
+      expect(bundle.id).toMatch(/^rofoundry-story-[a-f0-9-]{36}-[a-zA-Z0-9]{6}$/);
       const manifest = yield* stories.read(bundle.id, "bundle.json");
       expect(JSON.parse(new TextDecoder().decode(Option.getOrThrow(manifest)))).toEqual({
         story: join(worktree, "tests/hud.story.luau"),
@@ -100,14 +100,14 @@ writeFileSync(join(value("--out"), "bundle-summary.json"), "{}");`,
       Effect.runPromise,
     );
   } finally {
-    if (previous === undefined) delete process.env.HEPHAISTOS_STUDIO_VERSIONS;
-    else process.env.HEPHAISTOS_STUDIO_VERSIONS = previous;
+    if (previous === undefined) delete process.env.ROFOUNDRY_STUDIO_VERSIONS;
+    else process.env.ROFOUNDRY_STUDIO_VERSIONS = previous;
     await rm(folder, { recursive: true, force: true });
   }
 });
 
 it("discovers uncompiled and compiled stories once, excluding dependencies", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "hephaistos-stories-"));
+  const folder = await mkdtemp(join(tmpdir(), "rofoundry-stories-"));
   try {
     await Promise.all(
       ["src", "out", "tests", "node_modules", ".git"].map((dir) => mkdir(join(folder, dir))),

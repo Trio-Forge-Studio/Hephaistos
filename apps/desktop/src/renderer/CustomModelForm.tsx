@@ -1,4 +1,4 @@
-import { ModelId, type Provider } from "@hephaistos/contracts";
+import { ModelId, type Provider } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { allModels, visibility, type Preference } from "./modelPreferences.ts";

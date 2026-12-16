@@ -1,4 +1,4 @@
-import { ProjectId, type Publication, type Review, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, type Publication, type Review, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
