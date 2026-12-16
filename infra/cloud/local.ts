@@ -18,13 +18,30 @@ import {
 import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import { Effect, Schema } from "effect";
-import { Miniflare, type Request, Response } from "miniflare";
+import { Miniflare, Response } from "miniflare";
+
+const Mail = Schema.Struct({
+  from: Schema.String,
+  to: Schema.String,
+  subject: Schema.String,
+  text: Schema.String,
+});
+
+// Stands in for the send_email binding and hands each message to Node.
+const mailbox = `import { WorkerEntrypoint } from "cloudflare:workers";
+export class Mailbox extends WorkerEntrypoint {
+  async send(message) {
+    const response = await fetch("http://mailbox", { method: "POST", body: JSON.stringify(message) });
+    if (!response.ok) throw new Error("Local email delivery failed");
+    return { messageId: crypto.randomUUID() };
+  }
+}
+export default { fetch: () => new Response(null, { status: 404 }) };`;
 
 export async function startLocal(
   secret: string,
-  key: string,
   from: string,
-  intercept?: (request: Request) => Promise<Response>,
+  deliver: (mail: typeof Mail.Type) => void | Promise<void>,
 ) {
   const props = { main, compatibility, isExternal: true };
   const runtime = getCompatibility(props);
@@ -64,7 +81,7 @@ export async function startLocal(
     port,
     workers: [
       {
-        dev: intercept ? { outboundService: { type: "fetcher", handler: intercept } } : {},
+        dev: {},
         config: {
           name: "cloud",
           compatibilityDate: runtime.date,
@@ -76,10 +93,32 @@ export async function startLocal(
           env: {
             BETTER_AUTH_SECRET: { type: "text", value: secret },
             BASE_URL: { type: "text", value: `http://${host}:${port}` },
-            RESEND_API_KEY: { type: "text", value: key },
             EMAIL_FROM: { type: "text", value: from },
-            EMAIL_AUDIENCE: { type: "text", value: process.env.EMAIL_AUDIENCE ?? "anyone" },
+            EMAIL: { type: "worker", worker: "mailbox", exportName: "Mailbox" },
             DB: { type: "d1", id: "auth" },
+          },
+        },
+      },
+      {
+        dev: {
+          outboundService: {
+            type: "fetcher",
+            handler: async (request) => {
+              try {
+                await deliver(Schema.decodeUnknownSync(Mail)(await request.json()));
+                return new Response(null, { status: 204 });
+              } catch {
+                return new Response(null, { status: 502 });
+              }
+            },
+          },
+        },
+        config: {
+          name: "mailbox",
+          compatibilityDate: runtime.date,
+          manifest: {
+            mainModule: "mailbox.js",
+            modules: { "mailbox.js": { type: "esm", contents: mailbox } },
           },
         },
       },
@@ -112,22 +151,10 @@ export async function startLocal(
 }
 
 if (import.meta.main) {
-  const key = process.env.RESEND_API_KEY;
   const worker = await startLocal(
     process.env.BETTER_AUTH_SECRET || crypto.randomUUID(),
-    key || "local",
     process.env.EMAIL_FROM || "local@example.com",
-    key
-      ? undefined
-      : async (request) => {
-          if (request.url !== "https://api.resend.com/emails")
-            return new Response(null, { status: 403 });
-          const { text } = Schema.decodeUnknownSync(Schema.Struct({ text: Schema.String }))(
-            await request.json(),
-          );
-          console.log(text);
-          return Response.json({ id: crypto.randomUUID() });
-        },
+    ({ text }) => console.log(text),
   );
   console.log("Local Worker", (await worker.ready).origin);
 }

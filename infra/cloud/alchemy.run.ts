@@ -27,7 +27,6 @@ export default Alchemy.Stack(
     const env = {
       BETTER_AUTH_SECRET: yield* secret("BETTER_AUTH_SECRET"),
       BASE_URL: yield* Config.NonEmptyString("BASE_URL"),
-      RESEND_API_KEY: yield* secret("RESEND_API_KEY"),
       EMAIL_FROM: yield* Config.NonEmptyString("EMAIL_FROM"),
     };
     const DB = yield* Cloudflare.D1.Database("Auth", {
@@ -39,7 +38,7 @@ export default Alchemy.Stack(
       main,
       compatibility,
       dev: { host: "127.0.0.1", port: 0 },
-      env: { ...env, DB, EMAIL_AUDIENCE: stage === "prod" ? "anyone" : "test" },
+      env: { ...env, DB, EMAIL: yield* Cloudflare.Email.SendEmail("EMAIL") },
     });
     return { url: worker.url };
   }),

@@ -58,6 +58,70 @@ export function emailLink(origin: string, text: string) {
   return url;
 }
 
+const client_id = "hephaistos-desktop";
+
+export function issueCode(origin: string) {
+  return step("issue device code", async () => {
+    const issued = await post(origin, "device/code", { client_id });
+    assert.equal(issued.status, 200);
+    const code = Schema.decodeUnknownSync(
+      Schema.Struct({
+        user_code: Schema.String,
+        device_code: Schema.String,
+        verification_uri_complete: Schema.String,
+        interval: Schema.Finite,
+      }),
+    )(await issued.json());
+    const page = new URL(code.verification_uri_complete);
+    assert.equal(page.origin, origin);
+    assert.equal(page.pathname, "/device");
+    assert.equal(page.searchParams.get("user_code"), code.user_code);
+    return { ...code, page };
+  });
+}
+
+export function pollToken(origin: string, device_code: string) {
+  return post(origin, "device/token", {
+    client_id,
+    device_code,
+    grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+  });
+}
+
+export function approve(origin: string, code: { user_code: string; page: URL }, cookie: string) {
+  return step("approve device", async () => {
+    const claim = await fetch(origin + "/api/auth/device" + code.page.search, {
+      headers: { cookie },
+    });
+    Schema.decodeUnknownSync(
+      Schema.Struct({ client_id: Schema.Literal(client_id), status: Schema.Literal("pending") }),
+    )(await claim.json());
+    assert.equal(
+      (await post(origin, "device/approve", { userCode: code.user_code }, cookie)).status,
+      200,
+    );
+  });
+}
+
+export function approvedToken(origin: string, device_code: string) {
+  return step("approved token poll", async () => {
+    const response = await pollToken(origin, device_code);
+    assert.equal(response.status, 200);
+    return Schema.decodeUnknownSync(Schema.Struct({ access_token: Schema.String }))(
+      await response.json(),
+    ).access_token;
+  });
+}
+
+export function sessionCookie(response: Response) {
+  const value = response.headers
+    .getSetCookie()
+    .map((entry) => entry.split(";")[0])
+    .join("; ");
+  assert(value);
+  return value;
+}
+
 export async function signInFlow(
   origin: string,
   email: string,
@@ -73,26 +137,8 @@ export async function signInFlow(
     );
   });
 
-  const client_id = "hephaistos-desktop";
-  const issue = () =>
-    step("issue device code", async () => {
-      const issued = await auth("device/code", { client_id });
-      assert.equal(issued.status, 200);
-      const code = Schema.decodeUnknownSync(
-        Schema.Struct({
-          user_code: Schema.String,
-          device_code: Schema.String,
-          verification_uri_complete: Schema.String,
-          interval: Schema.Finite,
-        }),
-      )(await issued.json());
-      const page = new URL(code.verification_uri_complete);
-      assert.equal(page.origin, origin);
-      assert.equal(page.pathname, "/device");
-      assert.equal(page.searchParams.get("user_code"), code.user_code);
-      return { ...code, page };
-    });
-  const { user_code, device_code, page, interval } = await issue();
+  const issued = await issueCode(origin);
+  const { user_code, device_code, page, interval } = issued;
   const device = await step("GET /device", async () => {
     const response = await fetch(page);
     const html = await response.text();
@@ -135,36 +181,20 @@ export async function signInFlow(
   const cookie = await step("verified sign-in", async () => {
     const signin = await auth("sign-in/email", { email, password });
     assert.equal(signin.status, 200);
-    const value = signin.headers
-      .getSetCookie()
-      .map((entry) => entry.split(";")[0])
-      .join("; ");
-    assert(value);
-    return value;
+    return sessionCookie(signin);
   });
   await unauthorized(origin);
   await unauthorized(origin, { cookie });
   await unauthorized(origin, { cookie, authorization: "Bearer invalid" });
 
-  const poll = (code: string) =>
-    auth("device/token", {
-      client_id,
-      device_code: code,
-      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-    });
+  const poll = (code: string) => pollToken(origin, code);
   await step("pending token poll", async () => {
     Schema.decodeUnknownSync(Schema.Struct({ error: Schema.Literal("authorization_pending") }))(
       await (await poll(device_code)).json(),
     );
   });
-  await step("approve device", async () => {
-    const claim = await fetch(origin + "/api/auth/device" + page.search, { headers: { cookie } });
-    Schema.decodeUnknownSync(
-      Schema.Struct({ client_id: Schema.Literal(client_id), status: Schema.Literal("pending") }),
-    )(await claim.json());
-    assert.equal((await auth("device/approve", { userCode: user_code }, cookie)).status, 200);
-  });
-  const denied = await issue();
+  await approve(origin, issued, cookie);
+  const denied = await issueCode(origin);
   await step("deny device", async () => {
     const review = await fetch(origin + "/api/auth/device" + denied.page.search, {
       headers: { cookie },
@@ -176,13 +206,7 @@ export async function signInFlow(
     );
   });
   await delay(interval * 1000);
-  const token = await step("approved token poll", async () => {
-    const response = await poll(device_code);
-    assert.equal(response.status, 200);
-    return Schema.decodeUnknownSync(Schema.Struct({ access_token: Schema.String }))(
-      await response.json(),
-    ).access_token;
-  });
+  const token = await approvedToken(origin, device_code);
   await step("GET /v1/me with device token", async () => {
     assert.deepEqual(await me(origin, token), { id: user.id, email, name });
   });

@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
-import { setInterval } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { Schema } from "effect";
-import { CheckFailed, health, me, post, signInFlow, step, unauthorized } from "../flow.ts";
+import {
+  approve,
+  approvedToken,
+  CheckFailed,
+  health,
+  issueCode,
+  me,
+  post,
+  sessionCookie,
+  step,
+  unauthorized,
+} from "../flow.ts";
 
 function required(name: string) {
   const value = process.env[name];
@@ -9,50 +20,23 @@ function required(name: string) {
   return value;
 }
 
-async function staging(origin: string) {
-  const api = process.env.RESEND_API_URL || "https://api.resend.com";
-  const headers = { authorization: "Bearer " + required("RESEND_API_KEY") };
-  const read = async (path: string) => {
-    const response = await fetch(new URL(path, api), {
-      headers,
+function signOut(origin: string, name: string, headers: Record<string, string>) {
+  return step(name, async () => {
+    const response = await fetch(origin + "/api/auth/sign-out", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json", ...headers },
+      body: "{}",
       redirect: "error",
-      signal: AbortSignal.timeout(10000),
     });
-    assert(response.ok);
-    return response.json();
-  };
-  let previous: string | undefined;
-  await signInFlow(origin, `delivered+${crypto.randomUUID()}@resend.dev`, async (address) => {
-    let attempts = 0;
-    for await (const _ of setInterval(1000)) {
-      const { data } = await step("list Resend emails", async () =>
-        Schema.decodeUnknownSync(
-          Schema.Struct({
-            object: Schema.Literal("list"),
-            data: Schema.Array(
-              Schema.Struct({ id: Schema.String, to: Schema.Array(Schema.String) }),
-            ),
-          }),
-        )(await read("/emails?limit=100")),
-      );
-      const message = data.find(({ to, id }) => to.includes(address) && id !== previous);
-      if (message) {
-        previous = message.id;
-        return step(
-          "retrieve Resend email",
-          async () =>
-            Schema.decodeUnknownSync(
-              Schema.Struct({ object: Schema.Literal("email"), text: Schema.String }),
-            )(await read("/emails/" + encodeURIComponent(message.id))).text,
-        );
-      }
-      if (++attempts === 15) break;
-    }
-    throw new CheckFailed({ message: "wait for new Resend email" });
+    assert.equal(response.status, 200);
+    Schema.decodeUnknownSync(Schema.Struct({ success: Schema.Literal(true) }))(
+      await response.json(),
+    );
   });
 }
 
-async function production(origin: string) {
+try {
+  const origin = new URL(required("BASE_URL")).origin;
   const email = required("CANARY_EMAIL");
   const password = required("CANARY_PASSWORD");
   await health(origin);
@@ -71,39 +55,33 @@ async function production(origin: string) {
     const { token } = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.NonEmptyString }))(
       await response.json(),
     );
-    const cookie = response.headers
-      .getSetCookie()
-      .map((entry) => entry.split(";")[0])
-      .join("; ");
-    assert(cookie);
-    return { token, cookie };
+    return { token, cookie: sessionCookie(response) };
   });
   try {
     await step("canary GET /v1/me", async () => {
       assert.equal((await me(origin, session.token)).email, email);
     });
-  } finally {
-    await step("canary sign-out", async () => {
-      const response = await post(origin, "sign-out", {}, session.cookie);
-      assert.equal(response.status, 200);
-      Schema.decodeUnknownSync(Schema.Struct({ success: Schema.Literal(true) }))(
-        await response.json(),
-      );
+    const code = await issueCode(origin);
+    await approve(origin, code, session.cookie);
+    await delay(code.interval * 1000);
+    const token = await approvedToken(origin, code.device_code);
+    try {
+      await step("device GET /v1/me", async () => {
+        assert.equal((await me(origin, token)).email, email);
+      });
+    } finally {
+      await signOut(origin, "device sign-out", { authorization: "Bearer " + token });
+    }
+    // The Worker answers 502 when Cloudflare refuses the message.
+    await step("canary password reset email", async () => {
+      const reset = await post(origin, "request-password-reset", {
+        email,
+        redirectTo: "/reset-password",
+      });
+      assert.equal(reset.status, 200);
     });
-  }
-}
-
-try {
-  const origin = new URL(required("BASE_URL")).origin;
-  switch (process.argv[2]) {
-    case "staging":
-      await staging(origin);
-      break;
-    case "production":
-      await production(origin);
-      break;
-    default:
-      throw new CheckFailed({ message: "expected staging or production" });
+  } finally {
+    await signOut(origin, "canary sign-out", { cookie: session.cookie });
   }
 } catch (error) {
   console.error(

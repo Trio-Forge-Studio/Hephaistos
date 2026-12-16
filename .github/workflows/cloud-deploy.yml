@@ -19,7 +19,7 @@ defaults:
 
 jobs:
   verify:
-    if: github.repository == 'Trio-Forge-Studio/Hephaistos' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Trio-Forge-Studio/rofoundry' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
   staging:
@@ -64,14 +64,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BASE_URL: ${{ vars.BASE_URL }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
 
       - if: steps.deploy.outputs.changed == 'true' || steps.guard.outputs.previous_failed == 'true'
-        run: vp exec node scripts/smoke.ts staging
-        env:
+        run: vp exec node scripts/smoke.ts
+        env: &canary
           BASE_URL: ${{ vars.BASE_URL }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          CANARY_EMAIL: ${{ vars.CANARY_EMAIL }}
+          CANARY_PASSWORD: ${{ secrets.CANARY_PASSWORD }}
 
       - &summary
         name: Summarize deployment
@@ -124,9 +124,6 @@ jobs:
       - name: Record D1 restore point
         run: date -u '+D1 restore point %Y-%m-%dT%H:%M:%SZ'
       - *apply
-      - run: vp exec node scripts/smoke.ts production
-        env:
-          BASE_URL: ${{ vars.BASE_URL }}
-          CANARY_EMAIL: ${{ vars.CANARY_EMAIL }}
-          CANARY_PASSWORD: ${{ secrets.CANARY_PASSWORD }}
+      - run: vp exec node scripts/smoke.ts
+        env: *canary
       - *summary

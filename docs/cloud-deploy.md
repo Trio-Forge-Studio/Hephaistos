@@ -2,7 +2,7 @@
 
 This document explains how the Worker in `infra/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
 
-The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Nothing is deployed, and no workflow has run. Resend is not set up. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
+The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Nothing is deployed, and no workflow has run. Email goes through Cloudflare Email Sending, and no sending domain is onboarded yet. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
 
 ## The shape
 
@@ -67,14 +67,23 @@ vp exec alchemy state bootstrap --backend cloudflare --no-input
 | Alchemy stage      | `staging`                                          | `prod`                              |
 | Hostname           | `hephaistos-cloud-staging.<subdomain>.workers.dev` | `api.<domain>`, a custom domain     |
 | D1 restore window  | 7 days                                             | 30 days                             |
-| Email              | Resend test addresses only                         | Real recipients                     |
+| Email              | Only addresses verified in the staging account     | Real recipients                     |
 | Data               | Throwaway accounts. Never a copy of production     | Real accounts                       |
 
 ### Hostnames
 
-The two hostnames must not share a registrable domain. A page on `staging.<domain>` can set a cookie for all of `<domain>`, and production would receive it. `workers.dev` is on the public suffix list, so the staging account's `workers.dev` subdomain is its own registrable domain. Staging therefore needs no second domain.
+The two hostnames must not share a registrable domain. A page on `staging.<domain>` can set a cookie for all of `<domain>`, and production would receive it. `workers.dev` is on the public suffix list, so the staging account's `workers.dev` subdomain is its own registrable domain. Staging therefore needs no second domain for its hostname. It does need one to send email.
 
 The Worker names are explicit, not generated, so `BASE_URL` is known before the first deploy.
+
+### Email
+
+Both stages send through Cloudflare Email Sending. The Worker calls a `send_email` binding named `EMAIL`, so it holds no API key. A failed send fails the request with a 502.
+
+- **Each account needs its own sending domain.** Cloudflare sends only from a domain that is onboarded for Email Sending in the same account, and the domain must use Cloudflare DNS. A zone belongs to one account, so staging cannot send from the production domain. A maintainer onboards the domain once, in the dashboard.
+- **Staging stays on Workers Free.** On that plan Cloudflare delivers only to destination addresses that are verified in the account, and it costs nothing. This is what keeps staging from emailing real people. The Worker has no guard of its own, so an upgrade of the staging account to Workers Paid removes the limit.
+- **Production is on Workers Paid.** It may send to anyone. 3,000 emails a month are included, then $0.35 per 1,000.
+- **A personal `dev_` stage sends nothing.** Alchemy's local runtime writes each message to a file.
 
 ### What a stage may be
 
@@ -101,7 +110,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `node scripts/deploy.ts plan`               | Plans the stage in `ALCHEMY_STAGE` and writes `changed` for the workflow          |
 | `node scripts/deploy.ts apply [--force]`    | Plans, then deploys when the plan has changes or `--force` is given               |
 | `node scripts/guard.ts staging\|production` | Applies the two guards below from GitHub's deployment records                     |
-| `node scripts/smoke.ts staging\|production` | Checks the deployed Worker at `BASE_URL`. [Checking a deploy](#checking-a-deploy) |
+| `node scripts/smoke.ts`                     | Checks the deployed Worker at `BASE_URL`. [Checking a deploy](#checking-a-deploy) |
 
 ### GitHub environments
 
@@ -121,9 +130,8 @@ All three accept the `main` branch only.
 | `EMAIL_FROM`            | Variable | All three                           |
 | `CLOUDFLARE_API_TOKEN`  | Secret   | All three                           |
 | `BETTER_AUTH_SECRET`    | Secret   | All three                           |
-| `RESEND_API_KEY`        | Secret   | All three                           |
-| `CANARY_EMAIL`          | Variable | `production`                        |
-| `CANARY_PASSWORD`       | Secret   | `production`                        |
+| `CANARY_EMAIL`          | Variable | `staging` and `production`          |
+| `CANARY_PASSWORD`       | Secret   | `staging` and `production`          |
 
 The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every merge, without an approval. The approval decides when production changes. It does not hide the production credentials from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
 
@@ -145,7 +153,7 @@ The plan needs the production secrets, because the settings hash covers them and
 2. Take the `cloud-production` concurrency group.
 3. Log the time, so a D1 restore has a point to return to.
 4. Plan again and deploy the commit of this run.
-5. Run the production check.
+5. Run the smoke check.
 
 While production is behind and nobody approves, each merge asks again. GitHub can keep several approvals pending. The guard stops an approved run when a newer commit has an attempt.
 
@@ -175,23 +183,23 @@ These names come from the permission catalog in Alchemy's source and from Cloudf
 
 ## Checking a deploy
 
-One script holds the sign-in flow: sign up, open the verification link, request a device code, approve it, poll for the token, call `/v1/me`, and reset the password. Two harnesses run it.
+Two checks cover a deploy. They share their steps in `infra/cloud/flow.ts`.
 
-The script is `infra/cloud/flow.ts`.
+- **The local test** is `infra/cloud/device.test.ts`. It runs the whole sign-in flow against the Worker in the local Workers runtime: sign up, open the verification link, request a device code, approve it, poll for the token, call `/v1/me`, and reset the password. A stand-in for the `EMAIL` binding hands each message to the test. The Worker it loads is the bundle that Alchemy's deploy bundler writes, with the migrations applied by Alchemy's own runner.
+- **The smoke check** is `scripts/smoke.ts`. It runs against a deployed Worker, and it is the same on staging and on production.
 
-- **The local test** is `infra/cloud/device.test.ts`. It runs the flow against the Worker in the local Workers runtime and intercepts Resend. The Worker it loads is the bundle that Alchemy's deploy bundler writes, with the migrations applied by Alchemy's own runner.
-- **The staging smoke test** is `scripts/smoke.ts staging`. It runs the flow against the deployed staging Worker. It signs up with a Resend test address, which Resend accepts without delivering, and reads the verification link back through Resend's API. It fails when the link does not point at `BASE_URL`.
-
-The production check has two parts.
+The smoke check has four parts.
 
 - **Probes.** `GET /v1/health`, both pages, and a 401 from `/v1/me` with no token.
-- **A canary sign-in.** One account that a maintainer creates once, by hand. The check signs in as it, calls `/v1/me`, and signs out. The probes alone pass while every signed-in user gets a 401, which a reviewer showed with a schema the Worker could not read.
+- **A canary sign-in.** The check signs in as the canary account and calls `/v1/me`. The probes alone pass while every signed-in user gets a 401, which a reviewer showed with a schema the Worker could not read.
+- **A device pairing.** The canary approves a device code. The check polls for the token, calls `/v1/me` with it, and signs that session out.
+- **One email.** The check asks for a password reset for the canary. The Worker answers 502 when Cloudflare refuses the message, so a 200 shows that sending works. Each run leaves one email in the canary's mailbox.
+
+The canary is one account per stage that a maintainer creates once, by hand, on the `/device` page. On staging its address must be a verified destination address of the staging account. The first deploy of a stage fails its smoke check, because the canary does not exist yet. Create it, set `CANARY_EMAIL` and `CANARY_PASSWORD`, and re-run the job.
+
+The smoke check does not read mail. No deployed stage proves that a sign-up sends a verification link that points at `BASE_URL`. The local test proves it for the same bundle, and creating the canary proves it once per stage.
 
 The Worker gets no test-only route in either stage.
-
-Staging must not email real people. The stack binds `EMAIL_AUDIENCE`, and only the `prod` stage gets `anyone`. With any other value the Worker's sender refuses a recipient that is not a Resend test address.
-
-The smoke test reads mail back, so the staging Resend key needs full access. A sending-only key cannot read. Staging therefore uses its own Resend account, so that key cannot read production mail. Resend's guides send from `onboarding@resend.dev` to a test address with no verified domain.
 
 ## Changing the database
 
@@ -234,7 +242,8 @@ Still unproven, because each needs a live account:
 - That the Cloudflare Worker provider plans no change for an unchanged Worker. This is the core of "does not redeploy".
 - Whether remote D1 rolls back a migration that fails halfway.
 - That the token permissions are enough for a deploy. They are enough for the state store and for a plan.
-- That Resend's API returns the body of a message sent to a test address, and that an unverified sender may send to one.
+- That a Worker with a `send_email` binding deploys with the token permissions above.
+- That Cloudflare accepts a send from an onboarded domain on Workers Free, and refuses a recipient that is not verified.
 - How GitHub records a rejected or expired approval. The guard halts the stage if GitHub records it as a failure.
 - The workflows themselves. `actionlint` 1.7.12 accepts both files, and neither has run on GitHub.
 
@@ -245,10 +254,10 @@ Each step ends in a check that can run.
 1. **Prepare the stack.** Done. `Cloudflare.state()` for deployed stages, the stage guard, the explicit names, the deploy script, and a compatibility date that every local runtime supports.
 2. **Test through the deploy bundle.** Done. The device-flow test loads the bundle from Alchemy's deploy bundler into the local Workers runtime, not through `alchemy dev`, which reports success even when the Worker did not start.
 3. **Add the workflows.** Written. `ci.yml` first runs when a pull request opens. `cloud-deploy.yml` first runs on the merge to `main`, and its staging job fails until step 4 is done.
-4. **Create staging.** Partly done. The staging account, its token, its state store and the `staging` environment exist. The staging Resend account, `RESEND_API_KEY` and `EMAIL_FROM` are missing, and the deploy fails at configuration without them. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
-5. **Run the staging smoke test.** Written, and it passes against a local Worker with a local stand-in for Resend. The first staging deploy confirms what Resend's API returns for a test address.
+4. **Create staging.** Partly done. The staging account, its token, its state store and the `staging` environment exist. A sending domain in the staging account, `EMAIL_FROM` and the canary are missing, and the deploy fails at configuration without `EMAIL_FROM`. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
+5. **Run the smoke check on staging.** Written, and it passes against a local Worker with a stand-in for the email binding. The first staging deploy shows whether Cloudflare sends.
 6. **Harden for production.** Rate limits stored in D1, Turnstile on sign-up and on the routes that send email, and a 10 minute device code. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
-7. **Create production.** The paid account, its state store, the custom domain, the verified Resend domain, the canary account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Until then the `production-plan` job fails after staging succeeds.
+7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the canary account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Until then the `production-plan` job fails after staging succeeds.
 
 Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.
 
@@ -260,7 +269,12 @@ The owner decided these on 14 December 2026.
 - **Production is planned on every merge.** The production credentials are used without an approval. The stricter alternative kept them behind the approval and decided "is production behind?" from two git tags that the pipeline moves. It was turned down because it adds a second record of what is deployed, with its own rules for a failed deploy, a rotated secret and the first deploy.
 - **A maintainer may approve their own production deploy.**
 
+The owner decided this on 16 December 2026.
+
+- **Cloudflare Email Sending on both stages.** It replaces Resend, so that staging and production use one email path. Staging is on Workers Free and production on Workers Paid. The staging smoke test used to sign up with a Resend test address and read the verification link back through Resend's API. Cloudflare has no such read, so the smoke check now uses a canary on both stages.
+
 ## Open decisions
 
-- **The production domain.** `api.<domain>` needs a zone in the production account. Nothing before step 7 needs it.
+- **The production host and sender.** The owner bought `rofoundry.com` on 16 December 2026. `api.rofoundry.com` and the sender address are proposed, not decided. The stack does not attach a custom domain yet.
+- **The staging sending domain.** Staging needs a domain in the staging account before it can send. None exists.
 - **Checks on the rest of the repository.** `ci.yml` checks the whole repository for format, lint and types, and tests the cloud package only. The desktop and server tests run only at release today, on Windows.
