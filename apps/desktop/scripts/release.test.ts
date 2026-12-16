@@ -52,6 +52,7 @@ test("scheduled canaries require new commits and six hours since publication", (
   const scheduled = {
     manual: false,
     paused: false,
+    bumped: true,
     changed: true,
     publishedAt: new Date("2026-12-16T12:00:00Z"),
     now,
@@ -60,6 +61,7 @@ test("scheduled canaries require new commits and six hours since publication", (
   expect(canaryDue({ ...scheduled, publishedAt: undefined })).toBe(true);
   expect(canaryDue({ ...scheduled, changed: false })).toBe(false);
   expect(canaryDue({ ...scheduled, paused: true })).toBe(false);
+  expect(canaryDue({ ...scheduled, bumped: false })).toBe(false);
   expect(canaryDue({ ...scheduled, publishedAt: new Date("2026-12-16T12:00:01Z") })).toBe(false);
   expect(
     canaryDue({ ...scheduled, manual: true, paused: true, changed: false, publishedAt: now }),

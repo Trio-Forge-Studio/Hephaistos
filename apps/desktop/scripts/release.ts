@@ -39,11 +39,16 @@ export function latestTags(tags: string[]) {
   return { stable, canary };
 }
 
+// A canary named after a released version would sort below that release.
+export function needsBump(base: string, { stable }: ReturnType<typeof latestTags>) {
+  return stable !== undefined && numeric.compare(base, stable.base) <= 0;
+}
+
 export function nextCanary(base: string, tags: ReturnType<typeof latestTags>, now: Date) {
   const { stable, canary } = tags;
   if (parseVersion(base)?.base !== base)
     throw new Error("Expected X.Y.Z in apps/desktop/package.json.");
-  if (stable && numeric.compare(base, stable.base) <= 0) {
+  if (stable && needsBump(base, tags)) {
     throw new Error(
       `Bump apps/desktop/package.json on main above stable v${stable.base} before building a canary.`,
     );
@@ -62,6 +67,7 @@ const sixHours = 6 * 60 * 60 * 1000;
 export function canaryDue(input: {
   manual: boolean;
   paused: boolean;
+  bumped: boolean;
   changed: boolean;
   publishedAt: Date | undefined;
   now: Date;
@@ -69,6 +75,7 @@ export function canaryDue(input: {
   if (input.manual) return true;
   return (
     !input.paused &&
+    input.bumped &&
     input.changed &&
     (!input.publishedAt || input.now.getTime() - input.publishedAt.getTime() >= sixHours)
   );

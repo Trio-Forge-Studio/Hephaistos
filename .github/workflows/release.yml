@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    # A fork that enables Actions must not publish canaries on a schedule.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || github.repository == 'Trio-Forge-Studio/rofoundry')
     runs-on: windows-2025
     timeout-minutes: 30
     permissions:
@@ -65,6 +66,11 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Setup exited with code $($setup.ExitCode)" }
           vp exec node apps/desktop/scripts/smoke.ts "--packaged=$directory\Rofoundry.exe"
 
+      # An installed canary asks for canary.yml first. Without it every check starts with a 404.
+      - name: Publish the update metadata under the canary name too
+        if: steps.prepare.outputs.version && env.CHANNEL == 'canary'
+        run: Copy-Item out/windows/latest.yml out/windows/canary.yml
+
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         if: steps.prepare.outputs.version
         with:
@@ -76,6 +82,7 @@ jobs:
             ${{ env.SETUP }}
             ${{ env.SETUP }}.blockmap
             out/windows/latest.yml
+            ${{ env.CHANNEL == 'canary' && 'out/windows/canary.yml' || '' }}
           fail_on_unmatched_files: true
           generate_release_notes: true
           body: The Windows x64 installer and app are unsigned. Windows may show an unknown publisher warning.

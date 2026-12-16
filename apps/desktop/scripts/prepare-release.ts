@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { canaryDue, latestTags, nextCanary, promote } from "./release.ts";
+import { canaryDue, latestTags, needsBump, nextCanary, promote } from "./release.ts";
 
 function git(...args: string[]) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -56,24 +56,25 @@ async function prepare() {
       throw new Error(`Expected ${version} at ${tag}.`);
     }
   } else {
+    const desktop = JSON.parse(readFileSync(path, "utf8"));
     if (
       !canaryDue({
         manual,
         paused: process.env.PAUSE_CANARY?.toLowerCase() === "true",
+        bumped: !needsBump(desktop.version, tags),
         changed: previous !== main,
         publishedAt,
         now,
       })
     ) {
       console.log(
-        "Skipping scheduled canary (paused, no new commits or less than six hours since publication).",
+        "Skipping scheduled canary (paused, version not bumped, no new commits or less than six hours since publication).",
       );
       return;
     }
     if (tag && !manual && !publishedAt)
       throw new Error(`No public prerelease for ${tag}. Dispatch a replacement canary manually.`);
     if (previous) preserveMigrations(previous, main);
-    const desktop = JSON.parse(readFileSync(path, "utf8"));
     version = nextCanary(desktop.version, tags, now);
     writeFileSync(path, JSON.stringify({ ...desktop, version }, null, 2) + "\n");
   }
