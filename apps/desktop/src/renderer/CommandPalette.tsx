@@ -1,6 +1,6 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
-import type { Project, ProjectId } from "@hephaistos/contracts";
+import type { Project, ProjectId } from "@rofoundry/contracts";
 import {
   ArrowLeftRight,
   Calculator,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 
+import { useShortcutLabels } from "./keybindings/store.ts";
 import { parseCalculation } from "./calculator.ts";
 import { CalculationResult } from "./CalculationResult.tsx";
 import { projectViews, type ProjectView } from "./projectViews.tsx";
@@ -27,7 +28,7 @@ type Command = {
   label: string;
   icon: ReactNode;
   keywords?: string;
-  shortcut?: string;
+  shortcut?: string | undefined;
 } & ({ example: string } | { run: () => void });
 
 interface CommandGroup {
@@ -72,26 +73,27 @@ export default function CommandPalette({
     replace(value);
     requestAnimationFrame(() => search.current?.select());
   };
+  const labels = useShortcutLabels();
   const navigation: Command[] = [
     {
       label: "Settings",
       icon: <Settings size={16} />,
       keywords: "preferences appearance providers",
-      shortcut: "Ctrl ,",
+      shortcut: labels("settings.open").kbd,
       run: () => navigate("settings"),
     },
     {
       label: "Usage",
       icon: <ChartNoAxesColumn size={16} />,
       keywords: "cost tokens limits",
-      shortcut: "Ctrl Shift U",
+      shortcut: labels("usage.open").kbd,
       run: () => navigate("usage"),
     },
     {
       label: "Switch project",
       icon: <FolderOpen size={16} />,
       keywords: "projects open",
-      shortcut: "Ctrl P",
+      shortcut: labels("projects.switch").kbd,
       run: () => navigate("projects"),
     },
   ];
@@ -99,7 +101,7 @@ export default function CommandPalette({
     navigation.push({
       label: "New project",
       icon: <Plus size={16} />,
-      shortcut: "Ctrl N",
+      shortcut: labels("project.new").kbd,
       run: create,
     });
   const groups: CommandGroup[] = [
@@ -131,9 +133,15 @@ export default function CommandPalette({
           icon,
           keywords,
           current: active.view === id,
+          shortcut: labels(`view.${id}`).kbd,
           run: () => active.switchView(id),
         })),
-        { label: "Project settings", icon: <SlidersHorizontal size={16} />, run: active.settings },
+        {
+          label: "Project settings",
+          icon: <SlidersHorizontal size={16} />,
+          shortcut: labels("project.settings").kbd,
+          run: active.settings,
+        },
       ],
     });
   if (!calculation && projects.length) {
@@ -230,7 +238,10 @@ export default function CommandPalette({
                             {item.icon}
                             <span className="truncate">{item.label}</span>
                             {item.current ? (
-                              <span className="ml-auto text-xs text-ember">Current</span>
+                              <>
+                                <span className="ml-auto text-xs text-ember">Current</span>
+                                {item.shortcut && <kbd>{item.shortcut}</kbd>}
+                              </>
                             ) : "example" in item ? (
                               <span className="ml-auto font-mono text-xs text-muted">
                                 {item.example}

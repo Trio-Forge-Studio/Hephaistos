@@ -22,7 +22,7 @@ import type {
   ThreadId,
   Provider,
   TurnOptions,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -52,15 +52,16 @@ import {
   projectView,
   draftMessage,
   draftSetup,
+  keepHiddenDraft,
   turnSettings,
   type DraftKey,
 } from "./drafts.ts";
 import { usageLabel } from "./threadUsage.ts";
-import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
+import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
 import { useModelCatalog } from "./useModelCatalog.ts";
-import { projectModel } from "@hephaistos/contracts";
+import { projectModel } from "@rofoundry/contracts";
 import {
   ArrowUp,
   Columns2,
@@ -74,6 +75,7 @@ import {
   CircleCheck,
   GitBranch,
   LoaderCircle,
+  MicOff,
   Pause,
   FileDiff,
   RefreshCw,
@@ -86,7 +88,9 @@ import {
 import { Modal } from "./Dialogs.tsx";
 import { Diff } from "./Diff.tsx";
 import { PromptEditor } from "./PromptEditor.tsx";
+import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
+import { DictationButton, VoiceIsland } from "./VoiceIndicator.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { ThreadTools } from "./ThreadTools.tsx";
 
@@ -293,6 +297,7 @@ function PanelHead({
   const point = anchor && anchor !== "trigger" ? anchor : null;
   const label = controls.focused ? "Restore panels" : "Focus thread";
   const registry = useContext(RegistryContext);
+  const dictation = useAtomValue(dictationControlAtom);
   return (
     <div
       className="thread-head"
@@ -305,16 +310,20 @@ function PanelHead({
       <GripVertical size={15} />
       {children}
       <div className="flex shrink-0 items-center">
-        <button className="icon" aria-label={label} title={label} onClick={controls.onFocus}>
-          {controls.focused ? <Minimize size={15} /> : <Maximize size={15} />}
-        </button>
+        <Hint label={label}>
+          <button className="icon" aria-label={label} onClick={controls.onFocus}>
+            {controls.focused ? <Minimize size={15} /> : <Maximize size={15} />}
+          </button>
+        </Hint>
         <Popover.Root
           open={anchor !== null}
           onOpenChange={(open) => setAnchor(open ? "trigger" : null)}
         >
-          <Popover.Trigger className="icon" aria-label="Panel actions" title="Panel actions">
-            <Ellipsis size={16} />
-          </Popover.Trigger>
+          <Hint label="Panel actions">
+            <Popover.Trigger className="icon" aria-label="Panel actions">
+              <Ellipsis size={16} />
+            </Popover.Trigger>
+          </Hint>
           <Popover.Portal>
             <Popover.Positioner
               anchor={
@@ -340,11 +349,11 @@ function PanelHead({
                 {controls.onHide && (
                   <Popover.Close
                     disabled={busy}
-                    onClick={() => {
-                      const keep = !!draft && !!registry.get(draftMessage(draft));
-                      if (draft && !keep) registry.set(draftSetup(draft), undefined);
-                      controls.onHide?.(keep);
-                    }}
+                    onClick={() =>
+                      controls.onHide?.(
+                        !!draft && keepHiddenDraft(registry, draft, dictation.pending(draft)),
+                      )
+                    }
                   >
                     <X size={15} />
                     Hide panel
@@ -530,6 +539,34 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
   );
 }
 
+function DictationFailure({ draftKey }: { draftKey: DraftKey }) {
+  const dictation = useAtomValue(dictationControlAtom);
+  const failure = useAtomValue(dictationAtom, (view) =>
+    view.failure?.target === draftKey ? view.failure : null,
+  );
+  const openVoiceSettings = useAtomSet(voiceSettingsAtom);
+  if (!failure) return null;
+  return (
+    <div role="alert" className="surface-glass flex items-center gap-2 text-sm text-danger">
+      <MicOff size={15} className="shrink-0" />
+      <span className="min-w-0 flex-1 wrap-anywhere">{failure.message}</span>
+      {(failure.reason === "model" || failure.reason === "cleanup") && (
+        <button type="button" className="secondary" onClick={() => openVoiceSettings(true)}>
+          Voice settings
+        </button>
+      )}
+      <button
+        type="button"
+        className="icon"
+        aria-label="Dismiss dictation error"
+        onClick={() => dictation.dismiss()}
+      >
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
+
 function Composer({
   projectId,
   draftKey,
@@ -566,6 +603,8 @@ function Composer({
   const running = !!onStop;
   const mode = settings.mode ?? "ask";
   const hasDraft = useAtomValue(draftMessage(draftKey), (value) => !!value?.trim());
+  const registry = useContext(RegistryContext);
+  const dictation = useAtomValue(dictationControlAtom);
   const catalogs = {
     claude: useModelCatalog("claude", provider === "claude" || !!onProviderChange),
     codex: useModelCatalog("codex", provider === "codex" || !!onProviderChange),
@@ -587,9 +626,10 @@ function Composer({
       aria-busy={pending}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!canSend) return;
-        const prompt = new FormData(event.currentTarget).get("prompt");
-        if (typeof prompt === "string" && prompt.trim())
+        const form = event.currentTarget;
+        if (dictation.submit(draftKey, () => form.requestSubmit())) return;
+        const prompt = registry.get(draftMessage(draftKey));
+        if (idle && prompt?.trim())
           onSend({
             prompt,
             ...(suggest && { suggestNextPrompt: true }),
@@ -605,7 +645,9 @@ function Composer({
           The saved model is unavailable. Choose a different model or enable it in Settings.
         </p>
       )}
+      <DictationFailure draftKey={draftKey} />
       <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2">
+        <VoiceIsland draftKey={draftKey} />
         <PromptEditor
           suggestion={idle && suggest ? suggestion : undefined}
           projectId={projectId}
@@ -633,6 +675,7 @@ function Composer({
             <span className="text-xs text-muted">Enable {name} in Settings to send a message.</span>
           )}
 
+          <DictationButton draftKey={draftKey} disabled={pending} />
           {onStop ? (
             <button
               type="button"
@@ -762,24 +805,26 @@ function Chat({
             }
           }}
         >
-          <button
-            className="icon thread-tools-trigger"
-            title="Thread tools"
-            aria-label="Thread tools"
-            aria-expanded={toolsOpen}
-            onClick={() => setToolsOpen(!toolsOpen)}
-          >
-            <Wrench size={15} />
-          </button>
-          <div className="thread-tool-row" onClick={() => setToolsOpen(false)}>
+          <Hint label="Thread tools">
             <button
-              className="icon"
-              title="Thread changes"
-              aria-label="Thread changes"
-              onClick={() => setShowChanges(true)}
+              className="icon thread-tools-trigger"
+              aria-label="Thread tools"
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen(!toolsOpen)}
             >
-              <FileDiff size={16} />
+              <Wrench size={15} />
             </button>
+          </Hint>
+          <div className="thread-tool-row" onClick={() => setToolsOpen(false)}>
+            <Hint label="Thread changes">
+              <button
+                className="icon"
+                aria-label="Thread changes"
+                onClick={() => setShowChanges(true)}
+              >
+                <FileDiff size={16} />
+              </button>
+            </Hint>
             <ThreadTools
               thread={thread}
               running={state ? undefined : running}

@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
-import type { MapAction, MapReview, ThreadId } from "@hephaistos/contracts";
+import type { MapAction, MapReview, ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { MapPinned } from "lucide-react";

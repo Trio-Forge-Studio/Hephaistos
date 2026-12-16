@@ -11,9 +11,10 @@ import {
   ProjectIcon,
   ProjectSettings,
   rpcUrl,
-} from "@hephaistos/contracts";
-import { connect } from "@hephaistos/contracts/client";
-import { Diagnostics } from "@hephaistos/contracts/diagnostics";
+} from "@rofoundry/contracts";
+import { storyUrl } from "@rofoundry/contracts/ipc";
+import { connect } from "@rofoundry/contracts/client";
+import { Diagnostics } from "@rofoundry/contracts/diagnostics";
 import * as Schema from "effect/Schema";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -43,6 +44,7 @@ const startAt = (directory?: string, git = false, verify: Effect.Effect<void> = 
               template,
               prepare: () => Effect.void,
             },
+            Path.resolve(import.meta.dirname, "speech/engineWorker.ts"),
             {
               threads: {
                 create: (project, id, title) =>
@@ -321,6 +323,21 @@ it.live("only the launcher credential can read the migrated database over WebSoc
     }
     const client = yield* connect(connection);
     assert.deepStrictEqual(yield* client.listProjects(), []);
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("only the launcher credential can ask for a story bundle", () =>
+  Effect.gen(function* () {
+    const connection = yield* start;
+    const read = (authorization?: string) =>
+      Effect.promise(() =>
+        fetch(storyUrl(connection, "rofoundry-story-closed", "bundle.json"), {
+          headers: authorization ? { authorization } : {},
+        }),
+      ).pipe(Effect.map((response) => response.status));
+    assert.strictEqual(yield* read(), 401);
+    assert.strictEqual(yield* read("Bearer " + "0".repeat(64)), 401);
+    assert.strictEqual(yield* read("Bearer " + connection.token), 404);
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 

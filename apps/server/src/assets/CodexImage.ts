@@ -3,7 +3,7 @@ import { lstat, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { createInterface } from "node:readline";
-import { ThreadError } from "@hephaistos/contracts";
+import { ThreadError } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { binary, environment } from "../agents/Binaries.ts";
 import { problem } from "../threads/Conversation.ts";
@@ -124,7 +124,7 @@ async function generate(
   }
   try {
     const { codexHome } = await request("initialize", {
-      clientInfo: { name: "hephaistos", title: "Hephaistos", version: "0.0.0" },
+      clientInfo: { name: "rofoundry", title: "Rofoundry", version: "0.0.0" },
     });
     send({ method: "initialized" });
     const { account } = await request("account/read", { refreshToken: false });
@@ -198,7 +198,7 @@ export async function codexImage(
   signal: AbortSignal,
 ) {
   const deadline = AbortSignal.timeout(240_000);
-  const cwd = await mkdtemp(join(tmpdir(), "hephaistos-image-"));
+  const cwd = await mkdtemp(join(tmpdir(), "rofoundry-image-"));
   try {
     const lifetime = AbortSignal.any([signal, deadline]);
     const { codexHome, threadId, item } = await generate(cwd, prompt, reference, lifetime);

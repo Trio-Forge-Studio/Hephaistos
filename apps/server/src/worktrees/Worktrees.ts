@@ -3,8 +3,8 @@ import { lstat, mkdir, readFile, realpath, rmdir } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
-import { worktreeSlug, type Project } from "@hephaistos/contracts";
-import { log } from "@hephaistos/contracts/diagnostics";
+import { worktreeSlug, type Project } from "@rofoundry/contracts";
+import { log } from "@rofoundry/contracts/diagnostics";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -78,10 +78,10 @@ export const verify = Effect.fn("Worktrees.verify")(function* (input: Existing) 
   const folder = yield* location(input);
   const { worktree } = input;
   const { branch } = worktree;
-  const slug = branch.slice("hephaistos/".length);
+  const slug = branch.slice("rofoundry/".length);
   if (
     worktree.folder !== folder ||
-    !branch.startsWith("hephaistos/") ||
+    !branch.startsWith("rofoundry/") ||
     (uuid.test(slug)
       ? slug !== input.threadId
       : !/^[\p{L}\p{N}\p{M}]+(?:-[\p{L}\p{N}\p{M}]+)*$/u.test(slug))
@@ -164,7 +164,7 @@ const nameBranch = Effect.fnUntraced(function* (
   title: string,
   claim: (branch: string) => Effect.Effect<unknown, WorktreeError>,
 ) {
-  const stem = "hephaistos/" + worktreeSlug(title);
+  const stem = "rofoundry/" + worktreeSlug(title);
   for (let number = 1; ; number++) {
     const branch = number === 1 ? stem : stem + "-" + number;
     const result = yield* Effect.result(claim(branch));

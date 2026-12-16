@@ -10,8 +10,10 @@ import * as Electron from "electron";
 import type { UpdateState } from "../../shared/updates.ts";
 import { UPDATE_STATE } from "../../shared/channels.ts";
 import { AppPaths } from "../app/AppPaths.ts";
+import type { WindowSize } from "../app/Headless.ts";
 
-type WindowMode = "offscreen" | "visible";
+/** An offscreen window never shows on the desktop. It may take any size. */
+type WindowMode = "visible" | { readonly offscreen: WindowSize };
 
 export const captionOverlay = (symbolColor: string) => ({
   color: "#01000000",
@@ -29,7 +31,7 @@ export class MainWindow extends Context.Service<
     /** True when an IPC message comes from the top frame of the hub's own window. */
     readonly isTrustedSender: (event: Electron.IpcMainInvokeEvent) => boolean;
   }
->()("@hephaistos/desktop/electron/MainWindow") {
+>()("@rofoundry/desktop/electron/MainWindow") {
   /** `devServerUrl` is the Vite dev server in development, and absent in a built app. */
   static readonly layer = (options: { readonly devServerUrl: Option.Option<string> }) =>
     Layer.effect(
@@ -38,7 +40,7 @@ export class MainWindow extends Context.Service<
         const paths = yield* AppPaths;
         const isDev = Option.isSome(options.devServerUrl);
         if (process.platform === "win32" && isDev) {
-          Electron.app.setAppUserModelId("studio.trioforge.hephaistos.dev");
+          Electron.app.setAppUserModelId("studio.trioforge.rofoundry.dev");
         }
         let current: Electron.BrowserWindow | undefined;
 
@@ -55,10 +57,9 @@ export class MainWindow extends Context.Service<
           }
           const dark = Electron.nativeTheme.shouldUseDarkColors;
           const window = new Electron.BrowserWindow({
-            width: 1280,
-            height: 800,
-            minWidth: 960,
-            minHeight: 600,
+            ...(mode === "visible"
+              ? { width: 1280, height: 800, minWidth: 960, minHeight: 600 }
+              : mode.offscreen),
             show: false,
             backgroundColor: dark ? "#000000" : "#ffffff",
             ...(process.platform === "win32"
@@ -68,10 +69,10 @@ export class MainWindow extends Context.Service<
                   titleBarOverlay: captionOverlay(dark ? "#fafafa" : "#131313"),
                 }
               : {}),
-            title: "Hephaistos",
+            title: "Rofoundry",
             autoHideMenuBar: true,
             webPreferences: {
-              offscreen: mode === "offscreen",
+              offscreen: mode !== "visible",
               preload: paths.preloadPath,
               contextIsolation: true,
               sandbox: true,
@@ -88,6 +89,27 @@ export class MainWindow extends Context.Service<
           window.webContents.on("will-navigate", (event, url) => {
             if (url !== rendererUrl) event.preventDefault();
           });
+          const isRenderer = (
+            contents: Electron.WebContents | null,
+            frame: { readonly isMainFrame: boolean; readonly requestingUrl?: string | undefined },
+          ) =>
+            contents === current?.webContents &&
+            frame.isMainFrame &&
+            frame.requestingUrl === rendererUrl;
+          window.webContents.session.setPermissionRequestHandler(
+            (contents, permission, callback, details) =>
+              callback(
+                permission !== "media" ||
+                  ("mediaTypes" in details &&
+                    details.mediaTypes?.join() === "audio" &&
+                    isRenderer(contents, details)),
+              ),
+          );
+          window.webContents.session.setPermissionCheckHandler(
+            (contents, permission, _origin, details) =>
+              permission !== "media" ||
+              (details.mediaType === "audio" && isRenderer(contents, details)),
+          );
           yield* Effect.promise(() => {
             const firstPaint = once(window, "ready-to-show").then(() => {
               if (mode === "visible") window.show();

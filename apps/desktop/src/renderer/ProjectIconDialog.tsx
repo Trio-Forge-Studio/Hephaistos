@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { ProjectEmoji, type ProjectIcon } from "@hephaistos/contracts";
+import { ProjectEmoji, type ProjectIcon } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { Search, X } from "lucide-react";
 import { useRef, useState } from "react";

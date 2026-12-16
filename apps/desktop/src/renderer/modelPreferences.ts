@@ -7,7 +7,7 @@ import {
   ReasoningEffort,
   TextModel,
   type TurnOptions,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 
 export const Preference = Schema.Struct({
@@ -26,6 +26,7 @@ export const ProviderSettings = Schema.Struct({
   claude: Preference,
   textModel: Schema.optional(TextModel),
   scriptModel: Schema.optional(TextModel),
+  cleanupModel: Schema.optional(TextModel),
   suggestNextPrompt: Schema.optional(Schema.Boolean),
   continueAfterRestart: Schema.optional(Schema.Boolean),
 });
@@ -63,6 +64,44 @@ export function availableTextModel(settings: ProviderSettings) {
 
 export function availableScriptModel(settings: ProviderSettings) {
   return availableModel(settings, settings.scriptModel);
+}
+
+/** The model chosen only for dictation cleanup, when it is still available. */
+export function availableOwnCleanupModel(settings: ProviderSettings) {
+  return availableModel(settings, settings.cleanupModel);
+}
+
+/** The model that cleans dictation: its own choice, else the text model. */
+export function availableCleanupModel(settings: ProviderSettings) {
+  return availableOwnCleanupModel(settings) ?? availableTextModel(settings);
+}
+
+/**
+ * Cleanup models with the effort they were measured at, best first. The dictation cleanup eval
+ * (`apps/server/src/speech/evalCleanup.ts`, December 2026) ranks them by the share of its 218
+ * cleanups that passed. Models within one point of each other are ordered by median latency.
+ */
+export const cleanupRecommendations: readonly TextModel[] = [
+  { provider: "claude", model: "claude-opus-5-5", effort: "low" },
+  { provider: "claude", model: "claude-sonnet-5-5", effort: "medium" },
+  { provider: "codex", model: "gpt-6.1-terra", effort: "low" },
+  { provider: "codex", model: "gpt-6-astra", effort: "low" },
+  { provider: "codex", model: "gpt-6-luna", effort: "low" },
+  { provider: "codex", model: "gpt-5.6-luna", effort: "low" },
+  { provider: "claude", model: "claude-haiku-5-5", effort: "low" },
+];
+
+/** The best measured cleanup model the enabled providers list, at the effort it was measured at. */
+export function recommendedCleanupModel(settings: ProviderSettings) {
+  return cleanupRecommendations.find((choice) => {
+    const pref = settings[choice.provider];
+    const model = visibleModels(pref).find(({ id }) => id === choice.model);
+    return (
+      pref.enabled &&
+      model !== undefined &&
+      (!choice.effort || !model.efforts?.length || model.efforts.includes(choice.effort))
+    );
+  });
 }
 
 function availableModel(settings: ProviderSettings, choice?: TextModel) {

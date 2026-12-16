@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, ThreadId, type AssetRequest } from "@hephaistos/contracts";
+import { ProjectId, ThreadId, type AssetRequest } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import * as Gateway from "../mcp/Gateway.ts";
@@ -17,7 +17,7 @@ const model = "local fixture";
 const robloxId = "12345";
 
 async function fixture() {
-  const folder = await mkdtemp(join(tmpdir(), "hephaistos asset tools "));
+  const folder = await mkdtemp(join(tmpdir(), "rofoundry asset tools "));
   onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 3 }));
   const generate = vi.fn((_generator: AssetRequest["generator"], input: Input) =>
     Promise.resolve({

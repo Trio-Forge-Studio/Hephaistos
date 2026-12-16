@@ -11,7 +11,7 @@ const prompt = "A teal crystal cluster";
 const input = { type: "preset", prompt, seed: 7 } satisfies BlenderJob;
 const fbxBytes = Buffer.from("Kaydara FBX Binary  \u0000\u001a\u0000\x4c\x1d\u0000\u0000fixture");
 
-it.runIf(process.env.HEPHAISTOS_TEST_BLENDER === "1")(
+it.runIf(process.env.ROFOUNDRY_TEST_BLENDER === "1")(
   "renders distinct seeded FBX props and small PNGs with the pinned local Blender",
   async () => {
     const first = await blenderModel(input);
@@ -41,7 +41,7 @@ it("extracts a single script and limits UTF-8 bytes", () => {
     expect(() => extractScript(bad)).toThrow("one Python script");
 });
 
-const blender = it.runIf(process.env.HEPHAISTOS_TEST_BLENDER === "1");
+const blender = it.runIf(process.env.ROFOUNDRY_TEST_BLENDER === "1");
 
 blender(
   "rejects unsafe scripts before running any code",

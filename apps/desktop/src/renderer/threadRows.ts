@@ -1,7 +1,7 @@
-import { worktreeSlug, type Message, type Thread } from "@hephaistos/contracts";
+import { worktreeSlug, type Message, type Thread } from "@rofoundry/contracts";
 
 export function branchLabel(thread: Thread) {
-  return thread.branch === "hephaistos/" + thread.id
+  return thread.branch === "rofoundry/" + thread.id
     ? "Worktree · " + worktreeSlug(thread.title)
     : thread.branch;
 }

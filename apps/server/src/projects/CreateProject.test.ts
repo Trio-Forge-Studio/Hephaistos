@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
-import { ProjectError } from "@hephaistos/contracts";
+import { ProjectError } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

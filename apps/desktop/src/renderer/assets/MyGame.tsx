@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Project, ReviewEvidence, Thread } from "@hephaistos/contracts";
+import type { Project, ReviewEvidence, Thread } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Boxes, ChartNoAxesCombined, CircleCheck, Rocket } from "lucide-react";
 import type { ReactNode } from "react";

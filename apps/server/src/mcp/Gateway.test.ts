@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ProjectId } from "@hephaistos/contracts";
+import { ProjectId } from "@rofoundry/contracts";
 import * as Memory from "../projects/Memory.ts";
 import { readdirSync, cpSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ function withGateway(
   tools: readonly Tool[],
   check: (gateway: Gateway, home: string) => Promise<void>,
 ) {
-  const home = mkdtempSync(join(tmpdir(), "hephaistos mcp "));
+  const home = mkdtempSync(join(tmpdir(), "rofoundry mcp "));
   onTestFinished(() => rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
   return Effect.runPromise(
     Effect.scoped(
@@ -202,12 +202,12 @@ it("keeps preparation failures and handler errors out of the response", () =>
       )) {
         expect(result).toMatchObject({ result: { isError: true } });
         expect(JSON.stringify(result)).not.toContain("private detail");
-        expect(JSON.stringify(result)).not.toContain("hephaistos mcp");
+        expect(JSON.stringify(result)).not.toContain("rofoundry mcp");
       }
     },
   ));
 
-it.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(
+it.runIf(process.env.ROFOUNDRY_TEST_TOOLCHAIN === "1")(
   "builds the real template and reports lint and compiler locations",
   () =>
     withGateway([], async (gateway, home) => {
@@ -247,7 +247,7 @@ it.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(
                 stage: "lint",
                 file,
                 line: 1,
-                code: "hephaistos(no-raw-text)",
+                code: "rofoundry(no-raw-text)",
               }),
               expect.objectContaining({ stage: "compile", file, line: 2, code: "TS2322" }),
             ]),
@@ -260,7 +260,7 @@ it.runIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN === "1")(
 );
 
 it("shares durable memory only within a project and prevents stale changes", async () => {
-  const home = mkdtempSync(join(tmpdir(), "hephaistos memory "));
+  const home = mkdtempSync(join(tmpdir(), "rofoundry memory "));
   onTestFinished(() => rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
   const memory = Memory.make(home);

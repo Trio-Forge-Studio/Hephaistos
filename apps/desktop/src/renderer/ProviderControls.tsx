@@ -1,6 +1,6 @@
 import { Switch } from "@base-ui/react/switch";
 import { Dialog } from "@base-ui/react/dialog";
-import type { Provider } from "@hephaistos/contracts";
+import type { Provider } from "@rofoundry/contracts";
 import { X } from "lucide-react";
 import codex from "./assets/codex.png";
 import claude from "./assets/claude.svg";

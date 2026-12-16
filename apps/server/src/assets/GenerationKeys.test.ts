@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import process from "node:process";
-import { ProjectId, type GenerationKeyRequest } from "@hephaistos/contracts/ipc";
+import { ProjectId, type GenerationKeyRequest } from "@rofoundry/contracts/ipc";
 import { afterEach, expect, it, vi } from "vitest";
 import { generate } from "./Providers.ts";
 import { generationKey } from "./GenerationKeys.ts";

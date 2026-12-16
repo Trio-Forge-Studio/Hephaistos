@@ -23,4 +23,7 @@ dist/
 dist-electron/
 
 # The data folder that `vp run dev` uses
-.hephaistos/
+.rofoundry/
+
+# The profile, log and screenshots of `vp run headless`
+.headless/

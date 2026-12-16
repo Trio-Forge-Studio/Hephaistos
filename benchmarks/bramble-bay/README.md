@@ -19,7 +19,7 @@ Open **Thread changes** in each thread. Each diff should show only its own chang
 
 To test session recovery and live sync, restart the app, reopen each thread’s Studio and run a second round with both open. Change the radius from 4.125 to 4.25 and the reward from 13 to 14. Each agent should build again and query the synced source. Expect the Codex pair to be 4.25 and 6, and the Claude pair to be 3.65 and 14. Compare the hub’s Studio source SHA-256 with the corresponding compiled module in `out/shared/config.luau` using LF line endings.
 
-The launcher keeps your edits between runs. For a separate trial with clean threads, run `pnpm run benchmark --fresh`. Each trial gets a new profile and leaves the original alone. It prints the profile and a local Rojo place under `.hephaistos/bramble-bay/<source digest>/`. Changes to the game or pinned starter produce a different profile. The main development profile and the ordinary new-game template stay separate.
+The launcher keeps your edits between runs. For a separate trial with clean threads, run `pnpm run benchmark --fresh`. Each trial gets a new profile and leaves the original alone. It prints the profile and a local Rojo place under `.rofoundry/bramble-bay/<source digest>/`. Changes to the game or pinned starter produce a different profile. The main development profile and the ordinary new-game template stay separate.
 
 ## Repeatable checks
 

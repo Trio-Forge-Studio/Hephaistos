@@ -5,7 +5,7 @@ import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ProjectId } from "@hephaistos/contracts";
+import { ProjectId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 
@@ -72,7 +72,7 @@ it("keeps simultaneous generated names on distinct branches", gitTimeout, async 
       return saved;
     }),
   );
-  expect(branches.toSorted()).toEqual(["hephaistos/shared-title", "hephaistos/shared-title-2"]);
+  expect(branches.toSorted()).toEqual(["rofoundry/shared-title", "rofoundry/shared-title-2"]);
 });
 
 it(
@@ -82,7 +82,7 @@ it(
     const owner = { ...fixture(), title: "thread" };
     const tree = await run(create(owner));
     const repo = owner.project.folder;
-    git(repo, "branch", "hephaistos/counter-updates");
+    git(repo, "branch", "rofoundry/counter-updates");
     git(tree.folder, "commit", "--allow-empty", "-m", "in progress");
     writeFileSync(join(tree.folder, "game.txt"), "unsaved");
     let saved = tree.branch;
@@ -93,8 +93,8 @@ it(
         }),
       ),
     );
-    expect(saved).toBe("hephaistos/counter-updates-2");
-    expect(git(repo, "rev-parse", "hephaistos/counter-updates")).toBe(tree.baseCommit);
+    expect(saved).toBe("rofoundry/counter-updates-2");
+    expect(git(repo, "rev-parse", "rofoundry/counter-updates")).toBe(tree.baseCommit);
     expect(git(tree.folder, "log", "-1", "--format=%s")).toBe("in progress");
     expect(readFileSync(join(tree.folder, "game.txt"), "utf8")).toBe("unsaved");
     const worktree = { ...tree, branch: saved };
@@ -119,7 +119,7 @@ it(
       WorktreeError,
     );
     expect(git(worktree.folder, "branch", "--show-current")).toBe("manual");
-    expect(git(worktree.folder, "branch", "--list", "hephaistos/new-name")).toBe("");
+    expect(git(worktree.folder, "branch", "--list", "rofoundry/new-name")).toBe("");
   },
 );
 
@@ -134,8 +134,8 @@ it(
     const [a, b] = await Promise.all([run(create(first)), run(create(second))]);
     expect(a.baseCommit).toBe(git(main, "rev-parse", "HEAD"));
     expect([a.branch, b.branch].toSorted()).toEqual([
-      "hephaistos/fix-lobby-doors",
-      "hephaistos/fix-lobby-doors-2",
+      "rofoundry/fix-lobby-doors",
+      "rofoundry/fix-lobby-doors-2",
     ]);
     expect(git(a.folder, "branch", "--show-current")).toBe(a.branch);
     expect(git(b.folder, "branch", "--show-current")).toBe(b.branch);
@@ -174,7 +174,7 @@ it(
     expect(error).toBeInstanceOf(WorktreeError);
     expect(error.message).toBe("setup");
     const worktree = await run(create(owner));
-    expect(worktree.branch).toBe("hephaistos/fix-lobby-doors");
+    expect(worktree.branch).toBe("rofoundry/fix-lobby-doors");
     expect(await run(Effect.flip(cleanup({ ...owner, worktree: { ...worktree } })))).toBeInstanceOf(
       WorktreeError,
     );
@@ -231,13 +231,13 @@ it.each([
   ["..@{ /\\~?:*[]^ 🧱", "thread"],
 ])("checks out a usable branch for %s", gitTimeout, async (title, slug) => {
   const tree = await run(create({ ...fixture(), title }));
-  expect(git(tree.folder, "branch", "--show-current")).toBe("hephaistos/" + slug);
+  expect(git(tree.folder, "branch", "--show-current")).toBe("rofoundry/" + slug);
 });
 
 it("preserves existing branches and accepts the original UUID checkout", gitTimeout, async () => {
   const owner = fixture();
   const repo = owner.project.folder;
-  const taken = "hephaistos/fix-lobby-doors";
+  const taken = "rofoundry/fix-lobby-doors";
   git(repo, "branch", taken);
   git(repo, "branch", taken + "-2/old");
   const original = git(repo, "rev-parse", taken);
@@ -245,14 +245,14 @@ it("preserves existing branches and accepts the original UUID checkout", gitTime
   const tree = await run(create(owner));
   expect(tree.branch).toBe(taken + "-3");
   expect(git(repo, "rev-parse", taken)).toBe(original);
-  const branch = "hephaistos/" + owner.threadId;
+  const branch = "rofoundry/" + owner.threadId;
   git(tree.folder, "branch", "-m", branch);
   expect(await run(Effect.flip(verify({ ...owner, worktree: tree })))).toBeInstanceOf(
     WorktreeError,
   );
   const worktree = { ...tree, branch };
   expect(await run(verify({ ...owner, worktree }))).toEqual(worktree);
-  const foreign = "hephaistos/" + randomUUID();
+  const foreign = "rofoundry/" + randomUUID();
   git(tree.folder, "branch", "-m", foreign);
   expect(
     await run(Effect.flip(verify({ ...owner, worktree: { ...tree, branch: foreign } }))),

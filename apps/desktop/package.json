@@ -1,12 +1,13 @@
 {
-  "name": "@hephaistos/desktop",
-  "version": "0.3.0",
+  "name": "@rofoundry/desktop",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "build": "vp build && vp pack && node scripts/stories.ts",
     "dev": "node scripts/dev.ts",
+    "headless": "node scripts/headless.ts",
     "smoke": "node scripts/smoke.ts",
     "start": "node scripts/start.ts",
     "test": "vp test run",
@@ -21,10 +22,10 @@
     "@effect/atom-react": "catalog:",
     "@effect/platform-node": "catalog:",
     "@fontsource-variable/inter": "catalog:",
-    "@hephaistos/contracts": "workspace:*",
     "@pierre/highlights": "catalog:",
     "@pierre/trees": "catalog:",
     "@pierre/words": "catalog:",
+    "@rofoundry/contracts": "workspace:*",
     "d3-force": "catalog:",
     "dompurify": "catalog:",
     "effect": "catalog:",
@@ -59,5 +60,5 @@
   "optionalDependencies": {
     "@elevenlabs/cli-win32-x64": "catalog:"
   },
-  "productName": "Hephaistos"
+  "productName": "Rofoundry"
 }

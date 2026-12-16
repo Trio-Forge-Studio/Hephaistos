@@ -1,5 +1,5 @@
 {
-  "name": "@hephaistos/server",
+  "name": "@rofoundry/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,11 +11,13 @@
     "@anthropic-ai/claude-agent-sdk": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
-    "@hephaistos/contracts": "workspace:*",
     "@openai/codex": "catalog:",
+    "@rofoundry/contracts": "workspace:*",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
-    "smol-toml": "catalog:"
+    "koffi": "catalog:",
+    "smol-toml": "catalog:",
+    "transcribe-cpp": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

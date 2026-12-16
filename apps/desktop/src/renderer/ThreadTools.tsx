@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { BranchReview, MapReview, Thread } from "@hephaistos/contracts";
+import type { BranchReview, MapReview, Thread } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";

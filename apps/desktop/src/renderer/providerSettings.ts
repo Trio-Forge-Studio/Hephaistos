@@ -5,7 +5,7 @@ import {
   type Provider,
   type Model,
   type TextModel,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -15,6 +15,7 @@ import {
   ProviderSettings,
   availableTextModel,
   availableScriptModel,
+  availableOwnCleanupModel,
   defaults,
 } from "./modelPreferences.ts";
 
@@ -38,6 +39,7 @@ function save(settings: ProviderSettings) {
     ...settings,
     textModel: availableTextModel(settings),
     scriptModel: availableScriptModel(settings),
+    cleanupModel: availableOwnCleanupModel(settings),
   };
   localStorage.setItem(key, JSON.stringify(next));
   prefs = next;
@@ -55,6 +57,10 @@ export function setContinueAfterRestart(continueAfterRestart: boolean) {
 export function setTextModel(textModel: TextModel | undefined) {
   save({ ...prefs, textModel });
 }
+/** Undefined makes dictation cleanup follow the text model. */
+export function setCleanupModel(cleanupModel: TextModel | undefined) {
+  save({ ...prefs, cleanupModel });
+}
 export function setScriptModel(scriptModel: TextModel | undefined, models?: readonly Model[]) {
   const provider = scriptModel?.provider;
   save({
@@ -63,6 +69,8 @@ export function setScriptModel(scriptModel: TextModel | undefined, models?: read
     scriptModel,
   });
 }
+/** The settings as they are now, for code outside React. */
+export const providerSettings = () => prefs;
 export const usePreferences = () =>
   useSyncExternalStore(
     subscribe,

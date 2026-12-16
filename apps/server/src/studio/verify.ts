@@ -30,7 +30,7 @@ if (process.argv[2] === "--launch-child") {
   process.exit(0);
 }
 
-const dataDirectory = await realpath(await mkdtemp(join(tmpdir(), "hephaistos-studio-")));
+const dataDirectory = await realpath(await mkdtemp(join(tmpdir(), "rofoundry-studio-")));
 const threadId = randomUUID();
 const worktree = join(dataDirectory, "worktrees", threadId);
 await mkdir(worktree, { recursive: true });
@@ -40,15 +40,15 @@ try {
   const openPanel = process.argv.includes("--panel");
   await setOpenPanel(dataDirectory, openPanel);
   await installPlugin(pluginSource, env);
-  const plugin = join(pluginFolder(env), "Hephaistos.lua");
+  const plugin = join(pluginFolder(env), "Rofoundry.lua");
   const source = await readFile(plugin, "utf8");
   const installed = await stat(plugin);
-  assert.match(source, /local iconUri = "rbxasset:\/\/Hephaistos-[a-f0-9]+\.png"/);
-  assert.match(source, /local devIconUri = "rbxasset:\/\/Hephaistos-[a-f0-9]+\.png"/);
+  assert.match(source, /local iconUri = "rbxasset:\/\/Rofoundry-[a-f0-9]+\.png"/);
+  assert.match(source, /local devIconUri = "rbxasset:\/\/Rofoundry-[a-f0-9]+\.png"/);
   const checkInstall = async (id: string) => {
     assert.equal((await stat(plugin)).mtimeMs, installed.mtimeMs);
     assert.equal(await readFile(plugin, "utf8"), source);
-    await assert.rejects(access(join(pluginFolder(env), `Hephaistos-${id}.lua`)), {
+    await assert.rejects(access(join(pluginFolder(env), `Rofoundry-${id}.lua`)), {
       code: "ENOENT",
     });
   };
@@ -65,7 +65,7 @@ try {
   await writeFile(
     join(worktree, "default.project.json"),
     JSON.stringify({
-      name: "HephaistosProbe",
+      name: "RofoundryProbe",
       tree: { $className: "DataModel", ReplicatedStorage: { Probe: { $path: "Probe.luau" } } },
     }),
   );
@@ -180,24 +180,24 @@ try {
     await studio.run(`
       local panel
       for _, widget in game:GetService("PluginGuiService"):GetChildren() do
-        if widget:IsA("DockWidgetPluginGui") and widget.Title == "Hephaistos" then
-          assert(not panel, "Duplicate Hephaistos panels")
+        if widget:IsA("DockWidgetPluginGui") and widget.Title == "Rofoundry" then
+          assert(not panel, "Duplicate Rofoundry panels")
           panel = widget
         end
       end
-      assert(panel and panel.Enabled == ${openPanel}, "Incorrect initial Hephaistos panel state")
+      assert(panel and panel.Enabled == ${openPanel}, "Incorrect initial Rofoundry panel state")
       panel.Enabled = true
       repeat task.wait() until panel.AbsoluteSize.X > 0
       local mark = assert(panel:FindFirstChildWhichIsA("ImageLabel", true), "Missing anvil")
       local image = assert(mark.ImageContent.Object, "Missing anvil image")
       local pixel = image:ReadPixelsBuffer(Vector2.new(16, 10), Vector2.one)
-      local expected = Color3.fromHex("${env["HEPHAISTOS_DEV_SERVER_URL"] ? "3061d9" : "ff8a4c"}")
+      local expected = Color3.fromHex("${env["ROFOUNDRY_DEV_SERVER_URL"] ? "3061d9" : "ff8a4c"}")
       local color = Color3.fromRGB(buffer.readu8(pixel, 0), buffer.readu8(pixel, 1), buffer.readu8(pixel, 2))
       assert(color == expected and buffer.readu8(pixel, 3) == 255, "Wrong anvil color")
       local labels = {}
       for _, item in panel:GetDescendants() do
         if item:IsA("TextLabel") and item.Visible then
-          assert(item.TextFits, "Clipped text in Hephaistos panel")
+          assert(item.TextFits, "Clipped text in Rofoundry panel")
           table.insert(labels, item.Text)
         end
       end
@@ -206,7 +206,7 @@ try {
       assert(table.find(labels, "v${studio.companionVersion}"), "Incorrect companion version")
       assert(table.concat(labels, " "):match("127%.0%.0%.1:%d+"), "Missing local address")
     `);
-    console.log("Opened and closed the paired Hephaistos panel");
+    console.log("Opened and closed the paired Rofoundry panel");
   } finally {
     await Promise.all([studio.close(), studio.close()]);
     await checkInstall(studio.sessionId);

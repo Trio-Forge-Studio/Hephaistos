@@ -1,14 +1,23 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
-import { type Thread, type ThreadId } from "@hephaistos/contracts";
+import {
+  type StoryBundle,
+  type Thread,
+  type ThreadError,
+  type ThreadId,
+} from "@rofoundry/contracts";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as RcMap from "effect/RcMap";
+import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -51,7 +60,11 @@ function compiledStory(source: string) {
   return source.replace(/^src\//, "out/").replace(/\.tsx?$/, ".luau");
 }
 
-const storyEntry = Effect.fn("Stories.entry")(function* (folder: string, story: string) {
+const storyEntry = Effect.fn("Stories.entry")(function* (
+  fs: FileSystem.FileSystem,
+  folder: string,
+  story: string,
+) {
   if (!/\.tsx?$/.test(story)) return join(folder, story);
   const [, service, ...path] = story.replace(/\.tsx?$/, "").split("/");
   const root =
@@ -63,7 +76,6 @@ const storyEntry = Effect.fn("Stories.entry")(function* (folder: string, story: 
           ? "game.ServerScriptService.TS"
           : undefined;
   if (!root) return join(folder, compiledStory(story));
-  const fs = yield* FileSystem.FileSystem;
   const dir = yield* fs.makeTempDirectoryScoped();
   const entry = join(dir, "preview.story.luau");
   const modulePath = root + path.map((name) => "[" + JSON.stringify(name) + "]").join("");
@@ -76,22 +88,60 @@ return if type(story) == "table" and story.default then story.default else story
 });
 
 const run = promisify(execFile);
-export const makeStories = Effect.fn("Stories.make")(function* (
-  dataDirectory: string,
-  tool: string,
-) {
-  const engine = join(tool, "rur-native.exe");
+
+/** The newest Studio under a Windows `Roblox/Versions` folder, as RUR finds it on Windows. */
+export async function studioContent(versions: string) {
+  const installs = await Promise.all(
+    (await readdir(versions).catch(() => [])).map(async (name) => {
+      const root = join(versions, name);
+      const [studio, fonts, folder] = await Promise.all(
+        [join(root, "RobloxStudioBeta.exe"), join(root, "content/fonts"), root].map((path) =>
+          stat(path).catch(() => undefined),
+        ),
+      );
+      return studio?.isFile() && fonts?.isDirectory() && folder
+        ? [{ content: join(root, "content"), modified: folder.mtimeMs }]
+        : [];
+    }),
+  );
+  return installs.flat().toSorted((a, b) => b.modified - a.modified)[0]?.content;
+}
+
+const bundleFile = /^(?:bundle\.json|(?:rur-web|bundle\.\d+)\.gz\.wasm)$/;
+const failureText = (error: unknown) =>
+  error instanceof Error && "stderr" in error && typeof error.stderr === "string"
+    ? error.stderr
+    : "";
+
+const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: string) {
+  const linux = process.platform === "linux";
+  const engine = join(tool, linux ? "rur-native" : "rur-native.exe");
   const fs = yield* FileSystem.FileSystem;
   const gates = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
+  const bundles = new Map<string, string>();
+  // Studio is a Windows program. The Linux engine reads its fonts through the Windows drive mount.
+  const environment = Effect.gen(function* () {
+    if (!linux) return { ...process.env, RUR_STATE_DIR: join(homedir(), "AppData/Local/rur") };
+    const versions = process.env.ROFOUNDRY_STUDIO_VERSIONS;
+    const content = versions ? yield* Effect.promise(() => studioContent(versions)) : undefined;
+    if (!content)
+      return yield* problem(
+        "Stories use Roblox Studio's fonts. Install Studio on Windows and keep Windows drives mounted in WSL.",
+      );
+    return {
+      ...process.env,
+      RUR_ROBLOX_CONTENT: content,
+      RUR_STATE_DIR: join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "rur"),
+    };
+  });
   const prepare = Effect.fn("Stories.prepare")(function* (
     thread: Thread,
     story: string,
     rebuild: boolean,
   ) {
     if (thread.paused) return yield* problem("Resume this thread to preview stories.");
-    if (process.platform !== "win32") return yield* problem("Stories require the Windows engine.");
     if (!existsSync(engine))
-      return yield* problem("The bundled story renderer is missing. Reinstall Hephaistos.");
+      return yield* problem("The bundled story renderer is missing. Reinstall Rofoundry.");
     const { folder } = thread;
     if (!(yield* list(folder)).includes(story))
       return yield* problem("This story is no longer in the worktree.");
@@ -116,17 +166,18 @@ export const makeStories = Effect.fn("Stories.make")(function* (
         return undefined;
       }),
     );
-    return yield* storyEntry(folder, story).pipe(
+    const entry = yield* storyEntry(fs, folder, story).pipe(
       Effect.mapError(() => problem("Could not prepare the compiled story.")),
     );
+    return { entry, env: yield* environment };
   });
   const directory = () =>
     fs
-      .makeTempDirectoryScoped({ prefix: "hephaistos-story-" + randomUUID() + "-" })
+      .makeTempDirectoryScoped({ prefix: "rofoundry-story-" + randomUUID() + "-" })
       .pipe(Effect.mapError(() => problem("Could not create a temporary story directory.")));
   const renders = Semaphore.makeUnsafe(2);
   const thumbnail = Effect.fn("Stories.thumbnail")(function* (thread: Thread, story: string) {
-    const entry = yield* prepare(thread, story, false);
+    const { entry, env } = yield* prepare(thread, story, false);
     const dir = yield* directory();
     return yield* renders.withPermits(1)(
       Effect.tryPromise({
@@ -147,14 +198,20 @@ export const makeStories = Effect.fn("Stories.make")(function* (
               dir,
               "--offline",
             ],
-            { cwd: thread.folder, windowsHide: true, signal, timeout: 45000 },
+            // Software Vulkan compiles its shaders during the first render on a machine.
+            { cwd: thread.folder, env, windowsHide: true, signal, timeout: linux ? 120000 : 45000 },
           );
           if (JSON.parse(stdout).status !== "ok") throw problem("Could not render the story.");
           return (
             "data:image/png;base64," + (await readFile(join(dir, "render.png"))).toString("base64")
           );
         },
-        catch: () => problem("Preview unavailable. Open the story for details."),
+        catch: (error) =>
+          problem(
+            failureText(error).includes("WGPU adapter")
+              ? "Thumbnails need a Vulkan driver. Install mesa-vulkan-drivers in the distribution."
+              : "Preview unavailable. Open the story for details.",
+          ),
       }),
     );
   }, Effect.scoped);
@@ -163,7 +220,7 @@ export const makeStories = Effect.fn("Stories.make")(function* (
     story: string,
     rebuild: boolean,
   ) {
-    const entry = yield* prepare(thread, story, rebuild);
+    const { entry, env } = yield* prepare(thread, story, rebuild);
     const dir = yield* directory();
     const script = join(tool, "tools/web/bundle.mjs");
     yield* Effect.tryPromise({
@@ -189,11 +246,7 @@ export const makeStories = Effect.fn("Stories.make")(function* (
           ],
           {
             cwd: tool,
-            env: {
-              ...process.env,
-              ELECTRON_RUN_AS_NODE: "1",
-              RUR_STATE_DIR: join(homedir(), "AppData/Local/rur"),
-            },
+            env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
             windowsHide: true,
             signal,
             timeout: 120000,
@@ -204,7 +257,39 @@ export const makeStories = Effect.fn("Stories.make")(function* (
           error instanceof Error ? error.message.slice(-1600) : "Could not bundle this story.",
         ),
     });
-    return Stream.concat(Stream.succeed({ id: basename(dir) }), Stream.never);
+    const id = basename(dir);
+    yield* Effect.acquireRelease(
+      Effect.sync(() => bundles.set(id, dir)),
+      () => Effect.sync(() => bundles.delete(id)),
+    );
+    return Stream.concat(Stream.succeed({ id }), Stream.never);
   });
-  return { open, thumbnail };
+  return {
+    open,
+    thumbnail,
+    read: (id: string, file: string) => {
+      const dir = bundles.get(id);
+      return dir && bundleFile.test(file)
+        ? Effect.option(fs.readFile(join(dir, file)))
+        : Effect.succeed(Option.none<Uint8Array>());
+    },
+  };
 });
+
+export class Stories extends Context.Service<
+  Stories,
+  {
+    /** The bundle stays on disk and served until the scope closes. */
+    readonly open: (
+      thread: Thread,
+      story: string,
+      rebuild: boolean,
+    ) => Effect.Effect<Stream.Stream<StoryBundle>, ThreadError, Scope.Scope>;
+    readonly thumbnail: (thread: Thread, story: string) => Effect.Effect<string, ThreadError>;
+    /** One part of an open bundle. */
+    readonly read: (id: string, file: string) => Effect.Effect<Option.Option<Uint8Array>>;
+  }
+>()("@rofoundry/server/threads/Stories") {
+  static readonly layer = (dataDirectory: string, tool: string) =>
+    Layer.effect(Stories, make(dataDirectory, tool));
+}

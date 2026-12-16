@@ -27,7 +27,7 @@ if (
 if (!execFileSync("rustc", ["--version"], { encoding: "utf8" }).startsWith("rustc 1.99.1 "))
   throw new Error("Use Rust 1.99.1 with the wasm32-unknown-emscripten target.");
 
-const cwd = join(homedir(), ".hephaistos-tools/rur-0.20.0");
+const cwd = join(homedir(), ".rofoundry-tools/rur-0.20.0");
 const repository = "https://github.com/Anime-Vanguards/roblox-ui-renderer.git";
 const commit = "bdcf83a97bb26c990bc3878bf306186e52a1b7b7";
 if (!existsSync(cwd)) {
@@ -103,7 +103,7 @@ adapt(".cache/native-app/web/rur-web.js", [
   ],
 ]);
 
-const stage = mkdtempSync(join(tmpdir(), "hephaistos-rur-"));
+const stage = mkdtempSync(join(tmpdir(), "rofoundry-rur-"));
 try {
   for (const file of [
     "LICENSE",
@@ -133,7 +133,7 @@ try {
     repository +
       "\n" +
       commit +
-      "\nModified for Hephaistos on 2026-12-13. See apps/desktop/scripts/prebuild-stories.ts for changes and build commands.\n",
+      "\nModified for Rofoundry on 2026-12-13. See apps/desktop/scripts/prebuild-stories.ts for changes and build commands.\n",
   );
   execFileSync(
     "tar",

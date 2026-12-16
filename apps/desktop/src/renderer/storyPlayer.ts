@@ -1,4 +1,4 @@
-import { StoryControl, StoryNode, type StoryBundle } from "@hephaistos/contracts";
+import { StoryControl, StoryNode, type StoryBundle } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 
 type Host = {

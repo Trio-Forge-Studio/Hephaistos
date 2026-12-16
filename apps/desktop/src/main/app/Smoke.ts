@@ -25,7 +25,7 @@ const PageReport = Schema.Struct({
 });
 
 const splashVisible = `[...document.querySelectorAll('[role="status"]')].some(
-  node => node.checkVisibility() && node.innerText.includes("Hephaistos")
+  node => node.checkVisibility() && node.innerText.includes("Rofoundry")
 )`;
 
 export const checkSplash = Effect.fn("Smoke.checkSplash")(function* (
@@ -66,6 +66,14 @@ export const selectEngine = (window: Electron.BrowserWindow, target: string) =>
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),
   });
+
+const editorText = `(field) => field && [...field.querySelectorAll(".cm-line")].map(line => {
+  const text = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let value = "";
+  for (let node = text.nextNode(); node; node = text.nextNode())
+    if (!node.parentElement.closest('.cm-line [contenteditable="false"]')) value += node.data;
+  return value;
+}).join("\\n")`;
 
 const readPage = (parent: string | undefined, reopen: boolean, stories: string) => `(async () => {
   const waitFor = async (condition, timeout = 20000) => {
@@ -119,7 +127,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   const activePanel = () => find('.mosaic-panel[data-active="true"]');
   const inPanel = selector => activePanel()?.querySelector(selector);
   const prompt = () => inPanel('.thread-composer [role="textbox"]');
-  const promptValue = (field = prompt()) => field?.closest("form").elements.namedItem("prompt").value;
+  const promptValue = (field = prompt()) => (${editorText})(field);
   const editorKey = (key, options = {}) => prompt().dispatchEvent(
     new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options })
   );
@@ -327,6 +335,35 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   if (!find(modal+' [aria-label="Chat width"]') || !find(modal+' [aria-label="Interface font"]') ||
       buttonWithText("Interface") || buttonWithText("Typography") || find('[aria-label="Show thread history artwork"]'))
     throw new Error("Appearance should contain interface and typography controls but no project artwork settings");
+  buttonWithText("Keyboard").click();
+  const paletteRow = () => find('[aria-label="Shortcut actions for Command Palette: Toggle"]')?.closest("li");
+  const checkShortcut = (key, custom) => waitFor(() => {
+    const row = paletteRow();
+    return row?.textContent.includes("Command Palette: Toggle") &&
+      [...row.querySelectorAll("kbd")].map(cap => cap.textContent).join(" ") === key &&
+      row.textContent.includes("Custom") === custom &&
+      find('header button[aria-label="Command palette"] kbd')?.textContent === key;
+  });
+  const defaultKey = navigator.platform.startsWith("Mac") ? "⌘ K" : "Ctrl K";
+  await checkShortcut(defaultKey, false);
+  const record = async (key, ctrlKey) => {
+    const button = paletteRow().querySelector("kbd").closest("button");
+    button.click();
+    await waitFor(() => button.hasAttribute("data-keybinding-capture") && document.activeElement === button);
+    button.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true, cancelable: true }));
+    await waitFor(() => !button.hasAttribute("data-keybinding-capture"));
+  };
+  await record("Escape", false);
+  await checkShortcut(defaultKey, false);
+  await record("j", true);
+  await checkShortcut("Ctrl J", true);
+  paletteRow().querySelector('[aria-label^="Shortcut actions"]').click();
+  const resetShortcut = () => [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Reset to default");
+  await waitFor(resetShortcut);
+  resetShortcut().click();
+  await checkShortcut(defaultKey, false);
+  buttonWithText("Appearance").click();
+  await waitFor(()=>buttonWithText("Create theme"));
   if (${reopen}) {
     if (!find('[aria-label="Edit Smoke theme"]')) throw new Error("Missing custom theme after restart");
     buttonWithText("Projects").click();
@@ -391,7 +428,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     buttonWithText("Studio Plugin").click();
     const autoPanel = () => find(modal + ' [aria-label="Open panel on connect"]');
     await waitFor(() => autoPanel() && !autoPanel().disabled);
-    if (!find(modal).innerText.includes("Hephaistos.lua") || autoPanel().getAttribute("aria-checked") !== "false")
+    if (!find(modal).innerText.includes("Rofoundry.lua") || autoPanel().getAttribute("aria-checked") !== "false")
       throw new Error("Missing Studio plugin path or incorrect panel default");
     autoPanel().click();
     await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="true" && !autoPanel().disabled);
@@ -533,7 +570,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   await waitFor(() => find(modal + " dl"));
   const rows = Object.fromEntries([...document.querySelectorAll(modal + " dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
   const appInfo = {
-    appVersion: rows.Hephaistos, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
+    appVersion: rows.Rofoundry, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
     nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
   };
   await closeDialog();
@@ -843,7 +880,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     if (order !== "Threads / Map / Assets / My Game") throw new Error("Unexpected project tabs: " + order);
     const openProjectView = async (label) => {
       if (parent) return projectView(label).click();
-      const search = await openPalette({ metaKey: true });
+      const search = await openPalette({ ctrlKey: true });
       fill(search, label.toLowerCase());
       await afterPaint();
       search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
@@ -1128,7 +1165,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     find(".panel-actions").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await waitFor(() => !find(".panel-actions"));
     const branch = inPanel(".thread-branch");
-    if (!branch?.checkVisibility() || branch.innerText !== "hephaistos/counter-updates")
+    if (!branch?.checkVisibility() || branch.innerText !== "rofoundry/counter-updates")
       throw new Error("Expected a branch from the generated title, got " + branch?.innerText);
     if (inPanel('[aria-label="Codex model"]')?.innerText.includes("smoke-claude")) throw new Error("Claude project model leaked into Codex");
     if (!parent && promptValue() !== "Unsent draft") throw new Error("Lost the thread draft");
@@ -1247,7 +1284,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     buttonWithText(storyMode === "light" ? "Light" : "Dark").click();
     await waitFor(() => root.dataset.mode === storyMode && root.dataset.theme === "default");
     await closeDialog();
-    if (prompt().value !== "Unsent draft") throw new Error("Missing draft before preview");
+    if (promptValue() !== "Unsent draft") throw new Error("Missing draft before preview");
     [...document.querySelectorAll('[aria-label="Project views"] [role="tab"]')].find(t=>t.textContent.trim()==="Assets").click();
     await waitFor(()=>action("Catalog") || action("UI"));
     action("Catalog")?.click();
@@ -1255,15 +1292,15 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     action("UI").click();
     const card=()=>find('button[aria-label="Open story tests/hud.story.luau"]');
     await waitFor(card);
-    await waitFor(()=>card().querySelector("img") || card().innerText.includes("unavailable"),60000);
-    if (!card().querySelector("img")) throw new Error("Missing HUD thumbnail");
+    await waitFor(()=>card().querySelector("img") || card().innerText.includes("unavailable"),180000);
+    if (!card().querySelector("img")) throw new Error("Missing HUD thumbnail: " + card().innerText);
     await card().querySelector("img").decode();
     window.openSmokeStory = async () => {
       card().click();
       const preview = () => find('canvas[aria-label="Story preview"][data-ready="true"]');
       const error = () => find('.story-viewer [role="alert"]');
       const ready = async () => {
-        await waitFor(() => preview() || error(), 120000);
+        await waitFor(() => preview() || error(), 180000);
         if (error()) throw new Error(error().innerText);
         await afterPaint();
       };
@@ -1349,12 +1386,13 @@ export const run = Effect.fn("Smoke.run")(function* (
 
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
-  const mode = process.env["HEPHAISTOS_SMOKE_CREATE"];
-  const stories = mode === "reopen" ? (process.env["HEPHAISTOS_SMOKE_STORIES"] ?? "") : "";
+  const mode = process.env["ROFOUNDRY_SMOKE_CREATE"];
+  const parent = process.env["ROFOUNDRY_SMOKE_PARENT"] || directory;
+  const stories = mode === "reopen" ? (process.env["ROFOUNDRY_SMOKE_STORIES"] ?? "") : "";
   const page = yield* Effect.tryPromise({
     try: () =>
       window.webContents.executeJavaScript(
-        readPage(mode === "1" ? directory : undefined, mode === "reopen", stories),
+        readPage(mode === "1" ? parent : undefined, mode === "reopen", stories),
         true,
       ),
     catch: (cause) => new SmokeError({ reason: String(cause) }),
@@ -1389,14 +1427,18 @@ export const run = Effect.fn("Smoke.run")(function* (
           `(async () => {
         [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Add to draft").click();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const draft = document.querySelector('.mosaic-panel[data-active="true"] textarea[name="prompt"]');
+        const draft = (${editorText})(document.querySelector('.mosaic-panel[data-active="true"] .thread-composer [role="textbox"]'));
         for (const part of ["Unsent draft", "hud.story.luau", "Counter.Panel.Count", "Use a bolder count.", "Counter.Panel.Press", "Make this button wider."])
-          if (!draft.value.includes(part)) throw new Error("Story comment lost " + part);
+          if (!draft.includes(part)) throw new Error("Story comment lost " + part);
       })()`,
           true,
         ),
       catch: (cause) => new SmokeError({ reason: String(cause) }),
-    });
+    }).pipe(
+      Effect.tapError((error) =>
+        fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
+      ),
+    );
   }
   yield* fs.writeFileString(
     path.join(directory, "report.json"),

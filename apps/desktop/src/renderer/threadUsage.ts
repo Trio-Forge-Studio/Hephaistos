@@ -1,4 +1,4 @@
-import type { Conversation, Message, TurnUsage, UsageSummary } from "@hephaistos/contracts";
+import type { Conversation, Message, TurnUsage, UsageSummary } from "@rofoundry/contracts";
 import * as Stream from "effect/Stream";
 
 type UsageState = { count: number; usage: UsageSummary | undefined };

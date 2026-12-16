@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { type MapAction, ThreadId } from "@hephaistos/contracts";
+import { type MapAction, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { assert, expect, it, onTestFinished } from "vitest";
 import type { StudioQuery } from "../studio/Companion.ts";
@@ -14,7 +14,7 @@ import { make } from "./MapEdits.ts";
 const execute = promisify(execFile);
 const begin = { type: "begin", name: "Pier" } as const;
 async function setup() {
-  const home = await mkdtemp(join(tmpdir(), "hephaistos-map-"));
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-map-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const folder = join(home, "worktree");
   const owner = { id: ThreadId.make(randomUUID()), folder };
@@ -287,7 +287,7 @@ it("requires a safe map mount and a new filename even on case-sensitive disks", 
   expect(await run({ type: "read" })).toBeNull();
 });
 
-it.skipIf(process.env.HEPHAISTOS_TEST_TOOLCHAIN !== "1")(
+it.skipIf(process.env.ROFOUNDRY_TEST_TOOLCHAIN !== "1")(
   "builds the accepted model with pinned Rojo",
   async () => {
     const { home, folder, capture, run } = await setup();

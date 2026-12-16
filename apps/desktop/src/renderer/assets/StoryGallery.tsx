@@ -1,10 +1,12 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { ThreadId } from "@hephaistos/contracts";
+import type { ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LoaderCircle, PanelsTopLeft, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import { runtime, Session } from "../atoms.ts";
+import { Hint } from "../ui/tooltip.tsx";
 
 type Story = { threadId: ThreadId; story: string };
 
@@ -14,8 +16,15 @@ function Thumbnail({ threadId, story }: Story) {
     [threadId, story],
   );
   const preview = useAtomValue(source);
-  if (AsyncResult.isFailure(preview))
-    return <span className="text-xs text-muted">Preview unavailable</span>;
+  if (AsyncResult.isFailure(preview)) {
+    const reason = Cause.squash(preview.cause);
+    const label = <span className="text-xs text-muted">Preview unavailable</span>;
+    return reason instanceof Error && reason.message ? (
+      <Hint label={reason.message}>{label}</Hint>
+    ) : (
+      label
+    );
+  }
   if (!AsyncResult.isSuccess(preview))
     return <LoaderCircle size={16} className="animate-spin" aria-hidden />;
   return <img alt="" src={preview.value} decoding="async" />;
@@ -43,11 +52,13 @@ function StoryCover(props: Story) {
 export default function StoryGallery({
   threadId,
   query,
+  onClear,
   layout,
   onOpen,
 }: {
   threadId: ThreadId;
   query: string;
+  onClear: () => void;
   layout: "grid" | "list";
   onOpen: (story: string) => void;
 }) {
@@ -66,8 +77,8 @@ export default function StoryGallery({
     <div className="m5-catalog-scroll" aria-busy={result.waiting}>
       <div className="mb-3 flex items-center justify-between text-xs text-muted">
         <span>
-          {AsyncResult.isSuccess(result) &&
-            (matching.length === 1 ? "1 story" : `${matching.length} stories`)}
+          {matching.length > 0 &&
+            (matching.length === 1 ? "1 preview" : `${matching.length} previews`)}
         </span>
         <button
           type="button"
@@ -113,22 +124,12 @@ export default function StoryGallery({
             </li>
           ))}
         </ul>
+      ) : result.waiting ? (
+        <p className="m5-catalog-empty" role="status">
+          Loading UI previews…
+        </p>
       ) : (
-        <div className="m5-catalog-empty" role="status">
-          {result.waiting ? (
-            "Finding UI stories…"
-          ) : stories.length ? (
-            "No matching stories"
-          ) : (
-            <>
-              <PanelsTopLeft size={28} aria-hidden />
-              <strong className="text-ink">No UI stories in this worktree</strong>
-              <p>
-                Add a Vide or UI Labs story such as hud.story.luau or hud.story.tsx, then refresh.
-              </p>
-            </>
-          )}
-        </div>
+        <CatalogEmpty kind="ui" onClear={stories.length ? onClear : undefined} />
       )}
     </div>
   );

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ThreadError } from "@hephaistos/contracts";
+import { ThreadError } from "@rofoundry/contracts";
 
 import { problem } from "../threads/Conversation.ts";
 import { blenderProp, blenderVersion } from "./BlenderProp.ts";
@@ -127,7 +127,7 @@ export async function blenderModel(job: BlenderJob, signal?: AbortSignal): Promi
   blenderBusy = true;
   let directory: string | undefined;
   try {
-    directory = await mkdtemp(join(tmpdir(), "hephaistos-blender-"));
+    directory = await mkdtemp(join(tmpdir(), "rofoundry-blender-"));
     if (job.type === "script")
       await writeFile(join(directory, "mesh.py"), job.script, { flag: "wx", signal: stop });
     await writeFile(join(directory, "prop.py"), blenderProp(job.type === "script"), {

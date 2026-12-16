@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Provider, ProviderInfo } from "@hephaistos/contracts";
+import type { Provider, ProviderInfo } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { visibleModels } from "./modelPreferences.ts";

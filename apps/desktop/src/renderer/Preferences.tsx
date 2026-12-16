@@ -4,7 +4,7 @@ import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
-import { type Project, type ProjectId, type Provider } from "@hephaistos/contracts";
+import { type Project, type ProjectId, type Provider } from "@rofoundry/contracts";
 import { type Preference, availableScriptModel, availableTextModel } from "./modelPreferences.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
 import * as Exit from "effect/Exit";
@@ -13,6 +13,7 @@ import {
   Activity,
   ArrowDown,
   Boxes,
+  Keyboard,
   KeyRound,
   FolderClosed,
   Info,
@@ -20,6 +21,7 @@ import {
   Check,
   Copy,
   LoaderCircle,
+  Mic,
   RefreshCw,
   Settings2,
   Palette,
@@ -50,11 +52,15 @@ import { Usage } from "./Usage.tsx";
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
 import { StudioPluginSettings } from "./StudioPluginSettings.tsx";
 import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
+import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
+import { VoiceSettings } from "./VoiceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 
 const sections = [
   ["Appearance", Palette],
+  ["Keyboard", Keyboard],
+  ["Voice", Mic],
   ["Environment", Terminal],
   ["Providers", Boxes],
   ["Connectors", KeyRound],
@@ -63,6 +69,12 @@ const sections = [
   ["About", Info],
 ] as const;
 type Page = (typeof sections)[number][0] | "Usage";
+const initialPages = {
+  settings: "Appearance",
+  usage: "Usage",
+  projectSettings: "Projects",
+  voice: "Voice",
+} as const satisfies Record<string, Page>;
 
 export function Preferences({
   creating,
@@ -74,12 +86,10 @@ export function Preferences({
   creating: boolean;
   projects: readonly Project[];
   active: ProjectId | undefined;
-  initial: "settings" | "usage" | "projectSettings";
+  initial: keyof typeof initialPages;
   dismiss: () => void;
 }) {
-  const [page, setPage] = useState<Page>(
-    initial === "usage" ? "Usage" : initial === "projectSettings" ? "Projects" : "Appearance",
-  );
+  const [page, setPage] = useState<Page>(initialPages[initial]);
   const saveError = useAppearanceSaveError();
   const [selected, select] = useState<Provider>("codex");
   return (
@@ -141,6 +151,10 @@ export function Preferences({
                 <div className="min-h-0 flex-1 overflow-y-auto" key={page}>
                   {page === "Appearance" ? (
                     <AppearanceSettings />
+                  ) : page === "Keyboard" ? (
+                    <KeyboardSettings />
+                  ) : page === "Voice" ? (
+                    <VoiceSettings openProviders={() => setPage("Providers")} />
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
@@ -447,9 +461,9 @@ function updateMessage(state: UpdateState) {
     case "checking":
       return "Checking for updates…";
     case "current":
-      return "Hephaistos is up to date.";
+      return "Rofoundry is up to date.";
     case "downloading":
-      return `Downloading Hephaistos ${state.version}… ${state.percent}%`;
+      return `Downloading Rofoundry ${state.version}… ${state.percent}%`;
     case "ready":
       return `Version ${state.version} will install when you quit.`;
     default:
@@ -471,7 +485,7 @@ function About() {
     );
   const app = result.value;
   const runtime = [
-    ["Hephaistos", app.appVersion],
+    ["Rofoundry", app.appVersion],
     ["Electron", app.electronVersion],
     ["Chromium", app.chromeVersion],
     ["Node.js", app.nodeVersion],
@@ -503,7 +517,7 @@ function About() {
           <button
             className="secondary shrink-0"
             disabled={update.status === "checking" || update.status === "downloading"}
-            onClick={() => window.hephaistos.checkUpdate()}
+            onClick={() => window.rofoundry.checkUpdate()}
           >
             <RefreshCw size={14} /> {update.status === "failed" ? "Try again" : "Check for updates"}
           </button>

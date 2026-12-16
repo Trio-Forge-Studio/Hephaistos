@@ -4,7 +4,7 @@ import * as Path from "node:path";
 
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ThreadId } from "@hephaistos/contracts";
+import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -36,7 +36,7 @@ const fixture = Effect.fnUntraced(function* (script: string) {
 it.live("starts work before the handshake and shares the connection across requests", () =>
   Effect.gen(function* () {
     const { fs, home, layer } = yield* fixture(`
-      const marker = require("node:path").join(process.env.HEPHAISTOS_HOME, "loading");
+      const marker = require("node:path").join(process.env.ROFOUNDRY_HOME, "loading");
       process.on("disconnect", () => clearInterval(wait));
       const wait = setInterval(() => {
         if (!require("node:fs").existsSync(marker)) return;
@@ -59,7 +59,7 @@ it.live("starts work before the handshake and shares the connection across reque
 it.live("retries an invalid handshake once even without a bootstrap request", () =>
   Effect.gen(function* () {
     const { fs, home, layer } = yield* fixture(`
-      const attempts = require("node:path").join(process.env.HEPHAISTOS_HOME, "attempts");
+      const attempts = require("node:path").join(process.env.ROFOUNDRY_HOME, "attempts");
       process.on("disconnect", () => require("node:fs").appendFileSync(attempts, "x"));
       process.send({ port: 1, token: "invalid" });
     `);
@@ -75,8 +75,8 @@ it.live("retries an invalid handshake once even without a bootstrap request", ()
 it.live("reports a WSL setup failure once and releases the launcher", () =>
   Effect.gen(function* () {
     const { fs, home, layer } = yield* fixture(`
-      const marker = require("node:path").join(process.env.HEPHAISTOS_HOME, "attempts");
-      process.on("disconnect", () => require("node:fs").appendFileSync(marker, process.env.HEPHAISTOS_WSL_DISTRO));
+      const marker = require("node:path").join(process.env.ROFOUNDRY_HOME, "attempts");
+      process.on("disconnect", () => require("node:fs").appendFileSync(marker, process.env.ROFOUNDRY_WSL_DISTRO));
       process.send({ wslError: "Finish Linux setup" });
     `);
     const failure = yield* Backend.supervise(() => Effect.never, "Debian").pipe(
@@ -104,7 +104,7 @@ it.live("replaces a failed server once and releases the replacement on shutdown"
     const { fs, home, layer } = yield* fixture(`
       const fs = require("node:fs");
       const path = require("node:path");
-      process.on("disconnect", () => fs.writeFileSync(path.join(process.env.HEPHAISTOS_HOME, "stopped"), String(process.pid)));
+      process.on("disconnect", () => fs.writeFileSync(path.join(process.env.ROFOUNDRY_HOME, "stopped"), String(process.pid)));
       process.send({ port: 1, token: require("node:crypto").randomBytes(32).toString("hex") });
     `);
     const starts: Array<string> = [];

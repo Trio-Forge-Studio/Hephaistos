@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import type { Model, Provider } from "@hephaistos/contracts";
+import type { Model, Provider } from "@rofoundry/contracts";
 import { Check, Plus, Search, Star, X } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { CustomModelForm } from "./CustomModelForm.tsx";

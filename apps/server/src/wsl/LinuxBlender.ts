@@ -1,4 +1,4 @@
-import { AssetName } from "@hephaistos/contracts";
+import { AssetName } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import type { BlenderJob } from "../assets/Script.ts";
 import type { Output } from "../assets/Generate.ts";

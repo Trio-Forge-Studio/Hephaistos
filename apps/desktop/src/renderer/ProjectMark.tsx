@@ -1,4 +1,4 @@
-import type { Project } from "@hephaistos/contracts";
+import type { Project } from "@rofoundry/contracts";
 import { FolderClosed } from "lucide-react";
 import { lazy, Suspense } from "react";
 

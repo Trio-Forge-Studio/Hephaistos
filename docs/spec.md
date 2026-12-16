@@ -1,4 +1,4 @@
-# Hephaistos: product spec
+# Rofoundry: product spec
 
 **M5 is complete.** The [asset checks](#m5-acceptance-checks) passed, including live generation and an upload to Roblox inventory.
 
@@ -6,7 +6,9 @@
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. By default the hub asks for permission before an edit, shell command or MCP tool call.
 
-Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. The latter uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
+Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. Run `vp run smoke:project --wsl=Debian` to check the Linux Git repository, database and reopened thread. The check removes its Linux profile on exit.
+
+To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. This uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
 Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub stops the owned Studio session and reuses the unchanged companion installation for the next launch. It verifies source sync, edit-mode Luau, logs, a viewport capture and the status panel.
 
@@ -14,9 +16,9 @@ Use [Bramble Bay](../benchmarks/bramble-bay/README.md) to compare Wave 1 builds 
 
 ## What it is
 
-Hephaistos is a desktop hub where coding agents build a Roblox game and check their work before a human publishes it. The hub holds each game's project, agent threads, memory, and verification reports. Windows on Hezaerd's laptop comes first. [Commercial use](#commercial-use) lists what a wider release needs.
+Rofoundry is a desktop hub where coding agents build a Roblox game and check their work before a human publishes it. The hub holds each game's project, agent threads, memory, and verification reports. Windows on Hezaerd's laptop comes first. [Commercial use](#commercial-use) lists what a wider release needs.
 
-[Vibestarter](https://vibestarter.pro) is the comparison. Hephaistos gives each agent thread its own worktree and Studio session so threads can work on the same game at once. The playtest tool decides the verdict and records the evidence for every fact behind a PASS. [Lessons](lessons.md) records how the first Hephaistos proved those facts.
+[Vibestarter](https://vibestarter.pro) is the comparison. Rofoundry gives each agent thread its own worktree and Studio session so threads can work on the same game at once. The playtest tool decides the verdict and records the evidence for every fact behind a PASS. [Lessons](lessons.md) records how the first Hephaistos proved those facts.
 
 ## The loop
 
@@ -30,7 +32,7 @@ Hephaistos is a desktop hub where coding agents build a Roblox game and check th
 
 1. **A claim needs evidence.** A passing playtest report shows what the tool observed in Studio.
 2. **The server owns managed Studio sessions.** Agents use the tool gateway to ask for a session. The server starts and stops its sessions through Forge.
-3. **Sync and Studio tools pair independently.** Rojo applies the worktree build. The Hephaistos companion plugin handles Studio tools. The server verifies both connections before it runs a tool against the synced place.
+3. **Sync and Studio tools pair independently.** Rojo applies the worktree build. The Rofoundry companion plugin handles Studio tools. The server verifies both connections before it runs a tool against the synced place.
 4. **A human approves publication.** An explicit Accept in the hub authorizes each Roblox upload.
 5. **The hub checks exact versions.** Pin every dependency and external tool and rerun its checks when it changes.
 6. **Agent adapters are interchangeable.** Claude Code and Codex implement the same interface.
@@ -39,7 +41,7 @@ Hephaistos is a desktop hub where coding agents build a Roblox game and check th
 
 The [Windows x64 installer](../README.md#build-and-release-the-installer) ships the desktop app and local server together. The desktop app owns the local server's lifetime.
 
-The optional [WSL2 engine](../README.md#run-agents-in-wsl2) runs one persistent server inside the selected distribution. The Windows supervisor stages the bundled server, migrations and clean starter in a separate Linux profile for each desktop data directory. It pins the Linux Node version to Electron's Node version. Git, agent CLIs, the tool gateway, SQLite, builds and file watchers run on the Linux side. The renderer connects through the existing authenticated loopback RPC. An engine change closes the old server before the window reloads. A failed Linux start returns to Windows.
+The optional [WSL2 engine](../README.md#run-agents-in-wsl2) runs one persistent server inside the selected distribution. The Windows supervisor stages the bundled server, migrations and clean starter in a separate Linux profile for each desktop data directory. It pins the Linux Node version to Electron's Node version. It also downloads checksummed Linux x64 archives of transcribe.cpp 0.6.0 and koffi 3.5.0, so dictation runs on the Linux CPU. Git, agent CLIs, the tool gateway, SQLite, builds and file watchers run on the Linux side. The renderer connects through the existing authenticated loopback RPC. An engine change closes the old server before the window reloads. A failed Linux start returns to Windows.
 
 Windows retains the Studio plugin, Forge session ownership, Rojo and native capture. The Linux server sends the initial build and subsequent file changes over the launcher's private pipes. Only the starter's `out`, `include`, `map`, `node_modules/@rbxts` and `node_modules/@flamework` trees feed the per-thread Windows mirror. Reopen Studio after changing the Rojo project. The Windows host uses the bundled starter lockfile for its own Forge installation. Studio actions refer to the active thread and session, and native capture uses the owned Studio PID.
 
@@ -55,7 +57,7 @@ The React UI lives in `apps/desktop/src/renderer`. Vite builds it separately fro
 
 ### Desktop and server lifecycle
 
-Electron takes the single-instance lock for the data directory. It starts the server with its own executable under `ELECTRON_RUN_AS_NODE` and passes the data directory in `HEPHAISTOS_HOME`. The server binds an ephemeral port on `127.0.0.1` and applies pending SQLite migrations before accepting RPC calls. It sends the port and a fresh random credential over the private parent-child IPC channel.
+Electron takes the single-instance lock for the data directory. It starts the server with its own executable under `ELECTRON_RUN_AS_NODE` and passes the data directory in `ROFOUNDRY_HOME`. The server binds an ephemeral port on `127.0.0.1` and applies pending SQLite migrations before accepting RPC calls. It sends the port and a fresh random credential over the private parent-child IPC channel.
 
 The sandboxed preload exposes bootstrap, a native folder picker, the staging confirmation dialog and desktop update controls. Only the main frame of the app's own window can retrieve the connection and desktop versions. The renderer presents the credential as a WebSocket subprotocol on `/rpc`. The server rejects an upgrade without the current credential. Effect RPC carries project data directly between the renderer and server. Reserve Electron IPC for startup and native desktop actions.
 
@@ -69,15 +71,17 @@ The packaged Windows app uses electron-updater with the public GitHub release fe
 
 The Electron main process, renderer and server each keep their last 256 log entries and 256 completed spans in memory. The app writes no diagnostic files and sends no telemetry. The records disappear when the runtime stops.
 
-Inside an Effect with the app's services, import `Diagnostics` from `@hephaistos/contracts/diagnostics` and read `yield* Diagnostics.use((service) => service.snapshot)`. Match `traceId` across the renderer and server, then follow `parentSpanId` to see which operation started each span. Times and durations are in milliseconds. Agent turns and tool calls also record the thread ID.
+Inside an Effect with the app's services, import `Diagnostics` from `@rofoundry/contracts/diagnostics` and read `yield* Diagnostics.use((service) => service.snapshot)`. Match `traceId` across the renderer and server, then follow `parentSpanId` to see which operation started each span. Times and durations are in milliseconds. Agent turns and tool calls also record the thread ID.
 
 Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Effect.withSpan`. Keep user input and credentials out of span names. Use `log` from the same module for named events. The logger discards free-form messages, annotations and error details.
 
 ### Desktop workspace
 
-**Assets → UI** lists Vide and UI Labs stories in the chosen worktree. Native RUR 0.20.0 renders catalog thumbnails. The Windows server prepares a temporary bundle for the open preview. RUR Web runs Luau and renders to WebGL2 inside Electron. Comment mode pauses the story and uses its draw order to select an instance. **Add to draft** appends the selections and notes to the source thread without sending a message. The preview does not count as Studio playtest evidence.
+**Assets → UI** lists Vide and UI Labs stories in the chosen worktree. Native RUR 0.20.0 renders catalog thumbnails. The server prepares a temporary bundle for the open preview and serves its parts on the authenticated loopback while the story stays open. The desktop's `story:` protocol forwards them to RUR Web, which runs Luau and renders to WebGL2 inside Electron. The Linux engine runs the Linux build of RUR. The supervisor stages the renderer's tools once for each archive, and setup downloads the pinned binary. Studio's fonts come from the Windows install through the drive mount. Linux thumbnails need a Vulkan driver such as Mesa's `mesa-vulkan-drivers`. Comment mode pauses the story and uses its draw order to select an instance. **Add to draft** appends the selections and notes to the source thread without sending a message. The preview does not count as Studio playtest evidence.
 
 After a build, run `vp run smoke:project --stories=light` or `vp run smoke:project --stories=dark` with Studio installed for local fonts. Add `--packaged` to exercise the [bundled renderer](../README.md#preview-a-vide-story) in a Windows installer build. The check clicks the starter counter, verifies that the count repaints and adds two comments to an existing draft.
+
+Run `vp run smoke:project --wsl=Debian --stories=light` or use `--stories=dark` for the same check on Linux. Both engines must decode the gallery thumbnail and open the interactive story, so the distribution needs its Vulkan driver.
 
 The **Threads** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
 
@@ -111,11 +115,17 @@ The first message creates the thread and its worktree. The thread keeps its star
 
 The suggestion appears in the empty composer. Press Tab to put it in your draft, then edit or send it as usual. Press Escape to dismiss it. Typing hides the suggestion. The hub keeps suggestions out of the saved conversation and saves the text as a draft only after you accept it.
 
+Hold Right Alt in a composer to dictate. A preview shows the words while you speak. Release the key to insert the text at the cursor. Esc cancels. Parakeet Unified English 0.6B transcribes on this computer through transcribe.cpp. Download the model once on the **Voice** page in **Settings**, where you can also add your own words to the dictionary. The inserted text comes from one more pass over the whole recording. transcribe.cpp 0.6.0 ignores the dictionary words. A spelling fix applies them to the inserted text only, so the preview can spell them differently. It also joins the spoken words of a joined term, such as "replicated storage" for ReplicatedStorage: three words always, the words of your own term always, and two words of a built-in term after a word such as "in" or "with". It leaves "data store", "server storage" and "run service", which are also plain English. The server runs the engine in a separate child process. Under the WSL2 engine, transcription runs on the CPU. Only the main frame of the hub's own window can use the microphone. No page can use a camera.
+
+**Clean up transcripts** on the **Voice** page is off by default. When it is on, the final transcript goes to a model before insertion. The model is the text model unless you turn on a separate one in the **Cleanup model** row. Turning it on starts with the best model the cleanup eval measured that your enabled providers list, at the effort it was measured at, else the text model. The row names that suggestion until it is in use. The composer shows **Cleaning up…** with the text as heard, at the cursor's place when the transcript arrived. The cleaned text goes to that place, so text typed meanwhile stays where it was typed. Cleanup runs in the background. You can dictate again at once, in the same composer or in another one. Several texts can clean at once, and each one goes to its own place in the order it was spoken. Enter waits only for the texts of its own composer and then sends. If cleanup fails, times out or has no model, the hub inserts the text as heard and offers **Voice settings**. During cleanup, the mic button inserts the text as heard at once. Esc cancels a recording. With no recording, Esc inserts the focused composer's texts as heard and drops its pending send. Esc goes to an open dialog, menu or list first. The **Indicator** card chooses **Dashes** or **Dot scope** and **Island** or **Composer** for the recording indicator. The defaults are Dashes in the Island.
+
+Dictation cleanup is an optional pass over the final transcript before it reaches the composer. The server drops hesitation sounds such as "um" and "uh", but keeps all-caps words such as "ER". It then sends the transcript, up to 1,500 characters of composer text on each side of the cursor and the dictionary words to the chosen text model, as a one-shot request like thread naming. `CLEANUP_CONTEXT_CHARACTERS` in the contracts sets that window for the renderer and the server. Only text goes to that provider, never audio. The request treats the transcript as data, and its instructions show examples of dictated orders that stay as text. It also says whether the insertion starts and ends a sentence. Where a capital letter follows the cursor mid-sentence, it leaves the end open, because the capital can start a sentence or a name, and the model decides from the text after the cursor. The model fixes punctuation and capitalization, writes dictated punctuation such as "colon" as symbols, removes filler, keeps words repeated for emphasis, keeps only the corrected version of a spoken self-correction, also inside a long dictation, formats a clearly dictated list and keeps paths and code as written. The server removes a code fence, tag or JSON object around the reply, and keeps quotes and labels, which speech can dictate. It drops a copy of the composer text at the start or end of the reply. It rejects an empty reply, unless only filler words such as "you know" or "so yeah" were heard, and then inserts nothing. It rejects a reply much longer than the transcript and a reply that repeats the composer text. It also rejects a reply that drops four or more of the spoken words and keeps less than about a third of them, such as "Yes" for "reply with only the word yes", unless the speaker took words back. It then applies the dictionary spelling fix again, with the word before the cursor. A path or identifier the transcript wrote keeps its case, a file extension stays lowercase, and inline code marks go unless the speaker said "backtick". Mid-sentence, the first word is lowercased unless it is "I", a dictionary term or a name the transcript shows. Where a sentence starts, a plain lowercase word is capitalized. A final period goes where text runs on after the cursor, and one is added where the sentence ends. The time limit grows with the transcript: `cleanupTimeoutMs` in the contracts allows 20 seconds and 8 more for every 1,000 characters, about twice what Codex took at low effort. When the provider fails, the error names the problem the provider reported, such as an overload, a usage limit or a model the account cannot use. Otherwise the server asks the provider for its status for up to 5 seconds, to name a signed-out provider. The renderer waits `cleanupWaitMs`, 5 seconds more than the server's longest answer. Each cleanup is an extra request that counts toward the provider plan. Cleanup does not use the speech engine, so it never blocks the next dictation. `node apps/server/src/speech/verifyCleanup.ts --provider claude` runs eighteen fixed samples through a real provider and prints each result, its checks and its latency. `node apps/server/src/speech/evalCleanup.ts --models claude:claude-haiku-5-5,codex:gpt-6-luna@low --out <folder>` compares models on the same pipeline. It runs the cases in `apps/server/src/speech/cleanupEval.json` for each model and effort, or for every listed model with `--discover`, and writes the results and a report ranked by hard checks, word error rate, answers, latency and cost to that folder. Each case is a dev case or a held-out test case, about a quarter of each category. Tune the instructions with `--split dev --instructions <file>` and measure the result on `--split test`, which the report ranks separately. `--replay <results>` runs the recorded replies through the current code again without a request, to measure a change in the code around the model.
+
 Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model, you can also set its reasoning effort. The selected provider receives the project name and first message for naming. The coding agent keeps its own model and effort. Hiding or removing the selected model or disabling its provider restores **Automatic**.
 
 **Settings > Providers > 3D model** and the 3D model picker in Assets share one model and reasoning effort. Threads that call `asset_generate` for a 3D asset can override the default with `model` containing `provider`, `model`, and optional `effort`. Without either selection, threads use the six offline **Blender presets**. The creator has no generator menu for 3D. A selected model writes the script, and no model means presets. The server checks the choice against connected, enabled providers and visible models, including custom IDs.
 
-The first turn starts on a temporary branch such as `hephaistos/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `hephaistos/counter-updates`. If that name is taken, the server tries `hephaistos/counter-updates-2`, then `hephaistos/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
+The first turn starts on a temporary branch such as `rofoundry/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `rofoundry/counter-updates`. If that name is taken, the server tries `rofoundry/counter-updates-2`, then `rofoundry/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
 
 Older threads keep their UUID branches. The conversation header shows a label such as **Worktree · test-thread** for these threads. Hover over the label to see the actual branch name and worktree folder.
 
@@ -125,7 +135,7 @@ The server owns product operations. UI requests and agent tools use the same ser
 
 **Settings > Studio Plugin** shows the installed version, file path and number of Studio sessions connected to this hub. **Check again** reads the installation without changing it. The page offers installation, updates or toolbar icon repair when needed. Turn on **Open panel on connect** to show the status panel in new Studio sessions. This switch defaults to off and applies to the current hub profile.
 
-**Settings > Appearance** follows the system light or dark mode by default. The Default theme uses Hephaistos orange for controls in both modes, with a white transcript in light mode and a black workspace in dark mode. Indigo uses violet accents and Paper uses rose accents. Select a theme card for both modes or a single swatch for one mode. Create or duplicate a theme to change its colors. Import and export use JSON containing the name and both palettes. The desktop stores appearance preferences and custom themes on this device.
+**Settings > Appearance** follows the system light or dark mode by default. The Default theme uses Rofoundry orange for controls in both modes, with a white transcript in light mode and a black workspace in dark mode. Indigo uses violet accents and Paper uses rose accents. Select a theme card for both modes or a single swatch for one mode. Create or duplicate a theme to change its colors. Import and export use JSON containing the name and both palettes. The desktop stores appearance preferences and custom themes on this device.
 
 Scroll down in **Appearance** to **Interface** for contrast, glass opacity, chat width, thread history row spacing and branch visibility. Glass opacity defaults to 40% in both modes. Messages scroll behind the frosted composer, with room for the latest reply above it. Menus use a slightly stronger tint for readability. Set opacity to 100% or enable reduced transparency in the operating system for solid surfaces.
 
@@ -152,7 +162,7 @@ New projects have no thread history artwork. In **Settings > Projects**, click *
 
 Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows its available effort levels. The same choices apply to provider defaults and title settings. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
 
-The hub keeps its data in the user's app data folder: `%APPDATA%\Hephaistos` on Windows.
+The hub keeps its data in the user's app data folder: `%APPDATA%\Rofoundry` on Windows.
 
 ### Agent runner
 
@@ -164,16 +174,16 @@ Each agent sits behind one adapter with these operations: start a thread, send a
 | Codex       | Pinned `@openai/codex` app-server | Uses stdio. The server exposes dynamic tools through the thread’s MCP gateway. The adapter disables Codex plugins and checks that no other MCP server is active before sending a prompt. |
 
 - **Permissions.** Hover over a permission icon or focus it to preview the mode. Click or press Enter to select it between turns. Approvals expire when the turn stops.
-  - **Supervised** is the default. The hub asks before file edits, commands that need approval, and Hephaistos tool calls.
+  - **Supervised** is the default. The hub asks before file edits, commands that need approval, and Rofoundry tool calls.
   - **Auto-accept edits** allows worktree edits. Commands and tools still require approval. If Codex can only open a read-only sandbox, the hub asks before edits too.
-  - **Auto** uses Claude's classifier or the Codex automatic reviewer. The hub asks when automatic review is unavailable. Codex still asks before Hephaistos tool calls.
+  - **Auto** uses Claude's classifier or the Codex automatic reviewer. The hub asks when automatic review is unavailable. Codex still asks before Rofoundry tool calls.
   - **Full access** allows commands, edits, and tools without routine prompts. Commands can affect files outside the worktree. Publishing still requires human approval.
 - **Parallel threads.** Any number of threads can run, each with its own Studio when it needs one. See [Studio supervisor](#studio-supervisor).
 - **Sign-in.** See [Commercial use](#commercial-use) before choosing how users sign in.
 
 ### Agent orchestration
 
-Claude Code and Codex use the same Hephaistos tools. The server identifies the caller and its project from the active turn credential. A thread can contact any other thread in that project, including another agent's subagent.
+Claude Code and Codex use the same Rofoundry tools. The server identifies the caller and its project from the active turn credential. A thread can contact any other thread in that project, including another agent's subagent.
 
 Codex registers dynamic tools when it creates a session. Older Codex sessions can receive messages. Start a new Codex thread to call tools added since the session began.
 
@@ -189,7 +199,7 @@ Type `@` in a composer to mention another thread on the project and pick its tit
 
 The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. The hub never replays queued messages on restart.
 
-By default, when you close Hephaistos during a turn, the server saves the partial reply and the provider session ID. On the next launch, the hub checks the worktree and provider settings. It asks the same agent to continue and check what already ran before repeating an action. The new turn keeps the model and permission mode and can use model credits. To disable this behavior, turn off **Settings > Providers > Continue threads after restart**.
+By default, when you close Rofoundry during a turn, the server saves the partial reply and the provider session ID. On the next launch, the hub checks the worktree and provider settings. It asks the same agent to continue and check what already ran before repeating an action. The new turn keeps the model and permission mode and can use model credits. To disable this behavior, turn off **Settings > Providers > Continue threads after restart**.
 
 The hub skips turns you stopped, turns waiting for approval, and turns without a confirmed provider session. Stopping a parent also prevents its outstanding delegated tasks from restarting. The hub continues the same task at most three times in five minutes. A crash that prevents a clean shutdown leaves unfinished turns interrupted. Approvals expire when the original turn ends.
 
@@ -287,9 +297,9 @@ The [Windows acceptance check](../apps/server/src/playtest/verify.ts) passed all
 
 The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 and the managed sync plugin provided by Forge 2.4.1. On a [direct Studio launch](https://github.com/christopher-buss/rbx-forge/blob/v2.4.1/docs/studio.md#managed-rojo-plugin), Forge prepares the managed Rojo plugin. Its launch script creates a marker. The managed plugin consumes the marker and acknowledges initial sync through Forge's callback.
 
-The first-party Hephaistos companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the edit viewport with `CaptureService`, and drives playtests with `StudioTestService`. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
+The first-party Rofoundry companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the edit viewport with `CaptureService`, and drives playtests with `StudioTestService`. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
 
-On Windows the hub installs one `Hephaistos.lua` in the user's local Roblox Plugins folder. It checks the bundled version and contents on startup and before a managed launch. An unchanged installation stays in place. The hub replaces an intact older copy atomically and leaves unfamiliar or locally edited files alone. If the installed plugin is newer, update the older hub before opening a managed Studio. Reopen Studio to load a plugin update.
+On Windows the hub installs one `Rofoundry.lua` in the user's local Roblox Plugins folder. It checks the bundled version and contents on startup and before a managed launch. An unchanged installation stays in place. The hub replaces an intact older copy atomically and leaves unfamiliar or locally edited files alone. If the installed plugin is newer, update the older hub before opening a managed Studio. Reopen Studio to load a plugin update.
 
 Development and production share the installed file. The hub that pairs with each Studio selects its toolbar and panel color. Development sessions use the blue anvil and production sessions use orange. Studio starts with orange while waiting for a connection. Both toolbar images live in the registered Studio version's content folder when writable.
 
@@ -322,7 +332,7 @@ Upgrade a tool deliberately and rerun its acceptance checks.
 
 ### Skills and instructions
 
-Each new game ships with Hephaistos game pack 1.3.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
+Each new game ships with Rofoundry game pack 1.3.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
 
 - **`AGENTS.md` and `CLAUDE.md`** give the commands, the rules of the template and the tool list.
 - **Engineering and Roblox skills** cover feature design, TDD, TypeScript, Luau, verification, player saves, server authority, publishing and game design. The public starter uses its own guidance. Private plugin content stays outside the repository.
@@ -351,7 +361,7 @@ Playtest reports in the local profile record the project, thread, time and commi
 - **Retry.** A failed build or a rejected key leaves the review open for another human decision. An uncertain upload expires the review. Check the destination’s version history before requesting a fresh review.
 - **Record.** The project history names the destination, commit, version, approver and time. Each live row links to its staging row. The thread header shows the latest project publication.
 
-For the local release check, run `vp test run src/publishing --maxWorkers=2` in `apps/server` with `HEPHAISTOS_TEST_TOOLCHAIN=1`. The test compiles a fresh starter, simulates two approvals across a service restart and verifies identical uploads and recorded revisions using mocked Roblox responses. Real staging and live acceptance still require a human to approve both uploads and verify the resulting places.
+For the local release check, run `vp test run src/publishing --maxWorkers=2` in `apps/server` with `ROFOUNDRY_TEST_TOOLCHAIN=1`. The test compiles a fresh starter, simulates two approvals across a service restart and verifies identical uploads and recorded revisions using mocked Roblox responses. Real staging and live acceptance still require a human to approve both uploads and verify the resulting places.
 
 ## Stack
 
@@ -371,8 +381,9 @@ The hub is built on [Effect](https://effect.website) 4, in one pnpm monorepo. [t
 | Chat            | [Thread rendering](#thread-rendering) with Pierre Words, HAST to React and sandboxed HTML |
 | Diagrams        | [Pele](https://github.com/obsidianmd/pele), KaTeX and DOMPurify                           |
 | Code views      | [Pierre](https://github.com/pierrecomputer/pierre): highlights, diffs and trees           |
+| Dictation       | Parakeet Unified English 0.6B through transcribe.cpp 0.6.0 and koffi 3.5.0                |
 
-Pin each dependency in the `pnpm-workspace.yaml` catalog when its first use lands. Hephaistos uses [T3 Code’s Words build](https://github.com/pingdotgg/t3code/blob/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/package.json) (`0.2.2-t3.4-7c04b7f1`) for its `texDelimiters` option. The catalog pins the source commit and the lockfile records the archive checksum.
+Pin each dependency in the `pnpm-workspace.yaml` catalog when its first use lands. Rofoundry uses [T3 Code’s Words build](https://github.com/pingdotgg/t3code/blob/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/package.json) (`0.2.2-t3.4-7c04b7f1`) for its `texDelimiters` option. The catalog pins the source commit and the lockfile records the archive checksum.
 
 Three versions are held back on purpose:
 
@@ -386,9 +397,9 @@ The [architecture table](#architecture) lists the current workspaces. Keep the p
 
 ## Where we go further
 
-[Vibestarter](vibestarter.md) is the bar: everything it does for one person making a game, Hephaistos does too. These are the places where we aim higher. The Hephaistos column is a target, with the milestone that brings it.
+[Vibestarter](vibestarter.md) is the bar: everything it does for one person making a game, Rofoundry does too. These are the places where we aim higher. The Rofoundry column is a target, with the milestone that brings it.
 
-| Area                 | Vibestarter 4.6.0                                                                                                                  | Hephaistos                                                                                                                                                             |
+| Area                 | Vibestarter 4.6.0                                                                                                                  | Rofoundry                                                                                                                                                              |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Agents on one game   | One agent drives a place at a time, and the others wait in line. More agents do not speed up one game.                             | Each thread has its own worktree, place, and Studio (M1).                                                                                                              |
 | Where agents run     | In an Ubuntu VM that reserves a little under half of the RAM, never less than 3 GB. It conflicts with VMware, VBS and anti-cheats. | On the host. A sandbox is an option later.                                                                                                                             |
@@ -405,13 +416,13 @@ The [architecture table](#architecture) lists the current workspaces. Keep the p
 
 ### To match
 
-After M3, Hephaistos catches up with the rest of Vibestarter, in this order:
+After M3, Rofoundry catches up with the rest of Vibestarter, in this order:
 
 1. **Studio depth (M4).** Audits of the map, rigs, assets, UI and performance. Device profiles. Multi-player tests. Filming. Freeze detection within 20 s. Pause and resume of every thread.
 2. **Assets (M5).** An asset library per project with revisions and provenance, image and icon generation, sound and music, 3D through Blender, an Accept before anything uploads, and a game map.
 3. **Go live (M6).** The game page (title, description, thumbnails, icon), thumbnail generation, a release history with rollback, server restarts, a maintenance fix, scheduled releases, and several places per game.
 4. **After launch (M7).** Analytics with an event plan, and community tools such as a Discord setup and a wiki.
-5. **Comfort.** Voice dictation, notifications for questions only, and a docs tool for agents.
+5. **Comfort.** Notifications for questions only and a docs tool for agents. [Voice dictation](#desktop-workspace) is done.
 
 ## Roadmap
 
@@ -432,7 +443,7 @@ Offline checks, macOS, and an agent sandbox are later work.
 
 ### M1 acceptance on Windows
 
-In the [live agent run](https://github.com/Trio-Forge-Studio/Hephaistos/pull/46), Claude Code and Codex resumed Bramble Bay threads after a server restart. Both edited and built in parallel. Each Studio returned the source hash of its own compiled module. The hub rejected approval responses from the other thread.
+In the [live agent run](https://github.com/Trio-Forge-Studio/rofoundry/pull/46), Claude Code and Codex resumed Bramble Bay threads after a server restart. Both edited and built in parallel. Each Studio returned the source hash of its own compiled module. The hub rejected approval responses from the other thread.
 
 On 12 December 2026, [the three-Studio check](../benchmarks/bramble-bay/README.md#check-m1-with-three-studios) passed with `pnpm run benchmark:m1 --confirm-low-memory`. This check applies the edits directly. The report recorded `studioMode: "parallel"` and `verifiedMapReview: true`. The Codex viewport showed the pier and Pippin. The Claude viewport showed the egg in the nest.
 
@@ -446,7 +457,7 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Project views | In Assets, create two local thumbnails, keep one, save it and accept v1. Revise it and restart. Only v2 is current and needs fresh acceptance. Map shows the starter features. My Game shows one saved asset. Return to Threads and reuse the draft. | `vp run smoke:project`                               |
 | Library       | Isolate projects, keep prior files and reference chains, record prompts, generator, model, seed, digest and author, reject stale writes and detect changed files. Only saved results persist in the catalog.                                         | Server library and agent tool tests                  |
-| Generators    | Decode local PNG files and validate ElevenLabs MP3 responses. Check variation and reference handling. Generate FBX with Blender 5.3.0 and inspect the preview. Exercise OpenAI and ElevenLabs requests with fixture responses.                       | Asset tests with `HEPHAISTOS_TEST_BLENDER=1`         |
+| Generators    | Decode local PNG files and validate ElevenLabs MP3 responses. Check variation and reference handling. Generate FBX with Blender 5.3.0 and inspect the preview. Exercise OpenAI and ElevenLabs requests with fixture responses.                       | Asset tests with `ROFOUNDRY_TEST_BLENDER=1`          |
 | Approval      | Agents can propose assets. Require acceptance of the current revision, then native confirmation of the exact digest and Roblox creator. Reject stale or duplicate requests. Save the returned ID.                                                    | Desktop and server tests with a simulated Roblox API |
 | Game map      | Show the game, groups, and features in a graph for the project or a verified thread. Search, zoom, and follow a link. Flag incomplete scans and missing links.                                                                                       | Starter scan, map tests and project smoke            |
 
@@ -462,7 +473,7 @@ For images, icons and thumbnails the creator chooses a local preset, the signed-
 
 **Connect with ElevenLabs** runs the bundled Windows x64 CLI 1.17.1 in a fresh temporary directory. The browser approval creates a key. The CLI verifies the clipboard handoff and writes a temporary environment file. Desktop main removes the directory before saving the verified key in the selected scope. Failed or cancelled sign-in leaves the previous key in place. Sign-in requires no audio generation.
 
-On 13 December 2026, the creator confirmed that live generation passed with the OpenAI Images API, ElevenLabs and Meshy. The creator also confirmed a successful upload to Roblox inventory. [The asset PR](https://github.com/Trio-Forge-Studio/Hephaistos/pull/88) records the live ChatGPT thumbnail test.
+On 13 December 2026, the creator confirmed that live generation passed with the OpenAI Images API, ElevenLabs and Meshy. The creator also confirmed a successful upload to Roblox inventory. [The asset PR](https://github.com/Trio-Forge-Studio/rofoundry/pull/88) records the live ChatGPT thumbnail test.
 
 Rerunning live checks requires credentials and explicit authorization for charges or external writes.
 

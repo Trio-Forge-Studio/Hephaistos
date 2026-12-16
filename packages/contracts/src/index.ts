@@ -14,6 +14,15 @@ import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./
 import { GameMap } from "./gameMap.ts";
 import { StoryBundle } from "./stories.ts";
 import {
+  DictationId,
+  DictationUpdate,
+  DictionaryWords,
+  Int16PcmBase64,
+  CleanupDictationInput,
+  SpeechError,
+  SpeechStatus,
+} from "./speech.ts";
+import {
   Asset,
   AssetId,
   AssetRequest,
@@ -29,6 +38,7 @@ export {
   PublishCommand,
   PublishReply,
   ServerInfo,
+  STORY_PATH,
   PublishInput,
   PublishResult,
   PublishTarget,
@@ -38,6 +48,7 @@ export * from "./providers.ts";
 export { threadMentions, type Mentionable, type ThreadMention } from "./threadMentions.ts";
 export { worktreeSlug } from "./worktreeSlug.ts";
 export * from "./assets.ts";
+export * from "./speech.ts";
 export * from "./gameMap.ts";
 export * from "./stories.ts";
 
@@ -563,6 +574,27 @@ export const Hub = RpcGroup.make(
     error: ProjectError,
   }),
   Rpc.make("listProjects", { success: Schema.Array(Project) }),
+  Rpc.make("watchSpeech", { stream: true, success: SpeechStatus }),
+  Rpc.make("downloadSpeechModel", { error: SpeechError }),
+  Rpc.make("cancelSpeechModelDownload"),
+  Rpc.make("deleteSpeechModel", { error: SpeechError }),
+  Rpc.make("warmDictation", { error: SpeechError }),
+  Rpc.make("dictate", {
+    payload: { id: DictationId, words: DictionaryWords },
+    stream: true,
+    success: DictationUpdate,
+    error: SpeechError,
+  }),
+  Rpc.make("dictationAudio", {
+    payload: { id: DictationId, pcm: Int16PcmBase64 },
+    error: SpeechError,
+  }),
+  Rpc.make("finishDictation", { payload: { id: DictationId }, error: SpeechError }),
+  Rpc.make("cleanupDictation", {
+    payload: CleanupDictationInput,
+    success: Schema.String,
+    error: SpeechError,
+  }),
 );
 
 export const RPC_PATH = "/rpc";

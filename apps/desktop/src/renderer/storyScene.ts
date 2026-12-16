@@ -1,4 +1,4 @@
-import type { StoryNode, StoryControl } from "@hephaistos/contracts";
+import type { StoryNode, StoryControl } from "@rofoundry/contracts";
 
 export function hits(nodes: readonly StoryNode[], x: number, y: number) {
   return nodes

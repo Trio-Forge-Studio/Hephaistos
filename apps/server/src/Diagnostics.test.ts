@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Diagnostics, log } from "@hephaistos/contracts/diagnostics";
+import { Diagnostics, log } from "@rofoundry/contracts/diagnostics";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as Schema from "effect/Schema";
 import { WslError } from "./Setup.ts";
 
-export const inLinuxEngine = process.platform === "linux" && process.env.HEPHAISTOS_WSL === "1";
+export const inLinuxEngine = process.platform === "linux" && process.env.ROFOUNDRY_WSL === "1";
 const uuid = Schema.String.check(Schema.isUUID());
 export const HostRequest = Schema.Struct({
   type: Schema.Literal("host"),

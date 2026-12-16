@@ -3,7 +3,7 @@ import {
   type Mentionable,
   type Message,
   type ThreadId,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 
 export function outcome(messages: readonly Message[]) {
   const end = messages.findLast(

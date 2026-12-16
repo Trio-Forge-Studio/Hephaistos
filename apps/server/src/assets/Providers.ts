@@ -1,4 +1,4 @@
-import type { AssetGenerator, ProjectId, TextModel } from "@hephaistos/contracts";
+import type { AssetGenerator, ProjectId, TextModel } from "@rofoundry/contracts";
 import { generationKey } from "./GenerationKeys.ts";
 import { problem } from "../threads/Conversation.ts";
 import { inLinuxEngine } from "../wsl/Channel.ts";

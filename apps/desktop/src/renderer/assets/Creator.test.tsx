@@ -1,5 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import { ProjectId, type Asset, type AssetSample, type Project } from "@hephaistos/contracts";
+import { ProjectId, type Asset, type AssetSample, type Project } from "@rofoundry/contracts";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, onTestFinished, vi } from "vitest";

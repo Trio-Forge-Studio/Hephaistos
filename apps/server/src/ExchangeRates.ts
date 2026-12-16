@@ -1,4 +1,4 @@
-import { ExchangeQuote, type ExchangeRates } from "@hephaistos/contracts";
+import { ExchangeQuote, type ExchangeRates } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import snapshot from "./exchangeRates.json" with { type: "json" };

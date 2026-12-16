@@ -8,7 +8,7 @@ import {
   FactVersion,
   type ProjectId,
   ThreadError,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";

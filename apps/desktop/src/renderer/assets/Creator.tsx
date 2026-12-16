@@ -5,7 +5,7 @@ import {
   AssetKind,
   type AssetSample,
   type Project,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import {
   Bookmark,
   BookmarkCheck,

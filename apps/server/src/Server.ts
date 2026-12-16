@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { host, inLinuxEngine } from "./wsl/Channel.ts";
 import * as Schema from "effect/Schema";
-import { StudioPlugin } from "@hephaistos/contracts";
+import { StudioPlugin } from "@rofoundry/contracts";
 import * as MapEdits from "./threads/MapEdits.ts";
 import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
@@ -14,9 +14,10 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { type Connection, Hub, PluginError, RPC_PATH } from "@hephaistos/contracts";
+import { type Connection, Hub, PluginError, RPC_PATH, STORY_PATH } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
@@ -41,6 +42,10 @@ import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
+import { DictationCleanup } from "./speech/Cleanup.ts";
+import { SpeechEngine } from "./speech/Engine.ts";
+import { ModelStore } from "./speech/ModelStore.ts";
+import { Speech } from "./speech/Speech.ts";
 
 const pluginAction = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -55,23 +60,23 @@ export const layer = (
   dataDirectory: string,
   migrationsFolder: string,
   starter: Starter,
+  speechWorker: string,
   injected: {
     threads?: Threads.Services;
     studio?: Effect.Success<ReturnType<typeof StudioHost.make>>;
   } = {},
 ) => {
-  const databasePath = Path.join(dataDirectory, "hephaistos.sqlite");
+  const databasePath = Path.join(dataDirectory, "rofoundry.sqlite");
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
+      const speech = yield* Speech;
+      const cleanup = yield* DictationCleanup;
       const sql = yield* SqliteClient.SqliteClient;
       const canLaunch = yield* Threads.launchGuard;
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
       const maps = MapEdits.make(dataDirectory, studio.connected);
-      const stories = yield* Stories.makeStories(
-        dataDirectory,
-        Path.resolve(migrationsFolder, "../../desktop/dist-electron/rur"),
-      );
+      const stories = yield* Stories.Stories;
       const approvals = yield* Approvals.make(dataDirectory);
       const branches = yield* BranchReview.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
@@ -244,6 +249,15 @@ export const layer = (
         closeStudio: ({ threadId }) => studio.close(threadId),
         createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
+        watchSpeech: () => speech.status,
+        downloadSpeechModel: () => speech.download,
+        cancelSpeechModelDownload: () => speech.cancel,
+        deleteSpeechModel: () => speech.remove,
+        warmDictation: () => speech.warm,
+        dictate: ({ id, words }) => speech.dictate(id, words),
+        dictationAudio: ({ id, pcm }) => speech.audio(id, pcm),
+        finishDictation: ({ id }) => speech.finish(id),
+        cleanupDictation: (input) => cleanup.clean(input),
         updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
         getProjectArtwork: ({ projectId }) => projects.getArtwork(projectId),
         updateProjectArtwork: ({ projectId, artwork }) =>
@@ -258,13 +272,23 @@ export const layer = (
               sqliteVersion: rows[0]?.version ?? "unknown",
               dataDirectory,
               databasePath,
-              ...(inLinuxEngine ? { linuxProjects: Path.join(homedir(), "Hephaistos") } : {}),
+              ...(inLinuxEngine ? { linuxProjects: Path.join(homedir(), "Rofoundry") } : {}),
             };
           }),
       };
     }),
   );
   return handlers.pipe(
+    Layer.provideMerge(
+      Stories.Stories.layer(
+        dataDirectory,
+        Path.resolve(migrationsFolder, "../../desktop/dist-electron/rur"),
+      ),
+    ),
+    Layer.provide(Speech.layer),
+    Layer.provide(DictationCleanup.layer(dataDirectory)),
+    Layer.provide(ModelStore.layer(dataDirectory)),
+    Layer.provide(SpeechEngine.layer({ workerPath: speechWorker })),
     Layer.provide(ProjectStore.layer),
     Layer.provide(NodeFileSystem.layer),
     Layer.provide(Database.layer({ filename: databasePath, migrationsFolder })),
@@ -279,9 +303,12 @@ export const layer = (
   );
 };
 
+const storyPart = new RegExp("^" + STORY_PATH + "/([^/?#]+)/([^/?#]+)$");
+
 export const listen = Effect.gen(function* () {
   const rpc = yield* RpcServer.toHttpEffectWebsocket(Hub);
   const server = yield* HttpServer.HttpServer;
+  const stories = yield* Stories.Stories;
   if (!("port" in server.address)) return yield* Effect.die("Expected IPv4 loopback");
   const connection: Connection = {
     port: server.address.port,
@@ -295,8 +322,20 @@ export const listen = Effect.gen(function* () {
       if (inLinuxEngine && request.method === "HEAD" && request.url === "/wsl-ready")
         return HttpServerResponse.empty({
           status: 204,
-          headers: { "x-hephaistos-server": identity },
+          headers: { "x-rofoundry-server": identity },
         });
+      // The desktop cannot read the server's disk when the server runs in Linux.
+      const part = request.method === "GET" && storyPart.exec(request.url);
+      if (part) {
+        if (request.headers.authorization !== "Bearer " + connection.token)
+          return HttpServerResponse.empty({ status: 401 });
+        const bytes = yield* stories.read(part[1]!, part[2]!);
+        return Option.isSome(bytes)
+          ? HttpServerResponse.uint8Array(bytes.value, {
+              contentType: part[2]!.endsWith(".json") ? "application/json" : "application/wasm",
+            })
+          : HttpServerResponse.empty({ status: 404 });
+      }
       if (
         request.url !== RPC_PATH ||
         request.method !== "GET" ||

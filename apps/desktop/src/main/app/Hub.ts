@@ -5,7 +5,7 @@ import {
   PublishInput,
   type AssetUploadResult,
   type PublishResult,
-} from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts/ipc";
 import {
   assetConfirmation,
   confirmation,
@@ -39,10 +39,12 @@ import {
 import { DesktopUpdates } from "../electron/DesktopUpdates.ts";
 import { ElectronApp } from "../electron/ElectronApp.ts";
 import { MainWindow, captionOverlay } from "../electron/MainWindow.ts";
+import { serveStoriesFrom } from "../electron/StoryProtocol.ts";
 import { AppPaths } from "./AppPaths.ts";
 import * as Backend from "./Backend.ts";
 import { settings as apiKeySettings } from "./GenerationKeys.ts";
 import { makeConnection } from "./ElevenLabs.ts";
+import * as Headless from "./Headless.ts";
 import * as Smoke from "./Smoke.ts";
 
 const run = (
@@ -59,7 +61,7 @@ const run = (
       Effect.sync(() => makeConnection(paths.dataDirectory)),
       (connection) => Effect.promise(connection.cancel),
     );
-    const smoke = yield* Config.option(Config.NonEmptyString("HEPHAISTOS_SMOKE_DIR"));
+    const smoke = yield* Config.option(Config.NonEmptyString("ROFOUNDRY_SMOKE_DIR"));
     const splash = yield* Effect.acquireRelease(
       Latch.make(Option.isNone(smoke)),
       (gate) => gate.open,
@@ -78,6 +80,12 @@ const run = (
             uploads--;
           }),
       );
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        serveStoriesFrom(() => runWithContext(Effect.map(ready, ({ connection }) => connection))),
+      ),
+      () => Effect.sync(() => serveStoriesFrom(undefined)),
+    );
     const bootstrap = Effect.map(ready, ({ connection }): DesktopBootstrap => ({
       connection,
       distro,
@@ -104,7 +112,7 @@ const run = (
           if (action === "uploading") {
             await Electron.dialog.showMessageBox(owner, {
               type: "info",
-              message: "Hephaistos can't restart yet.",
+              message: "Rofoundry can't restart yet.",
               detail: "Wait for the upload to finish, then try again.",
             });
           }
@@ -256,14 +264,21 @@ const run = (
         }),
     );
 
-    const mode =
-      Option.isSome(smoke) && !process.argv.includes("--headed") ? "offscreen" : "visible";
+    const headless = yield* Headless.windowSize(
+      yield* Config.option(Config.NonEmptyString("ROFOUNDRY_HEADLESS")),
+      Electron.app.isPackaged,
+    );
+    const mode = Option.isSome(headless)
+      ? { offscreen: headless.value }
+      : Option.isSome(smoke) && !process.argv.includes("--headed")
+        ? { offscreen: { width: 1280, height: 800 } }
+        : "visible";
     const window = yield* Effect.uninterruptible(mainWindow.open(mode));
     if (Option.isSome(smoke)) {
       yield* Smoke.checkSplash(window, smoke.value);
       yield* splash.open;
       const { pid } = yield* ready;
-      const target = process.env.HEPHAISTOS_SMOKE_WSL;
+      const target = process.env.ROFOUNDRY_SMOKE_WSL;
       if (target && !distro && !engineError) {
         yield* Smoke.selectEngine(window, target);
         return yield* Deferred.await(next);

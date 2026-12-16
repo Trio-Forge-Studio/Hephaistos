@@ -1,7 +1,7 @@
 import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ProviderError, Provider, type UsageRow } from "@hephaistos/contracts";
+import { ProviderError, Provider, type UsageRow } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import prices from "./prices.json" with { type: "json" };
 

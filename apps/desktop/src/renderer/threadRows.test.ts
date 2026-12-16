@@ -1,4 +1,4 @@
-import { ProjectId, ThreadId, type Thread } from "@hephaistos/contracts";
+import { ProjectId, ThreadId, type Thread } from "@rofoundry/contracts";
 import { expect, it } from "vitest";
 
 import { describeActivity, branchLabel, messageRows, threadAge, threadDays } from "./threadRows.ts";
@@ -8,15 +8,13 @@ it.each([
   ["界".repeat(100), "界".repeat(32)],
 ])("provides a safe legacy label for %s", (title, slug) => {
   const row = thread(title, new Date());
-  expect(branchLabel({ ...row, branch: "hephaistos/" + row.id })).toBe("Worktree · " + slug);
+  expect(branchLabel({ ...row, branch: "rofoundry/" + row.id })).toBe("Worktree · " + slug);
 });
 
 it("labels only the thread's legacy UUID branch using its title", () => {
   const row = thread("Build / Café: 東京 🧱", new Date());
-  expect(branchLabel({ ...row, branch: "hephaistos/" + row.id })).toBe(
-    "Worktree · build-café-東京",
-  );
-  expect(branchLabel({ ...row, branch: "hephaistos/build-2" })).toBe("hephaistos/build-2");
+  expect(branchLabel({ ...row, branch: "rofoundry/" + row.id })).toBe("Worktree · build-café-東京");
+  expect(branchLabel({ ...row, branch: "rofoundry/build-2" })).toBe("rofoundry/build-2");
   expect(branchLabel(row)).toBe("main");
 });
 
@@ -89,7 +87,7 @@ it("summarizes reads and searches even when older tool calls lack arguments", ()
   const events = [
     "ToolSearch",
     "Glob",
-    "mcp__hephaistos__orchestrator_capabilities",
+    "mcp__rofoundry__orchestrator_capabilities",
     "Read",
     "Read",
   ].map((text, index) => ({ id: String(index), kind: "tool" as const, text }));
@@ -134,7 +132,7 @@ it.each([
   ["Edit files", "src/init.ts", "Editing files", "Requested edits to files"],
   ["Glob", "**/*.ts", "Searching files for **/*.ts", "Searched files for **/*.ts"],
   ["ToolSearch", "", "Searching tools", "Searched tools"],
-  ["mcp__hephaistos__studio_query", "", "Calling studio query", "Called studio query"],
+  ["mcp__rofoundry__studio_query", "", "Calling studio query", "Called studio query"],
 ])("labels active and completed %s calls", (text, detail, live, past) => {
   const events = [{ id: "call", kind: "tool", text, detail }] as const;
   expect(describeActivity(events, ["call"]).title).toMatchObject({ text: live, running: true });

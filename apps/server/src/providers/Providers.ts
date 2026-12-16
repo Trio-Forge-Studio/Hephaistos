@@ -14,7 +14,7 @@ import {
   type TextModel,
   type ProviderInfo,
   type PlanLimit,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -312,7 +312,7 @@ async function codex(exe: string, limits: boolean, signal: AbortSignal): Promise
   child.stdin.on("error", () => lines.close());
   try {
     send("initialize", 1, {
-      clientInfo: { name: "hephaistos", title: "Hephaistos", version: "0.0.0" },
+      clientInfo: { name: "rofoundry", title: "Rofoundry", version: "0.0.0" },
     });
     for await (const line of lines) {
       const message = Schema.decodeSync(
@@ -386,12 +386,12 @@ export const info = (provider: Provider, limits: boolean) =>
       ]);
       if (binaryInfo.status === "rejected") return { ...unavailable, runtimePath };
       const profile = account.status === "fulfilled" ? account.value : unavailable;
-      const smoke = process.env.HEPHAISTOS_SMOKE_CREATE;
+      const smoke = process.env.ROFOUNDRY_SMOKE_CREATE;
       const fixture = "smoke-" + provider;
       return {
         ...profile,
         ...((smoke === "1" || smoke === "reopen") &&
-          process.env.HEPHAISTOS_SMOKE_DIR && {
+          process.env.ROFOUNDRY_SMOKE_DIR && {
             models: [
               {
                 id: fixture,

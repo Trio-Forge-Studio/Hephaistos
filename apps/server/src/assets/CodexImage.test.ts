@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { ProjectId } from "@hephaistos/contracts";
+import { ProjectId } from "@rofoundry/contracts";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { decodePng, encodePng } from "./ImagePng.ts";
 import { generate } from "./Providers.ts";

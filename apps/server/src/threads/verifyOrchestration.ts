@@ -3,21 +3,26 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ProjectError, type Thread } from "@hephaistos/contracts";
-import { connect } from "@hephaistos/contracts/client";
+import { ProjectError, type Thread } from "@rofoundry/contracts";
+import { connect } from "@rofoundry/contracts/client";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Server from "../Server.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 
-const home = await mkdtemp(join(tmpdir(), "hephaistos-orchestration-"));
+const home = await mkdtemp(join(tmpdir(), "rofoundry-orchestration-"));
 const server = Effect.gen(function* () {
-  const layer = Server.layer(home, resolve("apps/server/drizzle"), {
-    template: resolve("packages/game-template/template"),
-    prepare: (folder) =>
-      prepare(home, folder).pipe(Effect.mapError((e) => new ProjectError({ reason: e.message }))),
-  });
+  const layer = Server.layer(
+    home,
+    resolve("apps/server/drizzle"),
+    {
+      template: resolve("packages/game-template/template"),
+      prepare: (folder) =>
+        prepare(home, folder).pipe(Effect.mapError((e) => new ProjectError({ reason: e.message }))),
+    },
+    resolve("apps/server/src/speech/engineWorker.ts"),
+  );
   const connection = yield* Server.listen.pipe(Effect.provide(yield* Layer.build(layer)));
   const client = yield* connect(connection);
   const enabled = { enabled: true, custom: [], hidden: [] };
@@ -43,11 +48,11 @@ const run = Effect.gen(function* () {
     provider: "codex",
     model: codex,
     prompt: [
-      "Test the Hephaistos orchestration tools. Do not run shell commands or edit files.",
+      "Test the Rofoundry orchestration tools. Do not run shell commands or edit files.",
       "Call orchestrator_capabilities. Perform these two operations once each, in order.",
       `1. Use thread_launch with provider codex, model ${codex}, task: Reply READY only. For any later message, echo its UUID only. Never call tools.`,
       `2. Use delegate_task with provider claude, model ${claude}. Substitute the actual thread ID from step 1 in the following task:`,
-      `Use the Hephaistos thread_send tool exactly once to send the message "${token}" to thread <ID>. Then reply SENT followed by a new random eight-letter word you invent. Do nothing else.`,
+      `Use the Rofoundry thread_send tool exactly once to send the message "${token}" to thread <ID>. Then reply SENT followed by a new random eight-letter word you invent. Do nothing else.`,
       "End your turn immediately after delegation. Do not wait for the other agents.",
       "When the delegated task completion wakes you, call thread_list, then task_status on the Claude subagent. Reply with its exact final answer. No other tools.",
     ].join("\n"),
@@ -59,7 +64,7 @@ const run = Effect.gen(function* () {
           const error = messages.find((m) => m.kind === "error");
           assert(!error, error?.text);
           if (!permission) return;
-          const name = permission.tool.replace(/^mcp__hephaistos__/, "");
+          const name = permission.tool.replace(/^mcp__rofoundry__/, "");
           const index = allowed.indexOf(name);
           const allow = index >= 0;
           if (allow) allowed.splice(index, 1);

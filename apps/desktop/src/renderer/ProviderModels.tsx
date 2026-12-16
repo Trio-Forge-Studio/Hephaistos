@@ -1,4 +1,4 @@
-import type { Provider } from "@hephaistos/contracts";
+import type { Provider } from "@rofoundry/contracts";
 import { CustomModelForm } from "./CustomModelForm.tsx";
 import { ArrowDown, ArrowUp, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";

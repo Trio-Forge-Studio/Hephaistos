@@ -176,7 +176,7 @@ export function readLaunch(marker: string, rojoPort: number): Launch {
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
 async function bind(server: ReturnType<typeof createServer>, key: string) {
-  const ports = digest("Hephaistos:ports:" + key);
+  const ports = digest("Rofoundry:ports:" + key);
   async function attempt(offset: number): Promise<number> {
     const port = 16384 + (ports.readUInt16LE(offset) % 32768);
     try {
@@ -277,7 +277,7 @@ export async function listenCompanion(
       req.method !== "POST" ||
       closed ||
       (pairing ? paired : !paired || req.url !== "/poll") ||
-      req.headers["x-hephaistos"] !== (pairing ? secret : token)
+      req.headers["x-rofoundry"] !== (pairing ? secret : token)
     ) {
       reject(403);
       return;
@@ -341,7 +341,7 @@ export async function listenCompanion(
   });
   const port = await bind(server, launch.key);
   const proof = (role: string) =>
-    digest(`Hephaistos:${role}:${launch.sessionId}:${port}:${launch.key}`).toString("base64");
+    digest(`Rofoundry:${role}:${launch.sessionId}:${port}:${launch.key}`).toString("base64");
   const secret = proof("pair");
   const token = proof("poll");
   const serverProof = proof("server");

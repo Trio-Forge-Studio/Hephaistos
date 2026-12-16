@@ -1,14 +1,15 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
-import type { PermissionMode } from "@hephaistos/contracts";
+import type { PermissionMode } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type AgentInput, output, runWithSuggestion, validGateway } from "./Agent.ts";
+import { type AgentInput, output, runWithSuggestion, TextProblem, validGateway } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 
 export class CodexError extends Schema.TaggedError<CodexError>()("CodexError", {
   message: Schema.String,
+  problem: Schema.optional(TextProblem),
 }) {}
 const failure = (message: string) => new CodexError({ message });
 const object = Schema.Record(Schema.String, Schema.Unknown);
@@ -122,7 +123,7 @@ export async function exchange(
     id: 1,
     method: "initialize",
     params: {
-      clientInfo: { name: "hephaistos", title: "Hephaistos", version: "0.0.0" },
+      clientInfo: { name: "rofoundry", title: "Rofoundry", version: "0.0.0" },
       capabilities: { experimentalApi: true },
     },
   });

@@ -1,4 +1,4 @@
-import type { ReasoningEffort, TurnOptions } from "@hephaistos/contracts";
+import type { ReasoningEffort, TurnOptions } from "@rofoundry/contracts";
 import { isNotNull } from "drizzle-orm";
 import {
   type AnySQLiteColumn,

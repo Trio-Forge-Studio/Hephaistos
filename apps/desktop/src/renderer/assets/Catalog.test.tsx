@@ -4,13 +4,13 @@ import {
   type Asset,
   type AssetRevision,
   type Project,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { AssetDetail } from "./Catalog.tsx";
+import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { ProjectAssets } from "./ProjectAssets.tsx";
-import { downloadName, emptyFilters, filterAssets } from "./catalogModel.ts";
+import { downloadName, emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
 import { useAssets, type AssetsApi } from "./useAssets.ts";
 
 vi.mock("./useAssets.ts", () => ({ useAssets: vi.fn() }));
@@ -77,6 +77,38 @@ function api(assets: readonly Asset[] = []): AssetsApi {
     upload: vi.fn(),
   };
 }
+
+function emptyCatalog(filters: CatalogFilters) {
+  const data = api([asset(revision())]);
+  return renderToStaticMarkup(
+    <Catalog
+      projectId={project.id}
+      api={data}
+      matching={filterAssets(data.assets, filters)}
+      filters={filters}
+      layout="grid"
+      stories={null}
+      onFilters={vi.fn()}
+      onLayout={vi.fn()}
+      onOpen={vi.fn()}
+      notice=""
+      onDismissNotice={vi.fn()}
+    />,
+  );
+}
+
+it("only offers to clear filters when doing so would reveal assets in this category", () => {
+  for (const query of ["", "gem"]) {
+    const html = emptyCatalog({ ...emptyFilters, kind: "model", query });
+    expect(html).toContain("No 3D models yet");
+    expect(html).not.toContain("Clear filters");
+  }
+  for (const filter of [{ query: "missing" }, { status: "accepted" }] as const) {
+    const html = emptyCatalog({ ...emptyFilters, kind: "icon", ...filter });
+    expect(html).toContain("No matching assets");
+    expect(html).toContain("Clear filters");
+  }
+});
 
 it("keeps catalog order and applies kind and status filters when the search is blank", () => {
   const icon = asset(revision());

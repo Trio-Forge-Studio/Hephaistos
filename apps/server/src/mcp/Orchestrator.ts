@@ -6,7 +6,7 @@ import {
   type ThreadError,
   type TextModel,
   type Model,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Schema from "effect/Schema";

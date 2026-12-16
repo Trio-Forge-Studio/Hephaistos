@@ -14,7 +14,7 @@ import {
   SET_CAPTION_COLOR,
 } from "../shared/channels.ts";
 
-contextBridge.exposeInMainWorld("hephaistos", {
+contextBridge.exposeInMainWorld("rofoundry", {
   onUpdate: (receive: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown) => receive(state);
     ipcRenderer.on(UPDATE_STATE, listener);

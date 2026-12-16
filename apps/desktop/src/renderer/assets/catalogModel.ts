@@ -1,4 +1,4 @@
-import type { Asset, AssetKind, AssetMime, AssetRevision } from "@hephaistos/contracts";
+import type { Asset, AssetKind, AssetMime, AssetRevision } from "@rofoundry/contracts";
 import {
   Box,
   Image,

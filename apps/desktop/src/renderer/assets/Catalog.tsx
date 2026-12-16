@@ -7,8 +7,8 @@ import type {
   Project,
   ProjectId,
   ThreadId,
-} from "@hephaistos/contracts";
-import { TargetId } from "@hephaistos/contracts/ipc";
+} from "@rofoundry/contracts";
+import { TargetId } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import {
@@ -32,6 +32,7 @@ import { Modal } from "../Dialogs.tsx";
 import {
   downloadName,
   emptyFilters,
+  filterAssets,
   formats,
   generatorLabels,
   kindIcons,
@@ -42,6 +43,7 @@ import {
   type CatalogFilters,
   type StatusFilter,
 } from "./catalogModel.ts";
+import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import type { AssetsApi } from "./useAssets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { ModelPreview } from "./ModelPreview.tsx";
@@ -188,6 +190,11 @@ export function Catalog({
     onFilters(next);
   }
 
+  const category = { ...emptyFilters, kind: filters.kind };
+  const filteredOut =
+    matching.length === 0 &&
+    (filters.status !== "all" || filters.query.trim() !== "") &&
+    filterAssets(api.assets, category).length > 0;
   const bar = (
     <div className="m5-catalog-bar">
       <div className="m5-catalog-types" role="group" aria-label="Asset type">
@@ -343,22 +350,10 @@ export function Catalog({
           </p>
         ) : (
           !api.error && (
-            <div className="m5-catalog-empty">
-              {filters.kind !== "all" || filters.status !== "all" || filters.query.trim() ? (
-                <>
-                  <p>No matching assets</p>
-                  <button
-                    type="button"
-                    className="m5-catalog-button"
-                    onClick={() => filter(emptyFilters)}
-                  >
-                    Clear filters
-                  </button>
-                </>
-              ) : (
-                <p>No assets yet</p>
-              )}
-            </div>
+            <CatalogEmpty
+              kind={filters.kind}
+              onClear={filteredOut ? () => filter(category) : undefined}
+            />
           )
         )}
       </div>

@@ -1,4 +1,4 @@
-import type { AssetSample } from "@hephaistos/contracts";
+import type { AssetSample } from "@rofoundry/contracts";
 import { useEffect, useState } from "react";
 import type { AssetsApi } from "./useAssets.ts";
 

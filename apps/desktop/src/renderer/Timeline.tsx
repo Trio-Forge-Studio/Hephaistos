@@ -6,7 +6,7 @@ import {
   type ProjectId,
   type ThreadHistory,
   type ThreadId,
-} from "@hephaistos/contracts";
+} from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
