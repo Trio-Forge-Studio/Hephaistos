@@ -35,6 +35,9 @@ export class Authentication extends HttpApiMiddleware.Service<
 
 export const CloudApi = HttpApi.make("CloudApi").add(
   HttpApiGroup.make("cloud").add(
+    HttpApiEndpoint.get("config", "/v1/config", {
+      success: Schema.Struct({ turnstileSiteKey: Schema.NonEmptyString }),
+    }),
     HttpApiEndpoint.get("health", "/v1/health", {
       success: Schema.Struct({ status: Schema.Literal("ok") }),
     }),

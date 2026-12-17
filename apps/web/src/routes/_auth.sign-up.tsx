@@ -23,14 +23,18 @@ function SignUp() {
           <h1>Create an account</h1>
           <AuthForm
             submit="Create account"
-            action={async (data) => {
+            captcha
+            action={async (data, options) => {
               const email = field(data, "email");
-              const { error } = await auth.signUp.email({
-                name: field(data, "name").trim(),
-                email,
-                password: field(data, "password"),
-                callbackURL: verificationURL(),
-              });
+              const { error } = await auth.signUp.email(
+                {
+                  name: field(data, "name").trim(),
+                  email,
+                  password: field(data, "password"),
+                  callbackURL: verificationURL(),
+                },
+                options,
+              );
               if (!error) setAddress(email);
               return error;
             }}

@@ -11,13 +11,17 @@ function ForgotPassword() {
       <p>Enter the email you use for Rofoundry.</p>
       <AuthForm
         submit="Send reset link"
+        captcha
         done="If you have an account, check your email for a reset link."
-        action={async (data) => {
-          await auth.requestPasswordReset({
-            email: field(data, "email"),
-            redirectTo: location.origin + "/reset-password",
-          });
-          return null;
+        action={async (data, options) => {
+          const { error } = await auth.requestPasswordReset(
+            {
+              email: field(data, "email"),
+              redirectTo: location.origin + "/reset-password",
+            },
+            options,
+          );
+          return error?.status === 502 ? null : error;
         }}
       >
         <Email />

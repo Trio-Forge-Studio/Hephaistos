@@ -64,10 +64,16 @@ const click = (name: string) => page.getByRole("button", { name, exact: true }).
 const link = (name: string) => page.getByRole("link", { name, exact: true }).click();
 const visible = (text: string) => page.getByText(text, { exact: true }).waitFor();
 async function shot(name: string) {
+  if (name === "sign-up" || name === "forgot-password") {
+    await page.locator('button[type="submit"]:enabled').waitFor();
+    assert(
+      page.frames().some((frame) => frame.url().startsWith("https://challenges.cloudflare.com/")),
+    );
+  }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
   const path = resolve("../../.headless/auth", name + ".png");
-  await page.screenshot({ path, fullPage: true });
+  await page.screenshot({ path, fullPage: true, animations: "disabled" });
   console.log(path);
 }
 async function signIn(password: string) {

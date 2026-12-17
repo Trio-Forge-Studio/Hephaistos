@@ -8,6 +8,7 @@ import {
 import { telemetryPath } from "@rofoundry/contracts/telemetry";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { captcha } from "better-auth/plugins/captcha";
 import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { drizzle } from "drizzle-orm/d1";
@@ -22,6 +23,8 @@ import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 interface Env extends EmailEnv, TelemetryEnv {
   BASE_URL: string;
   SITE_URL: string;
+  TURNSTILE_SITE_KEY: string;
+  TURNSTILE_SECRET_KEY: string;
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
 }
@@ -54,6 +57,11 @@ function makeAuth(env: Env) {
       },
     },
     plugins: [
+      captcha({
+        provider: "cloudflare-turnstile",
+        secretKey: env.TURNSTILE_SECRET_KEY,
+        endpoints: ["/sign-up/email", "/request-password-reset", "/send-verification-email"],
+      }),
       deviceAuthorization({
         verificationUri: env.SITE_URL + "/device",
         expiresIn: "10m",
@@ -64,13 +72,13 @@ function makeAuth(env: Env) {
   });
 }
 
-const handlers = HttpApiBuilder.group(CloudApi, "cloud", (group) =>
-  group
-    .handle("health", () => Effect.succeed({ status: "ok" as const }))
-    .handle("me", () => Effect.service(CurrentUser)),
-);
-
-function api(auth: ReturnType<typeof makeAuth>) {
+function api(auth: ReturnType<typeof makeAuth>, turnstileSiteKey: string) {
+  const handlers = HttpApiBuilder.group(CloudApi, "cloud", (group) =>
+    group
+      .handle("config", () => Effect.succeed({ turnstileSiteKey }))
+      .handle("health", () => Effect.succeed({ status: "ok" as const }))
+      .handle("me", () => Effect.service(CurrentUser)),
+  );
   const authentication = Layer.succeed(
     Authentication,
     Authentication.of({
@@ -110,25 +118,29 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === telemetryPath && request.method === "POST") return postTelemetry(request, env);
     auth ??= makeAuth(env);
-    if (pathname.startsWith("/api/auth/")) {
+    router ??= api(auth, env.TURNSTILE_SITE_KEY);
+    const isAuth = pathname.startsWith("/api/auth/");
+    if (!isAuth && pathname !== "/v1/config") return router.handler(request);
+
+    let reply: Response;
+    if (request.method === "OPTIONS") {
+      reply = new Response(null, { status: 204 });
+    } else if (isAuth) {
       const result = { failed: false };
-      const response =
-        request.method === "OPTIONS"
-          ? new Response(null, { status: 204 })
-          : await delivery.run(result, () => auth.handler(request));
-      const reply = result.failed
+      const response = await delivery.run(result, () => auth.handler(request));
+      reply = result.failed
         ? Response.json({ message: "Email delivery failed. Please try again." }, { status: 502 })
         : new Response(response.body, response);
-      reply.headers.append("Vary", "Origin");
-      if (request.headers.get("Origin") === env.SITE_URL) {
-        reply.headers.set("Access-Control-Allow-Origin", env.SITE_URL);
-        reply.headers.set("Access-Control-Allow-Credentials", "true");
-        reply.headers.set("Access-Control-Allow-Methods", "GET, POST");
-        reply.headers.set("Access-Control-Allow-Headers", "Content-Type");
-      }
-      return reply;
+    } else {
+      reply = await router.handler(request);
     }
-    router ??= api(auth);
-    return router.handler(request);
+    reply.headers.append("Vary", "Origin");
+    if (request.headers.get("Origin") === env.SITE_URL) {
+      reply.headers.set("Access-Control-Allow-Origin", env.SITE_URL);
+      reply.headers.set("Access-Control-Allow-Credentials", "true");
+      reply.headers.set("Access-Control-Allow-Methods", "GET, POST");
+      reply.headers.set("Access-Control-Allow-Headers", "Content-Type, x-captcha-response");
+    }
+    return reply;
   }),
 };

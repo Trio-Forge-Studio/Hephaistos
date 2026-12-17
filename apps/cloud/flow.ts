@@ -16,10 +16,17 @@ export async function step<A>(name: string, run: () => Promise<A>) {
   }
 }
 
-export function post(origin: string, path: string, body: object, cookie = "") {
+export const testCaptcha = { "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" };
+
+export function post(
+  origin: string,
+  path: string,
+  body: object,
+  headers: Record<string, string> = {},
+) {
   return fetch(origin + "/api/auth/" + path, {
     method: "POST",
-    headers: { origin, cookie, "content-type": "application/json" },
+    headers: { origin, ...headers, "content-type": "application/json" },
     body: JSON.stringify(body),
     redirect: "error",
   });
@@ -96,7 +103,7 @@ export function approve(origin: string, code: { user_code: string; page: URL }, 
       Schema.Struct({ client_id: Schema.Literal(client_id), status: Schema.Literal("pending") }),
     )(await claim.json());
     assert.equal(
-      (await post(origin, "device/approve", { userCode: code.user_code }, cookie)).status,
+      (await post(origin, "device/approve", { userCode: code.user_code }, { cookie })).status,
       200,
     );
   });
@@ -127,7 +134,8 @@ export async function signInFlow(
   email: string,
   newest: (address: string) => Promise<string>,
 ) {
-  const auth = (path: string, body: object, cookie = "") => post(origin, path, body, cookie);
+  const auth = (path: string, body: object, headers?: Record<string, string>) =>
+    post(origin, path, body, headers);
   await health(origin);
   await step("reject unknown client", async () => {
     const rejected = await auth("device/code", { client_id: "unknown" });
@@ -143,12 +151,16 @@ export async function signInFlow(
   const name = "Desktop";
   const password = crypto.randomUUID();
   const user = await step("sign-up", async () => {
-    const signup = await auth("sign-up/email", {
-      email,
-      name,
-      password,
-      callbackURL: page.pathname + page.search,
-    });
+    const signup = await auth(
+      "sign-up/email",
+      {
+        email,
+        name,
+        password,
+        callbackURL: page.pathname + page.search,
+      },
+      testCaptcha,
+    );
     assert.equal(signup.status, 200);
     assert(!signup.headers.has("set-cookie"));
     return Schema.decodeUnknownSync(Schema.Struct({ user: CloudUser }))(await signup.json()).user;
@@ -192,7 +204,10 @@ export async function signInFlow(
       headers: { cookie },
     });
     assert.equal(review.status, 200);
-    assert.equal((await auth("device/deny", { userCode: denied.user_code }, cookie)).status, 200);
+    assert.equal(
+      (await auth("device/deny", { userCode: denied.user_code }, { cookie })).status,
+      200,
+    );
     Schema.decodeUnknownSync(Schema.Struct({ error: Schema.Literal("access_denied") }))(
       await (await poll(denied.device_code)).json(),
     );
@@ -205,7 +220,7 @@ export async function signInFlow(
 
   await step("request password reset", async () => {
     const reset = { email, redirectTo: "/reset-password" + page.search };
-    assert.equal((await auth("request-password-reset", reset)).status, 200);
+    assert.equal((await auth("request-password-reset", reset, testCaptcha)).status, 200);
   });
   const resetToken = await step("open password reset email", async () => {
     const form = await fetch(emailLink(origin, await newest(email)), { redirect: "manual" });

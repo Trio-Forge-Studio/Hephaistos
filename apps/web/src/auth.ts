@@ -1,13 +1,18 @@
 import { deviceAuthorizationClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
+export const cloudOrigin = import.meta.env.VITE_CLOUD_ORIGIN || "https://api.rofoundry.com";
+
 export const auth = createAuthClient({
-  baseURL: import.meta.env.VITE_CLOUD_ORIGIN || "https://api.rofoundry.com",
+  baseURL: cloudOrigin,
   fetchOptions: { credentials: "include" },
   plugins: [deviceAuthorizationClient()],
 });
 
 const messages: Record<string, string> = {
+  MISSING_RESPONSE: "Complete the security check and try again.",
+  VERIFICATION_FAILED: "The security check failed. Please try again.",
+  UNKNOWN_ERROR: "Could not verify the security check. Please try again.",
   INVALID_EMAIL: "Enter a valid email address.",
   INVALID_EMAIL_OR_PASSWORD: "Check your email and password and try again.",
   EMAIL_NOT_VERIFIED: "Verify your email before signing in.",
