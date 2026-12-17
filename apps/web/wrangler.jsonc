@@ -11,6 +11,8 @@
       "workers_dev": true,
       "preview_urls": false,
       "routes": [],
+      // A labeled pull request publishes the site as Worker Preview pr-<number>. See docs/cloud-deploy.md.
+      "previews": {},
     },
   },
   "routes": [
