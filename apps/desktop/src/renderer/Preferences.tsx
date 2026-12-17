@@ -90,10 +90,10 @@ function settingsGroups(
         entry(
           "General",
           Settings2,
-          t.general.language,
           t.notifications,
           t.chime,
           t.desktop,
+          t.general.language,
           t.privacyTitle,
           t.diagnostics,
           t.share,
@@ -404,7 +404,8 @@ function General() {
   const t = useMessages().settings.general;
   const language = useLanguage();
   return (
-    <div className="pref-content">
+    <div className="pref-content space-y-7">
+      <NotificationSettings />
       <div className="setting-group">
         <div className="pref-line">
           <strong>{t.language}</strong>
@@ -420,7 +421,6 @@ function General() {
           />
         </div>
       </div>
-      <NotificationSettings />
       <Privacy />
     </div>
   );
@@ -430,7 +430,7 @@ function NotificationSettings() {
   const t = useMessages().settings;
   const [settings = defaultNotifications, setSettings] = useAtom(notificationSettings);
   return (
-    <section className="mt-7">
+    <section>
       <h2 className="mb-3 px-4">{t.notifications}</h2>
       <div className="setting-group">
         <div className="pref-line">
@@ -479,7 +479,7 @@ function Privacy() {
     setBusy(false);
   };
   return (
-    <section className="mt-7">
+    <section>
       <h2 className="mb-3 px-4">{t.privacyTitle}</h2>
       <div className="setting-group">
         <div className="pref-line">
