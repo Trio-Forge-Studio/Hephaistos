@@ -241,11 +241,25 @@ export const Conversation = Schema.Struct({
   permission: Schema.NullOr(Permission),
 });
 export type Conversation = typeof Conversation.Type;
+export const ThreadStatus = Schema.Literals(["working", "waiting", "done", "failed"]);
+export type ThreadStatus = typeof ThreadStatus.Type;
+export const ThreadAlert = Schema.Struct({
+  threadId: ThreadId,
+  projectId: ProjectId,
+  title: Schema.String,
+  kind: Schema.Literals(["done", "waiting", "failed"]),
+});
+export type ThreadAlert = typeof ThreadAlert.Type;
 export const ThreadActivity = Schema.Struct({
-  threads: Schema.Record(ThreadId, Schema.Literals(["working", "waiting", "done"])),
+  threads: Schema.Record(ThreadId, ThreadStatus),
   projects: Schema.Record(
     ProjectId,
-    Schema.Struct({ working: Schema.Int, done: Schema.Int, waiting: Schema.Int }),
+    Schema.Struct({
+      working: Schema.Int,
+      done: Schema.Int,
+      waiting: Schema.Int,
+      failed: Schema.Int,
+    }),
   ),
 });
 export type ThreadActivity = typeof ThreadActivity.Type;
@@ -530,6 +544,7 @@ export const Hub = RpcGroup.make(
     stream: true,
     error: ThreadError,
   }),
+  Rpc.make("watchThreadAlerts", { stream: true, success: ThreadAlert }),
   Rpc.make("watchThreadActivity", { stream: true, success: ThreadActivity }),
   Rpc.make("startThread", {
     payload: { ...project, ...StartThreadInput.fields },
