@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from "react";
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { RecordingDialog } from "@/components/ui/recording-dialog";
 
 export type Film = { title: string; src: string };
 
@@ -38,27 +38,17 @@ export function Recording({
 
 /** One dialog for every recording on the page. */
 export function useRecordingDialog() {
-  const [film, setFilm] = useState<Film>();
+  const [player, setPlayer] = useState<{ film: Film; Dialog: typeof RecordingDialog }>();
   const [open, setOpen] = useState(false);
-  const play = (next: Film) => {
-    setFilm(next);
-    setOpen(true);
+  const play = async (film: Film) => {
+    try {
+      const { RecordingDialog } = await import("@/components/ui/recording-dialog");
+      setPlayer({ film, Dialog: RecordingDialog });
+      setOpen(true);
+    } catch {
+      window.location.assign(film.src);
+    }
   };
-  const dialog = (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="w-[min(94vw,66rem,126svh)]">
-        <DialogHeader>
-          <DialogTitle>{film?.title}</DialogTitle>
-        </DialogHeader>
-        <video
-          className="block aspect-1030/682 w-full"
-          src={film?.src}
-          controls
-          autoPlay
-          playsInline
-        ></video>
-      </DialogContent>
-    </Dialog>
-  );
+  const dialog = player && <player.Dialog film={player.film} open={open} onOpenChange={setOpen} />;
   return { play, dialog };
 }
