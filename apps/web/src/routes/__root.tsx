@@ -7,6 +7,8 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "UTF-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "color-scheme", content: "dark" },
+      { name: "robots", content: "index, follow" },
       { name: "theme-color", content: "#0a0a09" },
     ],
     links: [
