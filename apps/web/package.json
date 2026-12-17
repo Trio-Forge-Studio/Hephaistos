@@ -16,6 +16,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "playwright-core": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "wrangler": "catalog:"
   }
 }
