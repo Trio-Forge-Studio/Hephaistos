@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Provider, ProviderInfo } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -23,18 +24,20 @@ function Segment<T extends number | string>({
   items,
   current,
   choose,
+  format,
   label,
 }: {
   items: readonly T[];
   current: T;
   choose: (item: T) => void;
+  format: (item: T) => string;
   label: string;
 }) {
   return (
     <div role="group" aria-label={label} className="segment">
       {items.map((item) => (
         <button key={item} aria-pressed={item === current} onClick={() => choose(item)}>
-          {typeof item === "number" ? (item === 1 ? "Past 24h" : item + " days") : item}
+          {format(item)}
         </button>
       ))}
     </div>
@@ -42,6 +45,7 @@ function Segment<T extends number | string>({
 }
 
 export function Usage() {
+  const t = useMessages().models;
   const prefs = usePreferences();
   const names = useProviderNames();
   const [filter, select] = useState<Filter>("all");
@@ -54,18 +58,18 @@ export function Usage() {
     return (
       <section className="flex flex-1 flex-col">
         <div className="pref-head">
-          <strong className="mr-auto">Usage</strong>
+          <strong className="mr-auto">{t.usage}</strong>
           <Close />
         </div>
         <div className="m-auto grid justify-items-center gap-4">
-          <p>Enable usage access for a provider to see its activity.</p>
+          <p>{t.enableUsage}</p>
         </div>
       </section>
     );
   return (
     <section className="flex min-w-0 flex-1 flex-col">
       <Report selected={selected} metric={metric} days={days}>
-        <span className="font-medium text-muted">Usage</span>
+        <span className="font-medium text-muted">{t.usage}</span>
         <span aria-hidden className="ml-1 text-muted">
           /
         </span>
@@ -73,25 +77,32 @@ export function Usage() {
           <strong>{names[single]}</strong>
         ) : (
           <Select<Filter>
-            label="Filter by provider"
+            label={t.filterProvider}
             variant="ghost"
             value={selected}
             onValueChange={select}
             items={[
-              { value: "all", label: "All providers" },
+              { value: "all", label: t.allProviders },
               ...allowed.map((id) => ({ value: id, label: names[id] })),
             ]}
           />
         )}
         <div className="ml-auto" />
         {metric !== "Limits" && (
-          <Segment label="Period" items={[1, 7, 30, 90] as const} current={days} choose={setDays} />
+          <Segment
+            label={t.period}
+            items={[1, 7, 30, 90] as const}
+            current={days}
+            choose={setDays}
+            format={t.days}
+          />
         )}
         <Segment
-          label="Metric"
+          label={t.metric}
           items={["Cost", "Tokens", "Limits"] as const}
           current={metric}
           choose={choose}
+          format={(item) => t.metrics[item]}
         />
       </Report>
     </section>
@@ -109,6 +120,7 @@ function Report({
   days: Days;
   children: React.ReactNode;
 }) {
+  const t = useMessages().models;
   const [group, groupBy] = useState<"Model" | "Day">("Model");
   const period = metric === "Limits" ? 0 : days;
   const left = useReportAtom("codex", selected, period);
@@ -139,8 +151,8 @@ function Report({
         {children}
         <button
           className="icon"
-          aria-label="Refresh usage"
-          title="Refresh usage"
+          aria-label={t.refreshUsage}
+          title={t.refreshUsage}
           disabled={loading}
           onClick={refresh}
         >
@@ -167,10 +179,10 @@ function Report({
               role="status"
             >
               <LoaderCircle size={23} className="animate-spin text-ember" />
-              {metric === "Limits" ? "Checking plan limits…" : "Reading local usage…"}
+              {metric === "Limits" ? t.checkingLimits : t.readingUsage}
             </div>
           ) : (
-            <p role="alert">Could not load usage. Please refresh to try again.</p>
+            <p role="alert">{t.usageError}</p>
           )}
         </div>
       </div>
@@ -179,6 +191,7 @@ function Report({
 }
 
 function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) {
+  const { models: t, tag } = useMessages();
   const names = useProviderNames();
   return (
     <section className="space-y-3">
@@ -190,22 +203,23 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
       {!info.limits.length && (
         <p className="rounded-lg border border-line p-4 text-[13px] text-muted">
           {info.status === "signedOut"
-            ? "Sign in from Settings to see plan limits."
+            ? t.loginLimits
             : info.status === "notInstalled"
-              ? "Install this provider in Settings to see plan limits."
+              ? t.installLimits
               : info.status === "connected"
-                ? "This account didn’t return plan limits."
-                : "Could not reach this provider."}
+                ? t.noLimits
+                : t.unreachable}
         </p>
       )}
-      {info.limits.map(({ label, used, reset }) => {
+      {info.limits.map(({ label: windowLabel, used, reset }) => {
+        const label = t.window(windowLabel);
         const left = Math.round(Math.max(0, Math.min(100, 100 - used)));
         const color = left < 10 ? "var(--color-danger)" : colors[provider];
         return (
           <div
-            key={label}
+            key={windowLabel}
             role="meter"
-            aria-label={names[provider] + " " + label + " remaining"}
+            aria-label={t.remaining(names[provider], label)}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={left}
@@ -214,8 +228,10 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
             <div>
               <strong>{label}</strong>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-3xl font-semibold tracking-tight">{left}%</span>
-                <span className="text-[13px] text-muted">left</span>
+                <span className="text-3xl font-semibold tracking-tight">
+                  {t.percent(left.toLocaleString(tag))}
+                </span>
+                <span className="text-[13px] text-muted">{t.left(left)}</span>
               </div>
             </div>
             <div
@@ -237,13 +253,14 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
               {reset !== null && (
                 <span className="relative mr-2 flex items-center gap-1.5 rounded bg-canvas/85 px-2 py-0.5 text-[11px] font-medium">
                   <Clock3 size={12} />
-                  Resets{" "}
-                  {new Date(reset).toLocaleString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
+                  {t.resets(
+                    new Date(reset).toLocaleString(tag, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    }),
+                  )}
                 </span>
               )}
             </div>
@@ -254,9 +271,8 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
   );
 }
 
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
+const partKeys = ["Input", "Cache read", "Cache write", "Output"] as const;
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const valueOf = (m: Metric, n: number) => (m === "Cost" ? money.format(n) : compact.format(n));
 const value = (m: Metric, t: Total) => (m === "Cost" ? t.cost : t.tokens);
 function Summary({
   data,
@@ -272,17 +288,27 @@ function Summary({
   days: Days;
 }) {
   const names = useProviderNames();
-  const summary = useMemo(() => summarize(data, days), [data, days]);
-  const { all, providers, sessions, models, parts, buckets } = summary;
-  const format = (t: Total) =>
-    metric === "Cost" && t.missing > 0 && t.missing === t.tokens
-      ? "—"
-      : valueOf(metric, value(metric, t));
-  const share = (t: Total) =>
-    value(metric, all) ? (100 * value(metric, t)) / value(metric, all) : 0;
-  const byType = Object.entries(metric === "Cost" ? summary.costs : summary.parts).map(
-    ([name, amount], index) => ({ name, amount, opacity: [0.5, 0.16, 0.7, 1][index] }),
+  const { models: t, tag } = useMessages();
+  const compact = useMemo(
+    () => new Intl.NumberFormat(tag, { notation: "compact", maximumFractionDigits: 2 }),
+    [tag],
   );
+  const formatValue = (n: number) => (metric === "Cost" ? money.format(n) : compact.format(n));
+  const formatPercent = (amount: number) =>
+    t.percent(amount.toLocaleString(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+  const summary = useMemo(() => summarize(data, days, undefined, tag), [data, days, tag]);
+  const { all, providers, sessions, models, parts, buckets } = summary;
+  const format = (total: Total) =>
+    metric === "Cost" && total.missing > 0 && total.missing === total.tokens
+      ? "—"
+      : formatValue(value(metric, total));
+  const share = (total: Total) =>
+    value(metric, all) ? (100 * value(metric, total)) / value(metric, all) : 0;
+  const byType = partKeys.map((key, index) => ({
+    name: t.parts[key],
+    amount: metric === "Cost" ? summary.costs[key] : parts[key],
+    opacity: [0.5, 0.16, 0.7, 1][index],
+  }));
   const skipped = data.reduce((sum, d) => sum + d.skipped, 0);
   const breakdown =
     group === "Model"
@@ -290,29 +316,26 @@ function Summary({
       : buckets.toReversed().map((b) => [b.label, b.all] as const);
   return (
     <div>
-      {skipped > 0 && (
-        <p className="mb-4 text-xs text-warning">{skipped} local files could not be read.</p>
-      )}
+      {skipped > 0 && <p className="mb-4 text-xs text-warning">{t.skipped(skipped)}</p>}
       {!sessions ? (
-        <p className="py-16 text-center text-muted">No local usage recorded for this period.</p>
+        <p className="py-16 text-center text-muted">{t.emptyUsage}</p>
       ) : (
         <>
           <div className="mb-8 grid grid-cols-[minmax(245px,30%)_minmax(0,1fr)] gap-8">
             <div>
               <div className="text-4xl font-semibold tracking-tight">{format(all)}</div>
               <div className="mt-1 flex items-center gap-1 text-xs text-muted">
-                {sessions} {sessions === 1 ? "session" : "sessions"}
+                {t.sessions(sessions)}
                 {metric === "Cost" && (
                   <Tooltip>
                     <TooltipTrigger delay={150} className="flex items-center gap-1 hover:text-ink">
-                      · API estimate{" "}
+                      · {t.estimate}{" "}
                       <Info size={12} className={all.missing ? "text-warning" : ""} />
                     </TooltipTrigger>
                     <TooltipContent>
-                      Estimated in USD from local sessions at standard API rates. Speed and context
-                      premiums are excluded.
+                      {t.estimateHint}
                       {all.missing > 0 &&
-                        " Excludes " + compact.format(all.missing) + " tokens with no known price."}
+                        " " + t.excluded(compact.format(all.missing), all.missing === 1)}
                     </TooltipContent>
                   </Tooltip>
                 )}
@@ -328,45 +351,42 @@ function Summary({
                       />
                       <ProviderMark id={provider} size={16} />
                       <span className="truncate font-medium">{names[provider]}</span>
-                      <span className="text-[11px] text-muted">
-                        {n} {n === 1 ? "session" : "sessions"}
-                      </span>
+                      <span className="text-[11px] text-muted">{t.sessions(n)}</span>
                       <strong className="ml-auto">{format(counts)}</strong>
                     </div>
                     <div className="mt-1 text-xs text-muted">
-                      {share(counts).toFixed(1)}% of {metric.toLowerCase()} ·{" "}
+                      {t.shareOf(formatPercent(share(counts)), metric === "Cost")} ·{" "}
                       {metric === "Cost"
-                        ? compact.format(counts.tokens) + " tokens"
+                        ? t.tokens(compact.format(counts.tokens), counts.tokens)
                         : counts.missing && counts.missing === counts.tokens
-                          ? "Unpriced"
+                          ? t.unpriced
                           : money.format(counts.cost)}
                     </div>
                   </div>
                 ))}
             </div>
             <div>
-              <h3 className="mb-5">
-                {days === 1 ? "Hourly" : "Daily"} {metric === "Cost" ? "cost" : "processed tokens"}
-              </h3>
-              <Chart summary={summary} metric={metric} />
+              <h3 className="mb-5">{t.chartTitle(days === 1, metric === "Cost")}</h3>
+              <Chart summary={summary} metric={metric} formatValue={formatValue} />
             </div>
           </div>
-          <h3 className="mb-3">Totals</h3>
+          <h3 className="mb-3">{t.totals}</h3>
           <div className="grid grid-cols-5 gap-4">
-            {[["Processed tokens", all.tokens] as const, ...Object.entries(parts)].map(
-              ([name, n]) => (
-                <div key={name}>
-                  <span className="text-xs text-muted">{name}</span>
-                  <div className="mt-1 text-base font-semibold" title={n.toLocaleString()}>
-                    {compact.format(n)}
-                  </div>
+            {[
+              [t.processed, all.tokens] as const,
+              ...partKeys.map((key) => [t.parts[key], parts[key]] as const),
+            ].map(([name, n]) => (
+              <div key={name}>
+                <span className="text-xs text-muted">{name}</span>
+                <div className="mt-1 text-base font-semibold" title={n.toLocaleString(tag)}>
+                  {compact.format(n)}
                 </div>
-              ),
-            )}
+              </div>
+            ))}
           </div>
           {value(metric, all) > 0 && (
             <section className="mt-7 max-w-[500px]">
-              <h3>{metric} by type</h3>
+              <h3>{t.byType(metric === "Cost")}</h3>
               <div aria-hidden className="my-2 flex h-2 gap-0.5 overflow-hidden rounded-sm">
                 {byType.map(
                   ({ name, amount, opacity }) =>
@@ -384,38 +404,41 @@ function Summary({
                   <span key={name} className="flex items-center gap-1">
                     <span className="size-2 rounded-xs bg-ink" style={{ opacity }} />
                     <span className="text-muted">{name}</span>
-                    {valueOf(metric, amount)}
+                    {formatValue(amount)}
                   </span>
                 ))}
               </div>
             </section>
           )}
           <div className="mt-8 mb-2 flex items-center justify-between">
-            <h3>Breakdown</h3>
+            <h3>{t.breakdown}</h3>
             <Segment
               items={["Model", "Day"] as const}
               current={group}
               choose={groupBy}
-              label="Group by"
+              format={(item) => t.groups[item]}
+              label={t.groupBy}
             />
           </div>
           <table className="usage-table">
             <thead>
               <tr>
-                <th>{group === "Day" && days === 1 ? "Hour" : group}</th>
-                <th>Cost</th>
-                <th>Share</th>
-                <th>Tokens</th>
+                <th>{group === "Day" && days === 1 ? t.hour : t.groups[group]}</th>
+                <th>{t.metrics.Cost}</th>
+                <th>{t.share}</th>
+                <th>{t.metrics.Tokens}</th>
               </tr>
             </thead>
             <tbody>
-              {breakdown.map(([label, t], index) => {
+              {breakdown.map(([label, total], index) => {
                 const provider = group === "Model" ? summary.modelProviders.get(label) : null;
                 return (
                   <tr key={label}>
                     <td>
                       <div className="flex items-center gap-2">
-                        <span className="w-5 shrink-0 text-xs text-muted">{index + 1}</span>
+                        <span className="w-5 shrink-0 text-xs text-muted">
+                          {(index + 1).toLocaleString(tag)}
+                        </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             {provider && <ProviderMark id={provider} size={14} />}
@@ -426,16 +449,20 @@ function Summary({
                           <div
                             className="mt-1 h-0.5"
                             style={{
-                              width: share(t) + "%",
+                              width: share(total) + "%",
                               backgroundColor: provider ? colors[provider] : "var(--color-ember)",
                             }}
                           />
                         </div>
                       </div>
                     </td>
-                    <td>{t.missing > 0 && t.tokens === t.missing ? "—" : money.format(t.cost)}</td>
-                    <td>{share(t).toFixed(1)}%</td>
-                    <td title={t.tokens.toLocaleString()}>{compact.format(t.tokens)}</td>
+                    <td>
+                      {total.missing > 0 && total.tokens === total.missing
+                        ? "—"
+                        : money.format(total.cost)}
+                    </td>
+                    <td>{formatPercent(share(total))}</td>
+                    <td title={total.tokens.toLocaleString(tag)}>{compact.format(total.tokens)}</td>
                   </tr>
                 );
               })}
@@ -447,7 +474,16 @@ function Summary({
   );
 }
 
-function Chart({ summary, metric }: { summary: SummaryData; metric: Metric }) {
+function Chart({
+  summary,
+  metric,
+  formatValue,
+}: {
+  summary: SummaryData;
+  metric: Metric;
+  formatValue: (n: number) => string;
+}) {
+  const t = useMessages().models;
   const names = useProviderNames();
   const { buckets, providers } = summary;
   const [hover, setHover] = useState<number>();
@@ -463,7 +499,7 @@ function Chart({ summary, metric }: { summary: SummaryData; metric: Metric }) {
       {[0, 1, 2, 3, 4].map((i) => (
         <div key={i} style={{ top: i * 25 + "%" }} className="absolute w-full border-t border-line">
           <span className="absolute right-full mr-3 -translate-y-1/2 text-[11px] text-muted">
-            {valueOf(metric, (max * (4 - i)) / 4)}
+            {formatValue((max * (4 - i)) / 4)}
           </span>
         </div>
       ))}
@@ -472,9 +508,7 @@ function Chart({ summary, metric }: { summary: SummaryData; metric: Metric }) {
         preserveAspectRatio="none"
         className="absolute size-full"
         role="img"
-        aria-label={
-          (buckets.length === 24 ? "Hourly " : "Daily ") + metric.toLowerCase() + " by provider"
-        }
+        aria-label={t.chartLabel(buckets.length === 24, metric === "Cost")}
         onPointerMove={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
           setHover(Math.round(((event.clientX - rect.left) / rect.width) * (buckets.length - 1)));
@@ -516,11 +550,11 @@ function Chart({ summary, metric }: { summary: SummaryData; metric: Metric }) {
           }
         >
           <strong>
-            {chosen.label} · {valueOf(metric, value(metric, chosen.all))}
+            {chosen.label} · {formatValue(value(metric, chosen.all))}
           </strong>
           {providers.map(({ provider }) => (
             <div className="mt-1" key={provider} style={{ color: colors[provider] }}>
-              {names[provider]} · {valueOf(metric, value(metric, chosen[provider]))}
+              {names[provider]} · {formatValue(value(metric, chosen[provider]))}
             </div>
           ))}
         </div>

@@ -1,3 +1,4 @@
+import { useMessages, registry, messagesAtom } from "./i18n/runtime.ts";
 import { useState, type PointerEvent } from "react";
 import { modelEffort, type Model, type ReasoningEffort } from "@rofoundry/contracts";
 
@@ -8,10 +9,10 @@ type Control = {
   onChange: (value: Effort) => void;
 };
 
-export function effortItems(model: Model | undefined) {
+export function effortItems(model: Model | undefined, t = registry.get(messagesAtom).models) {
   return (model?.efforts ?? []).map((value) => ({
     value,
-    label: value === "xhigh" ? "Extra High" : value.charAt(0).toUpperCase() + value.slice(1),
+    label: t.efforts[value],
   }));
 }
 
@@ -28,7 +29,8 @@ export function EffortMeter({
   disabled?: boolean;
 }) {
   const [preview, setPreview] = useState<number>();
-  const efforts = effortItems(model);
+  const t = useMessages().models;
+  const efforts = effortItems(model, t);
   const last = efforts.length - 1;
   if (last < 1) return null;
   const selected = modelEffort(model, value);
@@ -103,7 +105,8 @@ export function EffortMeter({
 }
 
 export function EffortSlider({ model, value, onChange }: Control) {
-  const efforts = effortItems(model);
+  const t = useMessages().models;
+  const efforts = effortItems(model, t);
   const last = efforts.length - 1;
   if (last < 1) return null;
   const index = efforts.findIndex((item) => item.value === value);
@@ -124,7 +127,7 @@ export function EffortSlider({ model, value, onChange }: Control) {
           min={0}
           max={last}
           value={index}
-          aria-label="Reasoning effort"
+          aria-label={t.reasoning}
           aria-valuetext={efforts[index]?.label}
           onChange={(e) => {
             const item = efforts[e.target.valueAsNumber];

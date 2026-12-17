@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import {
   generationProviders,
   type ApiKeyStatus,
@@ -8,10 +9,7 @@ import {
 import { ArrowUpRight, Check, KeyRound, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const providers = {
-  openai: ["OpenAI", "Thumbnails, icons and images"],
-  elevenlabs: ["ElevenLabs", "Sound effects and music"],
-} as const;
+const providers = { openai: "OpenAI", elevenlabs: "ElevenLabs" };
 const changes = new EventTarget();
 
 export function useApiKeyStatus(projectId: ProjectId | null, enabled = true) {
@@ -49,7 +47,8 @@ function KeyRow({
   projectId: ProjectId | null;
   source: KeySource;
 }) {
-  const [name, description] = providers[provider];
+  const t = useMessages().models;
+  const name = providers[provider];
   const [mode, setMode] = useState<"edit" | "remove" | "connect" | "idle">("idle");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -62,15 +61,15 @@ function KeyRow({
   }, []);
   useEffect(() => cancelConnection, [cancelConnection]);
   const saved = source === (projectId ? "override" : "default");
-  const action = saved ? "Replace" : projectId ? "Override" : "Add key";
+  const action = saved ? t.replaceKey : projectId ? t.overrideKey : t.addKey;
   const label =
     source === "missing"
-      ? "No key"
+      ? t.missingKey
       : source === "override"
-        ? "Project key"
+        ? t.projectKey
         : projectId
-          ? "Using default"
-          : "Default saved";
+          ? t.usingDefault
+          : t.defaultSaved;
   const close = () => {
     setMode("idle");
     setError("");
@@ -85,7 +84,7 @@ function KeyRow({
       .connectElevenLabs({ action: "connect", id, projectId })
       .catch(() => ({
         ok: false as const,
-        message: "ElevenLabs could not connect. Try again or enter a key manually.",
+        message: t.connectError,
       }));
     connection.current = null;
     setSaving(false);
@@ -99,7 +98,7 @@ function KeyRow({
   async function save(apiKey: string | null) {
     if (saving) return;
     if (apiKey !== null && !/^[!-~]{1,4096}$/.test(apiKey)) {
-      setError("Enter a key without spaces.");
+      setError(t.invalidKey);
       return;
     }
     setSaving(true);
@@ -108,7 +107,7 @@ function KeyRow({
       .catch(() => ({ ok: false }));
     setSaving(false);
     if (!result.ok) {
-      setError("Could not update the key. Check secure storage on this device.");
+      setError(t.keyError);
       return;
     }
     close();
@@ -120,12 +119,12 @@ function KeyRow({
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <h4 className="font-semibold">{name}</h4>
-          <p className="mt-1 text-xs text-muted">{description}</p>
+          <p className="mt-1 text-xs text-muted">{t.keyDescription[provider]}</p>
         </div>
         <span
           className="flex items-center gap-1 text-xs text-muted"
           role="status"
-          aria-label={name + " key status"}
+          aria-label={t.keyStatus(name)}
         >
           {source !== "missing" && <Check size={13} />}
           {label}
@@ -135,22 +134,22 @@ function KeyRow({
             {saved && (
               <button
                 className="toolbar"
-                aria-label={"Remove " + name + " key"}
+                aria-label={t.removeKey(name)}
                 onClick={() => setMode("remove")}
               >
-                Remove
+                {t.remove}
               </button>
             )}
             <button
               className="secondary"
-              aria-label={action + " for " + name}
+              aria-label={t.keyAction(action, name)}
               onClick={() => setMode("edit")}
             >
               {action}
             </button>
             {provider === "elevenlabs" && (
               <button type="button" className="secondary" onClick={() => setMode("connect")}>
-                <span>Connect with ElevenLabs</span>
+                <span>{t.connect}</span>
                 <ArrowUpRight size={14} />
               </button>
             )}
@@ -160,16 +159,7 @@ function KeyRow({
       {mode === "connect" && (
         <div className="mt-3 space-y-3">
           <p className="text-sm text-muted" role="status">
-            {saving ? (
-              "Complete sign-in in your browser. Keep this page open while ElevenLabs verifies your key."
-            ) : (
-              <>
-                Approve a new {projectId ? "project" : "default"} key in your browser.
-                {saved && " This will replace your saved key after approval."} The ElevenLabs CLI
-                uses your clipboard and a temporary file. Rofoundry removes the file and saves the
-                key encrypted on this device.
-              </>
-            )}
+            {saving ? t.verifyKey : t.approveKey(!!projectId, saved)}
           </p>
           {error && (
             <p role="alert" className="text-xs text-danger">
@@ -178,7 +168,7 @@ function KeyRow({
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" className="toolbar" onClick={saving ? cancelConnection : close}>
-              Cancel
+              {t.cancel}
             </button>
             <button
               type="button"
@@ -187,7 +177,7 @@ function KeyRow({
               onClick={() => void connect()}
             >
               {saving && <LoaderCircle className="animate-spin" size={14} />}
-              {saving ? "Waiting for approval…" : "Continue in browser"}
+              {saving ? t.waiting : t.continueBrowser}
             </button>
           </div>
         </div>
@@ -214,19 +204,17 @@ function KeyRow({
               autoComplete="new-password"
               spellCheck={false}
               className="h-8 min-w-40 flex-1 px-2 text-[13px]"
-              aria-label={name + " API key"}
+              aria-label={t.apiKey(name)}
               disabled={saving}
-              placeholder={"Paste " + name + " API key"}
+              placeholder={t.pasteKey(name)}
             />
           ) : (
             <p className="min-w-40 flex-1 text-sm">
-              {projectId
-                ? "Remove this override? The project will use the default key if available."
-                : "Remove this default? Projects with their own key will keep using it."}
+              {projectId ? t.removeOverride : t.removeDefault}
             </p>
           )}
           <button type="button" className="toolbar" disabled={saving} onClick={close}>
-            Cancel
+            {t.cancel}
           </button>
           <button
             type="submit"
@@ -234,7 +222,7 @@ function KeyRow({
             disabled={saving}
           >
             {saving && <LoaderCircle className="animate-spin" size={14} />}
-            {mode === "edit" ? "Save key" : "Confirm removal"}
+            {mode === "edit" ? t.saveKey : t.confirmRemoval}
           </button>
           {error && (
             <p role="alert" className="w-full text-xs text-danger">
@@ -248,25 +236,22 @@ function KeyRow({
 }
 
 export function ApiKeys({ projectId = null }: { projectId?: ProjectId | null }) {
+  const t = useMessages().models;
   const status = useApiKeyStatus(projectId);
   return (
     <section className={projectId ? "mt-7" : "pref-content max-w-[calc(740px+4rem)]"}>
       <div className="mx-4 mb-4">
         <div className="flex items-center gap-2">
           <KeyRound size={16} className="text-muted" />
-          <h3 className="text-base font-semibold">
-            {projectId ? "Asset API keys" : "Default API keys"}
-          </h3>
+          <h3 className="text-base font-semibold">{projectId ? t.assetKeys : t.defaultKeys}</h3>
         </div>
         <p className="mt-1 text-sm text-muted">
-          {projectId
-            ? "Project keys override the defaults on this device."
-            : "All projects on this device use these encrypted keys unless you set a project key."}
+          {projectId ? t.projectKeysHint : t.defaultKeysHint}
         </p>
       </div>
       <div className="divide-y divide-line rounded-xl border border-line bg-panel/40">
         {!status ? (
-          <p className="p-4 text-muted">Checking keys…</p>
+          <p className="p-4 text-muted">{t.checkingKeys}</p>
         ) : status.ok ? (
           generationProviders.map((provider) => (
             <KeyRow
@@ -278,7 +263,7 @@ export function ApiKeys({ projectId = null }: { projectId?: ProjectId | null }) 
           ))
         ) : (
           <p className="p-4 text-danger" role="alert">
-            Could not read the API key settings.
+            {t.readKeysError}
           </p>
         )}
       </div>

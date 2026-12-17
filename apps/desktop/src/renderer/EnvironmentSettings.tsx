@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { defaultStudioMemoryThresholdGiB, StudioMemoryThresholdGiB } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
@@ -17,6 +18,7 @@ import {
 const distributions = Atom.make(Effect.promise(() => window.rofoundry.listWsl().catch(() => [])));
 
 function StudioMemorySetting({ saved }: { saved: number }) {
+  const { models: t, tag } = useMessages();
   const save = useAtomSet(setStudioMemoryThresholdAtom, { mode: "promiseExit" });
   const [draft, setDraft] = useState(String(saved));
   const [status, setStatus] = useState<"idle" | "saving" | "failed">("idle");
@@ -34,10 +36,10 @@ function StudioMemorySetting({ saved }: { saved: number }) {
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2>Studio memory threshold</h2>
+        <h2>{t.threshold}</h2>
         <div className="flex items-center gap-2">
           <input
-            aria-label="Studio memory threshold"
+            aria-label={t.threshold}
             aria-describedby="studio-memory-help"
             aria-invalid={!valid}
             className="w-24 flex-none py-1"
@@ -50,24 +52,23 @@ function StudioMemorySetting({ saved }: { saved: number }) {
               setStatus("idle");
             }}
           />
-          GiB
+          {t.gib}
           <button type="submit" className="secondary" disabled={disabled}>
-            Save
+            {t.save}
           </button>
         </div>
       </div>
       <p className="mt-2 text-muted" id="studio-memory-help">
-        Below this much free memory, automatic Studio launches and two-player tests pause. You can
-        still open Studio manually. The default is {defaultStudioMemoryThresholdGiB} GiB.
+        {t.memoryHelp(defaultStudioMemoryThresholdGiB.toLocaleString(tag))}
       </p>
       {!valid && (
         <p className="mt-2 text-danger" role="alert">
-          Enter a number greater than zero.
+          {t.positiveNumber}
         </p>
       )}
       {status === "failed" && (
         <p className="mt-2 text-danger" role="alert">
-          Could not save the threshold. Try again.
+          {t.thresholdError}
         </p>
       )}
     </form>
@@ -75,6 +76,7 @@ function StudioMemorySetting({ saved }: { saved: number }) {
 }
 
 export function EnvironmentSettings({ creating }: { creating: boolean }) {
+  const t = useMessages().models;
   const engine = useAtomValue(engineAtom);
   const studio = useAtomValue(studioAtom);
   const activity = useAtomValue(threadActivityAtom);
@@ -93,22 +95,19 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
     setFailure("");
     if (!(await window.rofoundry.switchEngine(target).catch(() => false))) {
       setPending("");
-      setFailure("Could not switch. Finish any uploads and refresh the list.");
+      setFailure(t.switchError);
     }
   };
   return (
     <div className="pref-content">
       <div className="appearance-heading">
-        <h2>Agent environment</h2>
+        <h2>{t.environment}</h2>
         <button className="secondary" disabled={!distros || !!pending} onClick={refresh}>
           <RefreshCw size={14} className={!distros ? "animate-spin" : ""} />
-          Refresh
+          {t.refresh}
         </button>
       </div>
-      <p className="mb-4 text-muted">
-        Switching reloads Rofoundry. Each environment keeps its own projects, threads and provider
-        sign-ins. Studio always runs on Windows.
-      </p>
+      <p className="mb-4 text-muted">{t.switchHint}</p>
       {[null, ...new Set([...(distro ? [distro] : []), ...(distros ?? [])])].map((target) => (
         <div
           key={target ?? "native:windows"}
@@ -116,31 +115,31 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
         >
           <span className="truncate font-medium">{target ? "WSL2 · " + target : "Windows"}</span>
           {target === distro ? (
-            <span className="text-muted">Current</span>
+            <span className="text-muted">{t.current}</span>
           ) : (
             <button
               className="secondary"
               disabled={!loaded || busy || creating || !!pending}
               onClick={() => void select(target)}
             >
-              Use {target ?? "Windows"}
+              {t.switchTo(target ?? "Windows")}
             </button>
           )}
         </div>
       ))}
       {creating && (
         <p className="mt-4" role="status">
-          Wait for project creation to finish before switching.
+          {t.waitProject}
         </p>
       )}
       {busy && (
         <p className="mt-4" role="status">
-          Stop active agents and close Studio sessions before switching.
+          {t.stopAgents}
         </p>
       )}
       {pending && (
         <p className="mt-4" role="status">
-          Starting {pending}…
+          {t.starting(pending)}
         </p>
       )}
       {failure && (
@@ -154,19 +153,15 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
           saved={studio.value.memoryThresholdGiB}
         />
       )}
-      <h2 className="mt-6 mb-2">Linux setup</h2>
+      <h2 className="mt-6 mb-2">{t.linux}</h2>
       {distros?.length === 0 && (
         <p className="mb-2">
-          No WSL2 distribution found. Install Debian with <code>wsl --install -d Debian</code>,
-          finish setup in a terminal and refresh.
+          {t.installDebian} <code>wsl --install -d Debian</code>
+          {t.finishSetup}
         </p>
       )}
-      <p className="text-muted">
-        Choose a trusted x64 distribution with a regular Linux user. The server and agents run there
-        and can receive keys for requested operations. The first launch downloads the tools and may
-        take a few minutes.
-      </p>
-      <p className="mt-3 text-muted">For Debian 13, install the prerequisites in Linux.</p>
+      <p className="text-muted">{t.distribution}</p>
+      <p className="mt-3 text-muted">{t.debian}</p>
       <code className="mt-2 block select-text break-words">
         sudo apt install git curl ca-certificates tar xz-utils unzip openssl
       </code>

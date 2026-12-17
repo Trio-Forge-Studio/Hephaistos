@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtom } from "@effect/atom-react";
 import { ProviderError, type Provider } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -7,6 +8,7 @@ import { Download, LoaderCircle } from "lucide-react";
 import { installProviderAtom, names } from "./providers.ts";
 
 export function InstallProvider({ provider }: { provider: Provider }) {
+  const t = useMessages().models;
   const [result, install] = useAtom(installProviderAtom(provider));
   const error =
     AsyncResult.isFailure(result) && !Cause.hasInterruptsOnly(result.cause)
@@ -17,22 +19,20 @@ export function InstallProvider({ provider }: { provider: Provider }) {
       {result.waiting ? (
         <div className="flex items-center gap-2 text-sm text-muted">
           <LoaderCircle className="animate-spin" size={14} />
-          <span role="status">Installing…</span>
+          <span role="status">{t.installing}</span>
           <button type="button" className="toolbar" onClick={() => install(Atom.Interrupt)}>
-            Cancel
+            {t.cancel}
           </button>
         </div>
       ) : (
         <button type="button" className="secondary" onClick={() => install(undefined)}>
           <Download size={14} />
-          Install {names[provider]}
+          {t.install(names[provider])}
         </button>
       )}
       {!result.waiting && error !== undefined && (
         <p role="alert" className="text-xs text-danger">
-          {error instanceof ProviderError
-            ? error.message
-            : "Installation failed. Check your connection and try again."}
+          {error instanceof ProviderError ? error.message : t.installError}
         </p>
       )}
     </div>

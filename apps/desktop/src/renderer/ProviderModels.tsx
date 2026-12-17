@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import type { Provider } from "@rofoundry/contracts";
 import { CustomModelForm } from "./CustomModelForm.tsx";
 import { ArrowDown, ArrowUp, Plus, Star, Trash2 } from "lucide-react";
@@ -24,6 +25,7 @@ export function ProviderModels({
   pref: Preference;
   filterRef: React.Ref<HTMLInputElement>;
 }) {
+  const t = useMessages().models;
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
 
@@ -31,19 +33,19 @@ export function ProviderModels({
   const models = allModels(pref);
   const visible = models.filter((m) => !pref.hidden.includes(m.id));
   const query = filter.trim().toLowerCase();
-  const groups = modelGroups(models, hiddenGroup, pref.favorites);
+  const groups = modelGroups(models, hiddenGroup, pref.favorites, t);
   const matches = (m: { name: string; id: string }) =>
     (m.name + " " + m.id).toLowerCase().includes(query);
   const patch = (update: Partial<Preference>) => change(id, update);
   return (
     <section className="px-4 pt-5 pb-4">
-      <h3 className="text-base">Models</h3>
+      <h3 className="text-base">{t.models}</h3>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <input
           ref={filterRef}
           type="search"
-          aria-label="Filter models"
-          placeholder="Filter models"
+          aria-label={t.filter}
+          placeholder={t.filter}
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
           className="h-7 max-w-56 min-w-28 px-2 py-1 text-[13px]"
@@ -61,11 +63,11 @@ export function ProviderModels({
               patch(next);
             }}
           >
-            {visible.length ? "Disable all" : "Enable all"}
+            {visible.length ? t.disableAll : t.enableAll}
           </button>
         )}
         {models.length > visible.length && (
-          <span className="text-muted">{models.length - visible.length} hidden</span>
+          <span className="text-muted">{t.hidden(models.length - visible.length)}</span>
         )}
       </div>
       {adding ? (
@@ -85,14 +87,12 @@ export function ProviderModels({
           onClick={() => setAdding(true)}
         >
           <Plus size={13} />
-          Add custom model
+          {t.addCustom}
         </button>
       )}
       <div className="mt-2">
         {!models.some(matches) && (
-          <p className="py-3 text-xs text-muted">
-            {query ? "No matching models." : "No models reported yet."}
-          </p>
+          <p className="py-3 text-xs text-muted">{query ? t.emptyFilter : t.emptyProvider}</p>
         )}
         {groups.map((group) => {
           const rows = group.rows.filter(matches);
@@ -110,8 +110,8 @@ export function ProviderModels({
                   <div key={key} className="model-row" data-hidden={hidden}>
                     <button
                       aria-pressed={starred}
-                      aria-label={"Favorite " + key}
-                      title={starred ? "Remove favorite" : "Add to favorites"}
+                      aria-label={t.favorite(key)}
+                      title={starred ? t.removeFavorite : t.addFavorite}
                       className="icon size-5 aria-pressed:text-ember"
                       onClick={() => {
                         setHiddenGroup((ids) => ids.filter((modelId) => modelId !== key));
@@ -131,12 +131,12 @@ export function ProviderModels({
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-muted/80">{model.fast && "Fast mode"}</span>
+                    <span className="text-[11px] text-muted/80">{model.fast && t.fastBadge}</span>
                     <div className="flex items-center justify-end gap-0.5">
                       {pref.custom.includes(key) && (
                         <button
-                          aria-label={"Remove " + key}
-                          title="Remove custom model"
+                          aria-label={t.removeModel(key)}
+                          title={t.removeCustom}
                           className="icon size-5 hover:text-danger"
                           onClick={() => patch(removeCustom(pref, key))}
                         >
@@ -147,8 +147,8 @@ export function ProviderModels({
                         <>
                           <button
                             className="icon size-5"
-                            title="Move up"
-                            aria-label={"Move " + key + " up"}
+                            title={t.moveUp}
+                            aria-label={t.moveModelUp(key)}
                             disabled={!!query || !index}
                             onClick={() => patch(moveModel(models, rows, index, -1))}
                           >
@@ -156,8 +156,8 @@ export function ProviderModels({
                           </button>
                           <button
                             className="icon size-5"
-                            title="Move down"
-                            aria-label={"Move " + key + " down"}
+                            title={t.moveDown}
+                            aria-label={t.moveModelDown(key)}
                             disabled={!!query || index === rows.length - 1}
                             onClick={() => patch(moveModel(models, rows, index, 1))}
                           >
@@ -167,7 +167,7 @@ export function ProviderModels({
                       )}
                     </div>
                     <Toggle
-                      label={"Enable " + key}
+                      label={t.enable(key)}
                       checked={!hidden}
                       set={(on) => patch(visibility(pref, [key], on))}
                     />
@@ -179,7 +179,7 @@ export function ProviderModels({
         })}
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-        <strong>Default model</strong>
+        <strong>{t.defaultModel}</strong>
         <ModelSetting
           scope={id}
           value={

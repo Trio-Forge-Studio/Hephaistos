@@ -12,7 +12,7 @@ function add(t: Total, tokens: number, cost: number | null) {
   if (cost === null) t.missing += tokens;
   else t.cost += cost;
 }
-export function summarize(data: readonly Data[], days: Days, now = new Date()) {
+export function summarize(data: readonly Data[], days: Days, now = new Date(), tag?: string) {
   const modelProviders = new Map<string, Provider | null>();
   const byModel = new Map<string, Total>();
   const byDate = new Map<number, Bucket>();
@@ -20,7 +20,7 @@ export function summarize(data: readonly Data[], days: Days, now = new Date()) {
   const byHour = new Map<number, Bucket | null>();
   const localDate = new Date(now);
   const labels = new Intl.DateTimeFormat(
-    undefined,
+    tag,
     overDay ? { month: "short", day: "numeric" } : { hour: "2-digit", minute: "2-digit" },
   );
   for (let i = (overDay ? days : 24) - 1; i >= 0; i--) {

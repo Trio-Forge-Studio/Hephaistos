@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import type { Model, Provider, ProviderInfo } from "@rofoundry/contracts";
 import { Check, Plus, Search, Star, X } from "lucide-react";
@@ -43,6 +44,7 @@ export function ModelPopover({
   onChoose: (id: Provider, key: string, effort?: Effort) => void;
   disabled?: boolean;
 }) {
+  const t = useMessages().models;
   const names = useProviderNames();
   const [open, setOpen] = useState(false);
   const initial = providers.includes(provider) ? provider : (providers[0] ?? provider);
@@ -62,22 +64,22 @@ export function ModelPopover({
     if (list.current) list.current.scrollTop = 0;
   }
   function emptyList() {
-    if (!providers.length) return "No providers enabled";
+    if (!providers.length) return t.noProviders;
     if (query || tab === "favorites")
       return (
         <>
-          {query ? "No matching models" : "Star a model to add it here."}
+          {query ? t.noMatches : t.starHint}
           <button type="button" className="secondary" onClick={() => show(initial)}>
-            {query ? "Clear search" : "Browse models"}
+            {query ? t.clearSearch : t.browse}
           </button>
         </>
       );
-    if (status === "signedOut") return "Sign in to " + names[tab] + " in Settings → Providers.";
+    if (status === "signedOut") return t.signIn(names[tab]);
     return (
       <>
-        No visible models for {names[tab]}.
+        {t.noVisible(names[tab])}
         <button type="button" className="secondary" onClick={() => setAdding(true)}>
-          Add custom model
+          {t.addCustom}
         </button>
       </>
     );
@@ -92,7 +94,7 @@ export function ModelPopover({
       const { preference, models } = catalogs[id];
       const options =
         id === provider && unavailable
-          ? [{ id: model, name: model + " · Unavailable" }, ...models]
+          ? [{ id: model, name: t.unavailable(model) }, ...models]
           : models;
       return options.map((item) => ({
         id: item.id,
@@ -132,7 +134,7 @@ export function ModelPopover({
               initialFocus={input}
               className="model-picker dropdown-glass"
               data-context={controls.kind}
-              aria-label="Model picker"
+              aria-label={t.picker}
               onKeyDown={(event) => {
                 if (event.key === "Escape" && search && !adding) {
                   event.stopPropagation();
@@ -145,8 +147,8 @@ export function ModelPopover({
                 <Search size={15} />
                 <input
                   ref={input}
-                  aria-label="Search models"
-                  placeholder="Search models…"
+                  aria-label={t.search}
+                  placeholder={t.searchPlaceholder}
                   autoComplete="off"
                   spellCheck={false}
                   value={search}
@@ -172,7 +174,7 @@ export function ModelPopover({
                 {search ? (
                   <button
                     type="button"
-                    aria-label="Clear search"
+                    aria-label={t.clearSearch}
                     onClick={() => {
                       show(tab);
                       input.current?.focus();
@@ -181,14 +183,14 @@ export function ModelPopover({
                     <X size={14} />
                   </button>
                 ) : (
-                  <Popover.Close aria-label="Close picker">Esc</Popover.Close>
+                  <Popover.Close aria-label={t.closePicker}>{t.escape}</Popover.Close>
                 )}
               </div>
               <div className="model-tabs">
                 <button
                   type="button"
-                  title="Favorites"
-                  aria-label="Favorites"
+                  title={t.favorites}
+                  aria-label={t.favorites}
                   aria-pressed={!query && tab === "favorites"}
                   onClick={() => show("favorites")}
                 >
@@ -210,8 +212,8 @@ export function ModelPopover({
                   <Popover.Root open={adding} onOpenChange={setAdding}>
                     <Popover.Trigger
                       className="ml-auto"
-                      title="Add a custom model"
-                      aria-label="Add a custom model"
+                      title={t.customTitle}
+                      aria-label={t.customTitle}
                     >
                       <Plus size={17} />
                     </Popover.Trigger>
@@ -219,9 +221,9 @@ export function ModelPopover({
                       <Popover.Positioner className="z-50" align="end" sideOffset={5}>
                         <Popover.Popup
                           className="model-bubble dropdown-glass"
-                          aria-label="Add a custom model"
+                          aria-label={t.customTitle}
                         >
-                          <strong>Add a model to {names[destination]}</strong>
+                          <strong>{t.addTo(names[destination])}</strong>
                           <CustomModelForm
                             id={destination}
                             pref={catalogs[destination].preference}
@@ -281,7 +283,7 @@ export function ModelPopover({
                       </button>
                       {!disabledChoice && controls.kind === "composer" && (
                         <EffortMeter
-                          label={item.name + " effort"}
+                          label={t.effort(item.name)}
                           model={item.model}
                           value={active ? controls.effort : undefined}
                           onChange={(value) => choose(item.provider, item.id, value)}
@@ -291,7 +293,7 @@ export function ModelPopover({
                         <button
                           type="button"
                           className="model-favorite"
-                          aria-label={"Favorite " + item.name}
+                          aria-label={t.favorite(item.name)}
                           aria-pressed={item.favorite}
                           onClick={() =>
                             change(
