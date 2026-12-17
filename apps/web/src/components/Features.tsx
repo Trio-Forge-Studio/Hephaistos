@@ -1,9 +1,14 @@
 import { Eyebrow } from "@/components/Eyebrow";
 import { Hud, hudScreenClass } from "@/components/Hud";
 import { InterfacePreview } from "@/components/InterfacePreview";
-import { Recording, useRecordingDialog } from "@/components/Recording";
+import { MapDemo } from "@/components/MapDemo";
+import { ModelDemo } from "@/components/ModelDemo";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+
+// A card with its copy beside its demo.
+const wide =
+  "md:grid md:grid-cols-[5fr_7fr] md:items-center md:gap-[calc(var(--gap)_+_2*var(--card-spacing))]";
 
 const prompt =
   "rounded-lg border border-[#ffffff36] bg-[#100e0ded] px-[min(3cqw,1em)] py-[0.7em] text-[length:clamp(0.75rem,2.4cqw,1.1rem)]";
@@ -53,8 +58,6 @@ function ParallelBuilds() {
 }
 
 export function Features() {
-  const recording = useRecordingDialog();
-
   return (
     <section
       id="features"
@@ -63,50 +66,30 @@ export function Features() {
     >
       <ParallelBuilds />
 
-      <div className="grid grid-cols-2 gap-(--gap) [--gap:clamp(0.8rem,1.2vw,1.25rem)] max-md:grid-cols-1">
-        <Card className="gap-[1.6rem]">
+      <div className="grid gap-(--gap) [--gap:clamp(0.8rem,1.2vw,1.25rem)]">
+        <Card className={wide}>
           <CardHeader>
-            <Eyebrow>3D creation</Eyebrow>
+            <Eyebrow>3D creation · Example</Eyebrow>
             <CardTitle>Make your own props.</CardTitle>
             <CardDescription>
               Describe a crystal, a crate or a pine tree. Rofoundry uses Blender to make a 3D model
-              you can rotate and save for your game.
+              you can rotate and save for your game. Drag the crystal to turn it.
             </CardDescription>
           </CardHeader>
-          <Recording
-            film={{
-              src: "/demo/crystal.mp4",
-              title: "Watch Rofoundry create a crystal in Blender",
-              description:
-                "In Assets, the creator selects 3D, types “Purple crystal cluster on a rock base” and selects Generate. They rotate the model to inspect it, then select Keep.",
-            }}
-            poster={{ src: "/demo/crystal.webp", width: 1030, height: 682 }}
-            length="0:16"
-            onPlay={recording.play}
-          />
+          <ModelDemo className="h-[clamp(31rem,40vw,35rem)] max-md:mt-[1.6rem]" />
         </Card>
         <Card className="gap-[1.6rem]">
           <CardHeader>
-            <Eyebrow>Game map</Eyebrow>
+            <Eyebrow>Game map · Example</Eyebrow>
             <CardTitle>See what a change affects.</CardTitle>
-            <CardDescription>
-              Follow the score on screen back to the rules that update and save it. See what else
-              uses that score before you change it.
+            <CardDescription className="max-w-[40em]">
+              Follow the score on screen back to the rules that update and save it. Select Score
+              display, then Saved progress, to see what else uses that score before you change it.
             </CardDescription>
           </CardHeader>
-          <Recording
-            film={{
-              src: "/demo/map.mp4",
-              title: "Watch Rofoundry trace how a score is saved",
-              description:
-                "On the Crystal Rush map, the creator selects Score display and follows its link to Saved progress. Saved progress uses Starting score and is used by Tap to count, Score display and Duplicate protection.",
-            }}
-            poster={{ src: "/demo/map.webp", width: 2060, height: 1364 }}
-            length="0:09"
-            onPlay={recording.play}
-          />
+          <MapDemo />
         </Card>
-        <Card className="md:col-span-full md:grid md:grid-cols-[5fr_7fr] md:items-center md:gap-[calc(var(--gap)_+_2*var(--card-spacing))] max-md:pb-0">
+        <Card className={cn(wide, "max-md:pb-0")}>
           <CardHeader>
             <Eyebrow>Interface previews · Example</Eyebrow>
             <CardTitle>How does it look on a phone?</CardTitle>
@@ -118,7 +101,6 @@ export function Features() {
           <InterfacePreview className="max-md:-mx-(--card-spacing) max-md:mt-[1.6rem]" />
         </Card>
       </div>
-      {recording.dialog}
     </section>
   );
 }

@@ -176,7 +176,7 @@ pnpm --filter @rofoundry/web exec playwright-core install chromium --only-shell
 vp run smoke:web
 ```
 
-The check builds the site, follows the opening animation and tests the typing and voice demo. It plays both app recordings, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced. It fails on any console error, which is where React reports a page that hydrates differently from its prerendered HTML.
+The check builds the site, follows the opening animation and tests the typing and voice demo. It turns and regenerates the 3D model demo, follows the game map from Score display to Saved progress, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced. It fails on any console error, which is where React reports a page that hydrates differently from its prerendered HTML.
 
 A merge to `main` that changes the site runs [Deploy website](.github/workflows/web-deploy.yml). It tests the build and publishes it to staging. To publish to production, approve the run's production job. It rebuilds the same commit for production, tests it, publishes `apps/web/dist/client` to the separate `rofoundry-web` Worker and verifies the homepage at [rofoundry.com](https://rofoundry.com) and [www.rofoundry.com](https://www.rofoundry.com). See [The website](docs/cloud-deploy.md#the-website).
 

@@ -64,7 +64,7 @@ export function ProjectMap({ project }: { project: Project }) {
         </p>
       )}
       {map?.features.length ? (
-        <FeatureMap key={threadId ?? projectId} project={project} map={map} />
+        <FeatureMap key={threadId ?? projectId} name={project.name} map={map} t={t} />
       ) : (
         <div className="map-empty" role={AsyncResult.isFailure(result) ? "alert" : "status"}>
           <Network size={32} aria-hidden />

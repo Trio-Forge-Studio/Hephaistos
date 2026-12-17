@@ -2,8 +2,11 @@
 @import "tailwindcss" source(".");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* The composer demo draws the desktop app's voice plate. */
+/* The demos draw the desktop app's voice plate, game map, 3D preview and Assets view. */
 @import "../../desktop/src/renderer/voice-indicator.css";
+@import "../../desktop/src/renderer/assets/feature-map.css";
+@import "../../desktop/src/renderer/assets/model.css";
+@import "../../desktop/src/renderer/assets/creator.css";
 
 @font-face {
   font-family: "Bricolage Grotesque";
@@ -145,6 +148,106 @@
   p {
     font-size: clamp(1rem, 1.32vw, 1.25rem);
     text-wrap: pretty;
+  }
+}
+
+/* The desktop app's dark Default theme, for the demos that draw its components. */
+.desktop-app {
+  --color-canvas: #000;
+  --color-panel: #111;
+  --color-raised: #111;
+  --color-line: #191919;
+  --color-edge: #1e1e1e;
+  --color-ink: #f5f5f5;
+  --color-muted: #818181;
+  --color-ember: var(--primary);
+  --color-on-ember: #131313;
+  --color-panel-ink: var(--color-ink);
+  --color-panel-muted: var(--color-muted);
+  --color-raised-ink: var(--color-ink);
+  --color-selection: var(--color-raised);
+  --color-selection-ink: var(--color-ink);
+  --color-success: #79d6ac;
+  --color-danger: #ff918a;
+  position: relative;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+
+  /* The site styles its own headings and paragraphs. The desktop sheets win over this. */
+  & :where(h2, h3, p) {
+    font-family: inherit;
+    font-size: inherit;
+  }
+}
+
+/* The desktop sheets let a view fill the window. On the page, a demo keeps the height it is given. */
+.map-demo,
+.model-demo {
+  flex: none;
+}
+
+/* On the page, a vertical swipe over the map scrolls the page. */
+.map-demo .map-viewport {
+  touch-action: pan-y;
+}
+
+.model-demo {
+  .creator-stage {
+    overflow: visible;
+    padding-inline: clamp(10px, 2.4cqw, 22px);
+  }
+  .creator-frame {
+    min-height: 0;
+  }
+  .creator-frame .model-view {
+    width: 100%;
+  }
+  .model-view > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    outline-offset: -3px;
+  }
+  .creator-prompt textarea {
+    min-height: 0;
+    cursor: default;
+  }
+  /* The desktop app's select trigger. */
+  .creator-select {
+    border: 1px solid var(--color-edge);
+    color: var(--color-panel-ink);
+    font-weight: 500;
+  }
+}
+
+/* A phone keeps the map's controls to their icons and shows details along the bottom. */
+@media (max-width: 34rem) {
+  .map-demo {
+    .map-search {
+      width: calc(100% - 40px);
+    }
+    .map-detail {
+      top: auto;
+      bottom: 66px;
+      left: 20px;
+      width: auto;
+      max-height: calc(100% - 142px);
+    }
+    .map-connections {
+      gap: 6px;
+      font-size: 0;
+    }
+    .map-summary > span {
+      display: none;
+    }
+  }
+  .model-demo .creator-types .creator-button:not([aria-pressed="true"]) {
+    gap: 0;
+    font-size: 0;
   }
 }
 

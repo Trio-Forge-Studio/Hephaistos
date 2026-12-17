@@ -87,18 +87,61 @@ async function checkComposer(page: Page, path: string, reducedMotion: boolean) {
   }
 }
 
-async function checkRecording(page: Page, title: RegExp) {
-  const dialog = page.getByRole("dialog");
-  await page.getByRole("link", { name: title }).click();
-  await dialog.waitFor({ state: "visible" });
-  await page.waitForFunction(() => {
-    const movie = document.querySelector("video");
-    return movie && movie.videoWidth > 0 && movie.currentTime > 0;
-  });
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-  // The dialog unmounts its video once it has closed.
-  await page.waitForFunction(() => document.querySelector("video")?.paused ?? true);
+async function checkModel(page: Page, path: string) {
+  const demo = page.getByRole("group", { name: "Rofoundry 3D model demo" });
+  const model = demo.getByRole("img", { name: /^Rotate Crystal cluster/ });
+  await model.scrollIntoViewIfNeeded();
+  const home = await model.innerHTML();
+  const box = await model.boundingBox();
+  assert(box);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  assert.notEqual(await model.innerHTML(), home, "Dragging must turn the crystal");
+  await demo.getByRole("button", { name: "Reset view" }).click();
+  assert.equal(await model.innerHTML(), home);
+  const keep = demo.getByRole("button", { name: "Keep Crystal cluster" });
+  await keep.click();
+  assert.equal(await keep.getAttribute("aria-pressed"), "true");
+  assert.equal(await demo.locator(".creator-count").innerText(), "1");
+  await demo.getByRole("button", { name: "Generate" }).click();
+  await demo.getByRole("status").waitFor();
+  await demo.getByText("Batch 2").waitFor();
+  assert.equal(await keep.getAttribute("aria-pressed"), "false");
+  assert.notEqual(await model.innerHTML(), home, "Each batch must make a new crystal");
+  await demo.screenshot({ path: `${path}-model.png` });
+}
+
+async function checkMap(page: Page, path: string) {
+  const map = page.getByRole("region", { name: "Game map" });
+  await map.scrollIntoViewIfNeeded();
+  // The page scrolls under the wheel, and the map keeps its zoom.
+  const zoom = map.locator("output");
+  const scale = await zoom.innerText();
+  const top = await page.evaluate(() => scrollY);
+  const box = await map.boundingBox();
+  assert(box);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 120);
+  await page.waitForFunction((start) => scrollY > start, top);
+  assert.equal(await zoom.innerText(), scale);
+  await map.scrollIntoViewIfNeeded();
+  // The nodes settle under the hub's own force layout, so they are selected from the keyboard.
+  await map.getByRole("button", { name: "Score display" }).press("Enter");
+  const details = map.getByRole("complementary", { name: "Feature details" });
+  await details.getByRole("button", { name: "Saved progress" }).click();
+  await details.getByRole("heading", { name: "Saved progress" }).waitFor();
+  const links = await details.locator("div button").allInnerTexts();
+  assert.deepEqual(links, [
+    "Starting score",
+    "Score display",
+    "Tap to count",
+    "Duplicate protection",
+  ]);
+  await map.screenshot({ path: `${path}-map.png` });
+  await details.getByRole("button", { name: "Close details" }).click();
+  await details.waitFor({ state: "hidden" });
 }
 
 async function checkExamples(page: Page, path: string) {
@@ -113,8 +156,8 @@ async function checkExamples(page: Page, path: string) {
   assert(await pizza.isVisible());
   await page.screenshot({ path: `${path}-features.png` });
 
-  await checkRecording(page, /Watch Rofoundry create a crystal/);
-  await checkRecording(page, /Watch Rofoundry trace/);
+  await checkModel(page, path);
+  await checkMap(page, path);
 
   const devices = page.getByRole("group", { name: "Racing interface preview" });
   const kart = devices.getByRole("img");
