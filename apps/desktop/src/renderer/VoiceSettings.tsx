@@ -268,7 +268,6 @@ function Dictionary() {
           </ul>
         )}
       </div>
-      <p className="mt-2 text-muted">{t.dictionaryHint}</p>
     </>
   );
 }
@@ -329,26 +328,24 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
         </div>
         <div className={"pref-line flex-wrap gap-y-2" + (cleanup ? "" : " opacity-60")}>
           <div className="min-w-0 flex-1 basis-52">
-            <strong>{t.cleanupModel}</strong>
-            {separate ? (
-              <p>{t.separateHint}</p>
-            ) : text ? (
-              <p>{t.usingText(text)}</p>
-            ) : (
-              <p>
-                {t.noText}{" "}
-                <button
-                  type="button"
-                  className="text-ink underline underline-offset-2"
-                  disabled={!cleanup}
-                  onClick={openProviders}
-                >
-                  {t.chooseProvider}
-                </button>
-                {t.orSeparate}
-              </p>
-            )}
-            {suggestion && <p>{t.suggested(suggestion)}</p>}
+            <strong>{t.separate}</strong>
+            {cleanup &&
+              !separate &&
+              (text ? (
+                <p>{t.usingText(text)}</p>
+              ) : (
+                <p>
+                  {t.noText}{" "}
+                  <button
+                    type="button"
+                    className="text-ink underline underline-offset-2"
+                    onClick={openProviders}
+                  >
+                    {t.chooseProvider}
+                  </button>
+                </p>
+              ))}
+            {cleanup && suggestion && <p>{t.suggested(suggestion)}</p>}
           </div>
           {separate && (
             <ModelSetting
@@ -364,7 +361,6 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
           <Toggle label={t.separate} checked={separate} disabled={!cleanup} set={useSeparate} />
         </div>
       </div>
-      <p className="mt-2 text-muted">{t.fallback}</p>
     </>
   );
 }
@@ -416,10 +412,7 @@ function Indicator() {
       </div>
       <div className="setting-group">
         <div className="pref-line">
-          <div>
-            <strong>{t.style}</strong>
-            <p>{t.styleHint}</p>
-          </div>
+          <strong>{t.style}</strong>
           <Choice
             label={t.indicatorStyle}
             items={looks}
@@ -428,10 +421,7 @@ function Indicator() {
           />
         </div>
         <div className="pref-line">
-          <div>
-            <strong>{t.position}</strong>
-            <p>{t.positionHint}</p>
-          </div>
+          <strong>{t.position}</strong>
           <Choice
             label={t.indicatorPosition}
             items={positions}
