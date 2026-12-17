@@ -94,6 +94,12 @@ export const appInfoAtom = runtime
   .pipe(Atom.keepAlive);
 
 export const engineAtom = runtime.atom(Session.useSync(({ desktop }) => desktop));
+export const telemetrySettingAtom = runtime.atom(
+  Session.use(({ client }) => client.telemetrySetting()),
+);
+export const setTelemetryAtom = runtime.fn((enabled: boolean) =>
+  Session.use(({ client }) => client.setTelemetry({ enabled })),
+);
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
 
 export const exchangeRatesAtom = runtime

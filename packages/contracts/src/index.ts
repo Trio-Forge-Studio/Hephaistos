@@ -297,6 +297,8 @@ export class PluginError extends Schema.TaggedError<PluginError>()("PluginError"
   message: Schema.String,
 }) {}
 
+export class TelemetryError extends Schema.TaggedError<TelemetryError>()("TelemetryError", {}) {}
+
 export const ReviewEvidence = Schema.Struct({
   round: Schema.String,
   scenario: Schema.String,
@@ -563,6 +565,8 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("serverInfo", { success: ServerInfo }),
+  Rpc.make("telemetrySetting", { success: Schema.Boolean }),
+  Rpc.make("setTelemetry", { payload: { enabled: Schema.Boolean }, error: TelemetryError }),
   Rpc.make("createProject", { payload: NewProject, success: Project, error: ProjectError }),
   Rpc.make("updateProject", {
     payload: { ...project, settings: ProjectSettings },

@@ -9,9 +9,11 @@ import * as MutableList from "effect/MutableList";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as Tracer from "effect/Tracer";
 
 import { ThreadId } from "./ipc.ts";
+import type { TelemetrySpan } from "./telemetry.ts";
 
 const levels = {
   "desktop.failed": "Error",
@@ -53,17 +55,11 @@ interface Log {
   readonly spanId: string | undefined;
 }
 
-interface Span {
-  readonly name: string;
-  readonly kind: Tracer.SpanKind;
-  readonly traceId: string;
-  readonly spanId: string;
-  readonly parentSpanId: string | undefined;
+interface Span extends TelemetrySpan {
   readonly threadId: ThreadId | undefined;
-  readonly startTimeMs: number;
-  readonly durationMs: number;
-  readonly outcome: "success" | "failure" | "interrupted";
 }
+
+type Sink = (span: TelemetrySpan) => void;
 
 function history<A>() {
   const entries = MutableList.make<A>();
@@ -77,13 +73,14 @@ function history<A>() {
 }
 
 const traceId = (span: Tracer.AnySpan) =>
-  /^[0-9a-f]{32}$/i.test(span.traceId) ? span.traceId : "";
+  /^[0-9a-f]{32}$/i.test(span.traceId) ? span.traceId.toLowerCase() : "";
 
 const isThreadId = Schema.is(ThreadId);
 
 export class Diagnostics extends Context.Service<
   Diagnostics,
   {
+    readonly attach: (sink: Sink) => Effect.Effect<void, never, Scope.Scope>;
     readonly snapshot: Effect.Effect<{
       readonly logs: ReadonlyArray<Log>;
       readonly spans: ReadonlyArray<Span>;
@@ -93,6 +90,7 @@ export class Diagnostics extends Context.Service<
   static readonly layer = Layer.syncContext(() => {
     const logs = history<Log>();
     const spans = history<Span>();
+    let sink: Sink | undefined;
     const logger = Logger.make(({ fiber, date, message, logLevel }) => {
       const current = Context.getOrUndefined(fiber.context, Tracer.ParentSpan);
       const event: unknown = Array.isArray(message) ? message[0] : undefined;
@@ -112,13 +110,14 @@ export class Diagnostics extends Context.Service<
         if (!this.sampled) return;
         const parent = Option.getOrUndefined(this.parent);
         const threadId = this.attributes.get("threadId");
-        spans.add({
+        const record: TelemetrySpan = {
           name: /^[a-zA-Z][a-zA-Z0-9._]{0,95}$/.test(this.name) ? this.name : "other",
           kind: this.kind,
           traceId: traceId(this),
           spanId: this.spanId,
-          parentSpanId: parent && /^[0-9a-f]{16}$/i.test(parent.spanId) ? parent.spanId : undefined,
-          threadId: isThreadId(threadId) ? threadId : undefined,
+          ...(parent && /^[0-9a-f]{16}$/i.test(parent.spanId)
+            ? { parentSpanId: parent.spanId.toLowerCase() }
+            : {}),
           startTimeMs: Number(this.startTime) / 1e6,
           durationMs: Number(time - this.startTime) / 1e6,
           outcome: Exit.isSuccess(exit)
@@ -126,11 +125,23 @@ export class Diagnostics extends Context.Service<
             : Cause.hasInterruptsOnly(exit.cause)
               ? "interrupted"
               : "failure",
-        });
+        };
+        spans.add({ ...record, threadId: isThreadId(threadId) ? threadId : undefined });
+        if (record.traceId && record.durationMs >= 0) sink?.(record);
       }
     }
 
     return Context.make(Diagnostics, {
+      attach: (consume) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            sink = consume;
+          }),
+          () =>
+            Effect.sync(() => {
+              sink = undefined;
+            }),
+        ),
       snapshot: Effect.sync(() => ({ logs: logs.snapshot(), spans: spans.snapshot() })),
     }).pipe(
       Context.add(References.MinimumLogLevel, "Debug"),
