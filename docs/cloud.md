@@ -17,23 +17,30 @@ The local hub stays the product. The cloud holds the account, what the account b
 
 ## Built
 
-The Worker is the `apps/cloud` package. It runs locally, on staging and in production.
+The API Worker in `apps/cloud` runs locally, on staging and in production. The website in `apps/web` serves the account pages. It builds a static HTML shell for each page and checks the session in the browser.
 
-| Route                 | What it does                                                                        |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| `/api/auth/*`         | Better Auth. Email and password, the device authorization flow, and bearer sessions |
-| `GET /v1/health`      | Returns `{ "status": "ok" }`                                                        |
-| `GET /v1/me`          | Returns the signed-in user. Needs `Authorization: Bearer <token>`                   |
-| `POST /v1/telemetry`  | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required       |
-| `GET /device`         | The page where a person signs in and approves or denies a device code               |
-| `GET /reset-password` | The page a password reset link opens                                                |
+| Site route         | What it does                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `/sign-up`         | Creates an account and sends a verification email                                                                   |
+| `/sign-in`         | Signs in and returns to the requested site page or the account page                                                 |
+| `/forgot-password` | Requests a reset link by email                                                                                      |
+| `/reset-password`  | Sets a new password with the emailed token                                                                          |
+| `/account`         | Shows the name and email. You can edit the name, change the password and sign out. Purchases are not available yet. |
+| `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                             |
+
+| API route            | What it does                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `/api/auth/*`        | Better Auth. Email and password, the device authorization flow, and bearer sessions |
+| `GET /v1/health`     | Returns `{ "status": "ok" }`                                                        |
+| `GET /v1/me`         | Returns the signed-in user. Needs `Authorization: Bearer <token>`                   |
+| `POST /v1/telemetry` | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required       |
 
 `packages/contracts/src/cloud.ts` declares health and account routes as an Effect `HttpApi`. The Worker handles [desktop telemetry](#desktop-telemetry) directly in `fetch` so it can limit requests and count bytes before decoding JSON.
 
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `apps/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `apps/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `apps/cloud` after a schema change.
-- **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other.
+- **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other. Codes expire after 10 minutes.
 - **Email.** `apps/cloud/src/email.ts` sends through the provider that `EMAIL_PROVIDER` names: `cloudflare` uses a `send_email` binding named `EMAIL`, and `resend` calls Resend's HTTP API with `RESEND_API_KEY`. A failed send fails the request with a 502. [Deploying the cloud Worker](cloud-deploy.md#email) says which stage uses which.
-- **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host.
+- **Configuration.** The Worker reads `BASE_URL`, `SITE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Email links open the API at `BASE_URL`. The API redirects to `SITE_URL` after verification or a password reset request. Only that site origin can make credentialed cross-origin requests to `/api/auth/*`. The browser sends the session cookie to the API host. The account routes on `www.rofoundry.com` redirect to `rofoundry.com` so both landing pages use the allowed origin. The site build reads `VITE_CLOUD_ORIGIN` and defaults to `https://api.rofoundry.com`.
 - **Tracing.** The Worker exports one `rofoundry-cloud` span per request, except for 4xx responses on the telemetry route. A valid W3C `traceparent` links it to the caller. Spans record the HTTP method, route and status. Auth routes share `/api/auth/*` and unknown paths use `/*` to keep tokens and identifiers out of traces. The Worker flushes through `waitUntil` after handling the request.
 - **Trace configuration.** [Alchemy binds a separate Axiom dataset per deployed stage](cloud-deploy.md#axiom). The resource attribute `deployment.environment.name` is `production` on `prod`, `staging` on `staging` and `development` elsewhere. Local export is off by default. To enable it, set `AXIOM_TRACES_URL` to an OTLP HTTP traces endpoint, `AXIOM_TRACES_DATASET` to the dataset name and `AXIOM_INGEST_TOKEN` to its ingest token. Leave the URL unset to disable export.
 
@@ -43,6 +50,9 @@ To run it:
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `vp run @rofoundry/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. It sends no email and prints each email to the console                                                    |
 | `vp run @rofoundry/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, and password reset. It needs no Cloudflare account |
+| `vp run smoke:auth`            | Builds the site against a temporary local Worker, runs the account and device flows in Chromium, and saves screenshots in `.headless/auth/`                                                      |
+
+Install Chromium with `vp exec playwright-core install chromium --only-shell` in `apps/web` before the first browser check. The local Worker defaults to `SITE_URL=http://127.0.0.1:5173`. To use it manually, set `VITE_CLOUD_ORIGIN` to the origin it prints and open the site on that loopback host.
 
 ### Desktop telemetry
 
@@ -63,7 +73,6 @@ The Worker builds OTLP JSON from the decoded fields and uses its own ingest toke
 These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) describes staging, production and CI, and the commands that plan, deploy and check a stage.
 
 - **Rate limits.** Better Auth limits requests only when `NODE_ENV` is `production`, and it counts in memory per isolate. Turn the limits on, store the counters in D1, and trust only the `CF-Connecting-IP` header.
-- **Device code life.** Better Auth's default is 30 minutes. Use 10.
 - **Concurrent approve and deny.** Better Auth 1.7.30 lets both succeed, and the last write wins. The page disables its buttons during a request. The fix belongs upstream.
 - **Sign-up abuse.** Add Turnstile to sign-up and to the two routes that send email.
 - **Sending domain.** Onboard `rofoundry.com` for Email Sending in the production account and set `EMAIL_FROM` to an address on it.

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ClientOnly, Outlet, createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_auth")({
@@ -11,6 +12,18 @@ export const Route = createFileRoute("/_auth")({
   component: AccountLayout,
 });
 
+function AccountPage() {
+  const redirect = location.hostname === "www.rofoundry.com";
+  useEffect(() => {
+    if (redirect) {
+      const url = new URL(location.href);
+      url.hostname = "rofoundry.com";
+      location.replace(url);
+    }
+  }, [redirect]);
+  return redirect ? <p role="status">Opening your account…</p> : <Outlet />;
+}
+
 function AccountLayout() {
   return (
     <main className="auth">
@@ -18,7 +31,7 @@ function AccountLayout() {
         <img src="/horizontal-dark.svg" width="172" height="32" alt="Rofoundry" />
       </a>
       <ClientOnly fallback={<p role="status">Loading…</p>}>
-        <Outlet />
+        <AccountPage />
       </ClientOnly>
     </main>
   );

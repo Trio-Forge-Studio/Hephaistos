@@ -14,7 +14,6 @@ import { drizzle } from "drizzle-orm/d1";
 import { Effect, Layer, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { devicePage, resetPage } from "./device.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
 import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
@@ -110,17 +109,6 @@ export default {
   fetch: withTracing(async (request: Request, env: Env) => {
     const { pathname } = new URL(request.url);
     if (pathname === telemetryPath && request.method === "POST") return postTelemetry(request, env);
-    if ((pathname === "/device" || pathname === "/reset-password") && request.method === "GET") {
-      return new Response(pathname === "/device" ? devicePage : resetPage, {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Content-Security-Policy":
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'",
-          "Cache-Control": "no-store",
-          "Referrer-Policy": "no-referrer",
-        },
-      });
-    }
     auth ??= makeAuth(env);
     if (pathname.startsWith("/api/auth/")) {
       const result = { failed: false };

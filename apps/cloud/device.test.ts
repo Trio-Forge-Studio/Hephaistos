@@ -80,6 +80,8 @@ test("only the site's auth requests allow credentials across origins", async ({
       ).toEqual([]);
     }),
   );
+  expect((await fetch(origin + "/device")).status).toBe(404);
+  expect((await fetch(origin + "/reset-password")).status).toBe(404);
   const health = await fetch(origin + "/v1/health", { headers: { origin: localSite } });
   expect(health.headers.has("access-control-allow-origin")).toBe(false);
 }, 60000);
