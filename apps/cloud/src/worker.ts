@@ -8,6 +8,7 @@ import {
 import { telemetryPath } from "@rofoundry/contracts/telemetry";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { captcha } from "better-auth/plugins/captcha";
 import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { drizzle } from "drizzle-orm/d1";
@@ -56,6 +57,11 @@ function makeAuth(env: Env) {
       },
     },
     plugins: [
+      captcha({
+        provider: "cloudflare-turnstile",
+        secretKey: env.TURNSTILE_SECRET_KEY,
+        endpoints: ["/sign-up/email", "/request-password-reset", "/send-verification-email"],
+      }),
       deviceAuthorization({
         verificationUri: env.SITE_URL + "/device",
         expiresIn: "10m",

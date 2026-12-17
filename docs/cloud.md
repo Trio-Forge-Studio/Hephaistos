@@ -39,6 +39,7 @@ The API Worker in `apps/cloud` runs locally, on staging and in production. The w
 `packages/contracts/src/cloud.ts` declares health and account routes as an Effect `HttpApi`. The Worker handles [desktop telemetry](#desktop-telemetry) directly in `fetch` so it can limit requests and count bytes before decoding JSON.
 
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `apps/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `apps/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `apps/cloud` after a schema change.
+- **Turnstile.** Sign-up, password reset requests and verification resends require a fresh `x-captcha-response` token. Sign-in needs none. The site reads the public key from `GET /v1/config`. The Worker verifies each token with Cloudflare. Local runs use [Cloudflare's test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) and need access to `challenges.cloudflare.com`.
 - **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other. Codes expire after 10 minutes.
 - **Email.** `apps/cloud/src/email.ts` sends through the provider that `EMAIL_PROVIDER` names: `cloudflare` uses a `send_email` binding named `EMAIL`, and `resend` calls Resend's HTTP API with `RESEND_API_KEY`. A failed send fails the request with a 502. [Deploying the cloud Worker](cloud-deploy.md#email) says which stage uses which.
 - **Configuration.** The Worker reads `BASE_URL`, `SITE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Email links open the API at `BASE_URL`. The API redirects to `SITE_URL` after verification or a password reset request. Only that site origin can make credentialed cross-origin requests to `/api/auth/*`. The browser sends the session cookie to the API host. The account routes on `www.rofoundry.com` redirect to `rofoundry.com` so both landing pages use the allowed origin. The site build reads `VITE_CLOUD_ORIGIN` and defaults to `https://api.rofoundry.com`.
@@ -75,7 +76,6 @@ These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) desc
 
 - **Rate limits.** Better Auth limits requests only when `NODE_ENV` is `production`, and it counts in memory per isolate. Turn the limits on, store the counters in D1, and trust only the `CF-Connecting-IP` header.
 - **Concurrent approve and deny.** Better Auth 1.7.30 lets both succeed, and the last write wins. The page disables its buttons during a request. The fix belongs upstream.
-- **Sign-up abuse.** Add Turnstile to sign-up and to the two routes that send email.
 - **Sending domain.** Onboard `rofoundry.com` for Email Sending in the production account and set `EMAIL_FROM` to an address on it.
 
 ## The Worker (sketch)

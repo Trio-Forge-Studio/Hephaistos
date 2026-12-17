@@ -118,7 +118,7 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 - **Why two.** Cloudflare sends only from a domain that is onboarded in the same account, and `rofoundry.com` is in the production account. Cloudflare's docs name "owned by another account" as a refusal. Staging has no domain, and Resend can send without one.
 - **Staging sends from `onboarding@resend.dev`.** With no verified domain, Resend delivers only to the address of the account's owner and to its test addresses. This is what keeps staging from emailing real people. The Worker has no guard of its own, so a domain verified in the staging Resend account removes the limit.
 - **Production is on Workers Paid.** It may send to anyone. 3,000 emails a month are included, then $0.35 per 1,000.
-- **Staging does not test production's provider.** The first real send through Cloudflare happens in production, in the smoke check of the first deploy.
+- **Staging does not test production's provider.** Creating the production smoke account tests Cloudflare Email Sending.
 - **A personal `dev_` stage sends nothing.** Alchemy's local runtime writes each message to a file.
 
 ### What a stage may be
@@ -242,7 +242,7 @@ The smoke check has four parts.
 - **Probes.** `GET /v1/health` and a 401 from `/v1/me` with no token.
 - **A sign-in.** The check signs in as the smoke account and calls `/v1/me`. The probes alone pass while every signed-in user gets a 401, which a reviewer showed with a schema the Worker could not read.
 - **A device pairing.** The check verifies the device link points to `SITE_URL/device`. The smoke account approves the code. The check polls for the token, calls `/v1/me` with it, and signs that session out.
-- **One email.** The check asks for a password reset for the smoke account. The Worker answers 502 when the provider refuses the message, so a 200 shows that sending works. Each run leaves one email in the smoke account's mailbox.
+- **Turnstile.** The check requests a password reset without a token and expects HTTP 400 with `MISSING_RESPONSE`. It sends no email. Use the site to check delivery with a real challenge.
 
 The smoke account is one account per stage that a maintainer creates once, by hand, on the site at `/sign-up`. On staging its address must be the address of the staging Resend account's owner. The first deploy of a stage fails its smoke check, because the smoke account does not exist yet. Create it, set `SMOKE_EMAIL` and `SMOKE_PASSWORD`, and re-run the job.
 
@@ -315,7 +315,7 @@ Each step ends in a check that can run.
 3. **Add the workflows.** Done. `ci.yml` runs on every pull request. `cloud-deploy.yml` runs only by hand for now. With a push trigger, every merge to `main` would fail at `production-plan` until production is configured. Add `push` on `main` to the workflow after step 7.
 4. **Create staging.** Done. The first run deployed, and the second reported no changes.
 5. **Run the smoke check on staging.** Done. It passes with the staging smoke account, and Resend delivers its email.
-6. **Harden for production.** Store rate limits in D1 and add Turnstile to sign-up and the routes that send email. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
+6. **Harden for production.** Store [rate limits](cloud.md#before-the-first-deploy) in D1.
 7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Deployed on 17 December 2026 (UTC), without the smoke account. Until `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set in `production`, its job fails at the smoke step after a successful apply.
 
 Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.

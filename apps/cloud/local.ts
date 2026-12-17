@@ -20,7 +20,7 @@ import {
 import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import { Effect, Schema } from "effect";
-import { Miniflare, type Request, Response } from "miniflare";
+import { fetch as outboundFetch, Miniflare, type Request, Response } from "miniflare";
 import type { TraceEnv } from "./src/observability.ts";
 
 const Mail = Schema.Struct({
@@ -63,6 +63,8 @@ export async function startLocal(
   const outboundService = {
     type: "fetcher" as const,
     handler: async (request: Request) => {
+      if (request.url === "https://challenges.cloudflare.com/turnstile/v0/siteverify")
+        return outboundFetch(request);
       try {
         if (provider === "resend") {
           assert.equal(request.url, "https://api.resend.com/emails");

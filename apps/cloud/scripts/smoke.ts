@@ -65,12 +65,12 @@ try {
     } finally {
       await signOut(origin, "device sign-out", { authorization: "Bearer " + token });
     }
-    // The Worker answers 502 when Cloudflare refuses the message.
-    await step("account password reset email", async () => {
-      const reset = await post(origin, "request-password-reset", {
-        email,
-      });
-      assert.equal(reset.status, 200);
+    await step("password reset without Turnstile", async () => {
+      const reset = await post(origin, "request-password-reset", { email });
+      assert.equal(reset.status, 400);
+      Schema.decodeUnknownSync(Schema.Struct({ code: Schema.Literal("MISSING_RESPONSE") }))(
+        await reset.json(),
+      );
     });
   } finally {
     await signOut(origin, "account sign-out", { cookie: session.cookie });
