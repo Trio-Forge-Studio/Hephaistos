@@ -16,6 +16,7 @@
     "dev:web": "vp run @rofoundry/web#dev",
     "fmt": "vp fmt",
     "headless": "vp run @rofoundry/desktop#headless",
+    "prepare": "vp config --no-agent",
     "installer": "vp run build && node apps/desktop/scripts/installer.ts && vp run smoke:packaged",
     "smoke:packaged": "node apps/desktop/scripts/smoke.ts --packaged",
     "smoke": "vp run @rofoundry/desktop#smoke",
@@ -29,6 +30,8 @@
     "verify:media": "node apps/server/src/studio/verifyDepth.ts --media"
   },
   "devDependencies": {
+    "@commitlint/cli": "catalog:",
+    "@commitlint/config-conventional": "catalog:",
     "@effect/tsgo": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
