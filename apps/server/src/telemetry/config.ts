@@ -1,7 +1,8 @@
 import type { ReleaseChannel } from "@rofoundry/contracts/release";
 
 export function cloudDefine(value: string | undefined) {
-  if (value === undefined) return { ROFOUNDRY_BUILD_CLOUD: "null" };
+  // GitHub Actions passes a variable that is not set as an empty string.
+  if (!value) return { ROFOUNDRY_BUILD_CLOUD: "null" };
   const url = URL.parse(value);
   if (
     !url ||
