@@ -27,16 +27,6 @@ async function waitForVisibleFocus(control: Locator) {
     .catch(() => assert.fail(`Expected visible keyboard focus on ${String(control)}`));
 }
 
-async function settleDialogAnimations(page: Page) {
-  await page.evaluate(() =>
-    Promise.all(
-      [...document.querySelectorAll("[data-slot=dialog-overlay], [data-slot=dialog-content]")]
-        .flatMap((element) => element.getAnimations())
-        .map((animation) => animation.finished),
-    ),
-  );
-}
-
 export async function checkAccessibility(page: Page) {
   const url = page.url();
   await page.addScriptTag({ content: axe.source });
@@ -86,19 +76,28 @@ export async function checkAccessibility(page: Page) {
   await key("Enter");
   assert.equal(await voice.getAttribute("aria-pressed"), "true");
 
-  const recording = page.getByRole("link", { name: /Watch Rofoundry create a crystal/ });
-  await recording.press("Enter");
-  const dialog = page.getByRole("dialog");
-  await dialog.waitFor();
-  await settleDialogAnimations(page);
-  await scan("recording");
-  const close = dialog.getByRole("button", { name: "Close" });
-  await waitForVisibleFocus(close);
-  await key("Shift+Tab");
-  await dialog.locator("video:focus").waitFor();
-  await close.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-  await waitForVisibleFocus(recording);
+  const model = page.getByRole("img", { name: /^Rotate Crystal cluster/ });
+  await model.focus();
+  await waitForVisibleFocus(model);
+  const home = await model.innerHTML();
+  await key("ArrowRight");
+  assert.notEqual(await model.innerHTML(), home);
+  await key("Home");
+  assert.equal(await model.innerHTML(), home);
+  await key("Tab");
+  await waitForVisibleFocus(page.getByRole("button", { name: "Zoom out" }).first());
+  await scan("3D model");
+
+  const map = page.getByRole("region", { name: "Game map" });
+  const feature = map.getByRole("button", { name: "Score display" });
+  await feature.focus();
+  await waitForVisibleFocus(feature);
+  await key("Enter");
+  const details = map.getByRole("complementary", { name: "Feature details" });
+  await details.waitFor();
+  await scan("map details");
+  await key("Escape");
+  await details.waitFor({ state: "hidden" });
 
   const devices = page.getByRole("group", { name: "Screen" });
   await devices.getByRole("button", { name: "Desktop" }).press("ArrowRight");

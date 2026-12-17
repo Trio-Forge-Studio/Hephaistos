@@ -1,5 +1,4 @@
-import { useMessages } from "../i18n/runtime.ts";
-import type { GameMap, Project } from "@rofoundry/contracts";
+import type { GameMap } from "@rofoundry/contracts";
 import { ArrowUpRight, Maximize, Minus, Network, Plus, Search, X } from "lucide-react";
 import {
   useLayoutEffect,
@@ -18,6 +17,7 @@ import {
   type Point,
 } from "./featureGraph.ts";
 import { createFeatureMotion } from "./featureMotion.ts";
+import type { Messages } from "../i18n/en/index.ts";
 
 const colors = [
   "light-dark(#3672be, #80ace4)",
@@ -45,12 +45,23 @@ type Drag = {
   moved: boolean;
 };
 
-export function FeatureMap({ project, map }: { project: Project; map: GameMap }) {
-  const t = useMessages();
-  const layout = useMemo(
-    () => layoutFeatures(map.features, project.name),
-    [map.features, project.name],
-  );
+/**
+ * The game map's graph. It takes its messages rather than reading the app's language, so the
+ * website can draw it too.
+ */
+export function FeatureMap({
+  name,
+  map,
+  t,
+  minScale = 0,
+}: {
+  name: string;
+  map: GameMap;
+  t: Pick<Messages, "projects" | "tag">;
+  /** The smallest scale the map opens at, so that a narrow map keeps its nodes large enough. */
+  minScale?: number;
+}) {
+  const layout = useMemo(() => layoutFeatures(map.features, name), [map.features, name]);
   const graph = useMemo(
     () => ({
       nodes: layout.nodes,
@@ -132,7 +143,7 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
       Math.max(1, size.width - panel - 48) / bounds.width,
       Math.max(1, size.height - 142) / bounds.height,
     );
-  const fit = fitScale(inset);
+  const fit = Math.max(minScale, fitScale(inset));
   const camera = view ?? {
     scale: fit,
     x: -bounds.center.x * fit - inset / 2,
