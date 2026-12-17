@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { auth, authLink, nextPath } from "../auth.ts";
-import { field, Alert, AuthForm, Email, Password, Resend } from "../AuthForm.tsx";
+import { auth, authLink, nextPath } from "@/auth";
+import { field, Alert, AuthForm, Email, Password, Resend } from "@/AuthForm";
 
 export const Route = createFileRoute("/_auth/sign-in")({ component: SignIn });
 
@@ -39,9 +39,13 @@ function SignIn() {
         <Password current />
       </AuthForm>
       {unverified && <Resend email={unverified} />}
-      <div className="auth-links">
-        <a href="/forgot-password">Forgot password?</a>
-        <a href={authLink("/sign-up")}>Create an account</a>
+      <div className="flex flex-wrap justify-between gap-2">
+        <a className="text-primary hover:text-foreground" href="/forgot-password">
+          Forgot password?
+        </a>
+        <a className="text-primary hover:text-foreground" href={authLink("/sign-up")}>
+          Create an account
+        </a>
       </div>
     </>
   );

@@ -1,7 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { auth, connectionError } from "../auth.ts";
-import { field, Alert } from "../AuthForm.tsx";
+
+import { auth, connectionError } from "@/auth";
+import { field, Alert } from "@/AuthForm";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/_auth/device")({ component: Device });
 
@@ -80,35 +84,36 @@ function Device() {
       {state.kind === "invalid" && <Alert>{state.message}</Alert>}
       {(state.kind === "needs-code" || state.kind === "invalid") && (
         <form
+          className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             setState({ kind: "checking", code: field(new FormData(event.currentTarget), "code") });
           }}
         >
-          <label>
+          <Label>
             Device code
-            <input name="code" autoComplete="one-time-code" required />
-          </label>
-          <button className="button" type="submit">
-            Check code
-          </button>
+            <Input name="code" autoComplete="one-time-code" required />
+          </Label>
+          <Button type="submit">Check code</Button>
         </form>
       )}
       {(state.kind === "review" || state.kind === "deciding") && (
         <>
           <p>Signed in as {state.email}</p>
-          <strong className="device-code">{state.code}</strong>
+          <strong className="bg-muted p-4 text-center font-mono text-[length:clamp(1.7rem,8vw,2.25rem)] font-medium tracking-widest text-primary">
+            {state.code}
+          </strong>
           <p>
             Approve only if you started this sign-in and the code matches the one in your Rofoundry
             desktop app.
           </p>
-          <fieldset className="decision" disabled={state.kind === "deciding"}>
-            <button className="button" type="button" onClick={() => void decide("approve")}>
+          <fieldset className="grid min-w-0 grid-cols-2 gap-4" disabled={state.kind === "deciding"}>
+            <Button type="button" onClick={() => void decide("approve")}>
               Approve
-            </button>
-            <button className="secondary" type="button" onClick={() => void decide("deny")}>
+            </Button>
+            <Button variant="secondary" type="button" onClick={() => void decide("deny")}>
               Deny
-            </button>
+            </Button>
           </fieldset>
         </>
       )}

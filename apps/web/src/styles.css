@@ -1,0 +1,251 @@
+/* Only this app's sources: the desktop stylesheet below must not pull in the desktop's classes. */
+@import "tailwindcss" source(".");
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* The composer demo draws the desktop app's voice plate. */
+@import "../../desktop/src/renderer/voice-indicator.css";
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2")
+    format("woff2");
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+/* The site is dark only: pitch, carbon, spark and ash. */
+:root {
+  --background: #0a0a09;
+  --foreground: #fff;
+  --card: #0a0a09;
+  --card-foreground: #fff;
+  --popover: #0a0a09;
+  --popover-foreground: #fff;
+  --primary: #ff8a4c;
+  --primary-foreground: #151514;
+  --secondary: #151514;
+  --secondary-foreground: #fff;
+  --muted: #151514;
+  --muted-foreground: #bdbbb5;
+  --accent: #151514;
+  --accent-foreground: #fff;
+  --destructive: #ff918a;
+  --border: #ffffff30;
+  --input: #ffffff30;
+  --ring: #ff8a4c;
+  --radius: 4px;
+  /* The page gutter and the height of the fixed header. */
+  --edge: max(6vw, (100vw - 80rem) / 2);
+  --bar: clamp(4.5rem, 9svh, 6rem);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: calc(var(--radius) - 1px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 1px);
+  --font-sans: Inter, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, monospace;
+}
+
+/*
+ * Registered in this order so that a later query wins, as in a stylesheet. A query list needs
+ * the block form: the short form drops everything after the comma.
+ */
+@custom-variant narrow {
+  @media (max-width: 48rem), (orientation: portrait) {
+    @slot;
+  }
+}
+@custom-variant compact {
+  @media (max-width: 34rem), (orientation: portrait) {
+    @slot;
+  }
+}
+@custom-variant short (@media (max-height: 45rem));
+@custom-variant squat (@media (max-height: 38rem) and (orientation: landscape));
+@custom-variant upright (@media (max-aspect-ratio: 4/5));
+
+/* The scroll-driven story, where the browser has scroll timelines and motion is welcome. */
+@custom-variant scrolly {
+  @supports (animation-timeline: view()) and (animation-range: contain 0% contain 100%) {
+    @media (prefers-reduced-motion: no-preference) and (min-height: 38rem) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: dark;
+    background: var(--background);
+    color: var(--foreground);
+    font:
+      100%/1.55 Inter,
+      "Segoe UI",
+      sans-serif;
+    scroll-padding-top: var(--bar);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--background);
+  }
+
+  h1,
+  h2 {
+    font: 700 clamp(2.5rem, 4.5vw, 4.6rem) / 1.04 var(--font-display);
+    text-wrap: balance;
+  }
+
+  p {
+    font-size: clamp(1rem, 1.32vw, 1.25rem);
+    text-wrap: pretty;
+  }
+}
+
+/* Darkens a picture behind the copy on its left. */
+@utility scrim {
+  background: linear-gradient(90deg, #0a0a09ed, #0a0a09ad 37%, transparent 58%);
+}
+
+/*
+ * Each step of the story is one utility, because the `animation` shorthand resets
+ * `animation-timeline` and must come first. `--journey` is the story's view timeline.
+ */
+@utility timeline-journey {
+  /* The shorthand resets the inset, which would otherwise follow the scroll padding. */
+  view-timeline: --journey block;
+  view-timeline-inset: 0;
+}
+
+@utility animate-darken {
+  animation: darken linear both;
+  animation-timeline: scroll(root);
+  animation-range: 0 25svh;
+}
+
+@utility animate-descend {
+  animation: descend ease-in-out both;
+  animation-timeline: --journey;
+  animation-range: contain 0% contain 64%;
+}
+
+@utility animate-pour {
+  animation: pour linear both;
+  animation-timeline: --journey;
+  animation-range: contain 18% contain 71%;
+}
+
+/* Runs against the pour, so the painting stays still as the mask travels with the molten metal. */
+@utility animate-pour-still {
+  animation: pour linear reverse both;
+  animation-timeline: --journey;
+  animation-range: contain 18% contain 71%;
+}
+
+@utility animate-approach {
+  animation: approach linear both;
+  animation-timeline: --journey;
+  animation-range: contain 38% contain 100%;
+}
+
+@utility animate-introduce {
+  animation: introduce linear backwards;
+  animation-timeline: --journey;
+  animation-range: contain 60% contain 84%;
+}
+
+@utility animate-settle {
+  animation: settle ease-out both;
+  animation-timeline: view();
+  animation-range: entry 0% cover 65%;
+}
+
+@keyframes darken {
+  from {
+    background-color: transparent;
+  }
+  to {
+    background-color: var(--background);
+  }
+}
+
+@keyframes pour {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes descend {
+  to {
+    transform: translate(-5%, -14%) scale(1.7);
+  }
+}
+
+@keyframes approach {
+  to {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes settle {
+  from {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes introduce {
+  from {
+    opacity: 0;
+    content-visibility: hidden;
+  }
+}

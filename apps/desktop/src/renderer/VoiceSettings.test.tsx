@@ -100,7 +100,7 @@ describe("Cleanup", () => {
     const html = render({ state: "ready" });
     expect(checked(html, "Clean up transcripts")).toBe(false);
     expect(text(html)).toContain(
-      "Sends the transcript, the composer text around the cursor and your dictionary to the cleanup model, never audio.",
+      "The model receives your transcript, text around the cursor and dictionary. Audio stays on this device.",
     );
     expect(disabled(html, "Use a separate cleanup model")).toBe(true);
   });
@@ -111,15 +111,14 @@ describe("Cleanup", () => {
     });
     const html = render({ state: "ready" }, { cleanup: true });
     expect(checked(html, "Clean up transcripts")).toBe(true);
-    expect(text(html)).toContain(
-      "Uses the text model, Claude Code · Sonnet 4.5. Turn on to choose a separate one.",
-    );
+    expect(text(html)).toContain("Using Claude Code · Sonnet 4.5.");
     expect(checked(html, "Use a separate cleanup model")).toBe(false);
     expect(disabled(html, "Use a separate cleanup model")).toBe(false);
     expect(html).not.toContain('aria-label="Cleanup model"');
   });
 
   it("says when no text model is set and links to Providers", () => {
+    expect(text(render({ state: "ready" }))).not.toContain("Choose one in Providers");
     const html = render({ state: "ready" }, { cleanup: true });
     expect(text(html)).toContain("No text model is set.");
     expect(html).toMatch(/<button[^>]*>Choose one in Providers<\/button>/);

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from "react";
-import { cloudOrigin } from "./auth.ts";
+
+import { cloudOrigin } from "@/auth";
 
 interface Widget {
   render(
@@ -78,5 +79,5 @@ export function Turnstile({
       remove?.();
     };
   }, []);
-  return <div ref={container} />;
+  return <div className="min-w-0" ref={container} />;
 }

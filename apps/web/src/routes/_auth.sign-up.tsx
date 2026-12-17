@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { auth, authLink, verificationURL } from "../auth.ts";
-import { field, AuthForm, Email, Password, Resend } from "../AuthForm.tsx";
+
+import { auth, authLink, verificationURL } from "@/auth";
+import { field, AuthForm, Email, Password, Resend } from "@/AuthForm";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/_auth/sign-up")({ component: SignUp });
 
@@ -36,18 +39,23 @@ function SignUp() {
               return error;
             }}
           >
-            <label>
+            <Label>
               Name
-              <input name="name" autoComplete="name" required pattern=".*\S.*" />
-            </label>
+              <Input name="name" autoComplete="name" required pattern=".*\S.*" />
+            </Label>
             <Email />
             <Password />
-            <small>Use at least 8 characters.</small>
+            <small className="-mt-2.5 text-sm text-muted-foreground">
+              Use at least 8 characters.
+            </small>
           </AuthForm>
         </>
       )}
       <p>
-        Already have an account? <a href={authLink("/sign-in")}>Sign in</a>
+        Already have an account?{" "}
+        <a className="text-primary hover:text-foreground" href={authLink("/sign-in")}>
+          Sign in
+        </a>
       </p>
     </>
   );

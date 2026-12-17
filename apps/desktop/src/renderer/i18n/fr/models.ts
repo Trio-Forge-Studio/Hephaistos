@@ -139,17 +139,14 @@ export const models = {
   assetKeys: "Clés API pour les ressources",
   defaultKeys: "Clés API par défaut",
   projectKeysHint: "Les clés du projet remplacent les clés par défaut sur cet appareil.",
-  defaultKeysHint:
-    "Tous les projets de cet appareil utilisent ces clés chiffrées, sauf si vous définissez une clé propre au projet.",
+  defaultKeysHint: "Clés chiffrées sur cet appareil. Les clés du projet ont priorité.",
   checkingKeys: "Vérification des clés…",
   readKeysError: "Impossible de lire les paramètres des clés API.",
   threshold: "Seuil de mémoire pour Studio",
   gib: "Gio",
   save: "Enregistrer",
   memoryHelp: (threshold: string) =>
-    "Si la mémoire libre passe sous ce seuil, les lancements automatiques de Studio et les tests à deux joueurs sont suspendus. Vous pouvez toujours ouvrir Studio manuellement. Le seuil par défaut est de " +
-    threshold +
-    " Gio.",
+    `Mémoire libre requise pour le lancement automatique et les tests à deux joueurs. Par défaut, ${threshold} Gio.`,
   positiveNumber: "Saisissez un nombre supérieur à zéro.",
   thresholdError: "Impossible d’enregistrer le seuil. Réessayez.",
   switchError:
@@ -157,7 +154,7 @@ export const models = {
   environment: "Environnement des agents",
   refresh: "Actualiser",
   switchHint:
-    "Rofoundry se recharge quand vous changez d’environnement. Chaque environnement conserve ses projets, ses discussions et ses connexions aux fournisseurs. Studio s’exécute toujours sous Windows.",
+    "Changer d’environnement recharge Rofoundry. Chaque environnement a ses propres projets et connexions.",
   current: "Actuel",
   switchTo: (name: string) => "Utiliser " + name,
   waitProject: "Attendez la fin de la création du projet avant de changer d’environnement.",
@@ -168,8 +165,8 @@ export const models = {
   installDebian: "Aucune distribution WSL2 détectée. Installez Debian avec",
   finishSetup: ", terminez la configuration dans un terminal et actualisez la liste.",
   distribution:
-    "Choisissez une distribution x64 de confiance avec un compte Linux standard. Le serveur et les agents s’y exécutent et peuvent recevoir des clés pour les opérations demandées. Le premier démarrage peut prendre quelques minutes, le temps de télécharger les outils.",
-  debian: "Pour Debian 13, installez les prérequis sous Linux.",
+    "Utilisez une distribution x64 de confiance avec un compte non root. Les agents peuvent recevoir des clés API. Studio reste sous Windows.",
+  debian: "Sous Debian 13, installez les dépendances suivantes.",
   states: {
     current: "À jour",
     missing: "Non installée",

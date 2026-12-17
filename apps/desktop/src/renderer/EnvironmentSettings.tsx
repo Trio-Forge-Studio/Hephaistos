@@ -27,7 +27,7 @@ function StudioMemorySetting({ saved }: { saved: number }) {
   const disabled = !valid || value === saved || status === "saving";
   return (
     <form
-      className="mt-6"
+      className="setting-group mt-6"
       onSubmit={async (event) => {
         event.preventDefault();
         if (disabled) return;
@@ -35,8 +35,13 @@ function StudioMemorySetting({ saved }: { saved: number }) {
         setStatus(Exit.isFailure(await save(value)) ? "failed" : "idle");
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2>{t.threshold}</h2>
+      <div className="pref-line flex-wrap gap-y-2">
+        <div className="min-w-0 flex-1 basis-60">
+          <strong>{t.threshold}</strong>
+          <p id="studio-memory-help">
+            {t.memoryHelp(defaultStudioMemoryThresholdGiB.toLocaleString(tag))}
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           <input
             aria-label={t.threshold}
@@ -58,16 +63,13 @@ function StudioMemorySetting({ saved }: { saved: number }) {
           </button>
         </div>
       </div>
-      <p className="mt-2 text-muted" id="studio-memory-help">
-        {t.memoryHelp(defaultStudioMemoryThresholdGiB.toLocaleString(tag))}
-      </p>
       {!valid && (
-        <p className="mt-2 text-danger" role="alert">
+        <p className="px-4 py-2 text-danger" role="alert">
           {t.positiveNumber}
         </p>
       )}
       {status === "failed" && (
-        <p className="mt-2 text-danger" role="alert">
+        <p className="px-4 py-2 text-danger" role="alert">
           {t.thresholdError}
         </p>
       )}
@@ -107,26 +109,25 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
           {t.refresh}
         </button>
       </div>
-      <p className="mb-4 text-muted">{t.switchHint}</p>
-      {[null, ...new Set([...(distro ? [distro] : []), ...(distros ?? [])])].map((target) => (
-        <div
-          key={target ?? "native:windows"}
-          className="flex items-center justify-between gap-4 border-b border-sidebar-line py-3"
-        >
-          <span className="truncate font-medium">{target ? "WSL2 · " + target : "Windows"}</span>
-          {target === distro ? (
-            <span className="text-muted">{t.current}</span>
-          ) : (
-            <button
-              className="secondary"
-              disabled={!loaded || busy || creating || !!pending}
-              onClick={() => void select(target)}
-            >
-              {t.switchTo(target ?? "Windows")}
-            </button>
-          )}
-        </div>
-      ))}
+      <p className="mb-3 text-[0.8125rem] text-muted">{t.switchHint}</p>
+      <div className="setting-group">
+        {[null, ...new Set([...(distro ? [distro] : []), ...(distros ?? [])])].map((target) => (
+          <div key={target ?? "native:windows"} className="pref-line">
+            <span className="truncate font-medium">{target ? "WSL2 · " + target : "Windows"}</span>
+            {target === distro ? (
+              <span className="text-muted">{t.current}</span>
+            ) : (
+              <button
+                className="secondary"
+                disabled={!loaded || busy || creating || !!pending}
+                onClick={() => void select(target)}
+              >
+                {t.switchTo(target ?? "Windows")}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
       {creating && (
         <p className="mt-4" role="status">
           {t.waitProject}
@@ -153,18 +154,20 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
           saved={studio.value.memoryThresholdGiB}
         />
       )}
-      <h2 className="mt-6 mb-2">{t.linux}</h2>
-      {distros?.length === 0 && (
-        <p className="mb-2">
-          {t.installDebian} <code>wsl --install -d Debian</code>
-          {t.finishSetup}
-        </p>
-      )}
-      <p className="text-muted">{t.distribution}</p>
-      <p className="mt-3 text-muted">{t.debian}</p>
-      <code className="mt-2 block select-text break-words">
-        sudo apt install git curl ca-certificates tar xz-utils unzip openssl
-      </code>
+      <details className="mt-6 text-[0.8125rem] leading-5 text-muted">
+        <summary className="cursor-pointer font-medium text-ink">{t.linux}</summary>
+        <p className="mt-2">{t.distribution}</p>
+        {distros?.length === 0 && (
+          <p className="mt-2">
+            {t.installDebian} <code>wsl --install -d Debian</code>
+            {t.finishSetup}
+          </p>
+        )}
+        <p className="mt-2">{t.debian}</p>
+        <code className="mt-1 block select-text break-words text-ink">
+          sudo apt install git curl ca-certificates tar xz-utils unzip openssl
+        </code>
+      </details>
     </div>
   );
 }

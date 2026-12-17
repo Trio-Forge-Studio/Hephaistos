@@ -1,6 +1,23 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  ArrowUpIcon,
+  AudioLinesIcon,
+  ChevronUpIcon,
+  KeyboardIcon,
+  LoaderCircleIcon,
+  LockIcon,
+  MicIcon,
+  PauseIcon,
+  PlayIcon,
+  RotateCcwIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
-import { Ink, Scope } from "../../desktop/src/renderer/speech/scope.ts";
+import claude from "../../../desktop/src/renderer/assets/claude.svg";
+import { Ink, Scope } from "../../../desktop/src/renderer/speech/scope.ts";
+import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
+import { useHydrated, usePageHidden, useReducedMotion } from "@/hooks/media";
+import { cn } from "@/lib/utils";
 
 const PREFIX = "Make each stone fall";
 const REQUEST = `${PREFIX} one second after I step on it.`;
@@ -34,41 +51,6 @@ function draftAt(elapsed: number, phase: Phase, still: boolean) {
     text: [PREFIX, ...WORDS.slice(0, confirmed)].join(" "),
     preview: " " + (count ? WORDS.slice(confirmed, count).join(" ") : "Listening…"),
   };
-}
-
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-
-function useReducedMotion() {
-  return useSyncExternalStore(
-    (change) => {
-      const query = matchMedia(REDUCED_MOTION);
-      query.addEventListener("change", change);
-      return () => query.removeEventListener("change", change);
-    },
-    () => matchMedia(REDUCED_MOTION).matches,
-    () => false,
-  );
-}
-
-function usePageHidden() {
-  return useSyncExternalStore(
-    (change) => {
-      document.addEventListener("visibilitychange", change);
-      return () => document.removeEventListener("visibilitychange", change);
-    },
-    () => document.hidden,
-    () => true,
-  );
-}
-
-const noChange = () => () => {};
-
-function useHydrated() {
-  return useSyncExternalStore(
-    noChange,
-    () => true,
-    () => false,
-  );
 }
 
 type Clock = { elapsed: number; dt: number; take: number; still: boolean };
@@ -124,13 +106,18 @@ function scopePainter(plate: HTMLElement, canvas: HTMLCanvasElement) {
   };
 }
 
-const PLAYBACK_ICON = {
-  replay: "M3 11a9 9 0 1 1 2.5 7M3 4v7h7",
-  resume: "M6 4l13 8-13 8z",
-  pause: "M8 5v14m8-14v14",
+const PLAYBACK = {
+  replay: { Icon: RotateCcwIcon, label: "Replay demo" },
+  resume: { Icon: PlayIcon, label: "Resume" },
+  pause: { Icon: PauseIcon, label: "Pause" },
 };
 
-export function Composer() {
+// Over the bridge picture, so the controls carry a shadow.
+const control =
+  "font-[550] text-[0.8125rem] leading-[normal] text-[#e1d8d2] [text-shadow:0_1px_5px_#000] hover:text-foreground";
+
+/** A replay of the desktop composer: the request is typed, then dictated. */
+export function ComposerDemo() {
   const still = useReducedMotion();
   const pageHidden = usePageHidden();
   const hydrated = useHydrated();
@@ -152,6 +139,7 @@ export function Composer() {
   const done = phase === "ready";
   const typing = phase === "typing";
   const processing = phase === "processing";
+  const hearing = hydrated && (phase === "listening" || processing);
   const running = hydrated && visible && !pageHidden && !paused && !done && !still;
   const { text, preview } = draftAt(clock.elapsed, phase, still);
 
@@ -180,17 +168,22 @@ export function Composer() {
     return () => cancelAnimationFrame(frame);
   }, [running]);
 
-  const playback = done ? "replay" : paused ? "resume" : "pause";
+  const playback = PLAYBACK[done ? "replay" : paused ? "resume" : "pause"];
 
   return (
     <figure
-      className="request-example"
       aria-label="Rofoundry composer demo"
       data-phase={hydrated ? phase : undefined}
+      className={cn(
+        "@container mt-[clamp(1.5rem,4svh,2.25rem)] w-[min(100%,31rem)] rounded-[1.1rem] bg-[#100e0ded] shadow-[0_8px_26px_#0005]",
+        // The voice plate reads the desktop app's colour names.
+        "[--color-canvas:#080808] [--color-edge:#35322f] [--color-ember:var(--primary)] [--color-ink:#fff]",
+      )}
     >
       <div
         ref={composer}
-        className="composer"
+        data-slot="composer"
+        className="relative rounded-[1.1rem] border border-[#bd7045] bg-(--color-canvas) px-2.5 pt-4 pb-2.5 shadow-[0_0_0_2px_#ff8a4c12] @max-[23rem]:px-2 @max-[23rem]:pt-3.5 @max-[23rem]:pb-2"
         {...(hydrated && { role: "img", "aria-label": `Example request in Rofoundry. ${REQUEST}` })}
       >
         <div
@@ -203,11 +196,18 @@ export function Composer() {
         >
           <canvas ref={canvas} width="440" height="80"></canvas>
         </div>
-        <div className="draft">
+        <div
+          className={cn(
+            "min-h-[3em] px-1.5 text-[0.9375rem]/normal",
+            hydrated &&
+              typing &&
+              "after:inline-block after:h-[1.15em] after:border-l-[1.5px] after:border-primary after:align-[-0.15em] after:content-['']",
+          )}
+        >
           {hydrated ? (
             <>
               {text}
-              <span className="tentative">{preview}</span>
+              <span className="text-[#b7b6b5]">{preview}</span>
             </>
           ) : (
             <>
@@ -216,89 +216,90 @@ export function Composer() {
             </>
           )}
         </div>
-        <div className="composer-bar" aria-hidden="true">
-          <span className="composer-model">Opus 5.5</span>
-          <span className="composer-effort">
-            <svg viewBox="0 0 20 14">
+        <div
+          aria-hidden="true"
+          className="mt-2 flex items-center gap-[0.425rem] pl-1.5 text-[0.8125rem] whitespace-nowrap text-[#b8b8b8] @max-[27rem]:gap-[0.3rem] @max-[27rem]:text-[0.75rem] @max-[23rem]:mt-1 @max-[23rem]:pl-0 [&_svg]:shrink-0 [&>span]:flex [&>span]:items-center [&>span]:gap-[0.425rem] @max-[27rem]:[&>span]:gap-[0.3rem]"
+        >
+          <span className="text-foreground">
+            <img className="size-4" src={claude} alt="" />
+            Opus 5.5
+          </span>
+          <span>
+            <svg
+              className="w-5 @max-[18rem]:hidden"
+              viewBox="0 0 20 14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
               <path d="M1 12v-2" />
               <path opacity=".36" d="M5.5 12V8M10 12V6M14.5 12V4M19 12V2" />
             </svg>
             Low
           </span>
-          <svg className="chevron" viewBox="0 0 24 24">
-            <path d="m6 15 6-6 6 6" />
-          </svg>
-          <span className="composer-permission">
-            <svg viewBox="0 0 24 24">
-              <rect x="3" y="11" width="18" height="11" rx="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
-            <span>Supervised</span>
-            <svg className="chevron" viewBox="0 0 24 24">
-              <path d="m6 15 6-6 6 6" />
-            </svg>
+          <ChevronUpIcon className="size-[0.8125rem] @max-[18rem]:hidden" />
+          <span className="ml-3.5 @max-[27rem]:ml-1">
+            <LockIcon className="size-[1.2em] text-[#10b797]" />
+            <span className="@max-[23rem]:hidden">Supervised</span>
+            <ChevronUpIcon className="size-[0.8125rem] @max-[27rem]:hidden" />
           </span>
-          <span className="composer-mic">
-            <svg viewBox="0 0 24 24">
-              <rect x="9" y="2" width="6" height="13" rx="3" />
-              <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
-            </svg>
-            <svg
-              className="transcribing"
-              viewBox="0 0 24 24"
-              style={
-                processing && !still
-                  ? { transform: `rotate(${(clock.elapsed - PROCESS_AT) * 0.45}deg)` }
-                  : undefined
-              }
-            >
-              <path d="M21 12a9 9 0 1 1-9-9" />
-            </svg>
+          <span
+            className={cn(
+              "ml-auto size-8 justify-center rounded-full",
+              hearing && "bg-primary/14 text-primary",
+            )}
+          >
+            {processing ? (
+              <LoaderCircleIcon
+                className="size-[1.0625rem]"
+                style={
+                  still
+                    ? undefined
+                    : { transform: `rotate(${(clock.elapsed - PROCESS_AT) * 0.45}deg)` }
+                }
+              />
+            ) : (
+              <MicIcon className="size-[1.0625rem]" />
+            )}
           </span>
-          <span className="composer-send">
-            <svg viewBox="0 0 24 24">
-              <path d="M12 20V4m-7 7 7-7 7 7" />
-            </svg>
+          <span className="size-8 justify-center rounded-full bg-primary text-primary-foreground">
+            <ArrowUpIcon className="size-[1.1875rem]" strokeWidth={2.25} />
           </span>
         </div>
       </div>
-      <figcaption hidden={!hydrated}>
-        <button
-          type="button"
-          className="demo-type"
+      <figcaption
+        hidden={!hydrated}
+        className="flex items-center gap-[1.15rem] px-4 @max-[23rem]:gap-3.5 @max-[18rem]:gap-2.5 @max-[18rem]:px-2.5"
+      >
+        <Toggle
+          className={control}
           aria-label="Show typing"
-          aria-pressed={typing}
-          onClick={() => start(0)}
+          pressed={typing}
+          onPressedChange={() => start(0)}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="2" y="5" width="20" height="14" rx="2" />
-            <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M9 15h6" />
-          </svg>
+          <KeyboardIcon />
           Typing
-        </button>
-        <button
-          type="button"
-          className="demo-voice"
+        </Toggle>
+        <Toggle
+          className={control}
           aria-label="Show voice input"
-          aria-pressed={!typing && !done}
-          onClick={() => start(LISTEN_AT)}
+          pressed={!typing && !done}
+          onPressedChange={() => start(LISTEN_AT)}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 10v4m4.5-8v12M12 2v20m4.5-15v10M21 9v6" />
-          </svg>
+          <AudioLinesIcon />
           Voice
-        </button>
-        <button
-          type="button"
-          className="demo-playback"
+        </Toggle>
+        <Button
+          variant="link"
+          size="inline"
+          className={cn(control, "ml-auto gap-[0.425rem]")}
           hidden={still}
           onClick={() => (done ? start(0) : setPaused(!paused))}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d={PLAYBACK_ICON[playback]} />
-          </svg>
-          <span>{done ? "Replay demo" : paused ? "Resume" : "Pause"}</span>
-        </button>
+          <playback.Icon />
+          {playback.label}
+        </Button>
       </figcaption>
     </figure>
   );

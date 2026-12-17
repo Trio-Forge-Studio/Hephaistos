@@ -1,7 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { auth } from "../auth.ts";
-import { field, Alert, AuthForm, Password } from "../AuthForm.tsx";
+
+import { auth } from "@/auth";
+import { field, Alert, AuthForm, Password } from "@/AuthForm";
+import { buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/_auth/reset-password")({ component: ResetPassword });
 
@@ -14,7 +18,9 @@ function ResetPassword() {
       <>
         <h1>Reset password</h1>
         <Alert>This link is invalid or has expired.</Alert>
-        <a href="/forgot-password">Request a new link</a>
+        <a className="text-primary hover:text-foreground" href="/forgot-password">
+          Request a new link
+        </a>
       </>
     );
   if (changed)
@@ -22,7 +28,7 @@ function ResetPassword() {
       <>
         <h1>Password reset</h1>
         <p role="status">You can now sign in with your new password.</p>
-        <a className="button" href="/sign-in">
+        <a className={buttonVariants()} href="/sign-in">
           Sign in
         </a>
       </>
@@ -42,10 +48,10 @@ function ResetPassword() {
         }}
       >
         <Password label="New password" />
-        <label>
+        <Label>
           Confirm password
-          <input type="password" name="confirm" required autoComplete="new-password" />
-        </label>
+          <Input type="password" name="confirm" required autoComplete="new-password" />
+        </Label>
       </AuthForm>
     </>
   );
