@@ -3,7 +3,11 @@
   "compilerOptions": {
     "types": ["node", "vite-plus/client"],
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    // A Vite app: shadcn components import `@/…` without extensions.
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src", "*.ts"]
 }
