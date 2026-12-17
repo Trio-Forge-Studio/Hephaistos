@@ -13,7 +13,10 @@ it("respects explicit choices regardless of system preferences", () => {
   expect(resolveLocale("fr", [])).toBe("fr");
 });
 it("loads French and falls back to English if the chunk is unavailable", async () => {
-  expect((await loadMessages("fr")).tag).toBe("fr-FR");
+  const french = await loadMessages("fr");
+  expect(french.tag).toBe("fr-FR");
+  expect(french.settings.general.language).toBe("Langue");
   const fallback = await loadMessages("fr", () => Promise.reject(new Error("Missing chunk")));
   expect(fallback.tag).toBe("en-US");
+  expect(fallback.settings.general.language).toBe("Language");
 });

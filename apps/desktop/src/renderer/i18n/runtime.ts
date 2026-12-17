@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { scheduleTask, useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
@@ -8,7 +8,7 @@ import { loadMessages } from "./catalog.ts";
 import { resolveLocale, type Language } from "./locales.ts";
 
 export type { Messages };
-export const registry = AtomRegistry.make();
+export const registry = AtomRegistry.make({ scheduleTask, defaultIdleTTL: 400 });
 const preference = workspaceValue("language-v1", Schema.Literals(["system", "en", "fr"])).pipe(
   Atom.keepAlive,
 );

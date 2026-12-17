@@ -1,5 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import { initializeLanguage, registry } from "./i18n/runtime.ts";
+import { initializeLanguage, messagesAtom, registry } from "./i18n/runtime.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -9,6 +9,8 @@ import { initializeAppearance } from "./appearance.ts";
 
 initializeAppearance();
 await initializeLanguage();
+const opening = document.getElementById("opening");
+if (opening) opening.textContent = registry.get(messagesAtom).workspace.opening;
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root element.");

@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import {
   useEffect,
   useEffectEvent,
@@ -35,6 +36,8 @@ function Separator({
 }: Pick<Props, "layout" | "onLayout"> & {
   divider: Divider;
 }) {
+  const t = useMessages().workspace;
+
   const offset = useRef(0);
   const vertical = divider.split.axis === "x";
   const { position, extent, min, max } = divider;
@@ -48,14 +51,14 @@ function Separator({
     <div
       role="separator"
       tabIndex={0}
-      aria-label="Resize panels"
+      aria-label={t.resize}
       aria-orientation={vertical ? "vertical" : "horizontal"}
       aria-valuenow={percent(position)}
       aria-valuemin={percent(min)}
       aria-valuemax={percent(max)}
       className="mosaic-divider"
       style={divider.rect}
-      title="Drag to resize · Double-click to balance"
+      title={t.resizeHint}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return;
         offset.current = distance(event);
@@ -119,6 +122,8 @@ export function Mosaic({
   onFocus,
   renderPanel,
 }: Props) {
+  const t = useMessages().workspace;
+
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const drag = useRef<Drag | null>(null);
@@ -205,7 +210,7 @@ export function Mosaic({
             {renderPanel(id)}
             {drop?.id === id && (
               <div className="mosaic-drop" data-zone={drop.zone}>
-                <span>{drop.zone === "swap" ? "Swap panels" : "Move " + drop.zone}</span>
+                <span>{t.move[drop.zone]}</span>
               </div>
             )}
           </div>

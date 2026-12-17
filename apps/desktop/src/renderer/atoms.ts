@@ -1,3 +1,4 @@
+import { registry as appRegistry, messagesAtom } from "./i18n/runtime.ts";
 import type {
   BranchReview,
   FactInput,
@@ -239,7 +240,8 @@ export const reviewFilmAtom = (input: { threadId: ThreadId; commit: string; roun
             Effect.try({
               try: () =>
                 URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], { type: "video/mp4" })),
-              catch: () => new ThreadError({ reason: "Could not open this Play film." }),
+              catch: () =>
+                new ThreadError({ reason: appRegistry.get(messagesAtom).workspace.filmError }),
             }),
             (url) => Effect.sync(() => URL.revokeObjectURL(url)),
           ),

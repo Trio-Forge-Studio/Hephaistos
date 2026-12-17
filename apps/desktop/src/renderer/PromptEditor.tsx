@@ -1,3 +1,4 @@
+import { useMessages, registry, messagesAtom } from "./i18n/runtime.ts";
 import { autocompletion, completionStatus, type CompletionContext } from "@codemirror/autocomplete";
 import {
   history,
@@ -36,7 +37,6 @@ import {
   needsSpace,
   spaceDictation,
   type ComposerContext,
-  type ComposerPhase,
   type Dictating,
 } from "./speech/dictation.ts";
 import { speechStatusAtom } from "./speech/status.ts";
@@ -110,14 +110,16 @@ export class DictationText extends WidgetType {
     if (this.spoken.phase === "cleaning") {
       const label = document.createElement("span");
       label.className = "dictation-label";
-      label.textContent = " Cleaning up…";
+      label.textContent = " " + registry.get(messagesAtom).workspace.cleaning;
       root.dataset.cleaning = "";
       root.append(lead + committed.trimStart(), label);
       return root;
     }
     if (!(committed + tentative).trim()) {
       root.dataset.empty = "";
-      root.textContent = lead + (this.spoken.phase === "finishing" ? "…" : "Listening…");
+      root.textContent =
+        lead +
+        (this.spoken.phase === "finishing" ? "…" : registry.get(messagesAtom).workspace.listening);
       return root;
     }
     const guess = document.createElement("span");
@@ -300,19 +302,13 @@ function mentions(threads: readonly Thread[]) {
   ];
 }
 
-const announcements: Record<ComposerPhase, string> = {
-  idle: "",
-  starting: "Listening",
-  recording: "Listening",
-  finishing: "Transcribing",
-  cleaning: "Cleaning up",
-};
-
 export function DictationStatus({ target }: { readonly target: DraftKey }) {
+  const t = useMessages().workspace;
+
   const phase = useAtomValue(dictationAtom, (view) => composerPhase(view, target));
   return (
     <span role="status" className="sr-only">
-      {announcements[phase]}
+      {t.announcements[phase]}
     </span>
   );
 }
@@ -336,6 +332,8 @@ export function PromptEditor({
   readonly draftKey: DraftKey;
   readonly pending: boolean;
 }) {
+  const t = useMessages().workspace;
+
   const threads = useAtomValue(threadsAtom(projectId), (state) =>
     AsyncResult.isSuccess(state) ? state.value : noThreads,
   );
@@ -358,9 +356,8 @@ export function PromptEditor({
     (result) => AsyncResult.isSuccess(result) && result.value.download.state === "ready",
   );
   const hint = !draft && suggestion?.turnId !== dismissed ? suggestion : undefined;
-  const label = "Message " + name;
-  const prompt =
-    hint?.text ?? (isDraft(draftKey) ? "Describe what to build or change…" : label + "…");
+  const label = t.message(name);
+  const prompt = hint?.text ?? (isDraft(draftKey) ? t.describe : label + "…");
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
   const accept = () => {
@@ -384,7 +381,7 @@ export function PromptEditor({
         "aria-label": label,
         "aria-placeholder": prompt,
         ...(hint && {
-          "aria-description": "Tab to insert the suggested prompt. Escape to dismiss.",
+          "aria-description": t.hint,
         }),
       }),
       placeholder(prompt),
@@ -423,7 +420,7 @@ export function PromptEditor({
       keymap.of([...historyKeymap, ...standardKeymap]),
       mentions(others),
     ],
-    [pending, label, prompt, hint, setDraft, dismiss, others, ready, dictation],
+    [t, pending, label, prompt, hint, setDraft, dismiss, others, ready, dictation],
   );
   const initialState = useEffectEvent(
     () =>
@@ -487,12 +484,12 @@ export function PromptEditor({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Use suggested prompt"
+          aria-label={t.useSuggestion}
           className="text-muted hover:text-ink"
           onPointerDown={(event) => event.preventDefault()}
           onClick={accept}
         >
-          <kbd>Tab</kbd>
+          <kbd>{t.tab}</kbd>
         </button>
       )}
     </div>
