@@ -30,7 +30,8 @@ import {
   Plug,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
-import type { UpdateState } from "../shared/updates.ts";
+import { Select } from "./ui/select.tsx";
+import { trackLocked, type UpdateTrack, type UpdateState } from "../shared/updates.ts";
 import { appInfoAtom, updateAtom } from "./atoms.ts";
 import {
   displayName,
@@ -477,6 +478,7 @@ function updateMessage(state: UpdateState) {
 function About() {
   const update = useAtomValue(updateAtom);
   const result = useAtomValue(appInfoAtom);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [copied, copy] = useState(false);
   if (!AsyncResult.isSuccess(result))
     return (
@@ -510,6 +512,30 @@ function About() {
         </button>
       </div>
       <Details rows={runtime} />
+      <div className="mt-6 flex items-start justify-between gap-6">
+        <div>
+          <span className="font-medium">Update track</span>
+          <p className="mt-1 text-muted">
+            Canary gets builds from main before release. Switching back to Stable keeps your current
+            build until a newer stable version ships.
+          </p>
+          {saveFailed && <p role="alert">Could not change the update track. Try again later.</p>}
+        </div>
+        <div className="shrink-0">
+          <Select<UpdateTrack>
+            label="Update track"
+            value={update.track}
+            items={[
+              { value: "stable", label: "Stable" },
+              { value: "canary", label: "Canary" },
+            ]}
+            disabled={trackLocked(update)}
+            onValueChange={async (track) => {
+              setSaveFailed(!(await window.rofoundry.setUpdateTrack(track)));
+            }}
+          />
+        </div>
+      </div>
       <div className="mt-4 flex items-center justify-between gap-3">
         <p role="status" className="text-muted">
           {updateMessage(update)}
