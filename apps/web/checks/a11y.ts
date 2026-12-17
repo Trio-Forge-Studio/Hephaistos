@@ -8,8 +8,7 @@ declare global {
   }
 }
 
-/** Focus can land one frame before a scroll-driven fade shows its control, so wait for it. */
-async function expectFocus(control: Locator) {
+async function waitForVisibleFocus(control: Locator) {
   await control
     .page()
     .waitForFunction(
@@ -26,6 +25,16 @@ async function expectFocus(control: Locator) {
       { timeout: 1000 },
     )
     .catch(() => assert.fail(`Expected visible keyboard focus on ${String(control)}`));
+}
+
+async function settleDialogAnimations(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      [...document.querySelectorAll("[data-slot=dialog-overlay], [data-slot=dialog-content]")]
+        .flatMap((element) => element.getAnimations())
+        .map((animation) => animation.finished),
+    ),
+  );
 }
 
 export async function checkAccessibility(page: Page) {
@@ -59,21 +68,21 @@ export async function checkAccessibility(page: Page) {
   assert(levels.every((level, i) => level <= (levels[i - 1] ?? 0) + 1));
   const key = (name: string) => page.keyboard.press(name);
   await key("Tab");
-  await expectFocus(page.getByRole("link", { name: "Skip to content" }));
+  await waitForVisibleFocus(page.getByRole("link", { name: "Skip to content" }));
   await key("Enter");
   await page.waitForURL(new URL("#main", url).href);
   await key("Tab");
-  await expectFocus(page.locator("#main").getByRole("link", { name: "Get Rofoundry" }));
+  await waitForVisibleFocus(page.locator("#main").getByRole("link", { name: "Get Rofoundry" }));
   await key("Tab");
-  await expectFocus(page.getByRole("link", { name: "Explore features" }));
+  await waitForVisibleFocus(page.getByRole("link", { name: "Explore features" }));
   await key("Tab");
   const typing = page.getByRole("button", { name: "Show typing" });
-  await expectFocus(typing);
+  await waitForVisibleFocus(typing);
   await key("Space");
   assert.equal(await typing.getAttribute("aria-pressed"), "true");
   await key("Tab");
   const voice = page.getByRole("button", { name: "Show voice input" });
-  await expectFocus(voice);
+  await waitForVisibleFocus(voice);
   await key("Enter");
   assert.equal(await voice.getAttribute("aria-pressed"), "true");
 
@@ -81,27 +90,20 @@ export async function checkAccessibility(page: Page) {
   await recording.press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();
-  // Scan the open dialog, not a frame of its fade-in.
-  await page.evaluate(() =>
-    Promise.all(
-      [...document.querySelectorAll("[data-slot=dialog-overlay], [data-slot=dialog-content]")]
-        .flatMap((element) => element.getAnimations())
-        .map((animation) => animation.finished),
-    ),
-  );
+  await settleDialogAnimations(page);
   await scan("recording");
   const close = dialog.getByRole("button", { name: "Close" });
-  await expectFocus(close);
+  await waitForVisibleFocus(close);
   await key("Shift+Tab");
   await dialog.locator("video:focus").waitFor();
   await close.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await expectFocus(recording);
+  await waitForVisibleFocus(recording);
 
   const devices = page.getByRole("group", { name: "Screen" });
   await devices.getByRole("button", { name: "Desktop" }).press("ArrowRight");
   const tablet = devices.getByRole("button", { name: "Tablet" });
-  await expectFocus(tablet);
+  await waitForVisibleFocus(tablet);
   await key("Space");
   assert.equal(await tablet.getAttribute("aria-pressed"), "true");
   await key("ArrowLeft");
@@ -109,7 +111,7 @@ export async function checkAccessibility(page: Page) {
   const question = page.getByRole("button", { name: "Do I need to know how to code?" });
   await question.press("Space");
   await page.getByText(/^No\. Start with a sentence/).waitFor();
-  await expectFocus(question);
+  await waitForVisibleFocus(question);
   await scan("FAQ");
   await key("Enter");
   assert.equal(await question.getAttribute("aria-expanded"), "false");
