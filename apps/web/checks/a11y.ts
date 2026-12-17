@@ -8,19 +8,24 @@ declare global {
   }
 }
 
+/** Focus can land one frame before a scroll-driven fade shows its control, so wait for it. */
 async function expectFocus(control: Locator) {
-  assert(
-    await control.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return (
-        element.matches(":focus-visible") &&
-        element.checkVisibility({ opacityProperty: true }) &&
-        style.outlineStyle !== "none" &&
-        parseFloat(style.outlineWidth) >= 2
-      );
-    }),
-    `Expected visible keyboard focus on ${String(control)}`,
-  );
+  await control
+    .page()
+    .waitForFunction(
+      (element) => {
+        const style = getComputedStyle(element);
+        return (
+          element.matches(":focus-visible") &&
+          element.checkVisibility({ opacityProperty: true }) &&
+          style.outlineStyle !== "none" &&
+          parseFloat(style.outlineWidth) >= 2
+        );
+      },
+      await control.elementHandle(),
+      { timeout: 1000 },
+    )
+    .catch(() => assert.fail(`Expected visible keyboard focus on ${String(control)}`));
 }
 
 export async function checkAccessibility(page: Page) {
@@ -76,6 +81,14 @@ export async function checkAccessibility(page: Page) {
   await recording.press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();
+  // Scan the open dialog, not a frame of its fade-in.
+  await page.evaluate(() =>
+    Promise.all(
+      [...document.querySelectorAll("[data-slot=dialog-overlay], [data-slot=dialog-content]")]
+        .flatMap((element) => element.getAnimations())
+        .map((animation) => animation.finished),
+    ),
+  );
   await scan("recording");
   const close = dialog.getByRole("button", { name: "Close" });
   await expectFocus(close);
