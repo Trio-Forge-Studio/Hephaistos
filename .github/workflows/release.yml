@@ -56,6 +56,8 @@ jobs:
         if: steps.prepare.outputs.version
         env:
           ROFOUNDRY_RELEASE_CHANNEL: ${{ github.repository == 'Trio-Forge-Studio/rofoundry' && env.CHANNEL || 'dev' }}
+          # Not set until the production Worker exists. A build without it sends no traces.
+          ROFOUNDRY_CLOUD_URL: ${{ vars.ROFOUNDRY_CLOUD_URL }}
         run: vp run installer
 
       - name: Install and launch Rofoundry

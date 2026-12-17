@@ -11,7 +11,7 @@ You can also set either environment variable before starting the desktop app.
 - `DO_NOT_TRACK=1` disables sharing.
 - `ROFOUNDRY_TELEMETRY_ENABLED=false` disables sharing.
 
-Development builds, smoke tests, headless runs and CI runs skip export by default. Rofoundry checks `CI`, `GITHUB_ACTIONS`, `GITLAB_CI` and `JENKINS_URL`. Empty values, `false` and `0` do not indicate CI. For testing, `ROFOUNDRY_TELEMETRY_ENABLED=true` overrides those defaults. The switch and `DO_NOT_TRACK` still take priority. Builds made without `ROFOUNDRY_CLOUD_URL` never send traces.
+Development builds, smoke tests, headless runs and CI runs skip export by default. Rofoundry checks `CI`, `GITHUB_ACTIONS`, `GITLAB_CI` and `JENKINS_URL`. Empty values, `false` and `0` do not indicate CI. For testing, `ROFOUNDRY_TELEMETRY_ENABLED=true` overrides those defaults. The switch and `DO_NOT_TRACK` still take priority. Builds made without `ROFOUNDRY_CLOUD_URL` never send traces. Release builds read it from the repository variable of that name.
 
 ## What leaves your device
 
