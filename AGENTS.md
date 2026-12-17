@@ -17,8 +17,7 @@ apps/
   server/           Local Effect RPC server and product services
     src/persistence/ SQLite and Drizzle schema
     drizzle/        SQL migrations written by Drizzle Kit
-infra/
-  cloud/            Cloudflare Worker for accounts and sign-in. Deployed to staging, not to production
+  cloud/            Cloudflare Worker for accounts and sign-in. Deployed to staging and production
     src/            Worker, Better Auth setup, Drizzle schema and the sign-in pages
     drizzle/        SQL migrations written by Drizzle Kit
     scripts/        Deploy, guard and smoke scripts that the deploy workflow runs

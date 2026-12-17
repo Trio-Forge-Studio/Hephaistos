@@ -13,7 +13,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: infra/cloud
+    working-directory: apps/cloud
 
 jobs:
   verify:

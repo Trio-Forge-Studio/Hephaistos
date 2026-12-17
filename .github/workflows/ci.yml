@@ -24,7 +24,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: |
-          git diff --exit-code --name-status --no-renames --diff-filter=a "$BASE" HEAD -- infra/cloud/drizzle
+          git diff --exit-code --name-status --no-renames --diff-filter=a "$BASE" HEAD -- apps/cloud/drizzle
 
       - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
         with:
