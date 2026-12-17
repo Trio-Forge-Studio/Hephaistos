@@ -145,7 +145,8 @@ p {
   isolation: isolate;
 }
 
-.stage {
+.stage,
+.reveal {
   display: contents;
 }
 
@@ -242,9 +243,10 @@ h1 span,
 }
 
 .scene {
+  --scene-top: var(--bar);
   display: grid;
   align-items: center;
-  padding: var(--bar) var(--edge);
+  padding: var(--scene-top) var(--edge) var(--bar);
 }
 
 .scene-copy {
@@ -418,9 +420,10 @@ footer a {
   }
 
   .scene {
+    --scene-top: calc(var(--bar) + 2rem);
     align-items: start;
     justify-items: start;
-    padding-block: calc(var(--bar) + 2rem) 48svh;
+    padding-bottom: 48svh;
   }
 
   .scene-copy {
@@ -456,7 +459,7 @@ footer a {
   }
 
   .scene {
-    padding-top: calc(var(--bar) + 1rem);
+    --scene-top: calc(var(--bar) + 1rem);
   }
 }
 
@@ -509,12 +512,6 @@ footer a {
   }
 }
 
-@property --river-y {
-  syntax: "<percentage>";
-  inherits: true;
-  initial-value: 80%;
-}
-
 @supports (animation-timeline: view()) and (animation-range: contain 0% contain 100%) {
   @media (prefers-reduced-motion: no-preference) and (min-height: 38rem) {
     header {
@@ -536,12 +533,10 @@ footer a {
       align-self: start;
       height: 100svh;
       overflow: clip;
-      animation: pour linear both;
-      animation-timeline: --journey;
-      animation-range: contain 23% contain 69%;
     }
 
     .stage picture,
+    .reveal,
     .crossing,
     .stage::after {
       position: absolute;
@@ -554,20 +549,27 @@ footer a {
       animation-range: contain 0% contain 64%;
     }
 
+    .reveal,
+    .crossing,
+    .stage::after {
+      animation: pour linear both;
+      animation-timeline: --journey;
+      animation-range: contain 18% contain 71%;
+    }
+
+    .reveal {
+      display: block;
+      clip-path: polygon(0 64%, 50% 59%, 100% 46%, 100% 200%, 0 200%);
+    }
+
     .crossing {
-      clip-path: polygon(
-        0 calc(64% + var(--river-y)),
-        50% calc(59% + var(--river-y)),
-        100% calc(46% + var(--river-y)),
-        100% 160%,
-        0 160%
-      );
+      /* Keep the painting still as the mask travels with the molten metal. */
+      animation-direction: reverse;
     }
 
     .stage::after {
       content: "";
       background: url("/flow.webp") center / 100% 100% no-repeat;
-      translate: 0 var(--river-y);
     }
 
     .crossing img {
@@ -576,24 +578,34 @@ footer a {
       animation-range: contain 38% contain 100%;
     }
 
-    @media (max-width: 34rem), (orientation: portrait) {
-      #request {
-        padding-bottom: 0;
-      }
-
-      .crossing img {
-        height: clamp(30svh, 100svh - 27rem, 55svh);
-      }
-    }
-
     .opening {
       min-height: 120svh;
     }
 
     #request .scene-copy {
+      position: sticky;
+      top: var(--scene-top);
+      align-self: start;
+      align-content: center;
+      min-height: 100%;
+      margin-top: -50svh;
       animation: introduce linear backwards;
       animation-timeline: --journey;
-      animation-range: contain 60% contain 99%;
+      animation-range: contain 60% contain 84%;
+    }
+
+    @media (max-width: 34rem), (orientation: portrait) {
+      #request {
+        padding-bottom: 0;
+      }
+
+      #request .scene-copy {
+        align-content: start;
+      }
+
+      .crossing img {
+        height: clamp(30svh, 100svh - 27rem, 55svh);
+      }
     }
 
     .beacon img {
@@ -615,10 +627,10 @@ footer a {
 
 @keyframes pour {
   from {
-    --river-y: 80%;
+    transform: translateY(100%);
   }
   to {
-    --river-y: -92%;
+    transform: translateY(-100%);
   }
 }
 
@@ -643,9 +655,6 @@ footer a {
 @keyframes introduce {
   from {
     opacity: 0;
-    translate: 0 -43svh;
-  }
-  60% {
-    opacity: 1;
+    content-visibility: hidden;
   }
 }

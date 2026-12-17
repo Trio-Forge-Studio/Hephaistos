@@ -3,13 +3,25 @@ import { chromium, type Page } from "playwright-core";
 import { preview } from "vite-plus";
 
 async function checkCrossing(page: Page, path: string) {
-  await page.evaluate(() => {
-    scrollTo({ top: scrollY / 2, behavior: "instant" });
-    return new Promise<void>((done) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => done())),
-    );
+  const drift = await page.evaluate(async () => {
+    const end = scrollY;
+    const stage = document.querySelector(".stage")!;
+    const composer = document.querySelector(".composer")!;
+    const offset = () => composer.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    const resting = offset();
+    const seek = async (position: number) => {
+      scrollTo({ top: end * position, behavior: "instant" });
+      await new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      );
+      return Math.abs(offset() - resting);
+    };
+    const max = Math.max(await seek(0.7), await seek(0.95), await seek(1.1), await seek(0.75));
+    await seek(0.5);
+    return max;
   });
-  const request = page.getByRole("heading", { name: "Start with a sentence." });
+  assert(drift < 1, `Composer moved ${drift}px relative to the bridge while scrolling`);
+  const request = page.locator("#request h2");
   const clear = await request.evaluate(
     (heading) =>
       !heading.checkVisibility({ opacityProperty: true }) ||
