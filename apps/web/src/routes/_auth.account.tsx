@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { auth, connectionError } from "../auth.ts";
-import { field, Alert, AuthForm, Password } from "../AuthForm.tsx";
+
+import { auth, connectionError } from "@/auth";
+import { field, Alert, AuthForm, Password } from "@/AuthForm";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/_auth/account")({ component: Account });
 
@@ -22,9 +25,9 @@ function Account() {
         done="Name saved."
         action={async (data) => (await auth.updateUser({ name: field(data, "name").trim() })).error}
       >
-        <label>
+        <Label>
           Name
-          <input
+          <Input
             name="name"
             autoComplete="name"
             defaultValue={name}
@@ -32,10 +35,10 @@ function Account() {
             required
             pattern=".*\S.*"
           />
-        </label>
+        </Label>
       </AuthForm>
-      <section>
-        <h2>Change password</h2>
+      <section className="border-t pt-6">
+        <h2 className="mb-4 text-[1.55rem]">Change password</h2>
         <AuthForm
           submit="Change password"
           done="Password changed."
@@ -51,16 +54,24 @@ function Account() {
         >
           <Password label="Current password" current />
           <Password label="New password" />
-          <label className="check">
-            <input type="checkbox" name="revoke" autoComplete="off" defaultChecked />
+          <Label className="flex cursor-pointer items-center gap-2.5">
+            <input
+              className="size-[1.1rem] accent-primary"
+              type="checkbox"
+              name="revoke"
+              autoComplete="off"
+              defaultChecked
+            />
             Sign out other devices
-          </label>
+          </Label>
         </AuthForm>
       </section>
-      <section>
-        <h2>Purchases</h2>
+      <section className="border-t pt-6">
+        <h2 className="mb-4 text-[1.55rem]">Purchases</h2>
         <p>You have no purchases yet.</p>
-        <a href="/#license">See the Rofoundry license</a>
+        <a className="text-primary hover:text-foreground" href="/#license">
+          See the Rofoundry license
+        </a>
       </section>
       <AuthForm
         submit="Sign out"

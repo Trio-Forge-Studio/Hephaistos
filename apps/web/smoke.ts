@@ -5,8 +5,8 @@ import { preview } from "vite-plus";
 async function checkCrossing(page: Page, path: string) {
   const drift = await page.evaluate(async () => {
     const end = scrollY;
-    const stage = document.querySelector(".stage")!;
-    const composer = document.querySelector(".composer")!;
+    const stage = document.querySelector("[data-slot=stage]")!;
+    const composer = document.querySelector("[data-slot=composer]")!;
     const offset = () => composer.getBoundingClientRect().top - stage.getBoundingClientRect().top;
     const resting = offset();
     const seek = async (position: number) => {
@@ -94,7 +94,8 @@ async function checkRecording(page: Page, title: RegExp) {
   });
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await page.waitForFunction(() => document.querySelector("video")?.paused);
+  // The dialog unmounts its video once it has closed.
+  await page.waitForFunction(() => document.querySelector("video")?.paused ?? true);
 }
 
 async function checkExamples(page: Page, path: string) {
@@ -118,11 +119,13 @@ async function checkExamples(page: Page, path: string) {
   await kart.evaluate((image: HTMLImageElement) => image.decode());
   const desktop = await kart.boundingBox();
   assert(desktop && desktop.width > desktop.height);
-  await devices.getByRole("radio", { name: "Tablet" }).check();
+  const tabletButton = devices.getByRole("button", { name: "Tablet" });
+  await tabletButton.click();
+  assert.equal(await tabletButton.getAttribute("aria-pressed"), "true");
   const tablet = await kart.boundingBox();
   assert(tablet && tablet.width < desktop.width && tablet.width > tablet.height);
   await devices.screenshot({ path: `${path}-tablet.png` });
-  await devices.getByRole("radio", { name: "Phone" }).check();
+  await devices.getByRole("button", { name: "Phone" }).click();
   const phone = await kart.boundingBox();
   assert(phone && phone.width > 2 * phone.height && phone.width < desktop.width);
   await devices.screenshot({ path: `${path}-phone.png` });
@@ -194,8 +197,8 @@ try {
         await page.getByRole("link", { name: "Check what you’ll need" }).click();
         await page.waitForURL(new URL("#setup", url).href);
         await page.locator("#setup").waitFor({ state: "visible" });
-        const question = page.locator("summary").first();
-        const answer = page.locator("details p").first();
+        const question = page.getByRole("button", { name: "Do I need to know how to code?" });
+        const answer = page.getByText(/^No\. Start with a sentence/);
         await question.click();
         await answer.waitFor({ state: "visible" });
         await question.press("Enter");

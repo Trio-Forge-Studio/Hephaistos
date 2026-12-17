@@ -4,7 +4,7 @@ Rofoundry uses traces to find slow operations and failures in the local server. 
 
 ## Turn sharing off
 
-Open **Settings > Privacy** and turn off **Share performance traces**. This stops export immediately and discards waiting spans. It cannot recall data already sent. The choice applies to every project in this desktop profile, including when you switch between Windows and WSL.
+Open **Settings > General** and turn off **Share performance traces**. This stops export immediately and discards waiting spans. It cannot recall data already sent. The choice applies to every project in this desktop profile, including when you switch between Windows and WSL.
 
 You can also set either environment variable before starting the desktop app.
 

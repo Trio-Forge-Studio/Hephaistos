@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { ClientOnly, Outlet, createFileRoute } from "@tanstack/react-router";
 
+import { Card } from "@/components/ui/card";
+
 export const Route = createFileRoute("/_auth")({
   head: () => ({
     meta: [
@@ -26,13 +28,15 @@ function AccountPage() {
 
 function AccountLayout() {
   return (
-    <main className="auth">
-      <a className="brand" href="/" aria-label="Rofoundry home">
+    <main className="mx-auto mt-[clamp(2rem,10svh,7rem)] mb-16 max-w-[27.5rem] px-5">
+      <a className="mb-10 inline-block" href="/" aria-label="Rofoundry home">
         <img src="/horizontal-dark.svg" width="172" height="32" alt="Rofoundry" />
       </a>
-      <ClientOnly fallback={<p role="status">Loading…</p>}>
-        <AccountPage />
-      </ClientOnly>
+      <Card className="grid gap-5 overflow-visible p-0 wrap-anywhere [&_h1]:text-[length:clamp(2rem,8vw,2.6rem)] [&_h1]:tracking-tight [&_p]:text-base [&_p:not([role])]:text-muted-foreground">
+        <ClientOnly fallback={<p role="status">Loading…</p>}>
+          <AccountPage />
+        </ClientOnly>
+      </Card>
     </main>
   );
 }

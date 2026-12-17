@@ -131,24 +131,20 @@ export const models = {
   assetKeys: "Asset API keys",
   defaultKeys: "Default API keys",
   projectKeysHint: "Project keys override the defaults on this device.",
-  defaultKeysHint:
-    "All projects on this device use these encrypted keys unless you set a project key.",
+  defaultKeysHint: "Encrypted on this device. Project keys take precedence.",
   checkingKeys: "Checking keys…",
   readKeysError: "Could not read the API key settings.",
   threshold: "Studio memory threshold",
   gib: "GiB",
   save: "Save",
   memoryHelp: (threshold: string) =>
-    "Below this much free memory, automatic Studio launches and two-player tests pause. You can still open Studio manually. The default is " +
-    threshold +
-    " GiB.",
+    `Free memory needed for automatic launches and two-player tests. Default ${threshold} GiB.`,
   positiveNumber: "Enter a number greater than zero.",
   thresholdError: "Could not save the threshold. Try again.",
   switchError: "Could not switch. Finish any uploads and refresh the list.",
   environment: "Agent environment",
   refresh: "Refresh",
-  switchHint:
-    "Switching reloads Rofoundry. Each environment keeps its own projects, threads and provider sign-ins. Studio always runs on Windows.",
+  switchHint: "Switching reloads Rofoundry. Each environment has its own projects and sign-ins.",
   current: "Current",
   switchTo: (name: string) => "Use " + name,
   waitProject: "Wait for project creation to finish before switching.",
@@ -158,8 +154,8 @@ export const models = {
   installDebian: "No WSL2 distribution found. Install Debian with",
   finishSetup: ", finish setup in a terminal and refresh.",
   distribution:
-    "Choose a trusted x64 distribution with a regular Linux user. The server and agents run there and can receive keys for requested operations. The first launch downloads the tools and may take a few minutes.",
-  debian: "For Debian 13, install the prerequisites in Linux.",
+    "Use a trusted x64 distribution with a non-root account. Agents can receive API keys. Studio runs on Windows.",
+  debian: "Install the Debian 13 dependencies in Linux.",
   states: {
     current: "Up to date",
     missing: "Not installed",

@@ -1,6 +1,6 @@
 export const locales = {
-  en: { tag: "en-US", label: "English (en-US)" },
-  fr: { tag: "fr-FR", label: "Français (fr-FR)" },
+  en: { tag: "en-US", label: "English" },
+  fr: { tag: "fr-FR", label: "Français" },
 } as const;
 export type Locale = keyof typeof locales;
 export type Language = "system" | Locale;

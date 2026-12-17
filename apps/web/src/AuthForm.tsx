@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { auth, connectionError, errorMessage, verificationURL } from "./auth.ts";
+
+import { auth, connectionError, errorMessage, verificationURL } from "@/auth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type Status =
   | { kind: "idle" }
@@ -13,7 +17,7 @@ export function Alert({ children }: { children: ReactNode }) {
     alert.current?.focus();
   }, []);
   return (
-    <p role="alert" tabIndex={-1} ref={alert}>
+    <p className="text-destructive" role="alert" tabIndex={-1} ref={alert}>
       {children}
     </p>
   );
@@ -43,6 +47,7 @@ export function AuthForm({
   const pending = status.kind === "pending";
   return (
     <form
+      className="grid gap-4"
       onSubmit={async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -61,11 +66,11 @@ export function AuthForm({
         }
       }}
     >
-      <fieldset disabled={pending}>
+      <fieldset className="grid min-w-0 gap-4" disabled={pending}>
         {children}
-        <button className={secondary ? "secondary" : "button"} type="submit">
+        <Button variant={secondary ? "secondary" : "default"} type="submit">
           {pending ? "Please wait…" : submit}
-        </button>
+        </Button>
       </fieldset>
       {status.kind === "error" && <Alert>{status.message}</Alert>}
       {status.kind === "done" && done && <p role="status">{done}</p>}
@@ -75,10 +80,10 @@ export function AuthForm({
 
 export function Email() {
   return (
-    <label>
+    <Label>
       Email
-      <input type="email" name="email" autoComplete="email" required />
-    </label>
+      <Input type="email" name="email" autoComplete="email" required />
+    </Label>
   );
 }
 
@@ -90,9 +95,9 @@ export function Password({
   current?: boolean;
 }) {
   return (
-    <label>
+    <Label>
       {label}
-      <input
+      <Input
         type="password"
         name={current ? "currentPassword" : "password"}
         autoComplete={current ? "current-password" : "new-password"}
@@ -100,7 +105,7 @@ export function Password({
         maxLength={128}
         required
       />
-    </label>
+    </Label>
   );
 }
 
