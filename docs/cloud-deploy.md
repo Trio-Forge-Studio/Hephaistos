@@ -1,6 +1,6 @@
-# Deploying the cloud Worker
+# Deploying the cloud Worker and the website
 
-This document explains how the Worker in `apps/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
+This document explains how the Worker in `apps/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself. [The website](#the-website) covers the site in `apps/web`, which deploys to the same Cloudflare accounts and GitHub environments through its own workflow.
 
 The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Staging is deployed and its smoke check passes. Production was first deployed on 17 December 2026 (UTC) and serves `https://api.rofoundry.com`. Its smoke check has not passed, because production has no smoke account yet. Email has two providers, Resend on staging and Cloudflare Email Sending on production, and only Resend has sent. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
 
@@ -9,7 +9,7 @@ The code is written: the stack, the deploy script, the guard, the two workflows 
 ```mermaid
 flowchart LR
   PR[Pull request] --> CI[ci.yml: check and test, no secrets]
-  M[Merge to main] --> V[check and test]
+  M[Run by hand on main] --> V[check and test]
   V --> SP[Plan staging]
   SP -- changes --> SD[Deploy staging, then smoke test]
   SP -- no changes --> PP
@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 - A pull request runs the checks and gets no secret.
-- A merge to `main` plans staging, then plans production. A stage whose plan finds no change is left alone. Until production is configured, the workflow has no push trigger and a maintainer starts it by hand.
+- A run on `main` plans staging, then plans production. A stage whose plan finds no change is left alone. The workflow has no push trigger yet, so a maintainer starts every run by hand. Step 3 of [Order of work](#order-of-work) says when to add one.
 - Production is planned only after staging is deployed and healthy at the same commit.
 - A production deploy waits for a maintainer. A plan that finds no change asks nobody.
 
@@ -149,19 +149,12 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 ## The workflows
 
-**Deploy website** (`web-deploy.yml`) runs on every push to `main` that changes a file the site build reads: `apps/web`, the desktop renderer files it imports, the lockfile and the root configuration. Run it by hand from `main` for a change those paths miss.
-
-1. The `staging` job builds and smoke-tests the site with the staging `BASE_URL` as `VITE_CLOUD_ORIGIN`. It publishes to `https://rofoundry-web-staging.hephaistos-staging.workers.dev` and compares `/` and `/sign-in` at `SITE_URL` with the build.
-2. The `production` job waits for a maintainer to approve. It rebuilds the same commit with the production `BASE_URL`, because the build embeds the cloud origin, and smoke-tests it again. It then publishes to `rofoundry.com` and compares the homepage on both `rofoundry.com` and `www.rofoundry.com` with the build.
-
-To promote, open the run of the commit you checked on staging and approve `production`. Each job holds its own concurrency group, so a newer merge's request replaces an older one still waiting for approval. A run never cancels a deploy in progress. Both jobs use `deployment: false`, so the site never adds a record to the deployment history that the cloud guards read.
-
-| File               | Runs on                                                | Jobs                                                                | Secrets                    |
-| ------------------ | ------------------------------------------------------ | ------------------------------------------------------------------- | -------------------------- |
-| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check` and `vp run @rofoundry/cloud#test` on `ubuntu-24.04` | None                       |
-| `cloud-deploy.yml` | By hand for now, then every push to `main`             | `verify`, `staging`, `production-plan`, `production`                | Three environments         |
-| `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production` after approval                         | `staging` and `production` |
-| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | The Windows installer. See [the spec](spec.md)                      | None new                   |
+| File               | Runs on                                                | Jobs                                                                                     | Secrets                    |
+| ------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------------------- | -------------------------- |
+| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check`, `vp run @rofoundry/cloud#test` and `vp run smoke:auth` on `ubuntu-24.04` | None                       |
+| `cloud-deploy.yml` | By hand on `main` only. It has no push trigger yet     | `verify`, `staging`, `production-plan`, `production`                                     | Three environments         |
+| `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production` after approval. See [The website](#the-website)             | `staging` and `production` |
+| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | The Windows installer. See [the spec](spec.md)                                           | None new                   |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
@@ -202,7 +195,7 @@ All three accept the `main` branch only.
 
 GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the smoke account's address are secrets for that reason, so GitHub masks them.
 
-The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every merge, without an approval. The approval decides when production changes. It does not hide the production credentials from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
+The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every run, without an approval. The approval decides when production changes. It does not hide the production credentials from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
 
 ### The staging job
 
@@ -224,7 +217,7 @@ The plan needs the production secrets, because the settings hash covers them and
 4. Plan again and deploy the commit of this run.
 5. Run the smoke check.
 
-While production is behind and nobody approves, each merge asks again. GitHub can keep several approvals pending. The guard stops an approved run when a newer commit has an attempt.
+While production is behind and nobody approves, each run asks again. GitHub can keep several approvals pending. The guard stops an approved run when a newer commit has an attempt.
 
 ### Two guards on every stage
 
@@ -237,7 +230,7 @@ The guard treats a status it does not know as a failure. Both production jobs gu
 
 - A pull request from a fork gets a read-only token and no secret. No workflow uses `pull_request_target`.
 - Deploy secrets live only in the environments.
-- Every workflow sets `permissions: contents: read` and pins each action to a commit SHA, as `release.yml` does. The deploy jobs add `deployments: read` for the guard.
+- Every workflow pins each action to a commit SHA. `ci.yml`, `cloud-deploy.yml` and `web-deploy.yml` set `permissions: contents: read`, and the cloud deploy jobs add `deployments: read` for the guard. `release.yml` grants `contents: write` to publish a release, and its stable bump job adds `pull-requests: write` to open the version bump pull request.
 - The Cloudflare tokens carry an expiry date. Cloudflare has no short-lived OIDC exchange for GitHub Actions.
 
 ### Token permissions
@@ -251,6 +244,24 @@ Create each token in its own account, under Account settings, Access management,
 Workers Admin is the new name of Workers Scripts Write, which Cloudflare is replacing. Workers Editor is not enough, because it cannot create a Worker, and the first deploy creates two. The dashboard shows Write as Edit.
 
 These names come from the permission catalog in Alchemy's source and from Cloudflare's [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/) page. On 15 December 2026 account tokens with these three permissions created both state stores and planned the `staging` stage. Nobody has tested a deploy with them, or a smaller set.
+
+## The website
+
+The site in `apps/web` is static. Wrangler publishes `apps/web/dist/client` to one of two Workers that `apps/web/wrangler.jsonc` declares. It uses no Alchemy state, no plan and no guard, so every run builds and publishes.
+
+| Stage      | Worker                  | Address                                                                 |
+| ---------- | ----------------------- | ----------------------------------------------------------------------- |
+| Staging    | `rofoundry-web-staging` | `https://rofoundry-web-staging.hephaistos-staging.workers.dev`          |
+| Production | `rofoundry-web`         | `https://rofoundry.com` and `https://www.rofoundry.com`, custom domains |
+
+**Deploy website** (`web-deploy.yml`) runs on every push to `main` that changes a file the site build reads: `apps/web`, the desktop renderer files it imports, the lockfile and the root configuration. Run it by hand from `main` for a change those paths miss.
+
+1. The `staging` job builds and smoke-tests the site with the staging `BASE_URL` as `VITE_CLOUD_ORIGIN`. It publishes to staging and compares `/` and `/sign-in` at `SITE_URL` with the build.
+2. The `production` job waits for a maintainer to approve. It rebuilds the same commit with the production `BASE_URL`, because the build embeds the cloud origin, and smoke-tests it again. It then publishes to `rofoundry.com` and compares the homepage on both `rofoundry.com` and `www.rofoundry.com` with the build.
+
+To promote, open the run of the commit you checked on staging and approve `production`. Each job holds its own concurrency group, so a newer merge's request replaces an older one still waiting for approval. A run never cancels a deploy in progress.
+
+The jobs use the `staging` and `production` [GitHub environments](#github-environments) and read `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `BASE_URL` and `SITE_URL` from them. Both jobs use `deployment: false`, so the site never adds a record to the deployment history that the cloud guards read.
 
 ## Checking a deploy
 
@@ -285,12 +296,12 @@ A migration that fails on D1 through Alchemy is not guaranteed to roll back, bec
 
 ## Going back
 
-| Problem                                | Way back                                                                                                                                                                                                                   |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bad code                               | Revert the code commit on `main`. The pipeline deploys the revert to staging, then to production after approval. In an emergency, roll back to the previous Worker version in the Cloudflare dashboard first, then revert. |
-| Bad migration                          | Write a new migration that repairs it. Never revert the commit.                                                                                                                                                            |
-| Damaged data                           | Restore D1 to a point in time. The restore works in place and discards every write after that point, so freeze sign-ups first.                                                                                             |
-| A change made by hand in the dashboard | Alchemy does not see it. Run the workflow by hand with `force` to put the declared state back.                                                                                                                             |
+| Problem                                | Way back                                                                                                                                                                                                                                      |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bad code                               | Revert the code commit on `main` and run Deploy cloud by hand. It deploys the revert to staging, then to production after approval. In an emergency, roll back to the previous Worker version in the Cloudflare dashboard first, then revert. |
+| Bad migration                          | Write a new migration that repairs it. Never revert the commit.                                                                                                                                                                               |
+| Damaged data                           | Restore D1 to a point in time. The restore works in place and discards every write after that point, so freeze sign-ups first.                                                                                                                |
+| A change made by hand in the dashboard | Alchemy does not see it. Run the workflow by hand with `force` to put the declared state back.                                                                                                                                                |
 
 A Worker rollback restores code, bindings and secrets. It does not undo a migration. Rules 1 and 2 are what keep a rollback possible.
 
@@ -337,7 +348,7 @@ Each step ends in a check that can run.
 3. **Add the workflows.** Done. `ci.yml` runs on every pull request. `cloud-deploy.yml` runs only by hand for now. With a push trigger, every merge to `main` would fail at `production-plan` until production is configured. Add `push` on `main` to the workflow after step 7.
 4. **Create staging.** Done. The first run deployed, and the second reported no changes.
 5. **Run the smoke check on staging.** Done. It passes with the staging smoke account, and Resend delivers its email.
-6. **Harden for production.** Store [rate limits](cloud.md#before-the-first-deploy) in D1.
+6. **Harden for production.** Store [rate limits](cloud.md#before-launch) in D1.
 7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Deployed on 17 December 2026 (UTC), without the smoke account. Until `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set in `production`, its job fails at the smoke step after a successful apply.
 
 Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.

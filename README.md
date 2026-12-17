@@ -178,20 +178,18 @@ vp run smoke:web
 
 The check builds the site, follows the opening animation and tests the typing and voice demo. It plays both app recordings, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced. It fails on any console error, which is where React reports a page that hydrates differently from its prerendered HTML.
 
-A merge to `main` that changes the site runs [Deploy website](.github/workflows/web-deploy.yml). It tests the build and publishes it to staging. To publish to production, approve the run's production job. It rebuilds the same commit for production, tests it, publishes `apps/web/dist/client` to the separate `rofoundry-web` Worker and verifies the homepage at [rofoundry.com](https://rofoundry.com) and [www.rofoundry.com](https://www.rofoundry.com). See [Deploying the cloud Worker](docs/cloud-deploy.md#the-workflows).
+A merge to `main` that changes the site runs [Deploy website](.github/workflows/web-deploy.yml). It tests the build and publishes it to staging. To publish to production, approve the run's production job. It rebuilds the same commit for production, tests it, publishes `apps/web/dist/client` to the separate `rofoundry-web` Worker and verifies the homepage at [rofoundry.com](https://rofoundry.com) and [www.rofoundry.com](https://www.rofoundry.com). See [The website](docs/cloud-deploy.md#the-website).
 
 ## Build and release the installer
 
 Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Rofoundry-Setup-X.Y.Z-x64.exe` and tests that the unpacked app can start with an empty profile without fetching optional tools. Run `vp run smoke:packaged --create` to install both providers, create a project and check that the CLIs are available after restart. Add `--stories=light` or `--stories=dark` to check the renderer download too.
 
-To publish, set `version` in [apps/desktop/package.json](apps/desktop/package.json) and merge the change. Tag that commit with the matching version and push the tag. For example, for version `0.1.0`, run these commands on the merged commit.
+The [Windows release workflow](.github/workflows/release.yml) publishes from `main`. Pushing a tag starts no build. It runs the checks and tests, builds the installer, installs it and smoke-tests the installed app. It then uploads the tested installer, its `.blockmap` and `latest.yml` to a GitHub release that it tags itself. Keep all three files together so installed copies can find the release and download changed blocks.
 
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
+- **Canary.** Every half hour the workflow builds a prerelease when `main` has new commits and the last canary is at least six hours old. Set the repository variable `PAUSE_CANARY=true` to pause the schedule. To build one now, run the workflow by hand with `channel=canary`.
+- **Stable.** Run the workflow by hand with `channel=stable`. It rebuilds the commit of the newest published canary as the stable release, then opens a pull request that bumps the patch version in [apps/desktop/package.json](apps/desktop/package.json). Merge it, or raise the version by hand, before the next canary can build.
 
-The [Windows release workflow](.github/workflows/release.yml) checks the tag, runs the checks and tests, then builds and installs Rofoundry. After the installed app passes its smoke test, the workflow uploads the tested installer, its `.blockmap` and `latest.yml` to the same GitHub release. Keep all three files together so installed copies can find the release and download changed blocks.
+[Windows releases](docs/spec.md#windows-releases) in the spec covers versions, the update metadata and how to pull a bad canary.
 
 ## Contributing
 
