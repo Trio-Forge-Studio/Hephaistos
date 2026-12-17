@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import * as Effect from "effect/Effect";
+import { RuntimeError } from "../toolchain/Runtime.ts";
 import { redactor, type TextProblem, type TextRequest } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 import { CodexError } from "./Codex.ts";
@@ -70,11 +71,12 @@ const USED = /tokens used\r?\n(\d[\d\s,.]*?)\s*$/;
 
 export const generateText = (dataDirectory: string, request: TextRequest) =>
   Effect.tryPromise({
-    try: (signal) => {
+    try: async (signal) => {
+      const executable = await binary("codex", signal);
       const clean = redactor([process.env.OPENAI_API_KEY]);
       return new Promise<string>((resolve, reject) => {
         const child = execFile(
-          binary("codex"),
+          executable,
           args(request),
           { cwd: dataDirectory, env: environment("codex"), signal, windowsHide: true },
           (error, stdout, stderr) => {
@@ -87,5 +89,10 @@ export const generateText = (dataDirectory: string, request: TextRequest) =>
         child.stdin?.on("error", () => child.kill()).end(clean(request.input));
       });
     },
-    catch: (cause) => (cause instanceof CodexError ? cause : failure()),
+    catch: (cause) =>
+      cause instanceof RuntimeError
+        ? new CodexError({ message: cause.message })
+        : cause instanceof CodexError
+          ? cause
+          : failure(),
   });

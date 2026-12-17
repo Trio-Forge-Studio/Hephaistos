@@ -19,7 +19,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
-import { binary, environment } from "../agents/Binaries.ts";
+import { binary, environment, installedBinary } from "../agents/Binaries.ts";
+import { RuntimeError } from "../toolchain/Runtime.ts";
 
 export function agentCatalog(discover = info) {
   let settings: AgentModelSettings | undefined;
@@ -71,37 +72,39 @@ export function agentCatalog(discover = info) {
 const execute = promisify(execFile);
 const cwd = homedir();
 
-export const login = (provider: Provider) =>
+const command = (provider: Provider, args: string[], timeout: number, failure: string) =>
   Effect.tryPromise({
     try: async (signal) => {
-      await execute(binary(provider), provider === "codex" ? ["login"] : ["auth", "login"], {
+      await execute(await binary(provider, signal), args, {
         env: environment(provider),
         cwd,
         windowsHide: true,
         signal,
-        timeout: 300000,
+        timeout,
       });
     },
-    catch: () =>
-      new ProviderError({
-        message: "Sign-in did not finish. Retry or sign in with the provider CLI, then refresh.",
-      }),
+    catch: (cause) =>
+      new ProviderError({ message: cause instanceof RuntimeError ? cause.message : failure }),
   });
 
+export const install = (provider: Provider) =>
+  command(provider, ["--version"], 25_000, "The provider CLI could not start. Try again.");
+
+export const login = (provider: Provider) =>
+  command(
+    provider,
+    provider === "codex" ? ["login"] : ["auth", "login"],
+    300_000,
+    "Sign-in did not finish. Retry or sign in with the provider CLI, then refresh.",
+  );
+
 export const logout = (provider: Provider) =>
-  Effect.tryPromise({
-    try: async (signal) => {
-      await execute(binary(provider), provider === "codex" ? ["logout"] : ["auth", "logout"], {
-        env: environment(provider),
-        cwd,
-        windowsHide: true,
-        signal,
-        timeout: 30000,
-      });
-    },
-    catch: () =>
-      new ProviderError({ message: "Could not sign out. Check the provider CLI and try again." }),
-  });
+  command(
+    provider,
+    provider === "codex" ? ["logout"] : ["auth", "logout"],
+    30_000,
+    "Could not sign out. Check the provider CLI and try again.",
+  );
 
 type Account = Omit<ProviderInfo, "runtimePath" | "version">;
 const base = { models: [], limits: [], plan: "" };
@@ -153,6 +156,7 @@ async function claude(exe: string, limits: boolean, signal: AbortSignal): Promis
       cwd,
       env: environment("claude"),
       abortController: controller,
+      pathToClaudeCodeExecutable: exe,
       persistSession: false,
       settingSources: [],
       tools: [],
@@ -374,7 +378,8 @@ export const info = (provider: Provider, limits: boolean) =>
     const unavailable = { ...base, status: "unavailable" as const, version: "" };
     let runtimePath = "";
     try {
-      runtimePath = binary(provider);
+      runtimePath = (await installedBinary(provider, signal)) ?? "";
+      if (!runtimePath) return { ...unavailable, status: "notInstalled", runtimePath };
       const [binaryInfo, account] = await Promise.allSettled([
         execute(runtimePath, ["--version"], {
           signal,

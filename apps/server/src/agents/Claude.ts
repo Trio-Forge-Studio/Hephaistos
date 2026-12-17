@@ -19,7 +19,9 @@ import {
   type TextRequest,
   validGateway,
 } from "./Agent.ts";
-import { claudeEnvironment } from "./Binaries.ts";
+import { binary, claudeEnvironment } from "./Binaries.ts";
+import { RuntimeError } from "../toolchain/Runtime.ts";
+
 export class ClaudeError extends Schema.TaggedError<ClaudeError>()("ClaudeError", {
   reason: Schema.Literals(["cancelled", "gateway", "authentication", "turn", "sdk"]),
   message: Schema.String,
@@ -61,6 +63,7 @@ export const generateText = (
   Effect.tryPromise({
     try: async (signal) => {
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
+      const pathToClaudeCodeExecutable = await binary("claude", signal);
       signal.throwIfAborted();
       const clean = redactor(claudeCredentials());
       const abortController = new AbortController();
@@ -68,6 +71,7 @@ export const generateText = (
         prompt: clean(input),
         options: {
           cwd,
+          pathToClaudeCodeExecutable,
           env: claudeEnvironment(),
           abortController,
           model,
@@ -111,7 +115,10 @@ export const generateText = (
     catch: (cause) =>
       cause instanceof ClaudeError
         ? cause
-        : new ClaudeError({ reason: "sdk", message: textFailure }),
+        : new ClaudeError({
+            reason: "sdk",
+            message: cause instanceof RuntimeError ? cause.message : textFailure,
+          }),
   });
 
 function permissions(
@@ -255,6 +262,7 @@ export const run = (input: AgentInput) =>
         throw new ClaudeError({ reason: "gateway", message: "Invalid local tool gateway." });
       }
       const { query } = await import("@anthropic-ai/claude-agent-sdk");
+      const pathToClaudeCodeExecutable = await binary("claude", signal);
       signal.throwIfAborted();
       const streamOutput = output(input, claudeCredentials());
       const { clean } = streamOutput;
@@ -268,6 +276,7 @@ export const run = (input: AgentInput) =>
           prompt: clean(input.prompt),
           options: {
             cwd: input.folder,
+            pathToClaudeCodeExecutable,
             env: claudeEnvironment(),
             ...(input.model ? { model: input.model } : {}),
             ...(input.sessionId === undefined ? {} : { resume: input.sessionId }),
@@ -341,6 +350,9 @@ export const run = (input: AgentInput) =>
           ? cause
           : new ClaudeError({
               reason: "sdk",
-              message: "Claude Code failed to start or stream a response.",
+              message:
+                cause instanceof RuntimeError
+                  ? cause.message
+                  : "Claude Code failed to start or stream a response.",
             }),
   });

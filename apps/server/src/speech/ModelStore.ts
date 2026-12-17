@@ -18,6 +18,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { DEFAULT_SPEECH_MODEL, type SpeechModelEntry } from "./models.ts";
+import { speechLibrary } from "./Native.ts";
 
 const PROGRESS_INTERVAL_MILLIS = 250;
 
@@ -79,6 +80,7 @@ export const make = Effect.fn("ModelStore.make")(function* (
 
   const transfer = Effect.gen(function* () {
     yield* progress(0);
+    yield* speechLibrary;
     yield* fs.makeDirectory(directory, { recursive: true });
     const response = yield* http.get(url);
     if (response.status !== 200)

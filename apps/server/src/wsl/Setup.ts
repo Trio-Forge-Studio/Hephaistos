@@ -112,7 +112,13 @@ export async function prepareLinux(
   const exec = promisify(execFile);
   const options = { windowsHide: true, signal, env: { ...process.env, WSL_UTF8: "1" } };
   const archive = await readFile(join(root, renderer, "archive.sha256"), "utf8").catch(() => "");
-  const rur = /^[a-f0-9]{64}$/.test(archive) ? archive : "";
+  // Keep the installed app's on-demand web renderer separate from the complete development build.
+  const manifest = await readFile(join(root, renderer, "download.json")).catch(() => undefined);
+  const rur = manifest
+    ? createHash("sha256").update(manifest).digest("hex")
+    : /^[a-f0-9]{64}$/.test(archive)
+      ? archive
+      : "";
   const probe = exec(
     wslExecutable(),
     [

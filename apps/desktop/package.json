@@ -55,7 +55,8 @@
     "tailwindcss": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "yaml": "catalog:"
   },
   "optionalDependencies": {
     "@elevenlabs/cli-win32-x64": "catalog:"

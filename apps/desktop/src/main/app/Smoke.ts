@@ -561,7 +561,18 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     tab.closest("button").click();
     const runtimeVersion = () => [...document.querySelectorAll(modal + " strong")]
       .find(label => label.textContent === name + " CLI")?.nextElementSibling?.textContent ?? "";
-    await waitFor(() => /^v\\d+\\.\\d+\\.\\d+$/.test(runtimeVersion()), 30000);
+    const installed = () => /^v\\d+\\.\\d+\\.\\d+$/.test(runtimeVersion());
+    const install = () => buttonWithText("Install " + name);
+    await waitFor(() => installed() || install(), 30000);
+    if (install()) {
+      if (${reopen}) throw new Error("Lost the cached " + name + " CLI");
+      if (${parent !== undefined}) {
+        install().click();
+        const failure = () => find(modal + ' .provider-detail [role="alert"]');
+        await waitFor(() => installed() || failure(), 355000);
+        if (failure()) throw new Error(failure().innerText);
+      }
+    }
   }
   await checkSwitch(true);
   await checkSwitch(false);
@@ -1308,7 +1319,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     action("UI").click();
     const card=()=>find('button[aria-label="Open story tests/hud.story.luau"]');
     await waitFor(card);
-    await waitFor(()=>card().querySelector("img") || card().innerText.includes("unavailable"),180000);
+    await waitFor(()=>card().querySelector("img") || card().innerText.includes("unavailable"),480000);
     if (!card().querySelector("img")) throw new Error("Missing HUD thumbnail: " + card().innerText);
     await card().querySelector("img").decode();
     window.openSmokeStory = async () => {
@@ -1316,7 +1327,7 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
       const preview = () => find('canvas[aria-label="Story preview"][data-ready="true"]');
       const error = () => find('.story-viewer [role="alert"]');
       const ready = async () => {
-        await waitFor(() => preview() || error(), 180000);
+        await waitFor(() => preview() || error(), 480000);
         if (error()) throw new Error(error().innerText);
         await afterPaint();
       };

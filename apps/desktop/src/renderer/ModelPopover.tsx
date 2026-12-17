@@ -1,15 +1,19 @@
 import { Popover } from "@base-ui/react/popover";
-import type { Model, Provider } from "@rofoundry/contracts";
+import type { Model, Provider, ProviderInfo } from "@rofoundry/contracts";
 import { Check, Plus, Search, Star, X } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { CustomModelForm } from "./CustomModelForm.tsx";
 import { EffortMeter, type Effort } from "./Effort.tsx";
 import { toggleFavorite, type Preference } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
+import { InstallProvider } from "./InstallProvider.tsx";
 import { change, useProviderNames } from "./providers.ts";
 import "./model-picker.css";
 
-export type ModelCatalogs = Record<Provider, { preference: Preference; models: readonly Model[] }>;
+export type ModelCatalogs = Record<
+  Provider,
+  { preference: Preference; models: readonly Model[]; status: ProviderInfo["status"] | undefined }
+>;
 
 type Controls =
   | {
@@ -50,10 +54,33 @@ export function ModelPopover({
   const list = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
   const destination = tab === "favorites" ? initial : tab;
+  const selectedTab = !query && tab !== "favorites" && providers.includes(tab) ? tab : undefined;
+  const status = selectedTab && catalogs[selectedTab].status;
   function show(next: typeof tab) {
     setTab(next);
     setSearch("");
     if (list.current) list.current.scrollTop = 0;
+  }
+  function emptyList() {
+    if (!providers.length) return "No providers enabled";
+    if (query || tab === "favorites")
+      return (
+        <>
+          {query ? "No matching models" : "Star a model to add it here."}
+          <button type="button" className="secondary" onClick={() => show(initial)}>
+            {query ? "Clear search" : "Browse models"}
+          </button>
+        </>
+      );
+    if (status === "signedOut") return "Sign in to " + names[tab] + " in Settings → Providers.";
+    return (
+      <>
+        No visible models for {names[tab]}.
+        <button type="button" className="secondary" onClick={() => setAdding(true)}>
+          Add custom model
+        </button>
+      </>
+    );
   }
   function choose(id: Provider, key: string, next?: Effort) {
     onChoose(id, key, next);
@@ -229,6 +256,11 @@ export function ModelPopover({
                   else choices[index + 1]?.focus();
                 }}
               >
+                {selectedTab && status === "notInstalled" && (
+                  <div className={rows.length ? "py-2" : "grid h-full place-content-center"}>
+                    <InstallProvider provider={selectedTab} />
+                  </div>
+                )}
                 {rows.map((item) => {
                   const active = item.provider === provider && item.id === model;
                   const disabledChoice = active && unavailable;
@@ -274,25 +306,9 @@ export function ModelPopover({
                     </div>
                   );
                 })}
-                {!rows.length && (
+                {!rows.length && status !== "notInstalled" && (
                   <div className="grid h-full place-content-center justify-items-center gap-2 text-panel-muted">
-                    {!providers.length
-                      ? "No providers enabled"
-                      : query
-                        ? "No matching models"
-                        : tab === "favorites"
-                          ? "Star a model to add it here."
-                          : "No visible models for " + names[tab] + "."}
-                    {providers.length > 0 &&
-                      (query || tab === "favorites" ? (
-                        <button type="button" className="secondary" onClick={() => show(initial)}>
-                          {query ? "Clear search" : "Browse models"}
-                        </button>
-                      ) : (
-                        <button type="button" className="secondary" onClick={() => setAdding(true)}>
-                          Add custom model
-                        </button>
-                      ))}
+                    {emptyList()}
                   </div>
                 )}
               </div>

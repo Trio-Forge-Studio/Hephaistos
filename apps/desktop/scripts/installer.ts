@@ -13,6 +13,7 @@ import {
   windowsOutput,
 } from "./electron.ts";
 import { parseVersion } from "./release.ts";
+import { writeRuntimeManifests } from "./runtime.ts";
 
 if (process.platform !== "win32" || process.arch !== "x64") {
   throw new Error("Build the installer on Windows x64.");
@@ -39,7 +40,7 @@ writeFileSync(
   }),
 );
 
-function copyRuntime(app: string) {
+async function copyRuntime(app: string) {
   const tracked = execFileSync(
     "git",
     [
@@ -54,7 +55,6 @@ function copyRuntime(app: string) {
   for (const file of [
     "apps/desktop/dist",
     "apps/desktop/dist-electron/main.cjs",
-    "apps/desktop/dist-electron/rur",
     "apps/desktop/dist-electron/preload.cjs",
     iconFile,
     "apps/desktop/resources/icon-dev.ico",
@@ -65,6 +65,11 @@ function copyRuntime(app: string) {
   ]) {
     cpSync(join(repositoryRoot, file), join(app, file), { recursive: true });
   }
+  const renderer = "apps/desktop/dist-electron/rur";
+  cpSync(join(repositoryRoot, renderer), join(app, renderer), {
+    recursive: true,
+    filter: (file) => !["rur-native.exe", "rur-web.gz.wasm"].includes(basename(file)),
+  });
 
   const elevenLabs = createRequire(import.meta.url).resolve("@elevenlabs/cli-win32-x64");
   cpSync(dirname(elevenLabs), join(app, "apps/desktop/node_modules/@elevenlabs/cli-win32-x64"), {
@@ -72,7 +77,6 @@ function copyRuntime(app: string) {
   });
   const server = createRequire(serverBundle);
   const sdk = server.resolve("@anthropic-ai/claude-agent-sdk");
-  const codex = server.resolve("@openai/codex/package.json");
   const transcribeManifest = findPackageJSON("transcribe-cpp", serverBundle);
   if (transcribeManifest === undefined)
     throw new Error("transcribe-cpp is missing. Run `vp install` first.");
@@ -80,15 +84,7 @@ function copyRuntime(app: string) {
   const koffi = createRequire(transcribe).resolve("koffi");
   const packages = {
     "@anthropic-ai/claude-agent-sdk": sdk,
-    "@anthropic-ai/claude-agent-sdk-win32-x64": createRequire(sdk).resolve(
-      "@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe",
-    ),
-    "@openai/codex": codex,
-    "@openai/codex-win32-x64": createRequire(codex).resolve("@openai/codex-win32-x64/package.json"),
     "transcribe-cpp": transcribe,
-    "@transcribe-cpp/win32-x64-cpu-vulkan": createRequire(transcribe).resolve(
-      "@transcribe-cpp/win32-x64-cpu-vulkan/package.json",
-    ),
     koffi,
     "@koromix/koffi-win32-x64": createRequire(koffi).resolve(
       "@koromix/koffi-win32-x64/package.json",
@@ -100,6 +96,7 @@ function copyRuntime(app: string) {
       filter: (file) => basename(file) !== "node_modules",
     });
   }
+  await writeRuntimeManifests(app, sdk, transcribe);
 }
 
 await build({
@@ -111,6 +108,7 @@ await build({
     publish: { provider: "github", owner: "Trio-Forge-Studio", repo: "rofoundry" },
     electronDist: dirname(ensureElectron()),
     electronVersion: electron.version,
+    electronLanguages: ["en-US"],
     directories: { output: windowsOutput },
     files: ["package.json"],
     asar: false,
@@ -121,8 +119,6 @@ await build({
       perMachine: false,
       differentialPackage: true,
     },
-    afterPack: ({ appOutDir }) => {
-      copyRuntime(join(appOutDir, "resources/app"));
-    },
+    afterPack: ({ appOutDir }) => copyRuntime(join(appOutDir, "resources/app")),
   },
 });
