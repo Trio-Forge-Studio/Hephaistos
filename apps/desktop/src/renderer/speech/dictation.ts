@@ -1,3 +1,4 @@
+import { registry as languageRegistry, messagesAtom } from "../i18n/runtime.ts";
 import {
   CLEANUP_CONTEXT_CHARACTERS,
   cleanupWaitMs,
@@ -160,55 +161,56 @@ interface Send {
 
 const silence: Preview = { committed: "", tentative: "" };
 
+const messages = () => languageRegistry.get(messagesAtom).appearance;
 const speechProblems: Record<SpeechError["reason"], (detail: string) => Problem> = {
   "model-missing": () => ({
     reason: "model",
-    message: "The voice model isn't downloaded. Download it in Settings to dictate.",
+    message: messages().modelMissing,
   }),
   download: () => ({
     reason: "model",
-    message: "The voice model isn't ready yet. Finish its download in Settings.",
+    message: messages().modelPending,
   }),
   busy: () => ({
     reason: "busy",
-    message: "The speech engine is busy with another dictation. Try again in a moment.",
+    message: messages().busy,
   }),
-  engine: (detail) => ({ reason: "engine", message: "The speech engine failed: " + detail }),
+  engine: (detail) => ({ reason: "engine", message: messages().engineError(detail) }),
   cleanup: (detail) => ({
     reason: "cleanup",
-    message: "Cleanup failed, so the text was inserted as heard: " + detail,
+    message: messages().cleanupError(detail),
   }),
   "unknown-dictation": () => ({
     reason: "engine",
-    message: "The speech engine lost this dictation. Try again.",
+    message: messages().lost,
   }),
 };
 
-const notConnected = new SpeechError({
+const notConnected = () =>
+  new SpeechError({
+    reason: "engine",
+    detail: messages().connecting,
+  });
+
+const stoppedEarly = (): Problem => ({
   reason: "engine",
-  detail: "Rofoundry is still connecting to its server.",
+  message: messages().early,
 });
 
-const stoppedEarly: Problem = {
-  reason: "engine",
-  message: "Dictation stopped before any text came back. Try again.",
-};
-
-const cleanupTimedOut: Problem = {
+const cleanupTimedOut = (): Problem => ({
   reason: "cleanup",
-  message: "Cleanup took too long, so the text was inserted as heard.",
-};
+  message: messages().timeout,
+});
 
-const noCleanupModel: Problem = {
+const noCleanupModel = (): Problem => ({
   reason: "cleanup",
-  message:
-    "Choose a cleanup model in Voice settings to clean up transcripts. The text was inserted as heard.",
-};
+  message: messages().noCleanup,
+});
 
 function cleanupProblem(error: unknown): Problem {
   return error instanceof SpeechError && error.reason === "cleanup"
     ? describeFailure(error)
-    : { reason: "cleanup", message: "Cleanup failed, so the text was inserted as heard." };
+    : { reason: "cleanup", message: messages().cleanupFailed };
 }
 
 const nothingAround: ComposerContext = { before: "", after: "" };
@@ -216,15 +218,15 @@ const nothingAround: ComposerContext = { before: "", after: "" };
 export function describeFailure(error: unknown): Problem {
   if (error instanceof MicrophoneError) return { reason: "microphone", message: error.detail };
   if (error instanceof SpeechError) return speechProblems[error.reason](error.detail);
-  return { reason: "engine", message: "The speech engine did not answer. Try again." };
+  return { reason: "engine", message: messages().noAnswer };
 }
 
-const modelProblems: Record<SpeechModelState["state"] | "unknown", Problem | null> = {
-  ready: null,
-  missing: speechProblems["model-missing"](""),
-  failed: speechProblems["model-missing"](""),
-  downloading: speechProblems.download(""),
-  unknown: describeFailure(notConnected),
+const modelProblems: Record<SpeechModelState["state"] | "unknown", () => Problem | null> = {
+  ready: () => null,
+  missing: () => speechProblems["model-missing"](""),
+  failed: () => speechProblems["model-missing"](""),
+  downloading: () => speechProblems.download(""),
+  unknown: () => describeFailure(notConnected()),
 };
 
 const opening = /[\s([{]$/u;
@@ -392,7 +394,7 @@ export class Dictation {
 
   #begin(target: DraftKey) {
     if (!this.#composers.has(target)) return;
-    const problem = modelProblems[this.#driver.model() ?? "unknown"];
+    const problem = modelProblems[this.#driver.model() ?? "unknown"]();
     if (problem) {
       this.#failure = { target, ...problem };
       this.#show();
@@ -471,7 +473,7 @@ export class Dictation {
     const heard = update.text.trim();
     const cleaner = heard && !job.raw ? this.#driver.cleaner() : "off";
     if (cleaner === "off") this.#deliver(job, heard, null);
-    else if (cleaner === "no-model") this.#deliver(job, heard, noCleanupModel);
+    else if (cleaner === "no-model") this.#deliver(job, heard, noCleanupModel());
     else this.#clean(job, heard, cleaner);
   }
 
@@ -494,7 +496,7 @@ export class Dictation {
         this.#cleaned(id, heard, cleanupProblem(Cause.squash(exit.cause)));
     });
     void this.#driver.delay(cleanupWaitMs(heard.length)).then(() => {
-      this.#cleaned(id, heard, cleanupTimedOut);
+      this.#cleaned(id, heard, cleanupTimedOut());
     });
   }
 
@@ -535,7 +537,7 @@ export class Dictation {
   }
 
   #ended(id: DictationId, exit: Exit.Exit<void, SpeechFailure>) {
-    if (Exit.isSuccess(exit)) this.#fail(id, stoppedEarly);
+    if (Exit.isSuccess(exit)) this.#fail(id, stoppedEarly());
     else if (!Cause.hasInterruptsOnly(exit.cause))
       this.#fail(id, describeFailure(Cause.squash(exit.cause)));
     else {
@@ -579,7 +581,9 @@ const clientAtom = runtime.atom(Session.useSync(({ client }) => client));
 function liveDriver(registry: AtomRegistry.AtomRegistry): DictationDriver {
   const client = Effect.suspend(() => {
     const result = registry.get(clientAtom);
-    return AsyncResult.isSuccess(result) ? Effect.succeed(result.value) : Effect.fail(notConnected);
+    return AsyncResult.isSuccess(result)
+      ? Effect.succeed(result.value)
+      : Effect.fail(notConnected());
   });
   return {
     now: () => performance.now(),
