@@ -1,6 +1,6 @@
 # Deploying the cloud Worker
 
-This document explains how the Worker in `infra/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
+This document explains how the Worker in `apps/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
 
 The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Staging is deployed and its smoke check passes. Production was first deployed on 17 December 2026 (UTC) and serves `https://api.rofoundry.com`. Its smoke check has not passed, because production has no smoke account yet. Email has two providers, Resend on staging and Cloudflare Email Sending on production, and only Resend has sent. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
 
@@ -28,7 +28,7 @@ flowchart LR
 
 Alchemy already knows. It stores, per stage, a SHA-256 of the Worker bundle, of the Worker settings and bindings, and of each migration file. On the next deploy it compares and does nothing when they match. It does not upload the Worker again and it sends no migration query. The source is `Workers/WorkerProvider.ts` and `D1/Database.ts` in `@alchemy.run/cloudflare` 2.0.0-beta.88.
 
-The pipeline asks Alchemy the same question before it acts. `Alchemist.plan` builds the plan and `Alchemist.hasChanges` returns one boolean. The `alchemy` CLI uses that same predicate to decide whether to ask for confirmation. The CLI has no exit code for "no changes", so `infra/cloud/scripts/deploy.ts` calls the two functions and writes `changed=true` or `changed=false` for the workflow.
+The pipeline asks Alchemy the same question before it acts. `Alchemist.plan` builds the plan and `Alchemist.hasChanges` returns one boolean. The `alchemy` CLI uses that same predicate to decide whether to ask for confirmation. The CLI has no exit code for "no changes", so `apps/cloud/scripts/deploy.ts` calls the two functions and writes `changed=true` or `changed=false` for the workflow.
 
 Every question of the form "is this stage behind?" has this one answer. The design keeps no record of its own.
 
@@ -55,7 +55,7 @@ The reason is the token. A Cloudflare API token can be limited to one Worker, bu
 
 Each account has its own Alchemy state store, which `Cloudflare.state()` reads. A deploy to one account cannot read or write the other's state.
 
-A maintainer creates the store once per account. Alchemy refuses to create a missing store from CI. In `infra/cloud`, with `CI=true`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set for that account, run:
+A maintainer creates the store once per account. Alchemy refuses to create a missing store from CI. In `apps/cloud`, with `CI=true`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set for that account, run:
 
 ```sh
 vp exec alchemy state bootstrap --backend cloudflare --no-input
@@ -106,7 +106,7 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 
 ### Email
 
-`infra/cloud/src/email.ts` has one `sendEmail` function and one small function per provider. The environment variable `EMAIL_PROVIDER` picks the provider, and the stack refuses any other value. A failed send fails the request with a 502. A new provider is one function there and one branch in the stack.
+`apps/cloud/src/email.ts` has one `sendEmail` function and one small function per provider. The environment variable `EMAIL_PROVIDER` picks the provider, and the stack refuses any other value. A failed send fails the request with a 502. A new provider is one function there and one branch in the stack.
 
 | Provider     | Used on    | What the stack binds                                              |
 | ------------ | ---------- | ----------------------------------------------------------------- |
@@ -137,9 +137,9 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `cloud-deploy.yml` | By hand for now, then every push to `main`           | `verify`, `staging`, `production-plan`, `production`                | Three environments |
 | `release.yml`      | A version tag                                        | The Windows installer. Unchanged                                    | None new           |
 
-`ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `infra/cloud/drizzle` that exists on `main`.
+`ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
-| Command in `infra/cloud`                    | What it does                                                                      |
+| Command in `apps/cloud`                     | What it does                                                                      |
 | ------------------------------------------- | --------------------------------------------------------------------------------- |
 | `node scripts/deploy.ts plan`               | Plans the stage in `ALCHEMY_STAGE` and writes `changed` for the workflow          |
 | `node scripts/deploy.ts apply [--force]`    | Plans, then deploys when the plan has changes or `--force` is given               |
@@ -224,9 +224,9 @@ These names come from the permission catalog in Alchemy's source and from Cloudf
 
 ## Checking a deploy
 
-Two checks cover a deploy. They share their steps in `infra/cloud/flow.ts`.
+Two checks cover a deploy. They share their steps in `apps/cloud/flow.ts`.
 
-- **The local test** is `infra/cloud/device.test.ts`. It runs the whole sign-in flow against the Worker in the local Workers runtime: sign up, open the verification link, request a device code, approve it, poll for the token, call `/v1/me`, and reset the password. It runs once per provider. A stand-in for the `EMAIL` binding or for Resend's API hands each message to the test. The Worker it loads is the bundle that Alchemy's deploy bundler writes, with the migrations applied by Alchemy's own runner.
+- **The local test** is `apps/cloud/device.test.ts`. It runs the whole sign-in flow against the Worker in the local Workers runtime: sign up, open the verification link, request a device code, approve it, poll for the token, call `/v1/me`, and reset the password. It runs once per provider. A stand-in for the `EMAIL` binding or for Resend's API hands each message to the test. The Worker it loads is the bundle that Alchemy's deploy bundler writes, with the migrations applied by Alchemy's own runner.
 - **The smoke check** is `scripts/smoke.ts`. It runs against a deployed Worker, and it is the same on staging and on production.
 
 The smoke check has four parts.

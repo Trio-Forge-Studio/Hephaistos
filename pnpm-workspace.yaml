@@ -1,6 +1,5 @@
 packages:
   - apps/*
-  - infra/*
   - packages/*
 
 # Every version is exact. An upgrade is a deliberate change with its checks re-run.
