@@ -143,7 +143,8 @@ Production declares the R2 bucket `rofoundry-downloads-prod` with the custom dom
 - **The bucket is retained.** Removing it from the stack leaves it and its files in place, because installed builds would stop updating. Delete it in the dashboard if that is ever intended.
 - **R2 must be enabled in the production account.** Cloudflare asks for it once in the dashboard, even within the free tier.
 - **The release workflow writes with its own key.** It uses the S3 API with an R2 token for this bucket only, held in the `downloads` environment. The deploy token cannot write objects to the bucket, and the release key cannot change the stack.
-- **What it costs.** R2 charges for storage, not for downloads. Each canary adds about 125 MB, so a year of canaries every six hours stays under a few dollars a month. Nothing prunes old installers yet. An older installer's `.blockmap` is what lets an update download only changed blocks, so a pruning rule must keep the recent ones.
+- **Old canaries are pruned.** After each release reads its files back, the workflow deletes the installers and blockmaps of every canary but the newest 20. It never deletes a stable installer. An install more than 20 canaries behind still updates, but downloads the whole installer, because the update needs its own version's blockmap to fetch only the changed blocks. No R2 lifecycle rule does this. An age rule would also delete the canary that `canary.yml` still names after a long pause. A failed prune leaves a warning on the run and does not fail the release.
+- **What it costs.** R2 charges for storage, not for downloads. Twenty canaries and the stable installers are a few GB, under ten cents a month.
 
 ### What a stage may be
 

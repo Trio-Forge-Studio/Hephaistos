@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { downloadsUrl } from "@rofoundry/contracts/release";
 import { expect, test, vi } from "vitest";
 import { signRequest } from "./downloads.ts";
-import { publishDownloads, releaseUploads } from "./publish-downloads.ts";
+import { publishDownloads, releaseUploads, staleCanaries } from "./publish-downloads.ts";
 
 // The examples in Amazon's Signature Version 4 documentation for S3.
 const credentials = {
@@ -79,62 +79,134 @@ test("a release uploads its files before the feeds, and only stable writes lates
   });
 });
 
-test("publishing signs each upload for R2 and reads every file back from the public host", async ({
+test("pruning keeps the newest canaries by version and every stable installer", () => {
+  const files = (version: string) => [
+    `win/Rofoundry-Setup-${version}-x64.exe`,
+    `win/Rofoundry-Setup-${version}-x64.exe.blockmap`,
+  ];
+  const keys = [
+    ...files("0.4.1-canary.20261217.9"),
+    ...files("0.4.1-canary.20261217.10"),
+    ...files("0.4.1"),
+    ...files("0.4.2-canary.20261216.1"),
+    ...files("0.4.0"),
+    "win/Rofoundry-Setup-x64.exe",
+    "win/canary.yml",
+    "win/latest.yml",
+  ];
+  expect(staleCanaries(keys, 2)).toEqual(files("0.4.1-canary.20261217.9"));
+  expect(staleCanaries(keys, 1)).toEqual([
+    ...files("0.4.1-canary.20261217.9"),
+    ...files("0.4.1-canary.20261217.10"),
+  ]);
+  expect(staleCanaries(keys, 3)).toEqual([]);
+});
+
+test("publishing signs each request for R2, reads every file back and prunes old canaries", async ({
   onTestFinished,
 }) => {
   const dir = await mkdtemp(join(tmpdir(), "rofoundry-downloads-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  const setup = join(dir, "Rofoundry-Setup-1.2.3-x64.exe");
   const story = { file: join(dir, "story.tar.gz"), key: "tools/story.tar.gz", sha256: "" };
-  await writeFile(setup, "installer");
-  await writeFile(`${setup}.blockmap`, "blockmap");
-  await writeFile(join(dir, "latest.yml"), "version: 1.2.3\n");
   await writeFile(story.file, "story");
-  const stored = new Map<string, { body: string; headers: Headers }>();
+  const bucket = new Map<string, { body: string; headers: Headers }>();
+  const seeded = (version: string) => {
+    for (const key of [
+      `win/Rofoundry-Setup-${version}-x64.exe`,
+      `win/Rofoundry-Setup-${version}-x64.exe.blockmap`,
+    ])
+      bucket.set(key, { body: "old", headers: new Headers() });
+  };
+  for (let sequence = 1; sequence <= 22; sequence++) seeded(`1.2.3-canary.20261201.${sequence}`);
+  seeded("1.2.2");
   let stale = false;
+  let listing = true;
+  const deleted: string[] = [];
   const fake: typeof fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
+    const method = init?.method ?? "GET";
     const headers = new Headers(init?.headers);
-    if (init?.method === "PUT") {
-      expect(url.host).toBe("account.r2.cloudflarestorage.com");
+    if (url.host === "account.r2.cloudflarestorage.com") {
       expect(headers.get("authorization")).toMatch(
-        /^AWS4-HMAC-SHA256 Credential=key\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=cache-control;content-type;(content-disposition;)?host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/,
+        /^AWS4-HMAC-SHA256 Credential=key\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=[a-z0-9;-]*host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/,
       );
-      stored.set(url.pathname.replace("/bucket/", ""), {
-        body: init.body instanceof Uint8Array ? Buffer.from(init.body).toString() : "",
-        headers,
-      });
-      return new Response(null, { status: 200 });
+      const key = url.pathname.replace(/^\/bucket\/?/, "");
+      if (method === "PUT") {
+        const body = init?.body instanceof Uint8Array ? Buffer.from(init.body).toString() : "";
+        bucket.set(key, { body, headers });
+        return new Response(null, { status: 200 });
+      }
+      if (method === "DELETE") {
+        deleted.push(key);
+        bucket.delete(key);
+        return new Response(null, { status: 204 });
+      }
+      if (!listing) return new Response(null, { status: 403 });
+      // Fifteen keys a page, so the listing has to follow its continuation token.
+      const prefix = url.searchParams.get("prefix") ?? "";
+      const all = [...bucket.keys()].filter((name) => name.startsWith(prefix)).toSorted();
+      const from = Number(url.searchParams.get("continuation-token") ?? 0);
+      const page = all.slice(from, from + 15);
+      const more = from + 15 < all.length;
+      return new Response(
+        `<ListBucketResult>${page.map((name) => `<Contents><Key>${name}</Key></Contents>`).join("")}` +
+          `<IsTruncated>${more}</IsTruncated>` +
+          (more ? `<NextContinuationToken>${from + 15}</NextContinuationToken>` : "") +
+          "</ListBucketResult>",
+      );
     }
     expect(url.origin).toBe(downloadsUrl);
     expect(url.searchParams.get("check")).toBeTruthy();
-    const object = stored.get(url.pathname.slice(1));
+    const object = bucket.get(url.pathname.slice(1));
     if (!object) return new Response(null, { status: 404 });
     const body = stale && url.pathname.endsWith(".yml") ? "version: 1.2.2\n" : object.body;
-    return new Response(init?.method === "HEAD" ? null : body, {
+    return new Response(method === "HEAD" ? null : body, {
       headers: { "content-length": String(Buffer.byteLength(body)) },
     });
   });
-  const publish = () =>
-    publishDownloads({
+  const lines: string[] = [];
+  const publish = async (version: string) => {
+    const setup = join(dir, `Rofoundry-Setup-${version}-x64.exe`);
+    await writeFile(setup, `installer ${version}`);
+    await writeFile(`${setup}.blockmap`, "blockmap");
+    await writeFile(join(dir, "latest.yml"), `version: ${version}\n`);
+    return publishDownloads({
       uploads: releaseUploads("canary", setup, story),
       accountId: "account",
       bucket: "bucket",
       credentials: { accessKeyId: "key", secretAccessKey: "secret" },
+      version,
       fetch: fake,
-      log: () => {},
+      log: (line) => lines.push(line),
     });
-  await publish();
-  expect([...stored.keys()]).toEqual([
-    "tools/story.tar.gz",
-    "win/Rofoundry-Setup-1.2.3-x64.exe",
-    "win/Rofoundry-Setup-1.2.3-x64.exe.blockmap",
-    "win/canary.yml",
-  ]);
-  expect(stored.get("win/canary.yml")?.headers.get("cache-control")).toBe("no-cache");
-  expect(stored.get("win/Rofoundry-Setup-1.2.3-x64.exe")?.headers.get("cache-control")).toBe(
+  };
+
+  const first = "1.2.3-canary.20261217.1";
+  await publish(first);
+  expect(bucket.get("win/canary.yml")?.body).toBe(`version: ${first}\n`);
+  expect(bucket.get("win/canary.yml")?.headers.get("cache-control")).toBe("no-cache");
+  expect(bucket.get(`win/Rofoundry-Setup-${first}-x64.exe`)?.headers.get("cache-control")).toBe(
     "public, max-age=31536000, immutable",
   );
+  // 23 canaries are in the bucket, so the three oldest go, and the stable stays.
+  expect(deleted.toSorted()).toEqual(
+    [1, 2, 3].flatMap((sequence) => [
+      `win/Rofoundry-Setup-1.2.3-canary.20261201.${sequence}-x64.exe`,
+      `win/Rofoundry-Setup-1.2.3-canary.20261201.${sequence}-x64.exe.blockmap`,
+    ]),
+  );
+  expect(bucket.has("win/Rofoundry-Setup-1.2.2-x64.exe")).toBe(true);
+
+  // A run that rebuilds a version the feed already serves stops before it uploads anything.
+  const installer = bucket.get(`win/Rofoundry-Setup-${first}-x64.exe`);
+  await expect(publish(first)).rejects.toThrow(/already serves 1\.2\.3-canary\.20261217\.1/);
+  expect(bucket.get(`win/Rofoundry-Setup-${first}-x64.exe`)).toBe(installer);
+
+  // A listing the key may not read leaves a warning, not a failed release.
+  listing = false;
+  await publish("1.2.3-canary.20261217.2");
+  expect(lines.at(-1)).toMatch(/^::warning::Could not prune old canaries/);
+
   stale = true;
-  await expect(publish()).rejects.toThrow(/canary\.yml/);
+  await expect(publish("1.2.3-canary.20261217.3")).rejects.toThrow(/win\/canary\.yml/);
 });
