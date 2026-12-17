@@ -86,7 +86,7 @@ To pull a bad canary, pause the schedule and remove its GitHub prerelease while 
 
 ### Internal diagnostics
 
-The Electron main process, renderer and server each keep their last 256 log entries and 256 completed spans in memory. These local records disappear when the runtime stops. On stable and canary builds with a cloud origin, the local server also sends scrubbed spans through Rofoundry’s Cloudflare Worker to Axiom by default. **Settings > Privacy > Share performance traces** stops export and clears the queue immediately. See [Telemetry](telemetry.md) for the fields and other opt-outs.
+The Electron main process, renderer and server each keep their last 256 log entries and 256 completed spans in memory. These local records disappear when the runtime stops. On stable and canary builds with a cloud origin, the local server also sends scrubbed spans through Rofoundry’s Cloudflare Worker to Axiom by default. Turning off **Share performance traces** in **Settings > General** stops export and clears the queue immediately. See [Telemetry](telemetry.md) for the fields and other opt-outs.
 
 Inside an Effect with the app's services, import `Diagnostics` from `@rofoundry/contracts/diagnostics` and read `yield* Diagnostics.use((service) => service.snapshot)`. Match `traceId` across the renderer and server, then follow `parentSpanId` to see which operation started each span. Times and durations are in milliseconds. Agent turns and tool calls also record the thread ID.
 
@@ -149,6 +149,8 @@ Older threads keep their UUID branches. The conversation header shows a label su
 The server owns product operations. UI requests and agent tools use the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
 
 ### Settings and usage
+
+**Settings > General** groups language, notifications, and privacy controls. Press `/` in Settings to search the sidebar. Press Enter to open the first match or Esc to clear the search.
 
 **Settings > Studio Plugin** shows the installed version, file path and number of Studio sessions connected to this hub. **Check again** reads the installation without changing it. The page offers installation, updates or toolbar icon repair when needed. Turn on **Open panel on connect** to show the status panel in new Studio sessions. This switch defaults to off and applies to the current hub profile.
 

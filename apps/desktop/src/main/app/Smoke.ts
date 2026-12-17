@@ -338,6 +338,21 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   if (!find(modal+' [aria-label="Chat width"]') || !find(modal+' [aria-label="Interface font"]') ||
       buttonWithText("Interface") || buttonWithText("Typography") || find('[aria-label="Show thread history artwork"]'))
     throw new Error("Appearance should contain interface and typography controls but no project artwork settings");
+  const settingsSearch = find(modal + ' input[aria-label="Search settings"]');
+  const settingsNav = find(modal + " nav");
+  if (!settingsNav || getComputedStyle(settingsNav).scrollbarWidth !== "none")
+    throw new Error("Settings navigation should hide the scrollbar");
+  buttonWithText("Appearance").dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }));
+  if (!settingsSearch || document.activeElement !== settingsSearch)
+    throw new Error("Slash should focus Settings search");
+  fill(settingsSearch, "chime");
+  await waitFor(() => settingsNav.innerText.includes("Chime") && !buttonWithText("Keyboard"));
+  settingsSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  await waitFor(() => find(modal + ' [aria-label="Chime"]') && buttonWithText("Keyboard"));
+  if (!find(modal + ' [aria-label="Desktop notifications"]') || !find(modal + ' [aria-label="Language"]') ||
+      buttonWithText("Notifications") || buttonWithText("Privacy"))
+    throw new Error("General should group language, notifications and privacy");
+  await waitFor(() => find(modal + ' [aria-label="Share performance traces"]'));
   buttonWithText("Keyboard").click();
   const paletteRow = () => find('[aria-label="Shortcut actions for Command Palette: Toggle"]')?.closest("li");
   const checkShortcut = (key, custom) => waitFor(() => {
@@ -400,7 +415,8 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     for (const [label, expected] of [["Light","rgb(255, 255, 255)"],["Dark","rgb(0, 0, 0)"]]) {
       buttonWithText(label).click();
       await afterPaint();
-      checkGlass(find(modal));
+      if (getComputedStyle(find(modal)).backgroundColor !== expected)
+        throw new Error("Settings should have an opaque "+label+" background");
       checkGlass(find('[aria-label="Chat preview"] .composer-glass'));
       if (getComputedStyle(document.body).backgroundColor !== expected)
         throw new Error("Incorrect canvas for "+label);

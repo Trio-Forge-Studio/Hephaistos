@@ -13,7 +13,6 @@ import { ModelSetting } from "./ModelSetting.tsx";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  Bell,
   ArrowDown,
   Boxes,
   Keyboard,
@@ -26,7 +25,8 @@ import {
   Mic,
   RefreshCw,
   Settings2,
-  Shield,
+  Search,
+  type LucideIcon,
   Palette,
   Terminal,
   Plug,
@@ -63,21 +63,145 @@ import { VoiceSettings } from "./VoiceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 import { clearBadge, defaultNotifications, notificationSettings } from "./alerts.ts";
 
-const sections = [
-  ["General", Settings2],
-  ["Appearance", Palette],
-  ["Keyboard", Keyboard],
-  ["Voice", Mic],
-  ["Notifications", Bell],
-  ["Environment", Terminal],
-  ["Providers", Boxes],
-  ["Connectors", KeyRound],
-  ["Projects", FolderClosed],
-  ["Studio Plugin", Plug],
-  ["Privacy", Shield],
-  ["About", Info],
-] as const;
-type Page = (typeof sections)[number][0] | "Usage";
+const avatar = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+
+type Page = keyof Messages["settings"]["pages"];
+type SettingsPage = Exclude<Page, "Usage">;
+
+function searchText(value: string) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function settingsGroups(
+  { settings: t, appearance: a, models, projects, commands }: Messages,
+  query: string,
+) {
+  const term = searchText(query.trim());
+  const entry = (id: SettingsPage, Icon: LucideIcon, ...terms: string[]) => ({
+    id,
+    Icon,
+    title: t.pages[id],
+    match: term && [t.pages[id], ...terms].find((value) => searchText(value).includes(term)),
+  });
+  const groups = [
+    {
+      label: "",
+      items: [
+        entry(
+          "General",
+          Settings2,
+          t.general.language,
+          t.notifications,
+          t.chime,
+          t.desktop,
+          t.privacyTitle,
+          t.diagnostics,
+          t.share,
+        ),
+        entry(
+          "Appearance",
+          Palette,
+          a.scheme,
+          a.light,
+          a.dark,
+          a.themes,
+          a.interface,
+          a.contrast,
+          a.opacity,
+          a.width,
+          a.spacing,
+          a.branch,
+          a.typography,
+          a.fontSize,
+          a.monoSize,
+          a.wrap,
+        ),
+        entry("Keyboard", Keyboard, commands.searchShortcuts),
+        entry(
+          "Voice",
+          Mic,
+          a.dictation,
+          a.dictionary,
+          a.indicator,
+          a.clean,
+          a.cleanupModel,
+          a.downloadLabel,
+          a.device,
+          a.shortcut,
+        ),
+      ],
+    },
+    {
+      label: t.agents,
+      items: [
+        entry(
+          "Providers",
+          Boxes,
+          t.textModel,
+          t.scriptModel,
+          t.models,
+          t.suggest,
+          t.resume,
+          t.account,
+          t.usage,
+          t.signIn,
+          "Claude",
+          "Codex",
+        ),
+        entry("Connectors", KeyRound, models.defaultKeys, "OpenAI", "ElevenLabs"),
+      ],
+    },
+    {
+      label: t.workspace,
+      items: [
+        entry(
+          "Projects",
+          FolderClosed,
+          projects.name,
+          projects.icon,
+          projects.artwork,
+          projects.model,
+          models.assetKeys,
+        ),
+        entry(
+          "Environment",
+          Terminal,
+          models.threshold,
+          models.environment,
+          models.linux,
+          "WSL2",
+          "Windows",
+        ),
+        entry("Studio Plugin", Plug, models.openPanel, models.installation, models.pluginFile),
+      ],
+    },
+    {
+      label: "",
+      items: [
+        entry(
+          "About",
+          Info,
+          t.track,
+          t.check,
+          t.copy,
+          t.storage,
+          t.folder,
+          t.database,
+          t.stable,
+          t.canary,
+        ),
+      ],
+    },
+  ];
+  if (!term) return groups;
+  return groups
+    .map(({ label, items }) => ({
+      label,
+      items: items.filter(({ match }) => match || searchText(label).includes(term)),
+    }))
+    .filter((group) => group.items.length);
+}
+
 const initialPages = {
   settings: "General",
   usage: "Usage",
@@ -98,20 +222,58 @@ export function Preferences({
   initial: keyof typeof initialPages;
   dismiss: () => void;
 }) {
-  const t = useMessages().settings;
+  const messages = useMessages();
+  const t = messages.settings;
   const [page, setPage] = useState<Page>(initialPages[initial]);
+  const search = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const groups = settingsGroups(messages, query);
+  const popup = useRef<HTMLDivElement>(null);
+  const openPage = (item: SettingsPage) => {
+    setPage(item);
+    setQuery("");
+  };
+
   const saveError = useAppearanceSaveError();
   const [selected, select] = useState<Provider>("codex");
   return (
     <Dialog.Root
       open
-      onOpenChange={(open) => {
+      onOpenChange={(open, details) => {
+        if (details.reason === "escape-key" && query) {
+          details.cancel();
+          setQuery("");
+          return;
+        }
         if (!open) dismiss();
       }}
     >
       <Dialog.Portal>
         <Backdrop />
-        <Dialog.Popup className="preferences" initialFocus={false}>
+        <Dialog.Popup
+          className={page === "Usage" ? "preferences" : "preferences settings"}
+          ref={popup}
+          initialFocus={page === "Usage" ? false : popup}
+          onKeyDown={(event) => {
+            if (
+              event.key === "/" &&
+              !event.defaultPrevented &&
+              !event.nativeEvent.isComposing &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey &&
+              event.target instanceof Element &&
+              event.currentTarget.contains(event.target) &&
+              !event.target.closest(
+                'input,textarea,select,[contenteditable],[data-keybinding-capture],[aria-expanded="true"],[role="combobox"]',
+              ) &&
+              search.current
+            ) {
+              event.preventDefault();
+              search.current.focus();
+            }
+          }}
+        >
           <Dialog.Title className="sr-only">
             {page === "Usage" ? t.pages.Usage : t.title}
           </Dialog.Title>
@@ -119,32 +281,86 @@ export function Preferences({
             <Usage />
           ) : (
             <>
-              <aside className="flex w-[19%] min-w-44 flex-col border-r border-sidebar-line bg-sidebar text-sidebar-ink">
-                <div className="flex h-12 shrink-0 items-center gap-2 border-b border-sidebar-line px-5 font-semibold">
-                  <Settings2 size={16} />
-                  {t.title}
+              <aside className="settings-sidebar">
+                <div className="relative mx-2 my-2 flex h-8 shrink-0 items-center text-sidebar-muted focus-within:text-sidebar-ink">
+                  <Search className="pointer-events-none absolute left-2" size={16} />
+                  <input
+                    ref={search}
+                    type="search"
+                    aria-label={t.searchSettings}
+                    aria-keyshortcuts="/"
+                    placeholder={t.search}
+                    className="h-full rounded-lg border-0 bg-transparent py-1 pr-2 pl-8 font-medium text-sidebar-ink placeholder:text-sidebar-muted focus:bg-sidebar-ink/5 focus:outline-offset-0"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      const first = groups[0]?.items[0];
+                      if (
+                        event.key === "Enter" &&
+                        !event.nativeEvent.isComposing &&
+                        query.trim() &&
+                        first
+                      )
+                        openPage(first.id);
+                    }}
+                  />
+                  {!query && (
+                    <kbd
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-2 grid size-5 place-items-center border-0 bg-selection p-0 text-xs"
+                    >
+                      /
+                    </kbd>
+                  )}
                 </div>
                 <nav
-                  className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2"
+                  className="min-h-0 flex-1 scroll-pb-6 space-y-5 overflow-y-auto px-2 pb-6"
                   aria-label={t.title}
                 >
-                  {sections.map(([item, Icon]) => (
-                    <button
-                      type="button"
-                      className="row"
-                      aria-current={page === item ? "page" : undefined}
-                      key={item}
-                      data-page={item}
-                      onClick={() => setPage(item)}
-                    >
-                      <Icon size={16} />
-                      {t.pages[item]}
-                    </button>
+                  {groups.map(({ label, items }) => (
+                    <div className="space-y-1" key={label || items[0]?.id}>
+                      {label && <h3 className="px-2.5 pb-1 text-xs text-sidebar-muted">{label}</h3>}
+                      {items.map(({ id, Icon, title, match }) => (
+                        <button
+                          type="button"
+                          className="row"
+                          aria-current={page === id ? "page" : undefined}
+                          key={id}
+                          data-page={id}
+                          onClick={() => openPage(id)}
+                        >
+                          <Icon className="shrink-0" size={16} />
+                          <span className="min-w-0">
+                            {title}
+                            {match && match !== title && (
+                              <span className="block truncate text-xs font-normal">{match}</span>
+                            )}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   ))}
+                  {!groups.length && (
+                    <p role="status" className="px-2.5 py-2 text-sidebar-muted">
+                      {t.noResults}
+                    </p>
+                  )}
                 </nav>
+                <div
+                  aria-hidden="true"
+                  className="relative shrink-0 px-3 pb-4 pt-1 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-sidebar"
+                >
+                  <span className="grid size-7 place-items-center rounded-full bg-ember font-semibold text-on-ember">
+                    {avatar}
+                  </span>
+                </div>
               </aside>
               <section className="flex min-w-0 flex-1 flex-col">
                 <div className="pref-head">
+                  <span className="text-muted">{t.title}</span>
+                  <span className="text-muted" aria-hidden="true">
+                    /
+                  </span>
                   <strong className="mr-auto">{t.pages[page]}</strong>
                   <Close />
                 </div>
@@ -161,9 +377,7 @@ export function Preferences({
                   ) : page === "Keyboard" ? (
                     <KeyboardSettings />
                   ) : page === "Voice" ? (
-                    <VoiceSettings openProviders={() => setPage("Providers")} />
-                  ) : page === "Notifications" ? (
-                    <NotificationSettings />
+                    <VoiceSettings openProviders={() => openPage("Providers")} />
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
@@ -174,8 +388,6 @@ export function Preferences({
                     <EnvironmentSettings creating={creating} />
                   ) : page === "Studio Plugin" ? (
                     <StudioPluginSettings />
-                  ) : page === "Privacy" ? (
-                    <Privacy />
                   ) : (
                     <About />
                   )}
@@ -208,6 +420,8 @@ function General() {
           />
         </div>
       </div>
+      <NotificationSettings />
+      <Privacy />
     </div>
   );
 }
@@ -216,7 +430,8 @@ function NotificationSettings() {
   const t = useMessages().settings;
   const [settings = defaultNotifications, setSettings] = useAtom(notificationSettings);
   return (
-    <div className="pref-content">
+    <section className="mt-7">
+      <h2 className="mb-3 px-4">{t.notifications}</h2>
       <div className="setting-group">
         <div className="pref-line">
           <div>
@@ -244,7 +459,7 @@ function NotificationSettings() {
           />
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -264,13 +479,17 @@ function Privacy() {
     setBusy(false);
   };
   return (
-    <div className="pref-content">
-      <h2 className="mb-4">{t.diagnostics}</h2>
+    <section className="mt-7">
+      <h2 className="mb-3 px-4">{t.privacyTitle}</h2>
       <div className="setting-group">
         <div className="pref-line">
           <div>
             <strong>{t.share}</strong>
-            <p>{t.shareHint}</p>
+            <details className="mt-0.5 text-[0.8125rem] leading-5 text-muted">
+              <summary className="cursor-pointer hover:text-ink">{t.sharedData}</summary>
+              <p>{t.data}</p>
+              <p>{t.privacy}</p>
+            </details>
           </div>
           {AsyncResult.isSuccess(setting) && (
             <Toggle
@@ -292,9 +511,7 @@ function Privacy() {
           {error}
         </p>
       )}
-      <p className="mt-4 text-muted">{t.data}</p>
-      <p className="mt-3 text-muted">{t.privacy}</p>
-    </div>
+    </section>
   );
 }
 function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {
