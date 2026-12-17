@@ -18,14 +18,14 @@ const invalid = {
   message: "This code is invalid or has expired. Request a new code in Rofoundry.",
 } as const;
 
-async function checkCode(value: string): Promise<State> {
+async function checkCode(value: string): Promise<State | null> {
   const code = value.replace(/[\s-]/g, "").toUpperCase();
   const { data: session, error } = await auth.getSession();
   if (error) return { kind: "invalid", message: connectionError };
   if (!session) {
     const next = code ? "/device?user_code=" + encodeURIComponent(code) : "/device";
     location.replace("/sign-in?next=" + encodeURIComponent(next));
-    return { kind: "loading" };
+    return null;
   }
   if (!code) return { kind: "needs-code" };
   const { data } = await auth.device({ query: { user_code: code } });
@@ -43,8 +43,11 @@ function Device() {
       state.kind === "checking"
         ? state.code
         : (new URLSearchParams(location.search).get("user_code") ?? "");
-    void checkCode(value).then(setState, () =>
-      setState({ kind: "invalid", message: connectionError }),
+    void checkCode(value).then(
+      (next) => {
+        if (next) setState(next);
+      },
+      () => setState({ kind: "invalid", message: connectionError }),
     );
   }, [state]);
 

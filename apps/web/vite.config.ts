@@ -3,5 +3,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
-  plugins: [tanstackStart({ prerender: { enabled: true, crawlLinks: false } }), react()],
+  build: { outDir: process.env.ROFOUNDRY_AUTH_SMOKE ? ".headless/auth" : "dist" },
+  plugins: [
+    tanstackStart({ prerender: { enabled: true, crawlLinks: false, autoSubfolderIndex: false } }),
+    react(),
+  ],
 });

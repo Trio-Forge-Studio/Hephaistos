@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { resolve } from "node:path";
 import { main, compatibility, migrations, telemetryRateLimit } from "./runtime.ts";
 import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
 import {
@@ -40,6 +41,14 @@ export class Mailbox extends WorkerEntrypoint {
 }
 export default { fetch: () => new Response(null, { status: 404 }) };`;
 
+export async function localPort() {
+  await using socket = createServer().listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const address = socket.address();
+  if (!address || typeof address === "string") throw new Error("Missing local port");
+  return address.port;
+}
+
 export const localSite = "http://127.0.0.1:5173";
 
 export async function startLocal(
@@ -66,7 +75,7 @@ export async function startLocal(
       }
     },
   };
-  const props = { main, compatibility, isExternal: true };
+  const props = { main: resolve(import.meta.dirname, main), compatibility, isExternal: true };
   const runtime = getCompatibility(props);
   const { files } = await Effect.runPromise(
     Effect.gen(function* () {
@@ -75,7 +84,7 @@ export async function startLocal(
         workerBundleOptions({
           id: "Cloud",
           props,
-          compatibility: getToolingCompatibility(runtime, main),
+          compatibility: getToolingCompatibility(runtime, props.main),
           stack: { name: "Rofoundry", stage: "dev_local" },
         }),
       );
@@ -93,12 +102,7 @@ export async function startLocal(
       ]),
   );
   const host = "127.0.0.1";
-  const socket = createServer().listen(0, host);
-  await once(socket, "listening");
-  const address = socket.address();
-  await socket[Symbol.asyncDispose]();
-  if (!address || typeof address === "string") throw new Error("Missing local port");
-  const { port } = address;
+  const port = await localPort();
   const worker = new Miniflare({
     host,
     port,
@@ -166,7 +170,7 @@ export async function startLocal(
     );
     await Effect.runPromise(
       runMigrations({
-        input: normalizeMigrationsInput(migrations),
+        input: normalizeMigrationsInput(resolve(import.meta.dirname, migrations)),
         stamped: {},
         withExecutor: (apply) => apply(executor),
       }).pipe(Effect.provide(PlatformServices)),

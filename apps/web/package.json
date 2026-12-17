@@ -5,7 +5,8 @@
   "scripts": {
     "build": "vp build",
     "dev": "vp dev",
-    "smoke": "node smoke.ts"
+    "smoke": "node smoke.ts",
+    "smoke:auth": "node auth-smoke.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "catalog:",
