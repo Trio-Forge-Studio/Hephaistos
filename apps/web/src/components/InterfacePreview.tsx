@@ -69,6 +69,8 @@ export function InterfacePreview({ className }: { className?: string }) {
         <img
           className="absolute inset-0 -z-1 size-full object-cover"
           src="/demo/kart.webp"
+          srcSet="/demo/kart-800.webp 800w, /demo/kart-1280.webp 1280w, /demo/kart.webp 1672w"
+          sizes="auto, 100vw"
           loading="lazy"
           alt="A blocky kart racer on a tropical track."
         />
@@ -82,7 +84,11 @@ export function InterfacePreview({ className }: { className?: string }) {
           LAP &nbsp;2 / 3
         </span>
         <span
-          className={cn(arcade, edge, "top-[5%] text-[length:max(1.35rem,6cqw)] text-[#ffde4f]")}
+          className={cn(
+            arcade,
+            edge,
+            "top-[5%] rounded-md bg-[#101933dc] px-[0.3em] py-[0.15em] text-[length:max(1.35rem,6cqw)] text-[#ffde4f]",
+          )}
         >
           3<small className="text-[0.55em]">rd</small>
         </span>

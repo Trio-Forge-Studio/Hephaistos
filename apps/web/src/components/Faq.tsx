@@ -5,7 +5,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 
-const QUESTIONS: Array<{ question: string; answer: string; id?: string }> = [
+export const QUESTIONS: Array<{ question: string; answer: string; id?: string }> = [
   {
     question: "Do I need to know how to code?",
     answer:

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright-core";
 import { preview } from "vite-plus";
 
+import { checkAccessibility } from "./checks/a11y.ts";
+import { checkSeo } from "./checks/seo.ts";
+
 async function checkCrossing(page: Page, path: string) {
   const drift = await page.evaluate(async () => {
     const end = scrollY;
@@ -147,6 +150,7 @@ const site = await preview({
 try {
   const url = site.resolvedUrls?.local[0];
   assert(url);
+  await checkSeo(browser, url);
   const viewports = [
     { width: 1440, height: 900 },
     { width: 390, height: 844 },
@@ -167,6 +171,7 @@ try {
         });
         await page.goto(url);
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await checkAccessibility(page);
         const title = page.getByRole("heading", { level: 1 });
         assert.match(await title.innerText(), /Make your own\s+Roblox game/i);
         const path = `../../.headless/site/${viewport.width}-${reducedMotion}`;

@@ -1,8 +1,8 @@
 import { useState, type MouseEvent } from "react";
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { RecordingDialog } from "@/components/RecordingDialog";
 
-export type Film = { title: string; src: string };
+export type Film = { title: string; src: string; description: string };
 
 /** A poster that plays its app recording in a dialog, or opens the file in a new tab. */
 export function Recording({
@@ -25,9 +25,9 @@ export function Recording({
     <a
       className="relative isolate mt-auto block overflow-hidden rounded-lg border hover:border-primary motion-safe:transition-colors"
       href={film.src}
-      aria-label={film.title}
       onClick={play}
     >
+      <span className="sr-only">{film.title}. </span>
       <img src={poster.src} loading="lazy" alt="" width={poster.width} height={poster.height} />
       <span className="flex items-center justify-center gap-[0.65em] bg-secondary p-4 font-mono text-[0.82rem] leading-[normal] font-medium before:border-y-[0.45em] before:border-l-[0.75em] before:border-y-transparent before:border-l-primary before:content-['']">
         App recording · {length}
@@ -38,27 +38,17 @@ export function Recording({
 
 /** One dialog for every recording on the page. */
 export function useRecordingDialog() {
-  const [film, setFilm] = useState<Film>();
+  const [player, setPlayer] = useState<{ film: Film; Dialog: typeof RecordingDialog }>();
   const [open, setOpen] = useState(false);
-  const play = (next: Film) => {
-    setFilm(next);
-    setOpen(true);
+  const play = async (film: Film) => {
+    try {
+      const { RecordingDialog } = await import("@/components/RecordingDialog");
+      setPlayer({ film, Dialog: RecordingDialog });
+      setOpen(true);
+    } catch {
+      window.location.assign(film.src);
+    }
   };
-  const dialog = (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="w-[min(94vw,66rem,126svh)]">
-        <DialogHeader>
-          <DialogTitle>{film?.title}</DialogTitle>
-        </DialogHeader>
-        <video
-          className="block aspect-1030/682 w-full"
-          src={film?.src}
-          controls
-          autoPlay
-          playsInline
-        ></video>
-      </DialogContent>
-    </Dialog>
-  );
+  const dialog = player && <player.Dialog film={player.film} open={open} onOpenChange={setOpen} />;
   return { play, dialog };
 }

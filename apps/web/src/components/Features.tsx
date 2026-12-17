@@ -26,6 +26,8 @@ function ParallelBuilds() {
       >
         <img
           src="/demo/pizzeria.webp"
+          srcSet="/demo/pizzeria-800.webp 800w, /demo/pizzeria-1280.webp 1280w, /demo/pizzeria.webp 1672w"
+          sizes="auto, 100vw"
           loading="lazy"
           width="1672"
           height="941"
@@ -75,6 +77,8 @@ export function Features() {
             film={{
               src: "/demo/crystal.mp4",
               title: "Watch Rofoundry create a crystal in Blender",
+              description:
+                "In Assets, the creator selects 3D, types “Purple crystal cluster on a rock base” and selects Generate. They rotate the model to inspect it, then select Keep.",
             }}
             poster={{ src: "/demo/crystal.webp", width: 1030, height: 682 }}
             length="0:16"
@@ -91,7 +95,12 @@ export function Features() {
             </CardDescription>
           </CardHeader>
           <Recording
-            film={{ src: "/demo/map.mp4", title: "Watch Rofoundry trace how a score is saved" }}
+            film={{
+              src: "/demo/map.mp4",
+              title: "Watch Rofoundry trace how a score is saved",
+              description:
+                "On the Crystal Rush map, the creator selects Score display and follows its link to Saved progress. Saved progress uses Starting score and is used by Tap to count, Score display and Duplicate protection.",
+            }}
             poster={{ src: "/demo/map.webp", width: 2060, height: 1364 }}
             length="0:09"
             onPlay={recording.play}

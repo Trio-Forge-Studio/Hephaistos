@@ -22,7 +22,7 @@ export function Story() {
         className={cn(
           "contents",
           "scrolly:sticky scrolly:top-0 scrolly:block scrolly:h-svh scrolly:self-start scrolly:overflow-clip scrolly:[grid-area:1/1/3/2]",
-          "scrolly:after:absolute scrolly:after:inset-0 scrolly:after:animate-pour scrolly:after:bg-[url(/flow.webp)] scrolly:after:bg-size-[100%_100%] scrolly:after:bg-center scrolly:after:bg-no-repeat scrolly:after:content-['']",
+          "scrolly:after:absolute scrolly:after:inset-0 scrolly:after:animate-pour scrolly:after:bg-[image-set(url(/flow.avif)_type('image/avif'),url(/flow.webp)_type('image/webp'))] scrolly:after:bg-size-[100%_100%] scrolly:after:bg-center scrolly:after:bg-no-repeat scrolly:after:content-['']",
         )}
       >
         <picture className="relative overflow-clip bg-background [grid-area:1/1] scrolly:absolute scrolly:inset-0">
@@ -42,6 +42,8 @@ export function Story() {
                 "origin-[66%_52%] object-[66%_52%] scrolly:animate-approach scrolly:compact:h-[clamp(30svh,100svh_-_27rem,55svh)]",
               )}
               src="/crossing.webp"
+              loading="lazy"
+              fetchPriority="low"
               alt=""
             />
           </div>
@@ -77,6 +79,14 @@ export function Story() {
 
       <section
         id="request"
+        onFocus={(event) => {
+          if (
+            event.target.matches(":focus-visible") &&
+            !event.currentTarget.contains(event.relatedTarget)
+          ) {
+            event.currentTarget.scrollIntoView({ behavior: "instant" });
+          }
+        }}
         className={cn(sceneClass, "group/request [grid-area:2/1] scrolly:compact:pb-0")}
       >
         <SceneCopy

@@ -7,10 +7,9 @@
 
 @font-face {
   font-family: "Bricolage Grotesque";
-  src: url("@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2")
+  src: url("@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2")
     format("woff2");
   font-weight: 200 800;
-  font-stretch: 75% 100%;
   font-display: swap;
 }
 
@@ -246,6 +245,6 @@
 @keyframes introduce {
   from {
     opacity: 0;
-    content-visibility: hidden;
+    pointer-events: none;
   }
 }
