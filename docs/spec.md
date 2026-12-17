@@ -63,6 +63,8 @@ The sandboxed preload exposes bootstrap, a native folder picker, the staging con
 
 If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. The server stops its agent processes and saves eligible turns for the next launch.
 
+A build uses the `dev` channel unless the release workflow sets `ROFOUNDRY_RELEASE_CHANNEL` to `canary` or `stable`. Settings > About shows the channel next to the app version.
+
 The packaged Windows app uses electron-updater with the public GitHub release feed and the per-user NSIS installer. The main process checks at startup and every four hours. It owns the download across window reloads and server recovery. Development and smoke runs skip updates. Only the trusted main frame can request a check, change the update track or restart. Settings > About saves the track for the install. It defaults to Canary for a `-canary.` version and Stable otherwise. Canary includes prereleases from `main`. Switching tracks starts a new check and never downgrades the app. Switching back to Stable waits for a higher stable version. The track is locked during checks and downloads and while an update is ready. A normal quit installs a ready update silently.
 
 **Restart to update** works during agent turns. A staging upload blocks the restart until the user retries after the upload finishes. The desktop waits for the server to save eligible turns and exit before it starts setup. The new version opens automatically and follows the usual [thread recovery rules](#agent-orchestration).
