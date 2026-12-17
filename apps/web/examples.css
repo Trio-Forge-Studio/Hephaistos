@@ -74,9 +74,30 @@
 }
 
 .playground,
-.viewport {
+.viewport,
+.pizza figure {
+  --hud-height: clamp(1.35rem, 5.6cqw, 2.625rem);
+  --hud-inset: clamp(0.375rem, 1.65cqw, 0.875rem);
+  --hud-left: var(--hud-inset);
   container-type: inline-size;
   position: relative;
+}
+
+.playground::before,
+.viewport::before,
+.pizza figure::before {
+  content: "";
+  position: absolute;
+  top: var(--hud-inset);
+  left: var(--hud-left);
+  height: var(--hud-height);
+  aspect-ratio: 148 / 44;
+  background: url("/demo/hud.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+
+.playground,
+.viewport {
   font: 800 1rem/1 var(--display);
   overflow: hidden;
   isolation: isolate;
@@ -119,8 +140,8 @@
 
 .wallet {
   position: absolute;
-  top: 4%;
-  left: 3%;
+  top: var(--hud-inset);
+  right: var(--hud-inset);
   display: flex;
   align-items: center;
   gap: 0.25em;
@@ -279,7 +300,6 @@
 }
 
 .pizza figure {
-  position: relative;
   margin: auto calc(-1 * var(--inset)) 0;
 }
 
@@ -434,8 +454,8 @@
   background: #101933dc;
   padding: 0.4em 0.65em;
   border-left: 0.3em solid #ffc943;
-  top: 6%;
-  left: 4%;
+  top: calc(var(--hud-height) + 2 * var(--hud-inset));
+  left: var(--hud-left);
   transform: skewX(-8deg);
 }
 
@@ -509,6 +529,7 @@
 }
 
 .race fieldset:has([value="phone"]:checked) .viewport {
+  --hud-left: 7%;
   width: 90%;
   height: auto;
   aspect-ratio: 19.5 / 9;
@@ -516,7 +537,7 @@
   border-radius: 6.5cqw;
 }
 
-.race fieldset:has([value="phone"]:checked) .viewport::before {
+.race fieldset:has([value="phone"]:checked) .viewport::after {
   content: "";
   position: absolute;
   left: 1.4%;
@@ -527,18 +548,14 @@
   background: radial-gradient(circle at 50% 83%, #242739, #090a12 6%, black 9%);
 }
 
-.race fieldset:has([value="phone"]:checked) .lap {
-  left: 7%;
-}
-
 #features fieldset:has([value="phone"]:checked) :is(.boost, .place, #note) {
   right: 7%;
 }
 
 .race fieldset:has([value="phone"]:checked) #note {
-  width: min(12rem, 54%);
+  width: min(12rem, 52%);
   font-size: clamp(0.75rem, 3cqw, 0.85rem);
-  padding: 0.35rem 0.5rem;
+  padding: 0.35rem;
 }
 
 @media (min-width: 60rem) {
