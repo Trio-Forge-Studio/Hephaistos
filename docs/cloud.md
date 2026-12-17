@@ -1,6 +1,6 @@
 # Cloud backend and paid features
 
-This document records the decisions of 13 and 14 December 2026, what is built, a sketch of the rest of the backend, and feature ideas to return to. Each section says which of the four it is. Only [Built](#built) exists in code, and nothing is deployed.
+This document records the decisions of 13 and 14 December 2026, what is built, a sketch of the rest of the backend, and feature ideas to return to. Each section says which of the four it is. Only [Built](#built) exists in code. Staging and production run it, and [Deploying the cloud Worker and the website](cloud-deploy.md) says what each stage has proven.
 
 The local hub stays the product. The cloud holds the account, what the account bought, and the features that need a server.
 
@@ -70,7 +70,7 @@ The Worker builds OTLP JSON from the decoded fields and uses its own ingest toke
 | 429      | The client exceeded the limit. `Retry-After` asks it to wait 60 seconds.                                 |
 | 502      | Axiom refused the upload, the connection failed or no response arrived within five seconds.              |
 
-### Before the first deploy
+### Before launch
 
 These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) describes staging, production and CI, and the commands that plan, deploy and check a stage.
 
@@ -84,7 +84,7 @@ t3code's relay is the reference. Its sources are at `infra/relay` in [pingdotgg/
 
 - **One Worker, one contract.** `/api/auth/*` goes to Better Auth. The hub and Worker share the `/v1` schemas in `packages/contracts`.
 - **The Worker is a control plane.** It links machines, issues credentials and stores records. Traffic between a client and a host goes direct. A lifetime buyer must not cost bandwidth for as long as they use the hub.
-- **Stages.** `prod` deploys from `main`. A pull request can deploy its own stage. Each developer has a personal stage.
+- **Stages.** `staging` and `prod` deploy from `main`. Each developer has a personal `dev_` stage. A stage per pull request waits until two people work on the Worker at once.
 
 t3code uses Clerk and PlanetScale Postgres. Rofoundry uses Better Auth and D1, so the Worker needs no region pin and no connection pool.
 
@@ -216,7 +216,6 @@ The **Sold per** column is a suggestion. An addon that attaches to a `game` is s
 
 These come from memory or from vendor documentation. None was run.
 
-- A real deploy. Alchemy 2.0.0-beta.88 works with Effect 4.2.1 and Drizzle ORM 1.0.0-rc.6 in the local test. `@alchemy.run/drizzle` requires Drizzle rc.5 exactly, so the Worker does not use it. Alchemy reads the migration folder itself.
 - The device flow from `apps/server`. The token works as a bearer in the Worker's own test.
 - Workers KV cannot back Better Auth's secondary storage. Sessions and rate limits stay in D1 at first.
 - Discord requires verification before a bot joins 100 servers.

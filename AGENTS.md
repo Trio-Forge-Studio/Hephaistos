@@ -30,7 +30,7 @@ docs/
   lessons.md        What the first Hephaistos proved
   vibestarter.md    What Vibestarter 4.6.0 does, the bar Rofoundry must clear
   cloud.md          Pricing decisions, what the cloud Worker does, the backend sketch and addon ideas
-  cloud-deploy.md   How the Worker deploys: staging, production and CI. Staging runs, production does not yet
+  cloud-deploy.md   How the Worker and the website deploy: staging, production and CI
 ```
 
 The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read it with `git show 1cb4bae:<path>`, and do not restore it into the tree as it is.
