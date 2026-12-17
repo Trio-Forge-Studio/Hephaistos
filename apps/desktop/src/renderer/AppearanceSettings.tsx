@@ -51,6 +51,7 @@ function SchemePicker() {
       {schemes.map(([scheme, name, Icon]) => (
         <button
           key={scheme}
+          data-scheme={scheme}
           aria-pressed={scheme === prefs.scheme}
           onClick={() => updateAppearance({ scheme })}
         >
@@ -84,6 +85,7 @@ function ThemeCard({
     <div className="theme-card" data-selected={both}>
       <button
         className="theme-pair"
+        data-theme-id={theme.id}
         aria-pressed={both}
         title={"Use " + theme.name + " for light and dark"}
         onClick={() => updateAppearance({ light: theme.id, dark: theme.id })}

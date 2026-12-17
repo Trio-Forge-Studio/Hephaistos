@@ -1,3 +1,5 @@
+import { useMessages, type Messages, useLanguage, setLanguage } from "./i18n/runtime.ts";
+import { locales, type Language } from "./i18n/locales.ts";
 import { releaseChannel } from "@rofoundry/contracts/release";
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Dialog } from "@base-ui/react/dialog";
@@ -62,6 +64,7 @@ import { useAppearanceSaveError } from "./appearance.ts";
 import { clearBadge, defaultNotifications, notificationSettings } from "./alerts.ts";
 
 const sections = [
+  ["General", Settings2],
   ["Appearance", Palette],
   ["Keyboard", Keyboard],
   ["Voice", Mic],
@@ -76,7 +79,7 @@ const sections = [
 ] as const;
 type Page = (typeof sections)[number][0] | "Usage";
 const initialPages = {
-  settings: "Appearance",
+  settings: "General",
   usage: "Usage",
   projectSettings: "Projects",
   voice: "Voice",
@@ -95,6 +98,7 @@ export function Preferences({
   initial: keyof typeof initialPages;
   dismiss: () => void;
 }) {
+  const t = useMessages().settings;
   const [page, setPage] = useState<Page>(initialPages[initial]);
   const saveError = useAppearanceSaveError();
   const [selected, select] = useState<Provider>("codex");
@@ -108,7 +112,9 @@ export function Preferences({
       <Dialog.Portal>
         <Backdrop />
         <Dialog.Popup className="preferences" initialFocus={false}>
-          <Dialog.Title className="sr-only">{page === "Usage" ? page : "Settings"}</Dialog.Title>
+          <Dialog.Title className="sr-only">
+            {page === "Usage" ? t.pages.Usage : t.title}
+          </Dialog.Title>
           {page === "Usage" ? (
             <Usage />
           ) : (
@@ -116,11 +122,11 @@ export function Preferences({
               <aside className="flex w-[19%] min-w-44 flex-col border-r border-sidebar-line bg-sidebar text-sidebar-ink">
                 <div className="flex h-12 shrink-0 items-center gap-2 border-b border-sidebar-line px-5 font-semibold">
                   <Settings2 size={16} />
-                  Settings
+                  {t.title}
                 </div>
                 <nav
                   className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2"
-                  aria-label="Settings"
+                  aria-label={t.title}
                 >
                   {sections.map(([item, Icon]) => (
                     <button
@@ -128,27 +134,29 @@ export function Preferences({
                       className="row"
                       aria-current={page === item ? "page" : undefined}
                       key={item}
+                      data-page={item}
                       onClick={() => setPage(item)}
                     >
                       <Icon size={16} />
-                      {item}
+                      {t.pages[item]}
                     </button>
                   ))}
                 </nav>
               </aside>
               <section className="flex min-w-0 flex-1 flex-col">
                 <div className="pref-head">
-                  <strong className="mr-auto">{page}</strong>
+                  <strong className="mr-auto">{t.pages[page]}</strong>
                   <Close />
                 </div>
                 {saveError && (
                   <p role="alert" className="px-5 py-2 text-danger">
-                    Appearance changes apply only to this session. Free up local storage to save
-                    them.
+                    {t.appearanceError}
                   </p>
                 )}
                 <div className="min-h-0 flex-1 overflow-y-auto" key={page}>
-                  {page === "Appearance" ? (
+                  {page === "General" ? (
+                    <General />
+                  ) : page === "Appearance" ? (
                     <AppearanceSettings />
                   ) : page === "Keyboard" ? (
                     <KeyboardSettings />
@@ -180,31 +188,54 @@ export function Preferences({
     </Dialog.Root>
   );
 }
+function General() {
+  const t = useMessages().settings.general;
+  const language = useLanguage();
+  return (
+    <div className="pref-content">
+      <div className="setting-group">
+        <div className="pref-line">
+          <strong>{t.language}</strong>
+          <Select<Language>
+            label={t.language}
+            value={language}
+            items={[
+              { value: "system", label: t.system },
+              { value: "en", label: locales.en.label },
+              { value: "fr", label: locales.fr.label },
+            ]}
+            onValueChange={setLanguage}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function NotificationSettings() {
+  const t = useMessages().settings;
   const [settings = defaultNotifications, setSettings] = useAtom(notificationSettings);
   return (
     <div className="pref-content">
       <div className="setting-group">
         <div className="pref-line">
           <div>
-            <strong>Chime</strong>
-            <p>Play a sound when a turn finishes, needs approval or fails.</p>
+            <strong>{t.chime}</strong>
+            <p>{t.chimeHint}</p>
           </div>
           <Toggle
-            label="Chime"
+            label={t.chime}
             checked={settings.chime}
             set={(enabled) => setSettings({ ...settings, chime: enabled })}
           />
         </div>
         <div className="pref-line">
           <div>
-            <strong>Desktop notifications</strong>
-            <p>
-              Show alerts and an unread count on the taskbar when Rofoundry is in the background.
-            </p>
+            <strong>{t.desktop}</strong>
+            <p>{t.desktopHint}</p>
           </div>
           <Toggle
-            label="Desktop notifications"
+            label={t.desktop}
             checked={settings.desktop}
             set={(desktop) => {
               setSettings({ ...settings, desktop });
@@ -218,6 +249,7 @@ function NotificationSettings() {
 }
 
 function Privacy() {
+  const t = useMessages().settings;
   const setting = useAtomValue(telemetrySettingAtom);
   const refresh = useAtomRefresh(telemetrySettingAtom);
   const save = useAtomSet(setTelemetryAtom, { mode: "promiseExit" });
@@ -227,27 +259,22 @@ function Privacy() {
     setBusy(true);
     setError("");
     const result = await save(enabled);
-    if (Exit.isFailure(result))
-      setError(
-        enabled
-          ? "Could not turn on diagnostics."
-          : "Diagnostics are off for this session. Could not save your choice for the next launch.",
-      );
+    if (Exit.isFailure(result)) setError(enabled ? t.enableError : t.saveError);
     refresh();
     setBusy(false);
   };
   return (
     <div className="pref-content">
-      <h2 className="mb-4">Diagnostics</h2>
+      <h2 className="mb-4">{t.diagnostics}</h2>
       <div className="setting-group">
         <div className="pref-line">
           <div>
-            <strong>Share performance traces</strong>
-            <p>Help us find slow or failed operations in Rofoundry’s local server.</p>
+            <strong>{t.share}</strong>
+            <p>{t.shareHint}</p>
           </div>
           {AsyncResult.isSuccess(setting) && (
             <Toggle
-              label="Share performance traces"
+              label={t.share}
               checked={setting.value}
               disabled={busy || setting.waiting}
               set={setSharing}
@@ -257,7 +284,7 @@ function Privacy() {
       </div>
       {AsyncResult.isFailure(setting) && (
         <p role="alert" className="mt-3 text-danger">
-          Could not load diagnostics settings.
+          {t.loadError}
         </p>
       )}
       {error && (
@@ -265,35 +292,27 @@ function Privacy() {
           {error}
         </p>
       )}
-      <p className="mt-4 text-muted">
-        Rofoundry sends operation names, timing, durations, outcomes, random trace and session IDs,
-        your platform, app version and release channel to its cloud service for analysis in Axiom.
-      </p>
-      <p className="mt-3 text-muted">
-        Traces never include prompts, file contents, paths, keys or account details. Turning this
-        off discards queued traces immediately.
-      </p>
+      <p className="mt-4 text-muted">{t.data}</p>
+      <p className="mt-3 text-muted">{t.privacy}</p>
     </div>
   );
 }
 function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {
+  const t = useMessages().settings;
   const prefs = usePreferences();
   return (
     <div className="pref-content flex h-full flex-col !py-5">
       <div className="pref-line mb-3 flex-wrap rounded-xl border border-line bg-panel/40">
         <div className="min-w-0 flex-1 basis-52">
-          <strong>Text model</strong>
-          <p>Names threads and worktrees across projects.</p>
+          <strong>{t.textModel}</strong>
+          <p>{t.textHint}</p>
         </div>
         <ModelSetting scope="text" value={availableTextModel(prefs)} onChange={setTextModel} />
       </div>
       <div className="pref-line mb-3 flex-wrap rounded-xl border border-line bg-panel/40">
         <div className="min-w-0 flex-1 basis-52">
-          <strong>3D model</strong>
-          <p>
-            Threads use this model unless they specify one. Leave it unset for offline Blender
-            presets.
-          </p>
+          <strong>{t.scriptModel}</strong>
+          <p>{t.scriptHint}</p>
         </div>
         <ModelSetting
           scope="script"
@@ -303,25 +322,22 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
       </div>
       <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
         <div>
-          <strong>Suggest next prompt</strong>
-          <p>
-            Show a prediction in the empty composer after Claude or Codex replies. Press Tab to edit
-            it. Each prediction uses an extra request on your plan.
-          </p>
+          <strong>{t.suggest}</strong>
+          <p>{t.suggestHint}</p>
         </div>
         <Toggle
-          label="Suggest next prompt"
+          label={t.suggest}
           checked={prefs.suggestNextPrompt ?? false}
           set={setSuggestNextPrompt}
         />
       </div>
       <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
         <div>
-          <strong>Continue threads after restart</strong>
-          <p>Resuming agents can use model credits.</p>
+          <strong>{t.resume}</strong>
+          <p>{t.resumeHint}</p>
         </div>
         <Toggle
-          label="Continue threads after restart"
+          label={t.resume}
           checked={prefs.continueAfterRestart ?? true}
           set={setContinueAfterRestart}
         />
@@ -342,13 +358,13 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
                   ) : (
                     <>
                       <h3 className="truncate">{displayName(id, prefs[id])}</h3>
-                      <span className="text-xs text-muted">Disabled</span>
+                      <span className="text-xs text-muted">{t.disabled}</span>
                     </>
                   )}
                 </div>
               </button>
               <Toggle
-                label={"Enable " + names[id]}
+                label={t.enableName(names[id])}
                 checked={prefs[id].enabled}
                 set={(enabled) => change(id, { enabled })}
               />
@@ -360,9 +376,9 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
         ) : (
           <div className="grid place-content-center justify-items-center gap-3 p-5">
             <ProviderMark id={selected} />
-            <strong>{names[selected]} is disabled</strong>
+            <strong>{t.disabledName(names[selected])}</strong>
             <button className="secondary" onClick={() => change(selected, { enabled: true })}>
-              Enable provider
+              {t.enable}
             </button>
           </div>
         )}
@@ -371,6 +387,7 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
   );
 }
 function Status({ id }: { id: Provider }) {
+  const t = useMessages().settings;
   const pref = usePreferences()[id];
   const result = useAtomValue(useProviderAtom(id, pref.usage));
   const info = AsyncResult.isSuccess(result) ? result.value : null;
@@ -383,20 +400,21 @@ function Status({ id }: { id: Provider }) {
       <h3 className="truncate">{displayName(id, pref)}</h3>
       <p role="status" className="mt-0.5 text-xs leading-[18px] text-muted">
         {info?.status === "connected"
-          ? ["Connected", info.plan].filter(Boolean).join(" · ")
+          ? [t.connected, info.plan].filter(Boolean).join(" · ")
           : info?.status === "signedOut"
-            ? "Signed out"
+            ? t.signedOut
             : info?.status === "notInstalled"
-              ? "Not installed"
+              ? t.notInstalled
               : AsyncResult.isInitial(result)
-                ? "Checking…"
-                : "Unavailable"}
+                ? t.checking
+                : t.unavailable}
       </p>
     </>
   );
 }
 
 function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
+  const t = useMessages().settings;
   const app = useAtomValue(appInfoAtom);
   const distro = AsyncResult.isSuccess(app) ? app.value.distro : null;
   const account = useProviderAtom(id, pref.usage);
@@ -416,12 +434,7 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
     setConfirm(undefined);
     setError("");
     const done = await (action === "login" ? login() : logout());
-    if (Exit.isFailure(done))
-      setError(
-        action === "login"
-          ? "Sign-in did not finish. Retry or sign in with the provider CLI."
-          : "Could not sign out. Check the provider CLI and try again.",
-      );
+    if (Exit.isFailure(done)) setError(action === "login" ? t.signInError : t.signOutError);
     setBusy(undefined);
     if (Exit.isSuccess(done)) accountChanged(id);
     else refresh();
@@ -433,8 +446,8 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
         <h3 className="truncate text-base">{displayName(id, pref)}</h3>
         <button
           className="icon ml-auto"
-          title="Refresh connection"
-          aria-label="Refresh connection"
+          title={t.refresh}
+          aria-label={t.refresh}
           disabled={loading || !!busy}
           onClick={refresh}
         >
@@ -447,12 +460,12 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
             filter.current?.scrollIntoView({ block: "center" });
           }}
         >
-          Models <ArrowDown size={13} />
+          {t.models} <ArrowDown size={13} />
         </button>
       </div>
       <div className="pref-line">
         <label className="shrink-0 font-semibold" htmlFor="provider-name">
-          Display name
+          {t.displayName}
         </label>
         <input
           id="provider-name"
@@ -465,33 +478,31 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
       </div>
       <div className="pref-line">
         <div>
-          <strong>Usage access</strong>
-          <p>Read local session totals and check plan limits.</p>
+          <strong>{t.usage}</strong>
+          <p>{t.usageHint}</p>
         </div>
         <Toggle
-          label={"Usage access for " + names[id]}
+          label={t.access(names[id])}
           checked={pref.usage}
           set={(usage) => change(id, { usage })}
         />
       </div>
-      <h3 className="px-4 pt-5 pb-1 text-base">Setup</h3>
+      <h3 className="px-4 pt-5 pb-1 text-base">{t.setup}</h3>
       <div className="pref-line">
-        <strong>{names[id]} CLI</strong>
+        <strong>{t.cli(names[id])}</strong>
         {info?.status === "notInstalled" ? (
           <InstallProvider provider={id} />
         ) : (
           <span className="text-sm text-muted">
-            {info?.version ? "v" + info.version : loading ? "Checking…" : "Unavailable"}
+            {info?.version ? "v" + info.version : loading ? t.checking : t.unavailable}
           </span>
         )}
       </div>
       <div className="pref-line flex-wrap">
         <div className="min-w-0">
-          <strong>Account</strong>
+          <strong>{t.account}</strong>
           {busy ? (
-            <p role="status">
-              {busy === "login" ? "Finish sign-in in your browser." : "Signing out…"}
-            </p>
+            <p role="status">{busy === "login" ? t.finish : t.signingOut}</p>
           ) : connected && info.account ? (
             <p className="break-all">{info.account}</p>
           ) : null}
@@ -503,7 +514,7 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
             onClick={() => (connected ? setConfirm("login") : void accountAction("login"))}
           >
             {busy === "login" && <LoaderCircle size={14} className="animate-spin" />}
-            {connected ? "Change account" : "Sign in"}
+            {connected ? t.change : t.signIn}
           </button>
           {connected && (
             <button
@@ -511,13 +522,13 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
               disabled={loading || !!busy}
               onClick={() => setConfirm("logout")}
             >
-              Sign out
+              {t.signOut}
             </button>
           )}
         </div>
         {distro && !connected && info?.runtimePath && (
           <div className="w-full">
-            <p>To sign in from a {distro} terminal, run this command and refresh the account.</p>
+            <p>{t.terminal(distro)}</p>
             <code className="mt-2 block select-text break-all text-xs">
               {"'" +
                 info.runtimePath.replaceAll("'", "'\\''") +
@@ -529,15 +540,15 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
         {confirm && (
           <div className="w-full rounded-lg border border-edge bg-panel p-3">
             <strong>
-              {confirm === "login" ? "Change account" : "Sign out"} for {names[id]}?
+              {confirm === "login" ? t.confirmChange(names[id]) : t.confirmLogout(names[id])}
             </strong>
-            <p>This also affects other apps sharing this CLI account.</p>
+            <p>{t.shared}</p>
             <div className="mt-2 flex justify-end gap-2">
               <button className="toolbar" onClick={() => setConfirm(undefined)}>
-                Cancel
+                {t.cancel}
               </button>
               <button className="secondary" onClick={() => void accountAction(confirm)}>
-                Continue
+                {t.continue}
               </button>
             </div>
           </div>
@@ -549,9 +560,9 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
         )}
       </div>
       <details className="border-b border-line px-4 py-3">
-        <summary className="cursor-pointer font-semibold">Runtime path</summary>
+        <summary className="cursor-pointer font-semibold">{t.runtime}</summary>
         <p className="mt-2 font-mono text-xs leading-5 break-all text-muted">
-          {info?.runtimePath || "Unavailable"}
+          {info?.runtimePath || t.unavailable}
         </p>
       </details>
       <ProviderModels id={id} pref={pref} filterRef={filter} />
@@ -559,26 +570,25 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
   );
 }
 
-function updateMessage(state: UpdateState) {
+function updateMessage(t: Messages["settings"], state: UpdateState) {
   switch (state.status) {
     case "unavailable":
-      return "Updates are available in the installed Windows app.";
+      return t.installed;
     case "checking":
-      return "Checking for updates…";
+      return t.checkingUpdates;
     case "current":
-      return "Rofoundry is up to date.";
+      return t.current;
     case "downloading":
-      return `Downloading Rofoundry ${state.version}… ${state.percent}%`;
+      return t.downloading(state.version, state.percent);
     case "ready":
-      return `Version ${state.version} will install when you quit.`;
+      return t.ready(state.version);
     default:
-      return state.operation === "check"
-        ? "Could not check for updates. Try again later."
-        : "Download failed. Try again later.";
+      return state.operation === "check" ? t.checkError : t.downloadError;
   }
 }
 
 function About() {
+  const t = useMessages().settings;
   const update = useAtomValue(updateAtom);
   const result = useAtomValue(appInfoAtom);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -586,7 +596,7 @@ function About() {
   if (!AsyncResult.isSuccess(result))
     return (
       <p role="status" className="p-6 text-muted">
-        {AsyncResult.isFailure(result) ? "Could not load app information." : "Loading…"}
+        {AsyncResult.isFailure(result) ? t.infoError : t.loading}
       </p>
     );
   const app = result.value;
@@ -601,7 +611,7 @@ function About() {
     <div className="pref-content">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h2>App</h2>
+          <h2>{t.app}</h2>
         </div>
         <button
           className="secondary"
@@ -611,26 +621,23 @@ function About() {
           }}
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? "Copied" : "Copy versions"}
+          {copied ? t.copied : t.copy}
         </button>
       </div>
       <Details rows={runtime} />
       <div className="mt-6 flex items-start justify-between gap-6">
         <div>
-          <span className="font-medium">Update track</span>
-          <p className="mt-1 text-muted">
-            Canary gets builds from main before release. Switching back to Stable keeps your current
-            build until a newer stable version ships.
-          </p>
-          {saveFailed && <p role="alert">Could not change the update track. Try again later.</p>}
+          <span className="font-medium">{t.track}</span>
+          <p className="mt-1 text-muted">{t.trackHint}</p>
+          {saveFailed && <p role="alert">{t.trackError}</p>}
         </div>
         <div className="shrink-0">
           <Select<UpdateTrack>
-            label="Update track"
+            label={t.track}
             value={update.track}
             items={[
-              { value: "stable", label: "Stable" },
-              { value: "canary", label: "Canary" },
+              { value: "stable", label: t.stable },
+              { value: "canary", label: t.canary },
             ]}
             disabled={trackLocked(update)}
             onValueChange={async (track) => {
@@ -641,7 +648,7 @@ function About() {
       </div>
       <div className="mt-4 flex items-center justify-between gap-3">
         <p role="status" className="text-muted">
-          {updateMessage(update)}
+          {updateMessage(t, update)}
         </p>
         {update.status !== "unavailable" && update.status !== "ready" && (
           <button
@@ -649,15 +656,15 @@ function About() {
             disabled={update.status === "checking" || update.status === "downloading"}
             onClick={() => window.rofoundry.checkUpdate()}
           >
-            <RefreshCw size={14} /> {update.status === "failed" ? "Try again" : "Check for updates"}
+            <RefreshCw size={14} /> {update.status === "failed" ? t.retry : t.check}
           </button>
         )}
       </div>
-      <h2 className="mt-8 mb-4">Local storage</h2>
+      <h2 className="mt-8 mb-4">{t.storage}</h2>
       <Details
         rows={[
-          ["Data folder", app.dataDirectory],
-          ["Database", app.databasePath],
+          [t.folder, app.dataDirectory],
+          [t.database, app.databasePath],
         ]}
       />
     </div>

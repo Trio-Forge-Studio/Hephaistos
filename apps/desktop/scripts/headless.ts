@@ -408,22 +408,23 @@ const start = async () => {
 const setTheme = async (page: Page, mode: string) => {
   if (mode !== "light" && mode !== "dark") fail("theme takes light or dark");
   const dialog = '[role="dialog"]';
-  const useDefault = '[title="Use Default for light and dark"]';
+  const useDefault = '[data-theme-id="default"]';
   await page.evaluate(
     `window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true }))`,
   );
+  const appearance = '[data-page="Appearance"]';
+  await page.waitFor(`document.querySelector('${appearance}')`, 10_000);
+  await page.evaluate(`document.querySelector('${appearance}').click()`);
   await page.waitFor(`document.querySelector('${useDefault}')`, 10_000);
   await page.evaluate(`(() => {
     document.querySelector('${useDefault}').click();
-    [...document.querySelectorAll('${dialog} button')]
-      .find((button) => button.textContent === ${JSON.stringify(mode === "light" ? "Light" : "Dark")})
-      .click();
+    document.querySelector('[data-scheme="${mode}"]').click();
   })()`);
   await page.waitFor(
     `document.documentElement.dataset.mode === "${mode}" && document.documentElement.dataset.theme === "default"`,
     10_000,
   );
-  await page.evaluate(`document.querySelector('${dialog} button[aria-label="Close"]').click()`);
+  await page.evaluate(`document.querySelector('${dialog} button[data-action="close"]').click()`);
   await page.waitFor(`!document.querySelector('${dialog}')`, 10_000);
 };
 
