@@ -149,14 +149,19 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 ## The workflows
 
-Run **Deploy website** (`web-deploy.yml`) manually from `main`. Choose `staging` or `production` to build and smoke-test the site with that environment's `BASE_URL` as `VITE_CLOUD_ORIGIN`.
-Staging publishes to `https://rofoundry-web-staging.hephaistos-staging.workers.dev` and compares `/` and `/sign-in` at `SITE_URL` with the build. Production compares the homepage on both `rofoundry.com` and `www.rofoundry.com`.
+**Deploy website** (`web-deploy.yml`) runs on every push to `main` that changes a file the site build reads: `apps/web`, the desktop renderer files it imports, the lockfile and the root configuration. Run it by hand from `main` for a change those paths miss.
 
-| File               | Runs on                                              | Jobs                                                                | Secrets            |
-| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------- | ------------------ |
-| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml` | `vp run check` and `vp run @rofoundry/cloud#test` on `ubuntu-24.04` | None               |
-| `cloud-deploy.yml` | By hand for now, then every push to `main`           | `verify`, `staging`, `production-plan`, `production`                | Three environments |
-| `release.yml`      | A version tag                                        | The Windows installer. Unchanged                                    | None new           |
+1. The `staging` job builds and smoke-tests the site with the staging `BASE_URL` as `VITE_CLOUD_ORIGIN`. It publishes to `https://rofoundry-web-staging.hephaistos-staging.workers.dev` and compares `/` and `/sign-in` at `SITE_URL` with the build.
+2. The `production` job waits for a maintainer to approve. It rebuilds the same commit with the production `BASE_URL`, because the build embeds the cloud origin, and smoke-tests it again. It then publishes to `rofoundry.com` and compares the homepage on both `rofoundry.com` and `www.rofoundry.com` with the build.
+
+To promote, open the run of the commit you checked on staging and approve `production`. Each job holds its own concurrency group, so a newer merge's request replaces an older one still waiting for approval. A run never cancels a deploy in progress. Both jobs use `deployment: false`, so the site never adds a record to the deployment history that the cloud guards read.
+
+| File               | Runs on                                                | Jobs                                                                | Secrets                    |
+| ------------------ | ------------------------------------------------------ | ------------------------------------------------------------------- | -------------------------- |
+| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check` and `vp run @rofoundry/cloud#test` on `ubuntu-24.04` | None                       |
+| `cloud-deploy.yml` | By hand for now, then every push to `main`             | `verify`, `staging`, `production-plan`, `production`                | Three environments         |
+| `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production` after approval                         | `staging` and `production` |
+| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | The Windows installer. See [the spec](spec.md)                      | None new                   |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
