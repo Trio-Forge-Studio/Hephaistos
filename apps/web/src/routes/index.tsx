@@ -7,6 +7,7 @@ import { Publish } from "@/components/Publish";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Story } from "@/components/Story";
+import { monoFont } from "@/fonts";
 
 const TITLE = "Rofoundry | Build Roblox games with AI";
 const URL = "https://rofoundry.com/";
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/")({
         content: "A runner crosses a crumbling bridge in a vast foundry.",
       },
     ],
-    links: [{ rel: "canonical", href: URL }],
+    links: [{ rel: "canonical", href: URL }, monoFont],
   }),
   component: Home,
 });
