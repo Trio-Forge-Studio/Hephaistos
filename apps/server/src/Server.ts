@@ -46,6 +46,7 @@ import { DictationCleanup } from "./speech/Cleanup.ts";
 import { SpeechEngine } from "./speech/Engine.ts";
 import { ModelStore } from "./speech/ModelStore.ts";
 import { Speech } from "./speech/Speech.ts";
+import { Telemetry } from "./telemetry/Telemetry.ts";
 
 const pluginAction = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -62,6 +63,7 @@ export const layer = (
   starter: Starter,
   speechWorker: string,
   injected: {
+    cloudOrigin?: string | null;
     threads?: Threads.Services;
     studio?: Effect.Success<ReturnType<typeof StudioHost.make>>;
   } = {},
@@ -70,6 +72,7 @@ export const layer = (
   const handlers = Hub.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectStore;
+      const telemetry = yield* Telemetry;
       const speech = yield* Speech;
       const cleanup = yield* DictationCleanup;
       const sql = yield* SqliteClient.SqliteClient;
@@ -249,6 +252,8 @@ export const layer = (
         closeStudio: ({ threadId }) => studio.close(threadId),
         createProject: (input) => create(starter, input),
         listProjects: () => projects.list,
+        telemetrySetting: () => telemetry.setting,
+        setTelemetry: ({ enabled }) => telemetry.set(enabled),
         watchSpeech: () => speech.status,
         downloadSpeechModel: () => speech.download,
         cancelSpeechModelDownload: () => speech.cancel,
@@ -286,6 +291,12 @@ export const layer = (
       ),
     ),
     Layer.provide(Speech.layer),
+    Layer.provide(
+      Telemetry.layer(
+        inLinuxEngine ? process.env.ROFOUNDRY_TELEMETRY_HOME : dataDirectory,
+        injected.cloudOrigin ?? null,
+      ),
+    ),
     Layer.provide(DictationCleanup.layer(dataDirectory)),
     Layer.provide(ModelStore.layer(dataDirectory)),
     Layer.provide(SpeechEngine.layer({ workerPath: speechWorker })),

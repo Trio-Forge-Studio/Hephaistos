@@ -13,6 +13,7 @@ import { StudioError } from "./studio/Companion.ts";
 import { bundledPlugin, installPlugin } from "./studio/Plugin.ts";
 import { prepare } from "./toolchain/Toolchain.ts";
 import * as Server from "./Server.ts";
+import { cloudOrigin } from "./telemetry/config.ts";
 
 const services = Layer.unwrap(
   Effect.gen(function* () {
@@ -34,6 +35,7 @@ const services = Layer.unwrap(
           ),
       },
       Path.resolve(__dirname, "speechWorker.cjs"),
+      { cloudOrigin },
     );
   }),
 );
