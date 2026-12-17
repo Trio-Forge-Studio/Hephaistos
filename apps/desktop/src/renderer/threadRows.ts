@@ -1,22 +1,29 @@
+import { messagesAtom, registry, type Messages } from "./i18n/runtime.ts";
 import { worktreeSlug, type Message, type Thread } from "@rofoundry/contracts";
 
 export function branchLabel(thread: Thread) {
   return thread.branch === "rofoundry/" + thread.id
-    ? "Worktree · " + worktreeSlug(thread.title)
+    ? registry.get(messagesAtom).threads.worktree(worktreeSlug(thread.title))
     : thread.branch;
 }
 
-export function threadDays(threads: readonly Thread[], query: string, now: Date) {
+export function threadDays(
+  threads: readonly Thread[],
+  query: string,
+  now: Date,
+  messages = registry.get(messagesAtom),
+) {
+  const t = messages.threads;
   const midnight = new Date(now);
   const today = midnight.setHours(0, 0, 0, 0);
   const yesterday = midnight.setDate(midnight.getDate() - 1);
-  const filter = query.trim().toLocaleLowerCase();
+  const filter = query.trim().toLocaleLowerCase(messages.tag);
   const groups = new Map<string, Thread[]>();
   for (let i = threads.length - 1; i >= 0; i--) {
     const thread = threads[i]!;
-    if (filter && !thread.title.toLocaleLowerCase().includes(filter)) continue;
+    if (filter && !thread.title.toLocaleLowerCase(messages.tag).includes(filter)) continue;
     const date = Date.parse(thread.createdAt);
-    const label = date >= today ? "Today" : date >= yesterday ? "Yesterday" : "Earlier";
+    const label = date >= today ? t.today : date >= yesterday ? t.yesterday : t.earlier;
     const group = groups.get(label);
     if (group) group.push(thread);
     else groups.set(label, [thread]);
@@ -24,12 +31,13 @@ export function threadDays(threads: readonly Thread[], query: string, now: Date)
   return groups;
 }
 
-export function threadAge(createdAt: string, now: Date) {
+export function threadAge(createdAt: string, now: Date, messages = registry.get(messagesAtom)) {
+  const { age } = messages.threads;
   const minutes = Math.floor((now.getTime() - Date.parse(createdAt)) / 60_000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return minutes + "m";
-  if (minutes < 1440) return Math.floor(minutes / 60) + "h";
-  return Math.floor(minutes / 1440) + "d";
+  if (minutes < 1) return age.now;
+  if (minutes < 60) return minutes + age.minute;
+  if (minutes < 1440) return Math.floor(minutes / 60) + age.hour;
+  return Math.floor(minutes / 1440).toLocaleString(messages.tag) + age.day;
 }
 
 type Activity = { id: string; kind: "activity"; events: Message[] };
@@ -53,12 +61,12 @@ export function messageRows(messages: readonly Message[]) {
   return rows;
 }
 
-function fileName(path: string, fallback = "file") {
+function fileName(path: string, fallback: string) {
   const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return path.slice(separator + 1) || fallback;
 }
 
-function commandName(command: string) {
+function commandName(command: string, fallback: string) {
   const script = command.replace(
     /^.*?\b(?:pwsh|powershell|bash|zsh|sh|cmd)(?:\.exe)?["']?\s+(?:-\w+\s+)*?(?:-command|-lc|-c|\/c)\s+/i,
     "",
@@ -67,7 +75,7 @@ function commandName(command: string) {
     .trim()
     .replace(/^["'&\s]+/, "")
     .split(/[\s;"'|]+/, 1);
-  return fileName(executable, "command");
+  return fileName(executable, fallback);
 }
 
 export type ActionLabel = {
@@ -75,8 +83,12 @@ export type ActionLabel = {
   text: string;
 };
 
-function toolLabel(event: Message, running: boolean): ActionLabel {
-  if (event.kind === "file") return { kind: "file", text: "Changed " + fileName(event.text) };
+function toolLabel(
+  event: Message,
+  running: boolean,
+  t: Messages["threads"]["activity"],
+): ActionLabel {
+  if (event.kind === "file") return { kind: "file", text: t.changed(fileName(event.text, t.file)) };
   const detail = event.detail?.trim() ?? "";
   switch (event.text) {
     case "Bash":
@@ -84,41 +96,42 @@ function toolLabel(event: Message, running: boolean): ActionLabel {
     case "Run command":
       return {
         kind: "command",
-        text: (running ? "Running " : "Ran ") + commandName(detail),
+        text: t.command(commandName(detail, t.commandFallback), running),
       };
     case "Read":
-      return { kind: "read", text: (running ? "Reading " : "Read ") + fileName(detail) };
+      return { kind: "read", text: t.read(fileName(detail, t.file), running) };
     case "Edit":
     case "Write":
     case "Edit files":
       return {
         kind: "edit",
-        text:
-          (running ? "Editing " : "Requested edits to ") +
-          (event.text === "Edit files" ? "files" : fileName(detail)),
+        text: t.edit(event.text === "Edit files" ? t.files : fileName(detail, t.file), running),
       };
     case "ToolSearch":
     case "Glob":
     case "Grep": {
-      const area = event.text === "ToolSearch" ? "tools" : event.text === "Glob" ? "files" : "code";
+      const area = t.areas[event.text];
       return {
         kind: "search",
-        text: (running ? "Searching " : "Searched ") + area + (detail ? " for " + detail : ""),
+        text: t.search(area, detail, running),
       };
     }
     default: {
       const name = event.text.replace(/^mcp__.+?__/, "").replaceAll("_", " ");
-      return { kind: "tool", text: (running ? "Calling " : "Called ") + name };
+      return { kind: "tool", text: t.call(name, running) };
     }
   }
 }
 
-const list = new Intl.ListFormat("en");
-
-export function describeActivity(events: readonly Message[], activeToolIds: readonly string[]) {
+export function describeActivity(
+  events: readonly Message[],
+  activeToolIds: readonly string[],
+  messages = registry.get(messagesAtom),
+) {
+  const t = messages.threads.activity;
   const items = events.map((event) => {
     const running = activeToolIds.includes(event.id);
-    return { event, running, ...toolLabel(event, running) };
+    return { event, running, ...toolLabel(event, running, t) };
   });
   const live = items.findLast((item) => item.running);
   if (live || items.length === 1) return { items, title: live ?? items[0]! };
@@ -131,22 +144,16 @@ export function describeActivity(events: readonly Message[], activeToolIds: read
   const { command, read, search, edit, tool } = counts;
   const files = changed.size;
   const parts: string[] = [];
-  if (command) parts.push("ran " + command + (command === 1 ? " command" : " commands"));
-  if (files) parts.push("changed " + files + (files === 1 ? " file" : " files"));
+  if (command) parts.push(t.commands(command));
+  if (files) parts.push(t.changes(files));
   let others = tool + (files ? 0 : edit);
   if (command && files) others += read + search;
   else {
-    if (read) parts.push("read " + read + (read === 1 ? " file" : " files"));
-    if (search) parts.push("ran " + search + (search === 1 ? " search" : " searches"));
+    if (read) parts.push(t.reads(read));
+    if (search) parts.push(t.searches(search));
   }
-  if (others)
-    parts.push(
-      "performed " +
-        others +
-        (parts.length ? " other" : "") +
-        (others === 1 ? " action" : " actions"),
-    );
-  const text = list.format(parts);
+  if (others) parts.push(t.actions(others, parts.length > 0));
+  const text = new Intl.ListFormat(messages.tag).format(parts);
   const kind = parts.length === 1 && !others ? items.at(-1)!.kind : "tool";
   return {
     items,

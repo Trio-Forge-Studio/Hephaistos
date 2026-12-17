@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
 import type { BranchReview } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -15,6 +16,7 @@ export default function BranchDialog({
   readonly review: BranchReview;
   readonly dismiss: () => void;
 }) {
+  const t = useMessages().threads;
   const merge = useAtomSet(mergeBranchAtom, { mode: "promiseExit" });
   const { threadId, baseBranch, baseCommit, commit } = review;
   const refresh = useAtomRefresh(changesAtom(threadId));
@@ -26,7 +28,7 @@ export default function BranchDialog({
       open
       wide
       busy={busy}
-      title="Review branch"
+      title={t.reviewBranch}
       icon={<GitMerge size={17} />}
       dismiss={dismiss}
     >
@@ -40,14 +42,10 @@ export default function BranchDialog({
         <ReviewDetails review={review} />
         {merged ? (
           <p role="status" className="text-success">
-            Merged into {baseBranch} at {commit.slice(0, 8)}.
+            {t.merged(baseBranch, commit.slice(0, 8))}
           </p>
         ) : (
-          <p className="text-muted">
-            {review.canMerge
-              ? "Approve to fast-forward the local project branch to this commit."
-              : review.reason}
-          </p>
+          <p className="text-muted">{review.canMerge ? t.fastForward : review.reason}</p>
         )}
         {error && (
           <p role="alert" className="text-danger">
@@ -56,7 +54,7 @@ export default function BranchDialog({
         )}
         <div className="flex justify-end gap-2">
           <button className="secondary" disabled={busy} onClick={dismiss}>
-            Close
+            {t.close}
           </button>
           {!merged && (
             <button
@@ -69,18 +67,14 @@ export default function BranchDialog({
                 setBusy(false);
                 if (Exit.isFailure(result)) {
                   const reason = Cause.squash(result.cause);
-                  setError(
-                    reason instanceof Error
-                      ? reason.message
-                      : "The merge did not complete. Review the branch again.",
-                  );
+                  setError(reason instanceof Error ? reason.message : t.mergeFailed);
                   return;
                 }
                 setMerged(true);
                 refresh();
               }}
             >
-              {busy ? "Merging…" : "Approve and merge"}
+              {busy ? t.merging : t.approveMerge}
             </button>
           )}
         </div>

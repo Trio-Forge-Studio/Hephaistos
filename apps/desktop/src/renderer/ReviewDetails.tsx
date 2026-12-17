@@ -1,3 +1,4 @@
+import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { useAtomValue } from "@effect/atom-react";
 import type { BranchReview, Review, ReviewEvidence, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -6,8 +7,10 @@ import { useMemo, useState } from "react";
 import { reviewCaptureAtom, reviewFilmAtom } from "./atoms.ts";
 import { Diff } from "./Diff.tsx";
 
-function screenshotLabel(name: string, players: number | undefined) {
-  return players === 2 ? name.replace(/^p([12])-/, "Player $1 · ") : name;
+function screenshotLabel(t: Messages["threads"], name: string, players: number | undefined) {
+  return players === 2
+    ? name.replace(/^p([12])-/, (_, player: string) => t.player(player) + " · ")
+    : name;
 }
 
 function Capture({
@@ -23,6 +26,7 @@ function Capture({
   readonly name: string;
   readonly players: number | undefined;
 }) {
+  const t = useMessages().threads;
   const source = useMemo(
     () => reviewCaptureAtom({ threadId, commit, round, name }),
     [threadId, commit, round, name],
@@ -31,14 +35,14 @@ function Capture({
   if (AsyncResult.isFailure(result))
     return (
       <p role="alert" className="text-warning">
-        Screenshot unavailable. Run this scenario again.
+        {t.screenshotError}
       </p>
     );
-  if (!AsyncResult.isSuccess(result)) return <p role="status">Loading screenshot…</p>;
+  if (!AsyncResult.isSuccess(result)) return <p role="status">{t.loadingScreenshot}</p>;
   return (
     <img
       className="w-full rounded-md border border-line"
-      alt={screenshotLabel(name, players)}
+      alt={screenshotLabel(t, name, players)}
       src={"data:image/png;base64," + result.value}
     />
   );
@@ -57,6 +61,7 @@ export function ReviewFilm({
   readonly scenario: string;
   readonly film: NonNullable<ReviewEvidence["film"]>;
 }) {
+  const t = useMessages().threads;
   const source = useMemo(
     () => reviewFilmAtom({ threadId, commit, round }),
     [threadId, commit, round],
@@ -66,22 +71,22 @@ export function ReviewFilm({
   if (AsyncResult.isFailure(result))
     return (
       <p role="alert" className="text-warning">
-        Film unavailable. Run this scenario again.
+        {t.filmError}
       </p>
     );
-  if (!AsyncResult.isSuccess(result)) return <p role="status">Loading film…</p>;
+  if (!AsyncResult.isSuccess(result)) return <p role="status">{t.loadingFilm}</p>;
   return (
     <figure className="space-y-2">
       {unplayable ? (
         <p role="alert" className="text-warning">
-          Couldn’t play the film here. Download it to watch in a video player.
+          {t.filmUnplayable}
         </p>
       ) : (
         <video
           controls
           muted
           playsInline
-          aria-label={scenario + " film, player " + film.player}
+          aria-label={t.filmLabel(scenario, film.player)}
           width={film.width}
           height={film.height}
           className="max-h-[45vh] w-full rounded-md bg-black"
@@ -91,14 +96,14 @@ export function ReviewFilm({
       )}
       <figcaption className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-muted">
-          {film.width} × {film.height} · {film.frames} captured frames · No audio
+          {film.width} × {film.height} · {t.frames(film.frames)}
         </span>
         <a
           className="inline-flex items-center gap-1 underline"
           href={result.value}
           download={scenario + "-p" + film.player + "-" + round + ".mp4"}
         >
-          <Download size={14} /> Download MP4
+          <Download size={14} /> {t.download}
         </a>
       </figcaption>
     </figure>
@@ -106,25 +111,22 @@ export function ReviewFilm({
 }
 
 export function ReviewDetails({ review }: { readonly review: Review | BranchReview }) {
+  const messages = useMessages();
+  const t = messages.threads;
   const [capture, setCapture] = useState<{ round: string; name?: string }>();
   const { threadId, commit, diff, evidence } = review;
   return (
     <>
       <p className="font-mono text-xs break-all select-text">{commit}</p>
       <div
-        aria-label="Commit diff"
+        aria-label={t.commitDiff}
         className="max-h-60 overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-xs leading-5"
       >
-        {diff ? <Diff text={diff} /> : "No changes since the base commit."}
+        {diff ? <Diff text={diff} /> : t.noChanges}
       </div>
-      <section className="space-y-2 text-xs" aria-label="Playtest evidence">
-        <h3 className="font-semibold">Playtest evidence</h3>
-        {evidence.length === 0 && (
-          <p className="text-warning">
-            No verdicts or screenshots for this commit. Run a scenario on the clean thread branch to
-            attach evidence.
-          </p>
-        )}
+      <section className="space-y-2 text-xs" aria-label={t.evidence}>
+        <h3 className="font-semibold">{t.evidence}</h3>
+        {evidence.length === 0 && <p className="text-warning">{t.noEvidence}</p>}
         {evidence.map(
           ({
             round,
@@ -149,22 +151,23 @@ export function ReviewDetails({ review }: { readonly review: Review | BranchRevi
                         : "text-warning"
                   }
                 >
-                  {verdict}
+                  {t.verdict[verdict]}
                 </strong>
                 <span className="break-all">{scenario}</span>
                 {players === 2 && (
                   <span className="inline-flex items-center gap-1 text-muted">
-                    <Users size={14} />2 players
+                    <Users size={14} />
+                    {t.twoPlayers}
                   </span>
                 )}
                 {device && (
                   <span className="text-muted">
-                    {device}
+                    {t.device[device]}
                     {profile && ` · ${profile.name} (${profile.width} × ${profile.height})`}
                   </span>
                 )}
                 <time className="ml-auto text-muted" dateTime={recordedAt}>
-                  {new Date(recordedAt).toLocaleString()}
+                  {new Date(recordedAt).toLocaleString(messages.tag)}
                 </time>
               </div>
               {reasons.map(({ code, message }) => (
@@ -173,7 +176,7 @@ export function ReviewDetails({ review }: { readonly review: Review | BranchRevi
                 </p>
               ))}
               {screenshots.length === 0 && !film ? (
-                <p className="text-warning">No screenshots available.</p>
+                <p className="text-warning">{t.noScreenshots}</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {film && (
@@ -188,8 +191,9 @@ export function ReviewDetails({ review }: { readonly review: Review | BranchRevi
                       }
                     >
                       <Film size={14} />
-                      Film{players === 2 ? " · Player " + film.player : ""} ·{" "}
-                      {film.durationMs / 1000} s
+                      {t.film}
+                      {players === 2 ? " · " + t.player(String(film.player)) : ""} ·{" "}
+                      {(film.durationMs / 1000).toLocaleString(messages.tag)} s
                     </button>
                   )}
                   {screenshots.map((name) => {
@@ -203,7 +207,7 @@ export function ReviewDetails({ review }: { readonly review: Review | BranchRevi
                         onClick={() => setCapture(selected ? undefined : { round, name })}
                       >
                         <Image size={14} />
-                        <span className="truncate">{screenshotLabel(name, players)}</span>
+                        <span className="truncate">{screenshotLabel(t, name, players)}</span>
                       </button>
                     );
                   })}

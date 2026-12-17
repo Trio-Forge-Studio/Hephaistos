@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import { useAtomValue } from "@effect/atom-react";
 import type { Project, StudioSession, Thread } from "@rofoundry/contracts";
@@ -40,11 +41,13 @@ export function ThreadHistory({
   readonly project: Project;
   readonly onProjects: () => void;
 }) {
+  const messages = useMessages();
+  const t = messages.threads;
   const [open, setOpen] = useState<"history" | "memory" | null>(null);
   const waiting = useAtomValue(threadActivityAtom, (state) =>
     AsyncResult.isSuccess(state) ? state.value.projects[project.id]?.waiting : undefined,
   );
-  const approval = waiting ? `${waiting} waiting for permission` : undefined;
+  const approval = waiting ? t.waitingCount(waiting) : undefined;
   return (
     <>
       <Popover.Root
@@ -53,15 +56,15 @@ export function ThreadHistory({
       >
         <Popover.Trigger
           className="toolbar"
-          title={approval ? `Thread history · ${approval}` : "Thread history"}
-          aria-label="Thread history"
+          title={approval ? `${t.history} · ${approval}` : t.history}
+          aria-label={t.history}
           aria-description={approval}
         >
           <History size={16} />
           {waiting ? (
             <span className="flex items-center gap-1 text-warning">
               <CirclePause size={14} />
-              {waiting}
+              {waiting.toLocaleString(messages.tag)}
             </span>
           ) : (
             <ChevronDown size={13} />
@@ -69,8 +72,8 @@ export function ThreadHistory({
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner className="z-50" align="end" sideOffset={6}>
-            <Popover.Popup className="thread-history" aria-label="Thread history">
-              <nav aria-label="Threads">
+            <Popover.Popup className="thread-history" aria-label={t.history}>
+              <nav aria-label={t.discussions}>
                 <ThreadList {...list} close={() => setOpen(null)} />
                 <div className="mx-2 mt-1.5 shrink-0 border-t border-sidebar-line py-1.5">
                   <button
@@ -78,7 +81,7 @@ export function ThreadHistory({
                     onClick={() => setOpen("memory")}
                   >
                     <BookOpen size={15} />
-                    Project memory
+                    {t.memory}
                   </button>
                 </div>
                 <ProjectArtwork
@@ -105,13 +108,14 @@ export function ThreadHistory({
 }
 
 function ThreadIcon({ thread }: { readonly thread: Thread }) {
+  const t = useMessages().threads;
   const status = useAtomValue(threadActivityAtom, (state) =>
     AsyncResult.isSuccess(state) ? state.value.threads[thread.id] : undefined,
   );
   if (status === "waiting")
-    return <CirclePause className="text-warning" size={14} aria-label="Waiting for permission" />;
+    return <CirclePause className="text-warning" size={14} aria-label={t.waiting} />;
   if (status === "working")
-    return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label="Working" />;
+    return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label={t.working} />;
   return <ProviderMark id={thread.provider} size={14} />;
 }
 
@@ -125,13 +129,12 @@ const studioPhasesAtom = studioAtom.pipe(
 );
 
 function StudioIndicator({ phase }: { readonly phase: StudioSession["phase"] }) {
+  const t = useMessages().threads;
   if (phase === "unresponsive")
-    return <TriangleAlert className="shrink-0" size={14} aria-label="Studio is not responding" />;
+    return <TriangleAlert className="shrink-0" size={14} aria-label={t.unresponsive} />;
   if (phase === "starting")
-    return (
-      <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label="Opening Studio" />
-    );
-  return <span className="studio-ready shrink-0" title="Studio active" />;
+    return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label={t.opening} />;
+  return <span className="studio-ready shrink-0" title={t.active} />;
 }
 
 function ThreadList({
@@ -141,6 +144,8 @@ function ThreadList({
   drafts,
   close,
 }: ThreadListProps & { close: () => void }) {
+  const messages = useMessages();
+  const t = messages.threads;
   const sessions = useAtomValue(studioPhasesAtom);
   const [query, setQuery] = useState("");
   const [now, setNow] = useState(() => new Date());
@@ -148,7 +153,7 @@ function ThreadList({
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const days = threadDays(threads, query, now);
+  const days = threadDays(threads, query, now, messages);
   const search = useRef<HTMLInputElement>(null);
   const closeSearch = () => {
     setQuery("");
@@ -160,8 +165,8 @@ function ThreadList({
         <Search size={15} />
         <input
           ref={search}
-          aria-label="Search threads"
-          placeholder="Find a thread"
+          aria-label={t.searchThreads}
+          placeholder={t.findThread}
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -174,7 +179,7 @@ function ThreadList({
           }}
         />
         {query && (
-          <button aria-label="Clear search" onClick={closeSearch}>
+          <button aria-label={t.clearSearch} onClick={closeSearch}>
             <X size={15} />
           </button>
         )}
@@ -199,10 +204,10 @@ function ThreadList({
                   onClick={() => onSelect(thread)}
                 >
                   {thread.parentThreadId && (
-                    <CornerDownRight className="shrink-0" size={13} aria-label="Subagent" />
+                    <CornerDownRight className="shrink-0" size={13} aria-label={t.subagent} />
                   )}
                   {thread.paused ? (
-                    <Pause size={14} aria-label="Paused" />
+                    <Pause size={14} aria-label={t.paused} />
                   ) : (
                     <ThreadIcon thread={thread} />
                   )}
@@ -210,16 +215,16 @@ function ThreadList({
                   {session && <StudioIndicator phase={session.phase} />}
                   <time
                     dateTime={thread.createdAt}
-                    title={new Date(thread.createdAt).toLocaleString()}
+                    title={new Date(thread.createdAt).toLocaleString(messages.tag)}
                   >
-                    {threadAge(thread.createdAt, now)}
+                    {threadAge(thread.createdAt, now, messages)}
                   </time>
                 </button>
               );
             })}
           </div>
         ))}
-        {!days.size && <p>{threads.length ? "No matching threads" : "No threads yet."}</p>}
+        {!days.size && <p>{threads.length ? t.noMatches : t.noThreads}</p>}
       </div>
     </>
   );
