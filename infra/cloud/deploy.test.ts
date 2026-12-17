@@ -21,6 +21,7 @@ test("the stack rejects unknown stages and a personal deployment serves health l
   vi.stubEnv("EMAIL_PROVIDER", "resend");
   vi.stubEnv("BETTER_AUTH_SECRET", crypto.randomUUID());
   vi.stubEnv("RESEND_API_KEY", "local");
+  vi.stubEnv("AXIOM_TRACES_URL", undefined);
   vi.stubEnv("ALCHEMY_STAGE", undefined);
   await Effect.runPromise(
     Effect.gen(function* () {
