@@ -56,7 +56,10 @@ afterEach(() => {
   execFile.mockReset();
 });
 
-it("imports a verified CLI key as default and keeps project overrides separate", async () => {
+// Both start the bundled @elevenlabs/cli-win32-x64, which exists only on Windows.
+const windows = it.runIf(process.platform === "win32");
+
+windows("imports a verified CLI key as default and keeps project overrides separate", async () => {
   const { connection, read } = setup();
   vi.stubEnv("ELEVENLABS_API_KEY", "shell-key");
   vi.stubEnv("OPENAI_API_KEY", "another-key");
@@ -96,29 +99,32 @@ it.each([
   expect(await read(project)).toBe("previous");
 });
 
-it("rejects simultaneous connections and waits for CLI termination before cleaning up", async () => {
-  const { connection, read } = setup();
-  const started = Promise.withResolvers<void>();
-  execFile.mockImplementationOnce((_exe, _args, { cwd }, done) => {
-    started.resolve();
-    return {
-      kill() {
-        writeFileSync(join(cwd, ".env"), "ELEVENLABS_API_KEY=" + secret);
-        done(new Error("private diagnostic"), "");
-      },
-    };
-  });
-  const request = start(null);
-  const first = connection.handle(request);
-  await started.promise;
-  expect((await connection.handle(start(project))).ok).toBe(false);
-  await connection.handle({ action: "cancel", id: randomUUID() });
-  expect(connection.busy()).toBe(true);
-  await connection.handle({ action: "cancel", id: request.id });
-  expect(await first).toEqual({ ok: false, message: "Connection cancelled." });
-  expect(await read(project)).toBeNull();
-  expect(connection.busy()).toBe(false);
-});
+windows(
+  "rejects simultaneous connections and waits for CLI termination before cleaning up",
+  async () => {
+    const { connection, read } = setup();
+    const started = Promise.withResolvers<void>();
+    execFile.mockImplementationOnce((_exe, _args, { cwd }, done) => {
+      started.resolve();
+      return {
+        kill() {
+          writeFileSync(join(cwd, ".env"), "ELEVENLABS_API_KEY=" + secret);
+          done(new Error("private diagnostic"), "");
+        },
+      };
+    });
+    const request = start(null);
+    const first = connection.handle(request);
+    await started.promise;
+    expect((await connection.handle(start(project))).ok).toBe(false);
+    await connection.handle({ action: "cancel", id: randomUUID() });
+    expect(connection.busy()).toBe(true);
+    await connection.handle({ action: "cancel", id: request.id });
+    expect(await first).toEqual({ ok: false, message: "Connection cancelled." });
+    expect(await read(project)).toBeNull();
+    expect(connection.busy()).toBe(false);
+  },
+);
 
 it("does not open a browser without encrypted storage and sanitizes CLI failures", async () => {
   const { connection } = setup();

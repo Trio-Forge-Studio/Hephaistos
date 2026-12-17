@@ -16,6 +16,11 @@ import type { AgentEvent, AgentInput } from "./Agent.ts";
 const query = vi.hoisted(() => vi.fn<(params: { prompt: string; options: Options }) => unknown>());
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({ query }));
 vi.mock("./CodexText.ts", () => ({ generateText: () => Effect.succeed("Codex session") }));
+// The SDK mock never starts Claude. On Linux, pnpm keeps the CLI package out of the server's reach.
+vi.mock("./Binaries.ts", async (original) => ({
+  ...(await original<typeof import("./Binaries.ts")>()),
+  binary: () => Promise.resolve("claude"),
+}));
 const result = {
   type: "result",
   subtype: "success",

@@ -53,6 +53,8 @@ it.each([
     if (tag.includes("-")) fixtures.set(`${base}/download/v${tag}/canary.yml`, metadata);
   }
   Object.assign(updater, {
+    // The installer is Windows only. On Linux the updater would ask for latest-linux.yml.
+    _testOnlyOptions: { platform: "win32" },
     httpExecutor: {
       request: ({ path }: { path: string }) => Promise.resolve(fixtures.get(path)),
     },
