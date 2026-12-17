@@ -63,9 +63,12 @@ function Home() {
           <a href="#features">Features</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <a className="button" href="#license">
-          Get Rofoundry
-        </a>
+        <div className="header-account">
+          <a href="/sign-in">Sign in</a>
+          <a className="button" href="#license">
+            Get Rofoundry
+          </a>
+        </div>
       </header>
 
       <main id="main">

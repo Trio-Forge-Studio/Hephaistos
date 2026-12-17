@@ -2,3 +2,144 @@
 @import "./style.css";
 @import "./composer.css";
 @import "./examples.css";
+
+.header-account {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.65rem, 2vw, 2rem);
+  white-space: nowrap;
+}
+
+@media (max-width: 25rem) {
+  header {
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+  header img {
+    width: clamp(6rem, 34vw, 8.5rem);
+  }
+  .header-account {
+    font-size: 0.825rem;
+  }
+}
+
+.auth {
+  width: min(25rem, 100% - 2.5rem);
+  margin: clamp(2rem, 10svh, 7rem) auto 4rem;
+  display: grid;
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.auth .brand {
+  justify-self: start;
+  margin-bottom: 1.25rem;
+}
+.auth h1 {
+  font-size: clamp(2rem, 8vw, 2.6rem);
+  letter-spacing: -0.025em;
+}
+.auth h2 {
+  font-size: 1.55rem;
+  margin-bottom: 1rem;
+}
+.auth section {
+  padding-top: 1.5rem;
+  border-top: 1px solid #383835;
+}
+.auth p,
+.auth small {
+  color: var(--ash);
+  font-size: 1rem;
+}
+.auth small {
+  font-size: 0.875rem;
+  margin-top: -0.6rem;
+}
+.auth a:not(.button) {
+  color: var(--spark);
+}
+.auth a:hover {
+  color: white;
+}
+.auth-links {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.auth form,
+.auth fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  border: none;
+  padding: 0;
+}
+.auth label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.925rem;
+  font-weight: 500;
+}
+.auth input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  background: var(--carbon);
+  color: white;
+  font:
+    400 1rem/1.5 Inter,
+    sans-serif;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #555550;
+  border-radius: 3px;
+}
+.auth .check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+.auth input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--spark);
+}
+.auth button {
+  cursor: pointer;
+  border: none;
+  font:
+    600 1rem/1.5 Inter,
+    sans-serif;
+}
+.auth .button {
+  justify-content: center;
+}
+.auth button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.auth .secondary {
+  color: white;
+  background: var(--carbon);
+  border-radius: 3px;
+}
+.auth .secondary:hover {
+  background: #383835;
+}
+.auth .decision {
+  grid-template-columns: 1fr 1fr;
+}
+.auth [role="alert"] {
+  color: #ffac99;
+}
+.auth [role="status"] {
+  color: white;
+}
+.device-code {
+  font: 500 clamp(1.7rem, 8vw, 2.25rem) var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--spark);
+  background: var(--carbon);
+  text-align: center;
+  padding: 1rem;
+}
