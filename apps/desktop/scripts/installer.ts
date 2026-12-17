@@ -12,13 +12,14 @@ import {
   serverBundle,
   windowsOutput,
 } from "./electron.ts";
+import { parseVersion } from "./release.ts";
 
 if (process.platform !== "win32" || process.arch !== "x64") {
   throw new Error("Build the installer on Windows x64.");
 }
 const { version, productName } = desktop;
-if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
-  throw new Error("Expected X.Y.Z in apps/desktop/package.json.");
+if (!parseVersion(version)) {
+  throw new Error("Expected X.Y.Z or X.Y.Z-canary.YYYYMMDD.N in apps/desktop/package.json.");
 }
 
 requireBundles();

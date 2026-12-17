@@ -1,6 +1,21 @@
-import type { UpdateState } from "../../shared/updates.ts";
+import {
+  trackLocked,
+  type UpdateState,
+  type UpdateSnapshot,
+  type UpdateTrack,
+} from "../../shared/updates.ts";
 
-type Driver = {
+type TrackOptions = { allowPrerelease: boolean; allowDowngrade: boolean };
+
+export const defaultTrack = (version: string): UpdateTrack =>
+  /^\d+\.\d+\.\d+-canary\./.test(version) ? "canary" : "stable";
+
+export function configureTrack(driver: TrackOptions, track: UpdateTrack) {
+  driver.allowPrerelease = track === "canary";
+  driver.allowDowngrade = false;
+}
+
+type Driver = TrackOptions & {
   checkForUpdates(): Promise<{
     isUpdateAvailable: boolean;
     updateInfo: { version: string };
@@ -16,20 +31,22 @@ export const updatesEnabled = (run: {
   smoke: boolean;
 }) => run.platform === "win32" && run.packaged && !run.dev && !run.smoke;
 
-export function startUpdates(driver: Driver | undefined, notify: (state: UpdateState) => void) {
+export function startUpdates(
+  driver: Driver | undefined,
+  notify: (state: UpdateSnapshot) => void,
+  initialTrack: UpdateTrack,
+  save: (track: UpdateTrack) => Promise<void>,
+) {
+  let track = initialTrack;
+  let saving = false;
+  const snapshot = (): UpdateSnapshot => ({ ...state, track });
   let state: UpdateState = { status: "unavailable" };
   const set = (next: UpdateState) => {
     state = next;
-    notify(next);
+    notify(snapshot());
   };
   const check = () => {
-    if (
-      !driver ||
-      state.status === "checking" ||
-      state.status === "downloading" ||
-      state.status === "ready"
-    )
-      return;
+    if (!driver || saving || trackLocked(state)) return;
     set({ status: "checking" });
     void Promise.resolve()
       .then(() => driver.checkForUpdates())
@@ -45,11 +62,32 @@ export function startUpdates(driver: Driver | undefined, notify: (state: UpdateS
         set({ status: "failed", operation: state.status === "downloading" ? "download" : "check" }),
       );
   };
+  if (driver) configureTrack(driver, track);
   check();
   const timer = driver && setInterval(check, 4 * 60 * 60 * 1000);
   let restartRequested = false;
   return {
-    snapshot: () => state,
+    snapshot,
+    setTrack: (next: UpdateTrack) => {
+      if (saving || trackLocked(state)) return false;
+      if (next === track) return true;
+      saving = true;
+      return save(next).then(
+        () => {
+          saving = false;
+          track = next;
+          if (driver) {
+            configureTrack(driver, track);
+            check();
+          } else notify(snapshot());
+          return true;
+        },
+        () => {
+          saving = false;
+          return false;
+        },
+      );
+    },
     check,
     progress: ({ percent }: { percent: number }) => {
       const whole = Math.floor(percent);

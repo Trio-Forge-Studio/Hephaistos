@@ -1,51 +1,124 @@
 name: Windows release
 
 on:
-  push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Build main or promote the newest published canary
+        type: choice
+        required: true
+        default: canary
+        options: [canary, stable]
 
-concurrency: release-${{ github.ref }}
+# Stable must finish before another canary can change the promotion target.
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
 
 jobs:
   release:
+    # A fork that enables Actions must not publish canaries on a schedule.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || github.repository == 'Trio-Forge-Studio/rofoundry')
     runs-on: windows-2025
     timeout-minutes: 30
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+    env:
+      CHANNEL: ${{ inputs.channel || 'canary' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          ref: main
+          fetch-depth: 0
           persist-credentials: false
-
-      - name: Check the release tag
-        run: |
-          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Expected tag v$version" }
-          "SETUP=out/windows/Rofoundry-Setup-$version-x64.exe" >> $env:GITHUB_ENV
 
       - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
         with:
           node-version-file: .node-version
           run-install: false
 
-      - run: vp install --frozen-lockfile
-      - run: vp run check
-      - run: vp run test
-      - run: vp run installer
+      - name: Choose the release commit and version
+        id: prepare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PAUSE_CANARY: ${{ vars.PAUSE_CANARY }}
+        run: vp exec node apps/desktop/scripts/prepare-release.ts
+
+      - name: Check and test
+        if: steps.prepare.outputs.version
+        run: vp install --frozen-lockfile && vp run check && vp run test
+
+      - name: Build and smoke-test the installer
+        if: steps.prepare.outputs.version
+        env:
+          ROFOUNDRY_RELEASE_CHANNEL: ${{ github.repository == 'Trio-Forge-Studio/rofoundry' && env.CHANNEL || 'dev' }}
+        run: vp run installer
 
       - name: Install and launch Rofoundry
+        if: steps.prepare.outputs.version
         run: |
           $directory = Join-Path $env:RUNNER_TEMP "Rofoundry"
-          $setup = Start-Process -FilePath $env:SETUP -ArgumentList "/S /D=$directory" -Wait -PassThru
+          $setup = Start-Process -FilePath $env:SETUP -ArgumentList "/S /D=$directory" -Wait -PassThru -WindowStyle Hidden
           if ($setup.ExitCode -ne 0) { throw "Setup exited with code $($setup.ExitCode)" }
           vp exec node apps/desktop/scripts/smoke.ts "--packaged=$directory\Rofoundry.exe"
 
+      # An installed canary asks for canary.yml first. Without it every check starts with a 404.
+      - name: Publish the update metadata under the canary name too
+        if: steps.prepare.outputs.version && env.CHANNEL == 'canary'
+        run: Copy-Item out/windows/latest.yml out/windows/canary.yml
+
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        if: steps.prepare.outputs.version
         with:
+          tag_name: v${{ steps.prepare.outputs.version }}
+          target_commitish: ${{ steps.prepare.outputs.commit }}
+          prerelease: ${{ env.CHANNEL == 'canary' }}
+          make_latest: ${{ env.CHANNEL == 'stable' }}
           files: |
             ${{ env.SETUP }}
             ${{ env.SETUP }}.blockmap
             out/windows/latest.yml
+            ${{ env.CHANNEL == 'canary' && 'out/windows/canary.yml' || '' }}
           fail_on_unmatched_files: true
           generate_release_notes: true
           body: The Windows x64 installer and app are unsigned. Windows may show an unknown publisher warning.
+
+  bump:
+    needs: release
+    if: inputs.channel == 'stable'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          STABLE: ${{ needs.release.outputs.version }}
+        with:
+          script: |
+            const repo = context.repo;
+            const path = "apps/desktop/package.json";
+            const { data: main } = await github.rest.git.getRef({ ...repo, ref: "heads/main" });
+            const { data: file } = await github.rest.repos.getContent({ ...repo, path, ref: main.object.sha });
+            const desktop = JSON.parse(Buffer.from(file.content, "base64").toString());
+            if (desktop.version !== process.env.STABLE) {
+              core.info(`Version on main already changed to ${desktop.version}. Skipping the patch bump.`);
+              return;
+            }
+            const [major, minor, patch] = desktop.version.split(".");
+            desktop.version = `${major}.${minor}.${Number(patch) + 1}`;
+            const head = `release/bump-${desktop.version}`;
+            const title = `chore(release): prepare Rofoundry ${desktop.version}`;
+            await github.rest.git.createRef({ ...repo, ref: `refs/heads/${head}`, sha: main.object.sha });
+            await github.rest.repos.createOrUpdateFileContents({
+              ...repo, path, branch: head, message: title, sha: file.sha,
+              content: Buffer.from(JSON.stringify(desktop, null, 2) + "\n").toString("base64"),
+            });
+            await github.rest.pulls.create({
+              ...repo, head, base: "main", title,
+              body: `Merge this version bump to resume canary builds after v${process.env.STABLE}.`,
+            });
