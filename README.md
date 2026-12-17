@@ -167,18 +167,18 @@ After `vp run build`, run `vp run smoke --wsl=Debian` to switch to Debian in Set
 
 ## Run the public website
 
-Run `vp install` at the repository root. Start the [marketing site](apps/web/index.html) with `vp run dev:web` and open the local address it prints. The site runs independently of Electron and the account service.
+Run `vp install` at the repository root. Start the [marketing site](apps/web/src/routes/index.tsx) with `vp run dev:web` and open the local address it prints. It is a [TanStack Start](https://tanstack.com/start) app. Each route is a file in `apps/web/src/routes`. The site runs independently of Electron and the account service.
 
-Run `vp run build:web` to produce the static site in `apps/web/dist`. To test the page in headless Chromium, install the browser once and run the web smoke check.
+Run `vp run build:web` to render every page to HTML in `apps/web/dist/client`. The Worker serves only those files, so a page cannot depend on a server at request time. To test the page in headless Chromium, install the browser once and run the web smoke check.
 
 ```sh
 pnpm --filter @rofoundry/web exec playwright-core install chromium --only-shell
 vp run smoke:web
 ```
 
-The check builds the site, follows the opening animation and tests the typing and voice demo. It plays both app recordings, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced.
+The check builds the site, follows the opening animation and tests the typing and voice demo. It plays both app recordings, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced. It fails on any console error, which is where React reports a page that hydrates differently from its prerendered HTML.
 
-To publish, run [Deploy website](.github/workflows/web-deploy.yml) on `main` and approve the production job. It tests the build, publishes `apps/web/dist` to the separate `rofoundry-web` Worker and verifies the homepage at [rofoundry.com](https://rofoundry.com) and [www.rofoundry.com](https://www.rofoundry.com).
+To publish, run [Deploy website](.github/workflows/web-deploy.yml) on `main` and approve the production job. It tests the build, publishes `apps/web/dist/client` to the separate `rofoundry-web` Worker and verifies the homepage at [rofoundry.com](https://rofoundry.com) and [www.rofoundry.com](https://www.rofoundry.com).
 
 ## Build and release the installer
 

@@ -1,7 +1,13 @@
 import { strict as effectStrict } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "vite-plus";
 
-const GENERATED = ["**/dist/**", "**/dist-electron/**", "**/node_modules/**", "pnpm-lock.yaml"];
+const GENERATED = [
+  "**/dist/**",
+  "**/dist-electron/**",
+  "**/node_modules/**",
+  "pnpm-lock.yaml",
+  "**/routeTree.gen.ts",
+];
 
 export default defineConfig({
   fmt: {
