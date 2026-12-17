@@ -1,5 +1,7 @@
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
 
+import headingFont from "@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2?url";
+
 import styles from "@/styles.css?url";
 
 export const Route = createRootRoute({
@@ -13,6 +15,13 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      {
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        href: headingFont,
+        crossOrigin: "anonymous",
+      },
       { rel: "stylesheet", href: styles },
     ],
   }),

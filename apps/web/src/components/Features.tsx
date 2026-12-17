@@ -26,6 +26,8 @@ function ParallelBuilds() {
       >
         <img
           src="/demo/pizzeria.webp"
+          srcSet="/demo/pizzeria-800.webp 800w, /demo/pizzeria-1280.webp 1280w, /demo/pizzeria.webp 1672w"
+          sizes="auto, 100vw"
           loading="lazy"
           width="1672"
           height="941"
