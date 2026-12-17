@@ -28,11 +28,13 @@ export function AuthForm({
   children,
   submit,
   done,
+  secondary = false,
   action,
 }: {
   children?: ReactNode;
   submit: string;
   done?: ReactNode;
+  secondary?: boolean;
   action: (
     data: FormData,
   ) => Promise<{ code?: string | undefined; message?: string | undefined } | null>;
@@ -61,7 +63,7 @@ export function AuthForm({
     >
       <fieldset disabled={pending}>
         {children}
-        <button className="button" type="submit">
+        <button className={secondary ? "secondary" : "button"} type="submit">
           {pending ? "Please wait…" : submit}
         </button>
       </fieldset>

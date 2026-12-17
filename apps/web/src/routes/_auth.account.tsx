@@ -64,6 +64,7 @@ function Account() {
       </section>
       <AuthForm
         submit="Sign out"
+        secondary
         action={async () => {
           const result = await auth.signOut();
           if (!result.error) location.replace("/");
