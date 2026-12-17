@@ -135,7 +135,12 @@ async function checkExamples(page: Page, path: string) {
 }
 
 await using browser = await chromium.launch();
-const site = await preview({ preview: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+const site = await preview({
+  configFile: false,
+  build: { outDir: "dist/client" },
+  preview: { host: "127.0.0.1", port: 0 },
+  logLevel: "error",
+});
 try {
   const url = site.resolvedUrls?.local[0];
   assert(url);

@@ -1,4 +1,4 @@
-@import "../desktop/src/renderer/voice-indicator.css";
+@import "../../desktop/src/renderer/voice-indicator.css";
 
 #request kbd {
   display: inline-block;
@@ -82,7 +82,7 @@
   content: "";
   width: 1rem;
   height: 1rem;
-  background: url("../desktop/src/renderer/assets/claude.svg") center / contain no-repeat;
+  background: url("../../desktop/src/renderer/assets/claude.svg") center / contain no-repeat;
 }
 
 .composer-effort svg {

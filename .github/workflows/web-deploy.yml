@@ -41,5 +41,5 @@ jobs:
           for host in rofoundry.com www.rofoundry.com; do
             curl --fail --silent --show-error --retry 8 --retry-all-errors --max-time 20 \
               "https://$host/" --output "$RUNNER_TEMP/$host.html"
-            cmp apps/web/dist/index.html "$RUNNER_TEMP/$host.html"
+            cmp apps/web/dist/client/index.html "$RUNNER_TEMP/$host.html"
           done
