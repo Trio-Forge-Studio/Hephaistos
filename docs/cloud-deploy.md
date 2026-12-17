@@ -133,6 +133,9 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 ## The workflows
 
+Run **Deploy website** (`web-deploy.yml`) manually from `main`. Choose `staging` or `production` to build and smoke-test the site with that environment's `BASE_URL` as `VITE_CLOUD_ORIGIN`.
+Staging publishes to `https://rofoundry-web-staging.hephaistos-staging.workers.dev` and compares `/` and `/sign-in` at `SITE_URL` with the build. Production compares the homepage on both `rofoundry.com` and `www.rofoundry.com`.
+
 | File               | Runs on                                              | Jobs                                                                | Secrets            |
 | ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------- | ------------------ |
 | `ci.yml`           | Every pull request, and called by `cloud-deploy.yml` | `vp run check` and `vp run @rofoundry/cloud#test` on `ubuntu-24.04` | None               |
