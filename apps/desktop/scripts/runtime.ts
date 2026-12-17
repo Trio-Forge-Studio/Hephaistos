@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { parseAllDocuments } from "yaml";
 
 import { Archive, WindowsPackages } from "../../server/src/toolchain/Runtime.ts";
+import { downloadUrl, storyArchive } from "./downloads.ts";
 import { desktopDirectory, repositoryRoot, serverBundle } from "./electron.ts";
 
 const manifest = Schema.decodeSync(
@@ -82,14 +83,11 @@ export async function writeRuntimeManifests(app: string, sdk: string, transcribe
 
   const folder = "dist-electron/rur";
   const source = join(desktopDirectory, folder);
-  const archive = readFileSync(join(desktopDirectory, "resources/rur-0.20.0.tar.gz"));
-  if (
-    createHash("sha256").update(archive).digest("hex") !==
-    "e98060b67b4bea7002d2180125e2093d730ba5ce0b61f78c407b155808b8fbef"
-  )
-    throw new Error("Update the pinned story archive URL and checksum before packaging.");
+  const archive = readFileSync(storyArchive.file);
+  if (createHash("sha256").update(archive).digest("hex") !== storyArchive.sha256)
+    throw new Error("Update the story archive's key and checksum in scripts/downloads.ts.");
   const stories = Schema.decodeUnknownSync(Archive)({
-    url: "https://raw.githubusercontent.com/Trio-Forge-Studio/rofoundry/6b21444969cdcad64f346263b5b06e31aa89edef/apps/desktop/resources/rur-0.20.0.tar.gz",
+    url: downloadUrl(storyArchive.key),
     sha512: createHash("sha512").update(archive).digest("base64"),
     root: ".",
     files: await Promise.all(

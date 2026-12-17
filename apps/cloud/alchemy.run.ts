@@ -13,8 +13,10 @@ import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Stripe from "@alchemy.run/stripe";
 import { lifetimePrice } from "@rofoundry/contracts/cloud";
+import { downloadsBucket, downloadsHost } from "@rofoundry/contracts/release";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import { Config, ConfigProvider, Effect, Layer, Redacted, Schema } from "effect";
 import StripeApi from "stripe";
 
@@ -127,6 +129,14 @@ export default Alchemy.Stack(
       name: `rofoundry-auth-${stage}`,
       migrations,
     });
+    // The release workflow writes installers and update feeds here, and every build reads them
+    // on the downloads host. The bucket outlives the stack so installed builds keep updating.
+    if (stage === "prod") {
+      yield* Cloudflare.R2.Bucket("Downloads", {
+        name: downloadsBucket(stage),
+        domains: [{ name: downloadsHost, minTLS: "1.2" }],
+      }).pipe(RemovalPolicy.retain());
+    }
     const domain = deployed(stage) ? customDomain(env.BASE_URL) : undefined;
     const widget = deployed(stage)
       ? yield* Cloudflare.Turnstile.Widget("Accounts", {

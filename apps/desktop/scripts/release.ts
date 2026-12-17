@@ -23,6 +23,9 @@ type Version = NonNullable<ReturnType<typeof parseVersion>>;
 // Only the numeric fields vary within each channel.
 const numeric = new Intl.Collator("en", { numeric: true });
 
+/** Orders versions of one channel, oldest first. */
+export const compareVersions = (a: string, b: string) => numeric.compare(a, b);
+
 export function latestTags(tags: string[]) {
   let stable: Version | undefined;
   let canary: Version | undefined;

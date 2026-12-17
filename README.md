@@ -8,7 +8,7 @@ Hold Right Alt in a composer to dictate a message. Transcription runs on your co
 
 ## Install on Windows x64
 
-Download `Rofoundry-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.com/Trio-Forge-Studio/rofoundry/releases). The installer and app are unsigned, so Windows may show an unknown publisher warning. Setup installs Rofoundry for your Windows account.
+Download the [latest installer](https://download.rofoundry.com/win/Rofoundry-Setup-x64.exe). The installer and app are unsigned, so Windows may show an unknown publisher warning. Setup installs Rofoundry for your Windows account.
 
 Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Rofoundry keeps your projects and the profile in `%APPDATA%\Rofoundry`.
 
@@ -18,11 +18,11 @@ The first story preview and the first dictation setup also need internet access.
 
 If your version has no update controls in **Settings > About**, run the latest installer once under the same Windows account. Leave your existing installation in place.
 
-Rofoundry checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
+Rofoundry checks `download.rofoundry.com` for updates at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
 
 Select **Restart to update** in the title bar even while agents are working. Finish any staging uploads first. By default, eligible threads continue when Rofoundry reopens. Turns waiting for approval or without a confirmed provider session won't resume. You can turn off **Continue threads after restart** in **Settings > Providers**.
 
-These personal builds are unsigned. The updater verifies the download against the checksum in the release metadata and trusts whoever can publish to this repository.
+These personal builds are unsigned. The updater verifies the download against the checksum in the update metadata and trusts whoever can write to the downloads bucket.
 
 ## Preview a Vide story
 
@@ -184,7 +184,7 @@ A merge to `main` that changes the site runs [Deploy website](.github/workflows/
 
 Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Rofoundry-Setup-X.Y.Z-x64.exe` and tests that the unpacked app can start with an empty profile without fetching optional tools. Run `vp run smoke:packaged --create` to install both providers, create a project and check that the CLIs are available after restart. Add `--stories=light` or `--stories=dark` to check the renderer download too.
 
-The [Windows release workflow](.github/workflows/release.yml) publishes from `main`. Pushing a tag starts no build. A Linux job decides whether a build is due and runs the checks and tests. A Windows job then runs the tests that need Windows, builds the installer, installs it and smoke-tests the installed app. It then uploads the tested installer, its `.blockmap` and `latest.yml` to a GitHub release that it tags itself. Keep all three files together so installed copies can find the release and download changed blocks.
+The [Windows release workflow](.github/workflows/release.yml) publishes from `main`. Pushing a tag starts no build. A Linux job decides whether a build is due and runs the checks and tests. A Windows job then runs the tests that need Windows, builds the installer, installs it and smoke-tests the installed app. It then uploads the tested installer, its `.blockmap` and the update feed to `download.rofoundry.com`, an R2 bucket in the production Cloudflare account, and records the version in a GitHub release that it tags itself. Installed copies read the feed there and download only the changed blocks. The same bucket serves the story renderer archive, so `--stories` in a packaged smoke run needs the bucket to be live.
 
 - **Canary.** Every half hour the workflow builds a prerelease when `main` has new commits and the last canary is at least six hours old. Set the repository variable `PAUSE_CANARY=true` to pause the schedule. To build one now, run the workflow by hand with `channel=canary`.
 - **Stable.** Run the workflow by hand with `channel=stable`. It rebuilds the commit of the newest published canary as the stable release, then commits the next patch version in [apps/desktop/package.json](apps/desktop/package.json) to `main`, so canaries resume on their own. To skip a patch, raise the version by hand.

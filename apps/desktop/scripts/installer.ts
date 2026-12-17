@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
 import { basename, dirname, join } from "node:path";
+import { updateFeedUrl } from "@rofoundry/contracts/release";
 import { Arch, build, Platform } from "electron-builder";
 import electron from "electron/package.json" with { type: "json" };
 import desktop from "../package.json" with { type: "json" };
@@ -105,7 +106,10 @@ await build({
   publish: "never",
   config: {
     appId: "studio.trioforge.rofoundry",
-    publish: { provider: "github", owner: "Trio-Forge-Studio", repo: "rofoundry" },
+    // The release workflow uploads the installer and its metadata next to each other.
+    publish: { provider: "generic", url: updateFeedUrl },
+    // Write latest.yml for every version. The workflow decides which feed file it becomes.
+    detectUpdateChannel: false,
     electronDist: dirname(ensureElectron()),
     electronVersion: electron.version,
     electronLanguages: ["en-US"],

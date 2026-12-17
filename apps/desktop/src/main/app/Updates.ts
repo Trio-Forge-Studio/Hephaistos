@@ -5,13 +5,15 @@ import {
   type UpdateTrack,
 } from "../../shared/updates.ts";
 
-type TrackOptions = { allowPrerelease: boolean; allowDowngrade: boolean };
+type TrackOptions = { channel: string | null; allowDowngrade: boolean };
 
 export const defaultTrack = (version: string): UpdateTrack =>
   /^\d+\.\d+\.\d+-canary\./.test(version) ? "canary" : "stable";
 
+// Each track reads its own feed file. The release workflow keeps canary.yml at the newest
+// version of either track. Setting a channel turns on downgrades, so turn them off after.
 export function configureTrack(driver: TrackOptions, track: UpdateTrack) {
-  driver.allowPrerelease = track === "canary";
+  driver.channel = track === "canary" ? "canary" : "latest";
   driver.allowDowngrade = false;
 }
 

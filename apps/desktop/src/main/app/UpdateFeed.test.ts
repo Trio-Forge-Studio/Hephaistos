@@ -1,20 +1,23 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { updateFeedUrl } from "@rofoundry/contracts/release";
 import { NsisUpdater } from "electron-updater";
 import { expect, it, vi } from "vitest";
 import { configureTrack } from "./Updates.ts";
 
 const canary = "0.5.0-canary.20261217.1";
 const installed = "0.5.0-canary.20261217.3";
-const base = "/Trio-Forge-Studio/rofoundry/releases";
+const feed = new URL(updateFeedUrl).pathname;
 
 it.each([
-  ["0.4.0", "stable", [canary, "0.4.1"], "0.4.1", true],
-  ["0.4.0", "canary", [canary, "0.4.1"], canary, true],
-  [installed, "stable", ["0.4.1"], "0.4.1", false],
-  [installed, "stable", ["0.5.0", canary, "0.4.1"], "0.5.0", true],
-] as const)("checks %s on %s against %j", async (version, track, releases, expected, available) => {
+  ["0.4.0", "stable", { latest: "0.4.1", canary }, "0.4.1", true],
+  ["0.4.0", "canary", { latest: "0.4.1", canary }, canary, true],
+  [installed, "stable", { latest: "0.4.1", canary }, "0.4.1", false],
+  [installed, "stable", { latest: "0.5.0", canary: "0.5.0" }, "0.5.0", true],
+  [installed, "canary", { latest: "0.5.0", canary: "0.5.0" }, "0.5.0", true],
+  [installed, "canary", { latest: "0.4.1", canary }, canary, false],
+] as const)("checks %s on %s against %j", async (version, track, feeds, expected, available) => {
   const dir = await mkdtemp(join(tmpdir(), "rofoundry-feed-"));
   const updater = new NsisUpdater(null, {
     version,
@@ -30,40 +33,30 @@ it.each([
   });
   updater.logger = null;
   updater.autoDownload = false;
-  const fixtures = new Map([
-    [
-      base + ".atom",
-      "<feed>" +
-        releases
-          .map(
-            (tag) =>
-              `<entry><title>${tag}</title><link href="https://github.com${base}/tag/v${tag}"/><content>notes</content></entry>`,
-          )
-          .join("") +
-        "</feed>",
-    ],
-    [
-      base + "/latest",
-      JSON.stringify({ tag_name: "v" + releases.find((tag) => !tag.includes("-")) }),
-    ],
-  ]);
-  for (const tag of releases) {
-    const metadata = JSON.stringify({ version: tag, path: "setup.exe", sha512: "fixture" });
-    fixtures.set(`${base}/download/v${tag}/latest.yml`, metadata);
-    if (tag.includes("-")) fixtures.set(`${base}/download/v${tag}/canary.yml`, metadata);
-  }
+  const requested: string[] = [];
+  const fixtures = new Map(
+    Object.entries(feeds).map(([channel, tag]) => [
+      `${feed}/${channel}.yml`,
+      JSON.stringify({ version: tag, path: `Rofoundry-Setup-${tag}-x64.exe`, sha512: "fixture" }),
+    ]),
+  );
   Object.assign(updater, {
     // The installer is Windows only. On Linux the updater would ask for latest-linux.yml.
     _testOnlyOptions: { platform: "win32" },
     httpExecutor: {
-      request: ({ path }: { path: string }) => Promise.resolve(fixtures.get(path)),
+      request: ({ path }: { path: string }) => {
+        const file = path.split("?")[0] ?? path;
+        requested.push(file);
+        return Promise.resolve(fixtures.get(file));
+      },
     },
   });
-  updater.setFeedURL({ provider: "github", owner: "Trio-Forge-Studio", repo: "rofoundry" });
+  updater.setFeedURL({ provider: "generic", url: updateFeedUrl });
   configureTrack(updater, track);
   const result = await updater
     .checkForUpdates()
     .finally(() => rm(dir, { recursive: true, force: true }));
+  expect(requested).toEqual([`${feed}/${track === "canary" ? "canary" : "latest"}.yml`]);
   expect(result).toMatchObject({ isUpdateAvailable: available, updateInfo: { version: expected } });
   expect(result?.downloadPromise).toBeFalsy();
 });

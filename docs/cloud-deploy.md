@@ -136,6 +136,16 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 - **The Worker uses the same key.** Stripe has no API to create a restricted key. A restricted key made in the Dashboard can replace it later.
 - **A personal `dev_` stage sells nothing.** `billing.test.ts` and the site's `smoke:auth` cover purchases against a fake Stripe.
 
+### Downloads
+
+Production declares the R2 bucket `rofoundry-downloads-prod` with the custom domain `download.rofoundry.com`. It serves the Windows installers, the update feeds `win/latest.yml` and `win/canary.yml`, and the story renderer archive under `tools/`. Every release build carries that address, so updates keep working when the repository goes private. Staging declares no bucket. [Windows releases](spec.md#windows-releases) describes what the release workflow writes.
+
+- **The bucket is retained.** Removing it from the stack leaves it and its files in place, because installed builds would stop updating. Delete it in the dashboard if that is ever intended.
+- **R2 must be enabled in the production account.** Cloudflare asks for it once in the dashboard, even within the free tier.
+- **The release workflow writes with its own key.** It uses the S3 API with an R2 token for this bucket only, held in the `downloads` environment. The deploy token cannot write objects to the bucket, and the release key cannot change the stack.
+- **Old canaries are pruned.** After each release reads its files back, the workflow deletes the installers and blockmaps of every canary but the newest 20. It never deletes a stable installer. An install more than 20 canaries behind still updates, but downloads the whole installer, because the update needs its own version's blockmap to fetch only the changed blocks. No R2 lifecycle rule does this. An age rule would also delete the canary that `canary.yml` still names after a long pause. A failed prune leaves a warning on the run and does not fail the release.
+- **What it costs.** R2 charges for storage, not for downloads. Twenty canaries and the stable installers are a few GB, under ten cents a month.
+
 ### What a stage may be
 
 `alchemy.run.ts` reads the stage and fails for any name that is not `staging`, `prod`, a pull request's `pr-<number>` or a personal `dev_` stage. With no `--stage` flag Alchemy picks `live_<user>`, so the guard also stops an accidental deploy from a laptop.
@@ -154,7 +164,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `cloud-deploy.yml` | By hand on `main` only. It has no push trigger yet     | `verify`, `staging`, `production-plan`, `production`                                          | Three environments         |
 | `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production`. See [The website](#the-website)                                 | `staging` and `production` |
 | `preview.yml`      | A pull request labeled `preview`                       | `deploy` on each push, `remove` on close. See [Pull request previews](#pull-request-previews) | `preview`                  |
-| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | The Windows installer. See [the spec](spec.md)                                                | None new                   |
+| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | `prepare` on Linux, then the Windows installer. See [the spec](spec.md)                       | `downloads`                |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
@@ -173,7 +183,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `production-plan` | The production account's token and the production secrets |
 | `production`      | The same values as `production-plan`                      |
 
-All three accept the `main` branch only. None has a required reviewer. The owner removed the last one, on `production`, on 17 December 2026.
+All three accept the `main` branch only. None has a required reviewer. The owner removed the last one, on `production`, on 17 December 2026. The release workflow uses a fourth, `downloads`, with the `main` branch only. It holds `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all secrets. Create the key in the production account under R2, Manage API tokens, with Object Read & Write on `rofoundry-downloads-prod` only.
 
 | Name                    | Kind     | Where                                                                      |
 | ----------------------- | -------- | -------------------------------------------------------------------------- |
@@ -230,14 +240,14 @@ The guard treats a status it does not know as a failure. Both production jobs gu
 - A pull request from a fork gets a read-only token and no secret. No workflow uses `pull_request_target`.
 - A preview runs the pull request's own code with the staging account's token. It runs only for a branch of this repository, and only someone with triage access can add the `preview` label.
 - Deploy secrets live only in the environments.
-- Every workflow pins each action to a commit SHA. `ci.yml`, `cloud-deploy.yml` and `web-deploy.yml` set `permissions: contents: read`, and the cloud deploy jobs add `deployments: read` for the guard. `release.yml` grants `contents: write` to its Windows job to publish a release, and to its stable bump job to commit the next version to `main`.
+- Every workflow pins each action to a commit SHA. `ci.yml`, `cloud-deploy.yml` and `web-deploy.yml` set `permissions: contents: read`, and the cloud deploy jobs add `deployments: read` for the guard. `release.yml` grants `contents: read` to the job that picks the version, `contents: write` to its Windows job to publish a release, and to its stable bump job to commit the next version to `main`.
 - The Cloudflare tokens carry an expiry date. Cloudflare has no short-lived OIDC exchange for GitHub Actions.
 
 ### Token permissions
 
 The Cloudflare API tokens for both staging and production need **Turnstile Sites Write**. Alchemy creates a managed widget for the hostname in `SITE_URL`. It binds `TURNSTILE_SECRET_KEY` as a Worker secret and `TURNSTILE_SITE_KEY` as a plain variable.
 
-Each account's token needs Workers Admin, D1 Write and Secrets Store Write. The production token also needs Zone Read and Workers Routes Write on the zone of the custom domain. Secrets Store Write is needed on every run, because Alchemy reads its state credential through a Secrets Store binding.
+Each account's token needs Workers Admin, D1 Write and Secrets Store Write. The production token also needs Zone Read and Workers Routes Write on the zone of the custom domain, and Workers R2 Storage Write for the downloads bucket and its domain. Nobody has deployed the bucket with these permissions yet. Secrets Store Write is needed on every run, because Alchemy reads its state credential through a Secrets Store binding.
 
 Create each token in its own account, under Account settings, Access management, Account API tokens. An account token belongs to the account and cannot reach another one.
 
