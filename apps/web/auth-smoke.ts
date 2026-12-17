@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { chromium } from "playwright-core";
 import { preview } from "vite-plus";
+import { fakeStripe } from "../cloud/fake-stripe.ts";
 import { approvedToken, emailLink, issueCode, me } from "../cloud/flow.ts";
 import { localPort, startLocal } from "../cloud/local.ts";
 
@@ -11,6 +12,8 @@ const port = await localPort();
 const site = "http://127.0.0.1:" + port;
 const email = "player@example.com";
 const messages: string[] = [];
+// Checkout returns the buyer at once, as if they had paid on Stripe's page.
+const stripe = fakeStripe(site + "/account?purchase=complete");
 
 await using cleanup = new AsyncDisposableStack();
 const worker = await startLocal(
@@ -23,6 +26,7 @@ const worker = await startLocal(
   "cloudflare",
   {},
   site,
+  stripe.local,
 );
 cleanup.defer(() => worker.dispose());
 
@@ -112,7 +116,17 @@ await signIn(password);
 await visible(email);
 assert.equal(await input("Name").inputValue(), "Player");
 assert(await input("Sign out other devices").isChecked());
+await page.getByRole("button", { name: "Buy the lifetime license" }).waitFor();
 await shot("account");
+await click("Buy the lifetime license");
+await page.waitForURL(site + "/account?purchase=complete");
+await visible("Thanks! Confirming your payment…");
+stripe.pay();
+const session = { id: stripe.state.session.id, object: "checkout.session" };
+const paid = await stripe.deliver(origin, "evt_paid", "checkout.session.completed", session);
+assert.equal(paid.status, 200);
+await visible("You own the Rofoundry lifetime license.");
+await shot("purchased");
 await page.goto(site + "/sign-in?next=//example.invalid");
 await page.waitForURL(site + "/account");
 await input("Name").fill("Builder");
@@ -165,5 +179,5 @@ await click("Deny");
 await visible("Device denied. You can close this page.");
 assert.deepEqual(errors, []);
 console.log(
-  "Auth smoke passed. Account, password change and reset, device approval, bearer /v1/me and denial.",
+  "Auth smoke passed. Account, purchase, password change and reset, device approval, bearer /v1/me and denial.",
 );

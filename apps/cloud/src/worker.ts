@@ -3,6 +3,7 @@ import {
   CloudApi,
   CloudUserId,
   CurrentUser,
+  purchasePath,
   Unauthorized,
 } from "@rofoundry/contracts/cloud";
 import { telemetryPath } from "@rofoundry/contracts/telemetry";
@@ -15,17 +16,18 @@ import { drizzle } from "drizzle-orm/d1";
 import { Effect, Layer, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
+import { stripeWebhookPath } from "../runtime.ts";
+import { purchaseStatus, startPurchase, stripeWebhook, type BillingEnv } from "./billing.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
 import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
 import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 
-interface Env extends EmailEnv, TelemetryEnv {
+interface Env extends EmailEnv, TelemetryEnv, BillingEnv {
   BASE_URL: string;
   SITE_URL: string;
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_SECRET_KEY: string;
-  DB: D1Database;
   BETTER_AUTH_SECRET: string;
 }
 
@@ -110,6 +112,16 @@ function api(auth: ReturnType<typeof makeAuth>, turnstileSiteKey: string) {
   );
 }
 
+async function purchase(request: Request, env: Env, auth: ReturnType<typeof makeAuth>) {
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return Response.json({ message: "Sign in to continue." }, { status: 401 });
+  if (request.method === "GET") return Response.json(await purchaseStatus(env, session.user.id));
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  // Only the site starts a Checkout, so another origin cannot start one for the user.
+  if (request.headers.get("Origin") !== env.SITE_URL) return new Response(null, { status: 403 });
+  return startPurchase(env, session.user);
+}
+
 let auth: ReturnType<typeof makeAuth>;
 let router: ReturnType<typeof api>;
 
@@ -117,10 +129,13 @@ export default {
   fetch: withTracing(async (request: Request, env: Env) => {
     const { pathname } = new URL(request.url);
     if (pathname === telemetryPath && request.method === "POST") return postTelemetry(request, env);
+    if (pathname === stripeWebhookPath && request.method === "POST")
+      return stripeWebhook(request, env);
     auth ??= makeAuth(env);
     router ??= api(auth, env.TURNSTILE_SITE_KEY);
     const isAuth = pathname.startsWith("/api/auth/");
-    if (!isAuth && pathname !== "/v1/config") return router.handler(request);
+    const isPurchase = pathname === purchasePath;
+    if (!isAuth && !isPurchase && pathname !== "/v1/config") return router.handler(request);
 
     let reply: Response;
     if (request.method === "OPTIONS") {
@@ -131,6 +146,8 @@ export default {
       reply = result.failed
         ? Response.json({ message: "Email delivery failed. Please try again." }, { status: 502 })
         : new Response(response.body, response);
+    } else if (isPurchase) {
+      reply = await purchase(request, env, auth);
     } else {
       reply = await router.handler(request);
     }

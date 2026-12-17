@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { auth, connectionError } from "@/auth";
 import { field, Alert, AuthForm, Password } from "@/AuthForm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { purchaseStatus, startPurchase, type PurchaseStatus } from "@/purchase";
 
 export const Route = createFileRoute("/_auth/account")({ component: Account });
 
@@ -66,13 +67,7 @@ function Account() {
           </Label>
         </AuthForm>
       </section>
-      <section className="border-t pt-6">
-        <h2 className="mb-4 text-[1.55rem]">Purchases</h2>
-        <p>You have no purchases yet.</p>
-        <a className="text-primary hover:text-foreground" href="/#license">
-          See the Rofoundry license
-        </a>
-      </section>
+      <Purchases />
       <AuthForm
         submit="Sign out"
         secondary
@@ -83,5 +78,73 @@ function Account() {
         }}
       />
     </>
+  );
+}
+
+// Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
+const confirming = () => new URLSearchParams(location.search).get("purchase") === "complete";
+
+function Purchases() {
+  const [status, setStatus] = useState<PurchaseStatus | "failed">();
+  const [waiting, setWaiting] = useState(confirming);
+  useEffect(() => {
+    let stopped = false;
+    let attempts = 0;
+    const load = async () => {
+      const next = await purchaseStatus().catch(() => "failed" as const);
+      if (stopped) return;
+      setStatus(next);
+      const pending = confirming() && (next === "failed" || !next.owned) && ++attempts < 20;
+      setWaiting(pending);
+      if (pending) setTimeout(load, 2000);
+    };
+    void load();
+    return () => {
+      stopped = true;
+    };
+  }, []);
+
+  let body;
+  if (status === "failed") body = <Alert>{connectionError}</Alert>;
+  else if (!status || waiting) {
+    body = (
+      <p role="status">
+        {waiting ? "Thanks! Confirming your payment…" : "Checking your purchases…"}
+      </p>
+    );
+  } else if (status.owned) body = <p>You own the Rofoundry lifetime license.</p>;
+  else if (status.open) {
+    body = (
+      <div className="grid gap-4">
+        <p>
+          One lifetime license for the Windows app: €119.99 or US$129.99, taxes included. You pay on
+          a secure Stripe page.
+        </p>
+        <AuthForm
+          submit="Buy the lifetime license"
+          action={async () => {
+            const result = await startPurchase();
+            if ("message" in result) return result;
+            location.assign(result.url);
+            return null;
+          }}
+        />
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        <p>You have no purchases yet.</p>
+        <a className="text-primary hover:text-foreground" href="/#license">
+          See the Rofoundry license
+        </a>
+      </>
+    );
+  }
+  return (
+    <section className="border-t pt-6">
+      <h2 className="mb-4 text-[1.55rem]">Purchases</h2>
+      {body}
+    </section>
   );
 }

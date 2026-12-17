@@ -93,24 +93,31 @@ Alchemy declares the Worker and the D1 database, and applies the Drizzle migrati
 - `@alchemy.run/better-auth` creates the Better Auth tables itself. That would give the database a second schema owner next to Drizzle.
 - `@alchemy.run/drizzle` requires Drizzle ORM 1.0.0-rc.5 exactly. The repository pins rc.6.
 
-`@alchemy.run/stripe` declares products and prices in code, and `Stripe.consumeEvents` creates the webhook endpoint. It is the plan for payment and is not installed yet.
+`@alchemy.run/stripe` declares the product, the price and the webhook endpoint. `Stripe.consumeEvents` is not used, because it needs Alchemy's Effect Worker class, and this Worker is a plain module. [Payments](cloud-deploy.md#payments) lists what the stack declares.
 
 ### Data
 
 Better Auth owns users, sessions, device codes, organisations, members and invitations. The Worker owns these tables.
 
-| Table          | Holds                                                                                                                                                 |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entitlement`  | Owner (user or organisation), product key, kind (`one_time` or `subscription`), status, Stripe ids, period end. A per-game addon also names its game. |
-| `stripe_event` | Processed event ids. A redelivered webhook changes nothing.                                                                                           |
-| `game`         | Owner, unique slug, Roblox universe id. The local project stores the id of its cloud game.                                                            |
-| `environment`  | Owner, host public key, label, last seen, revoked time                                                                                                |
+| Table         | Holds                                                                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entitlement` | One row per Checkout. User, product key (`lifetime`), status (`pending`, `active` or `revoked`), Checkout session id, payment intent id. Addons will add an organisation owner, a period end and a game. |
+| `stripeEvent` | Processed event ids. A redelivered webhook changes nothing.                                                                                                                                              |
+| `game`        | Owner, unique slug, Roblox universe id. The local project stores the id of its cloud game.                                                                                                               |
+| `environment` | Owner, host public key, label, last seen, revoked time                                                                                                                                                   |
 
 `game` is the record that the wiki, the Discord link and analytics all attach to. Create it before any of the three.
 
 ### Payment
 
-The lifetime purchase is a Stripe Checkout session in `payment` mode that carries the user id. The Worker grants the entitlement on `checkout.session.completed` and revokes it on a refund or a dispute. D1 has no interactive transactions, so the handler writes the event id and the entitlement in one batch.
+The lifetime license costs €119.99 or US$129.99, VAT included. Stripe Managed Payments is the merchant of record. Checkout shows the US price to American buyers, and Adaptive Pricing converts the euro price for everyone else.
+
+1. The account page calls `POST /v1/purchase` with the session cookie. The Worker refuses another origin and a buyer who already owns the license.
+2. The Worker writes a `pending` entitlement, then creates a hosted Checkout session in `payment` mode with `managed_payments` on. The entitlement id is the idempotency key, and it goes in the metadata of both the session and its payment intent.
+3. The site sends the buyer to Checkout. Stripe returns them to `/account?purchase=complete`, which polls `GET /v1/purchase` until the license shows.
+4. Each webhook event leads to its payment intent. The Worker reads that payment intent, its charge and its disputes from Stripe, and derives the status. It is `active` once paid, and `revoked` after a full refund or a dispute that is open or lost. A won dispute makes it `active` again.
+
+Reading the current state on every event means order does not matter. In a sandbox test, `charge.dispute.created` arrived before `checkout.session.completed`. A Stripe error answers 500, and Stripe delivers the event again. D1 has no interactive transactions, so the handler writes the event id and the entitlement in one batch.
 
 Better Auth's Stripe plugin documents subscriptions only. Do not use it for the lifetime purchase. It supports subscriptions owned by an organisation with a seat count, which may fit the addons.
 

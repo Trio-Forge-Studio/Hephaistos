@@ -12,12 +12,14 @@
     "@rofoundry/contracts": "workspace:*",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "stripe": "catalog:"
   },
   "devDependencies": {
     "@alchemy.run/axiom": "catalog:",
     "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/sql": "catalog:",
+    "@alchemy.run/stripe": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@types/node": "catalog:",
     "alchemy": "catalog:",

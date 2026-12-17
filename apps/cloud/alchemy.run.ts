@@ -3,15 +3,20 @@ import {
   compatibility,
   customDomain,
   migrations,
+  stripeEvents,
+  stripeWebhookPath,
   telemetryRateLimit,
   testTurnstile,
 } from "./runtime.ts";
 import { declareMonitors } from "./src/monitoring.ts";
 import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as Stripe from "@alchemy.run/stripe";
+import { lifetimePrice } from "@rofoundry/contracts/cloud";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { Config, ConfigProvider, Effect, Layer, Redacted, Schema } from "effect";
+import StripeApi from "stripe";
 
 export const invalidStage = new Config.ConfigError(
   new ConfigProvider.SourceError({
@@ -52,10 +57,45 @@ const traceBindings = Effect.fnUntraced(function* (stage: string) {
   };
 });
 
+// The license for sale, and the endpoint that tells the Worker about its payments.
+export const stripeCatalog = Effect.fnUntraced(function* (baseUrl: string) {
+  const product = yield* Stripe.Product("LifetimeProduct", {
+    name: "Rofoundry lifetime license",
+    taxCode: "txcd_10202000",
+  });
+  const price = yield* Stripe.Price("LifetimePrice", {
+    product,
+    currency: "eur",
+    unitAmount: lifetimePrice.eur,
+    taxBehavior: "inclusive",
+    currencyOptions: { usd: { unitAmount: lifetimePrice.usd, taxBehavior: "inclusive" } },
+  });
+  const webhook = yield* Stripe.WebhookEndpoint("Billing", {
+    url: new URL(stripeWebhookPath, baseUrl).href,
+    enabledEvents: stripeEvents,
+    apiVersion: StripeApi.API_VERSION,
+  });
+  return {
+    // Stripe returns the signing secret only on create, and Alchemy keeps it in the stage state.
+    STRIPE_WEBHOOK_SECRET: Output.map(webhook.secret, (value) => value ?? Redacted.make("")),
+    STRIPE_PRICE_ID: price.id,
+  };
+});
+
+// Without STRIPE_API_KEY a stage declares no catalog, and the Worker sells nothing.
+const billingBindings = Effect.fnUntraced(function* (stage: string, baseUrl: string) {
+  const key = yield* Config.Redacted("STRIPE_API_KEY").pipe(Config.withDefault(undefined));
+  if (!deployed(stage) || !key || !Redacted.value(key)) return {};
+  return { STRIPE_SECRET_KEY: key, ...(yield* stripeCatalog(baseUrl)) };
+});
+
 export default Alchemy.Stack(
   "Rofoundry",
   {
-    providers: Layer.merge(Cloudflare.providers(), Axiom.providers()),
+    providers: Layer.merge(
+      Layer.merge(Cloudflare.providers(), Axiom.providers()),
+      Stripe.providers(),
+    ),
     state: Layer.unwrap(
       Effect.map(Alchemy.Stage, (stage) =>
         deployed(stage) ? Cloudflare.state() : Alchemy.inMemoryState(),
@@ -106,6 +146,7 @@ export default Alchemy.Stack(
         TURNSTILE_SITE_KEY: widget.sitekey,
         TURNSTILE_SECRET_KEY: widget.secret,
         ...(yield* traceBindings(stage)),
+        ...(yield* billingBindings(stage, env.BASE_URL)),
         EMAIL_PROVIDER: provider,
         DB,
         TELEMETRY_RATE_LIMIT: Cloudflare.RateLimit("TELEMETRY_RATE_LIMIT", telemetryRateLimit),
