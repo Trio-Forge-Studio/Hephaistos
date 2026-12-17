@@ -38,7 +38,7 @@ it("sends only redacted context on stdin to a separate, ephemeral Codex process"
     JSON.stringify({ project: "Counter", message: "Speed up [redacted]" }),
   );
   const [file, args, options] = execFile.mock.calls[0]!;
-  expect(file).toMatch(/codex\.exe$/);
+  expect(file).toMatch(/codex(?:\.exe)?$/);
   expect(options.cwd).toBe("home");
   expect(options.env.ANTHROPIC_API_KEY).toBeUndefined();
   const command = args.join(" ");

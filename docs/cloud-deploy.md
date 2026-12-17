@@ -15,14 +15,13 @@ flowchart LR
   SP -- no changes --> PP
   SD --> PP[Plan production]
   PP -- no changes --> X[Stop. Nothing is uploaded, nobody is asked]
-  PP -- changes --> A{A maintainer approves}
-  A --> PD[Deploy production, then check sign-in]
+  PP -- changes --> PD[Deploy production, then check sign-in]
 ```
 
 - A pull request runs the checks and gets no secret.
 - A run on `main` plans staging, then plans production. A stage whose plan finds no change is left alone. The workflow has no push trigger yet, so a maintainer starts every run by hand. Step 3 of [Order of work](#order-of-work) says when to add one.
 - Production is planned only after staging is deployed and healthy at the same commit.
-- A production deploy waits for a maintainer. A plan that finds no change asks nobody.
+- Nobody approves a production deploy. A healthy staging deploy at the same commit is the gate, and a plan that finds no change deploys nothing.
 
 ## How the pipeline knows that nothing changed
 
@@ -32,12 +31,12 @@ The pipeline asks Alchemy the same question before it acts. `Alchemist.plan` bui
 
 Every question of the form "is this stage behind?" has this one answer. The design keeps no record of its own.
 
-| Option                                                     | Why not                                                                                                                                                                                             |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `on.push.paths` filters                                    | They miss a deploy that failed and never landed. The next merge that touches other files would skip the Worker, and the stage would stay behind.                                                    |
-| A hash of the deploy inputs, compared with a stored marker | It is a second record of what is deployed, next to Alchemy's state. Two records can disagree.                                                                                                       |
-| "Production runs when staging changed"                     | It forgets. After a failed production deploy or an expired approval, staging no longer changes, so production would wait for the next unrelated Worker change. A reviewer modelled four such cases. |
-| Plan each stage on every merge to `main`                   | **Chosen.** It is exact, and a stage that fell behind for any reason shows up as "changes" on the next run. It costs one install and two bundle builds per merge, a few minutes on a free runner.   |
+| Option                                                     | Why not                                                                                                                                                                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `on.push.paths` filters                                    | They miss a deploy that failed and never landed. The next merge that touches other files would skip the Worker, and the stage would stay behind.                                                  |
+| A hash of the deploy inputs, compared with a stored marker | It is a second record of what is deployed, next to Alchemy's state. Two records can disagree.                                                                                                     |
+| "Production runs when staging changed"                     | It forgets. After a failed production deploy, staging no longer changes, so production would wait for the next unrelated Worker change. A reviewer modelled four such cases.                      |
+| Plan each stage on every merge to `main`                   | **Chosen.** It is exact, and a stage that fell behind for any reason shows up as "changes" on the next run. It costs one install and two bundle builds per merge, a few minutes on a free runner. |
 
 Three consequences follow from using Alchemy's own hash.
 
@@ -153,7 +152,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | ------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------------------- | -------------------------- |
 | `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check`, `vp run @rofoundry/cloud#test` and `vp run smoke:auth` on `ubuntu-24.04` | None                       |
 | `cloud-deploy.yml` | By hand on `main` only. It has no push trigger yet     | `verify`, `staging`, `production-plan`, `production`                                     | Three environments         |
-| `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production` after approval. See [The website](#the-website)             | `staging` and `production` |
+| `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production`. See [The website](#the-website)                            | `staging` and `production` |
 | `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | The Windows installer. See [the spec](spec.md)                                           | None new                   |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
@@ -167,13 +166,13 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 ### GitHub environments
 
-| Environment       | Reviewer     | Holds                                                     |
-| ----------------- | ------------ | --------------------------------------------------------- |
-| `staging`         | None         | The staging account's token and the staging secrets       |
-| `production-plan` | None         | The production account's token and the production secrets |
-| `production`      | One required | The same values as `production-plan`                      |
+| Environment       | Holds                                                     |
+| ----------------- | --------------------------------------------------------- |
+| `staging`         | The staging account's token and the staging secrets       |
+| `production-plan` | The production account's token and the production secrets |
+| `production`      | The same values as `production-plan`                      |
 
-All three accept the `main` branch only.
+All three accept the `main` branch only. None has a required reviewer. The owner removed the last one, on `production`, on 17 December 2026.
 
 | Name                    | Kind     | Where                                                                      |
 | ----------------------- | -------- | -------------------------------------------------------------------------- |
@@ -195,7 +194,7 @@ All three accept the `main` branch only.
 
 GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the smoke account's address are secrets for that reason, so GitHub masks them.
 
-The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every run, without an approval. The approval decides when production changes. It does not hide the production credentials from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
+The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every run, and nothing hides them from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
 
 ### The staging job
 
@@ -211,13 +210,12 @@ The plan needs the production secrets, because the settings hash covers them and
 
 `production` runs when that plan has changes, when the previous production attempt failed, or when a person started the workflow with `force`.
 
-1. Wait for a maintainer to approve.
-2. Take the `cloud-production` concurrency group.
-3. Log the time, so a D1 restore has a point to return to.
-4. Plan again and deploy the commit of this run.
-5. Run the smoke check.
+1. Take the `cloud-production` concurrency group.
+2. Log the time, so a D1 restore has a point to return to.
+3. Plan again and deploy the commit of this run.
+4. Run the smoke check.
 
-While production is behind and nobody approves, each run asks again. GitHub can keep several approvals pending. The guard stops an approved run when a newer commit has an attempt.
+A run waiting for the group runs after the deploy in progress. The guard stops it when a newer commit has an attempt.
 
 ### Two guards on every stage
 
@@ -230,7 +228,7 @@ The guard treats a status it does not know as a failure. Both production jobs gu
 
 - A pull request from a fork gets a read-only token and no secret. No workflow uses `pull_request_target`.
 - Deploy secrets live only in the environments.
-- Every workflow pins each action to a commit SHA. `ci.yml`, `cloud-deploy.yml` and `web-deploy.yml` set `permissions: contents: read`, and the cloud deploy jobs add `deployments: read` for the guard. `release.yml` grants `contents: write` to publish a release, and its stable bump job adds `pull-requests: write` to open the version bump pull request.
+- Every workflow pins each action to a commit SHA. `ci.yml`, `cloud-deploy.yml` and `web-deploy.yml` set `permissions: contents: read`, and the cloud deploy jobs add `deployments: read` for the guard. `release.yml` grants `contents: write` to its Windows job to publish a release, and to its stable bump job to commit the next version to `main`.
 - The Cloudflare tokens carry an expiry date. Cloudflare has no short-lived OIDC exchange for GitHub Actions.
 
 ### Token permissions
@@ -257,9 +255,9 @@ The site in `apps/web` is static. Wrangler publishes `apps/web/dist/client` to o
 **Deploy website** (`web-deploy.yml`) runs on every push to `main` that changes a file the site build reads: `apps/web`, the desktop renderer files it imports, the lockfile and the root configuration. Run it by hand from `main` for a change those paths miss.
 
 1. The `staging` job builds and smoke-tests the site with the staging `BASE_URL` as `VITE_CLOUD_ORIGIN`. It publishes to staging and compares `/` and `/sign-in` at `SITE_URL` with the build.
-2. The `production` job waits for a maintainer to approve. It rebuilds the same commit with the production `BASE_URL`, because the build embeds the cloud origin, and smoke-tests it again. It then publishes to `rofoundry.com` and compares the homepage on both `rofoundry.com` and `www.rofoundry.com` with the build.
+2. The `production` job starts when staging passed. It rebuilds the same commit with the production `BASE_URL`, because the build embeds the cloud origin, and smoke-tests it again. It then publishes to `rofoundry.com` and compares the homepage on both `rofoundry.com` and `www.rofoundry.com` with the build.
 
-To promote, open the run of the commit you checked on staging and approve `production`. Each job holds its own concurrency group, so a newer merge's request replaces an older one still waiting for approval. A run never cancels a deploy in progress.
+Each job holds its own concurrency group, so a newer merge replaces an older run still waiting for its turn. A run never cancels a deploy in progress. To keep a change off production, cancel the run before staging passes.
 
 The jobs use the `staging` and `production` [GitHub environments](#github-environments) and read `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `BASE_URL` and `SITE_URL` from them. Both jobs use `deployment: false`, so the site never adds a record to the deployment history that the cloud guards read.
 
@@ -296,12 +294,12 @@ A migration that fails on D1 through Alchemy is not guaranteed to roll back, bec
 
 ## Going back
 
-| Problem                                | Way back                                                                                                                                                                                                                                      |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bad code                               | Revert the code commit on `main` and run Deploy cloud by hand. It deploys the revert to staging, then to production after approval. In an emergency, roll back to the previous Worker version in the Cloudflare dashboard first, then revert. |
-| Bad migration                          | Write a new migration that repairs it. Never revert the commit.                                                                                                                                                                               |
-| Damaged data                           | Restore D1 to a point in time. The restore works in place and discards every write after that point, so freeze sign-ups first.                                                                                                                |
-| A change made by hand in the dashboard | Alchemy does not see it. Run the workflow by hand with `force` to put the declared state back.                                                                                                                                                |
+| Problem                                | Way back                                                                                                                                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bad code                               | Revert the code commit on `main` and run Deploy cloud by hand. It deploys the revert to staging, then to production. In an emergency, roll back to the previous Worker version in the Cloudflare dashboard first, then revert. |
+| Bad migration                          | Write a new migration that repairs it. Never revert the commit.                                                                                                                                                                |
+| Damaged data                           | Restore D1 to a point in time. The restore works in place and discards every write after that point, so freeze sign-ups first.                                                                                                 |
+| A change made by hand in the dashboard | Alchemy does not see it. Run the workflow by hand with `force` to put the declared state back.                                                                                                                                 |
 
 A Worker rollback restores code, bindings and secrets. It does not undo a migration. Rules 1 and 2 are what keep a rollback possible.
 
@@ -336,7 +334,6 @@ Still unproven, because each needs a live account:
 - Whether remote D1 rolls back a migration that fails halfway.
 - That a Worker with a `send_email` binding deploys with the token permissions above.
 - That Cloudflare accepts a send from the production Worker.
-- How GitHub records a rejected or expired approval. The guard halts the stage if GitHub records it as a failure.
 - The two production jobs. `production-plan` has only failed, for lack of configuration.
 
 ## Order of work
@@ -349,7 +346,7 @@ Each step ends in a check that can run.
 4. **Create staging.** Done. The first run deployed, and the second reported no changes.
 5. **Run the smoke check on staging.** Done. It passes with the staging smoke account, and Resend delivers its email.
 6. **Harden for production.** Store [rate limits](cloud.md#before-launch) in D1.
-7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Deployed on 17 December 2026 (UTC), without the smoke account. Until `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set in `production`, its job fails at the smoke step after a successful apply.
+7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reported changes, so the first deploy went through the approval that production had then. Deployed on 17 December 2026 (UTC), without the smoke account. Until `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set in `production`, its job fails at the smoke step after a successful apply.
 
 Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.
 
@@ -359,7 +356,10 @@ The owner decided these on 14 December 2026.
 
 - **Two Cloudflare accounts.** One for staging and one for production.
 - **Production is planned on every merge.** The production credentials are used without an approval. The stricter alternative kept them behind the approval and decided "is production behind?" from two git tags that the pipeline moves. It was turned down because it adds a second record of what is deployed, with its own rules for a failed deploy, a rotated secret and the first deploy.
-- **A maintainer may approve their own production deploy.**
+
+The owner decided this on 17 December 2026.
+
+- **No approval before production.** A production deploy waited for one required reviewer, who was the owner, so it added a click and no second opinion. The cloud and the site now promote when staging passes. The guards, the staging smoke test and the rules for migrations stay.
 
 The owner decided this on 16 December 2026.
 
@@ -369,4 +369,4 @@ The owner decided this on 16 December 2026.
 ## Open decisions
 
 - **The production sender.** The owner bought `rofoundry.com` on 16 December 2026. The sender address is proposed, not decided.
-- **Checks on the rest of the repository.** `ci.yml` checks the whole repository for format, lint and types, and tests the cloud package only. The desktop and server tests run only at release today, on Windows.
+- **Checks on the rest of the repository.** `ci.yml` checks the whole repository for format, lint and types, and tests the cloud package only. The desktop and server tests run only at release today, on Linux, and the tests that need Windows run on Windows.

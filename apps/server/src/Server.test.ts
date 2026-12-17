@@ -157,7 +157,8 @@ it.live(
           "--no-gpg-sign",
           "--allow-empty",
           "-am",
-          "Edit",
+          // Two empty commits on one parent within a second would otherwise share a hash.
+          `Edit ${randomUUID()}`,
         );
         return git(folder, "rev-parse", "HEAD");
       };

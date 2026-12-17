@@ -70,6 +70,7 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 - **Services.** A service is a `Context.Service` class with a `static readonly layer`. Compose desktop layers in `apps/desktop/src/main/main.ts` and server layers in `apps/server/src/main.ts` and `apps/server/src/Server.ts`.
 - **Errors.** An error is a `Schema.TaggedError`. Main-process code uses no `try`, no `throw` and no `async`, except inside a callback that Electron calls.
 - **RPC.** Add each product operation to `packages/contracts/src/index.ts`, implement its handler in `apps/server/src/Server.ts`, and call it in `apps/desktop/src/renderer`. Server services have no Electron dependencies. Reserve desktop IPC for bootstrap and native actions. The preload imports only `channels.ts` and Electron.
+- **Tests run on Linux.** The release runs `vp run test` on Ubuntu. Gate a test that needs Windows with `it.runIf(process.platform === "win32")`. The release runs every test file that contains that call on Windows.
 - **One Node version.** The desktop and its server run on the Node inside Electron, and `.node-version` names the same version for the tooling and the tests. When you update Electron, update `.node-version` and `engines.node` in `package.json` with it. `vp run smoke` fails when they differ.
 
 ## Rules
