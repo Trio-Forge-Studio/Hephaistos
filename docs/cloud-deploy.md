@@ -100,6 +100,8 @@ The two hostnames must not share a registrable domain. A page on `staging.<domai
 
 The Worker names are explicit, not generated, so `BASE_URL` is known before the first deploy.
 
+A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets that host as the Worker's custom domain. The zone must already be in the stage's Cloudflare account. Production's host is `api.rofoundry.com`. Release builds carry that address since `v0.4.1-canary.20261217.2`, so a different host would strand installed builds until they update.
+
 ### Email
 
 `infra/cloud/src/email.ts` has one `sendEmail` function and one small function per provider. The environment variable `EMAIL_PROVIDER` picks the provider, and the stack refuses any other value. A failed send fails the request with a 502. A new provider is one function there and one branch in the stack.
@@ -323,5 +325,5 @@ The owner decided this on 16 December 2026.
 
 ## Open decisions
 
-- **The production host and sender.** The owner bought `rofoundry.com` on 16 December 2026. `api.rofoundry.com` and the sender address are proposed, not decided. The stack does not attach a custom domain yet.
+- **The production sender.** The owner bought `rofoundry.com` on 16 December 2026. The sender address is proposed, not decided.
 - **Checks on the rest of the repository.** `ci.yml` checks the whole repository for format, lint and types, and tests the cloud package only. The desktop and server tests run only at release today, on Windows.

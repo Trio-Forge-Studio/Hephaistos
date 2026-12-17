@@ -1,4 +1,4 @@
-import { main, compatibility, migrations, telemetryRateLimit } from "./runtime.ts";
+import { main, compatibility, customDomain, migrations, telemetryRateLimit } from "./runtime.ts";
 import { declareMonitors } from "./src/monitoring.ts";
 import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
@@ -75,10 +75,12 @@ export default Alchemy.Stack(
       name: `rofoundry-auth-${stage}`,
       migrations,
     });
+    const domain = deployed(stage) ? customDomain(env.BASE_URL) : undefined;
     const worker = yield* Cloudflare.Worker("Cloud", {
       name: `rofoundry-cloud-${stage}`,
       main,
       compatibility,
+      ...(domain ? { domain } : {}),
       dev: { host: "127.0.0.1", port: 0 },
       observability: {
         enabled: true,
