@@ -63,9 +63,21 @@ The sandboxed preload exposes bootstrap, a native folder picker, the staging con
 
 If the server exits unexpectedly, the desktop retries once and reloads the same window with a new connection. A second failure ends the app with an error. When the last window closes, the desktop disconnects and waits for the server to exit. Losing the parent connection also shuts down the server. The server stops its agent processes and saves eligible turns for the next launch.
 
-The packaged Windows app uses electron-updater with the public GitHub release feed and the per-user NSIS installer. The main process checks at startup and every four hours. It owns the download across window reloads and server recovery. Development and smoke runs skip updates. Only the trusted main frame can request a check or restart. A normal quit installs a ready update silently.
+A build uses the `dev` channel unless the release workflow sets `ROFOUNDRY_RELEASE_CHANNEL` to `canary` or `stable`. Settings > About shows the channel next to the app version.
+
+The packaged Windows app uses electron-updater with the public GitHub release feed and the per-user NSIS installer. The main process checks at startup and every four hours. It owns the download across window reloads and server recovery. Development and smoke runs skip updates. Only the trusted main frame can request a check, change the update track or restart. Settings > About saves the track for the install. It defaults to Canary for a `-canary.` version and Stable otherwise. Canary includes prereleases from `main`. Switching tracks starts a new check and never downgrades the app. Switching back to Stable waits for a higher stable version. The track is locked during checks and downloads and while an update is ready. A normal quit installs a ready update silently.
 
 **Restart to update** works during agent turns. A staging upload blocks the restart until the user retries after the upload finishes. The desktop waits for the server to save eligible turns and exit before it starts setup. The new version opens automatically and follows the usual [thread recovery rules](#agent-orchestration).
+
+### Windows releases
+
+Run [Windows release](../.github/workflows/release.yml) on `main`. Both channels publish the unsigned Windows x64 installer, its `.exe.blockmap` and `latest.yml` to GitHub after the packaged and installed apps pass smoke tests. Electron-builder's GitHub provider uses that same metadata filename on each release. A canary release also carries a copy named `canary.yml`, which an installed canary asks for first. Only builds in `Trio-Forge-Studio/rofoundry` receive the selected channel stamp. Forks build as `dev`.
+
+- **Canary.** Every half hour the workflow checks for new commits on `main` and a gap of at least six hours since the last canary was published. Set the repository variable `PAUSE_CANARY=true` to pause scheduled builds. Dispatch `channel=canary` to build immediately, even while paused. The workflow takes the next stable version from `apps/desktop/package.json` and adds `-canary.YYYYMMDD.N` only in the build checkout. The UTC date and a counter starting at 1 give each prerelease a higher version.
+- **Stable.** Dispatch `channel=stable` to rebuild the commit tagged with the highest published canary version as `vX.Y.Z`. Pushing a tag starts no build. The channels share a queue, and each new canary must preserve the previous build's database migrations. Stable cannot skip back to an older canary, even if the newest one was pulled.
+- **Next version.** After stable, merge the workflow's patch bump PR or manually raise the version in `apps/desktop/package.json` on `main`. Do this manually for the first canary too. A canary with the same base as an existing stable release sorts below it, so a scheduled run skips and a manual run fails until the base is higher.
+
+To pull a bad canary, pause the schedule and remove its GitHub prerelease while keeping its tag. The tag reserves the version and protects migrations already installed. Fix forward on `main`, manually dispatch a replacement canary and verify it before resuming the schedule or promoting stable. Removing a release cannot roll back installed copies.
 
 ### Internal diagnostics
 

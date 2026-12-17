@@ -15,9 +15,10 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { devicePage, resetPage } from "./device.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
+import { withTracing, type TraceEnv } from "./observability.ts";
 import * as schema from "./schema.ts";
 
-interface Env extends EmailEnv {
+interface Env extends EmailEnv, TraceEnv {
   BASE_URL: string;
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
@@ -101,7 +102,7 @@ let auth: ReturnType<typeof makeAuth>;
 let router: ReturnType<typeof api>;
 
 export default {
-  async fetch(request: Request, env: Env) {
+  fetch: withTracing(async (request: Request, env: Env) => {
     const { pathname } = new URL(request.url);
     if ((pathname === "/device" || pathname === "/reset-password") && request.method === "GET") {
       return new Response(pathname === "/device" ? devicePage : resetPage, {
@@ -124,5 +125,5 @@ export default {
     }
     router ??= api(auth);
     return router.handler(request);
-  },
+  }),
 };

@@ -1,6 +1,9 @@
 import { main, compatibility, migrations } from "./runtime.ts";
+import { declareMonitors } from "./src/monitoring.ts";
+import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
+import * as Output from "alchemy/Output";
 import { Config, ConfigProvider, Effect, Layer, Schema } from "effect";
 
 export const invalidStage = new Config.ConfigError(
@@ -11,10 +14,41 @@ export const invalidStage = new Config.ConfigError(
 export const deployed = (stage: string) => stage === "staging" || stage === "prod";
 const secret = (key: string) => Config.schema(Schema.Redacted(Schema.NonEmptyString), key);
 
+const traceBindings = Effect.fnUntraced(function* (stage: string) {
+  if (!deployed(stage)) {
+    const url = yield* Config.String("AXIOM_TRACES_URL").pipe(Config.withDefault(""));
+    if (!url) return {};
+    return {
+      AXIOM_TRACES_URL: url,
+      AXIOM_TRACES_DATASET: yield* Config.NonEmptyString("AXIOM_TRACES_DATASET"),
+      AXIOM_INGEST_TOKEN: yield* secret("AXIOM_INGEST_TOKEN"),
+    };
+  }
+
+  const traces = yield* Axiom.Dataset("Traces", {
+    name: `rofoundry-traces-${stage}`,
+    kind: "otel:traces:v1",
+    retentionDays: stage === "prod" ? 30 : 7,
+    useRetentionPeriod: true,
+  });
+  yield* declareMonitors(stage, traces.name);
+  const ingest = yield* Axiom.ApiToken("TraceIngest", {
+    name: `rofoundry-trace-ingest-${stage}`,
+    datasetCapabilities: Output.map(traces.name, (dataset) => ({
+      [dataset]: { ingest: ["create" as const] },
+    })),
+  });
+  return {
+    AXIOM_TRACES_URL: traces.otelTracesEndpoint,
+    AXIOM_TRACES_DATASET: traces.name,
+    AXIOM_INGEST_TOKEN: ingest.token,
+  };
+});
+
 export default Alchemy.Stack(
   "Rofoundry",
   {
-    providers: Cloudflare.providers(),
+    providers: Layer.merge(Cloudflare.providers(), Axiom.providers()),
     state: Layer.unwrap(
       Effect.map(Alchemy.Stage, (stage) =>
         deployed(stage) ? Cloudflare.state() : Alchemy.inMemoryState(),
@@ -46,7 +80,11 @@ export default Alchemy.Stack(
       main,
       compatibility,
       dev: { host: "127.0.0.1", port: 0 },
-      env: { ...env, ...email, EMAIL_PROVIDER: provider, DB },
+      observability: {
+        enabled: true,
+        logs: { enabled: true, invocationLogs: false, headSamplingRate: 0.01 },
+      },
+      env: { ...env, ...email, ...(yield* traceBindings(stage)), EMAIL_PROVIDER: provider, DB },
     });
     return { url: worker.url };
   }),

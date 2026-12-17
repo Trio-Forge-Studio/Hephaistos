@@ -67,8 +67,32 @@ vp exec alchemy state bootstrap --backend cloudflare --no-input
 | Alchemy stage      | `staging`                                         | `prod`                              |
 | Hostname           | `rofoundry-cloud-staging.<subdomain>.workers.dev` | `api.<domain>`, a custom domain     |
 | D1 restore window  | 7 days                                            | 30 days                             |
+| Axiom traces       | `rofoundry-traces-staging`, 7 days                | `rofoundry-traces-prod`, 30 days    |
+| Axiom monitors     | None                                              | Three, with optional notifications  |
 | Email              | Resend, from its shared test sender               | Cloudflare Email Sending            |
 | Data               | Throwaway accounts. Never a copy of production    | Real accounts                       |
+
+### Axiom
+
+Alchemy creates one `otel:traces:v1` dataset per deployed stage and one token that can only ingest into that dataset. It binds the dataset's OTLP endpoint as `AXIOM_TRACES_URL`, its name as `AXIOM_TRACES_DATASET` and the token as the Worker secret `AXIOM_INGEST_TOKEN`. Personal stages create no Axiom resources.
+
+The GitHub environments hold separate management credentials. Alchemy needs to manage datasets and API tokens and grant ingest access to new datasets. **The staging management token can read production spans.** The stages share an Axiom organization and Axiom cannot scope dataset creation by name. Keep the management tokens out of the Worker.
+
+Workers Logs samples 1% of requests. Invocation logs are off because they would record the full request URL, including verification and password reset tokens.
+
+### Alerts
+
+Production uses all three Axiom monitor slots. Its management token also needs permission to manage monitors. Set the same optional `AXIOM_NOTIFIER_ID` in both production environments. With no ID, alerts remain visible in Axiom so you can inspect them before enabling notifications.
+
+Every minute, each monitor checks the last five minutes of server spans in `rofoundry-traces-prod`. The overlap allows for late spans. One failure triggers an alert even at low traffic. No traffic is normal, so these checks cannot detect a stopped exporter.
+
+| Alert                   | What happened and where to look first                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker errors           | A request outside the next two rows returned 500 or higher. One request may be the only report of a broken route. Group failing spans by `attributes.http.route` and check the latest deploy. |
+| Email sends failing     | A 502 on sign-up, verification resend or password reset can block one user. Check Cloudflare Email Sending for a rejected send.                                                               |
+| Telemetry route failing | A 500 or higher on `/v1/telemetry` can lose a whole batch. Check the Worker's export errors and Axiom ingest status.                                                                          |
+
+The three alerts cover separate failures, so one failure raises one alert. The APL and notification delivery have yet to be tested live.
 
 ### Hostnames
 
@@ -128,18 +152,21 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 All three accept the `main` branch only.
 
-| Name                    | Kind     | Where                               |
-| ----------------------- | -------- | ----------------------------------- |
-| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`      |
-| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                           |
-| `BASE_URL`              | Variable | All three. The origin, with no path |
-| `EMAIL_FROM`            | Variable | All three                           |
-| `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare` |
-| `RESEND_API_KEY`        | Secret   | `staging`                           |
-| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                           |
-| `BETTER_AUTH_SECRET`    | Secret   | All three                           |
-| `CANARY_EMAIL`          | Secret   | `staging` and `production`          |
-| `CANARY_PASSWORD`       | Secret   | `staging` and `production`          |
+| Name                    | Kind     | Where                                                                      |
+| ----------------------- | -------- | -------------------------------------------------------------------------- |
+| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`                                             |
+| `AXIOM_TOKEN`           | Secret   | All three. Axiom management token                                          |
+| `AXIOM_ORG_ID`          | Secret   | All three when using a personal access token. Leave unset for an API token |
+| `AXIOM_NOTIFIER_ID`     | Variable | Optional. Same Axiom notifier ID in `production-plan` and `production`     |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                                                                  |
+| `BASE_URL`              | Variable | All three. The origin, with no path                                        |
+| `EMAIL_FROM`            | Variable | All three                                                                  |
+| `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare`                                        |
+| `RESEND_API_KEY`        | Secret   | `staging`                                                                  |
+| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                                                                  |
+| `BETTER_AUTH_SECRET`    | Secret   | All three                                                                  |
+| `CANARY_EMAIL`          | Secret   | `staging` and `production`                                                 |
+| `CANARY_PASSWORD`       | Secret   | `staging` and `production`                                                 |
 
 GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the canary's address are secrets for that reason, so GitHub masks them.
 
@@ -247,7 +274,7 @@ Two reviewers ran these against the code at commit `b2741a2`, with Alchemy's loc
 | The Worker starts under `alchemy dev`                                        | Failed, now fixed. The compatibility date `2026-12-08` was newer than the runtime Alchemy 2.0.0-beta.88 ships, which stops at `2026-11-24`. The date is now `2026-11-24`. Alchemy reported the failed deploy as applied |
 | An unchanged Worker plans as no change, locally                              | Cannot be shown. Alchemy's local Worker provider plans an update in every new process                                                                                                                                   |
 
-Two runs of `cloud-deploy.yml` against the staging account on 16 December 2026 settled these.
+Two runs of `cloud-deploy.yml` against the staging account on 16 December 2026 settled these. Both ran before the stack declared any Axiom resource, so the next run reports changes.
 
 | Claim                                                                  | Result                                                                                                                                   |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -260,6 +287,7 @@ Two runs of `cloud-deploy.yml` against the staging account on 16 December 2026 s
 Still unproven, because each needs a live account:
 
 - That an unchanged Worker plans no change when the commit is also the same. The second run was a different commit.
+- That Alchemy creates each Axiom dataset and ingest token, applies retention and configures Workers Logs. Query the stage's dataset for the smoke check's `rofoundry-cloud` spans, then repeat the plan at the same commit and check for no changes.
 - Whether remote D1 rolls back a migration that fails halfway.
 - That a Worker with a `send_email` binding deploys with the token permissions above.
 - That Cloudflare accepts a send from the production Worker.
