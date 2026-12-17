@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite-plus";
 
 async function checkCrossing(page: Page, path: string) {
@@ -31,6 +31,13 @@ async function checkCrossing(page: Page, path: string) {
     return Math.min(...reds) > 200 && Math.max(...blues) < 128;
   }, frame.toString("base64"));
   assert(acrossScreen, "Molten metal must cross the full width between the two runners");
+}
+
+async function checkIdea(example: Locator, prompt: RegExp) {
+  assert.match(await example.innerText(), prompt);
+  const illustration = example.getByRole("img");
+  await illustration.evaluate((image: HTMLImageElement) => image.decode());
+  assert(await illustration.isVisible());
 }
 
 await using browser = await chromium.launch();
@@ -73,9 +80,28 @@ try {
         } else {
           await checkCrossing(page, `${path}-crossing.png`);
         }
-        const recording = page.getByRole("figure");
-        await recording.scrollIntoViewIfNeeded();
-        assert.match(await recording.innerText(), /Recording coming soon/);
+        const example = page.getByRole("figure");
+        const ideas = page.getByRole("link", { name: "Game ideas" });
+        if (await ideas.isVisible()) {
+          await ideas.click();
+          await page.waitForURL(new URL("#ideas", url).href);
+          await page.waitForFunction(() => {
+            const heading = document.getElementById("ideas")?.getBoundingClientRect();
+            const header = document.querySelector("header")?.getBoundingClientRect();
+            return heading && header && Math.abs(heading.top - header.bottom) < 1;
+          });
+        } else {
+          await example.scrollIntoViewIfNeeded();
+        }
+        assert.match(await example.innerText(), /Concept art .*recording coming soon/);
+        await checkIdea(example, /ring the bell/);
+        await page.screenshot({ path: `${path}-ideas.png` });
+        const treasure = page.getByRole("radio", { name: "Treasure hunt" });
+        await treasure.check();
+        await checkIdea(example, /Hide a key/);
+        await treasure.press("ArrowRight");
+        assert(await page.getByRole("radio", { name: "Co-op" }).isChecked());
+        await checkIdea(example, /Open the gate/);
         await page.getByRole("heading", { name: /second chance/ }).scrollIntoViewIfNeeded();
         const offer = page.getByRole("link", { name: "Get Rofoundry" }).first();
         await offer.click();
