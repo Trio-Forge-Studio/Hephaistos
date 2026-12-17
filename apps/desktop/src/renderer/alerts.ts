@@ -15,7 +15,7 @@ type Cue = {
   body: string;
 };
 
-export const cues = {
+const cues = {
   done: { notes: [659, 988], wave: "sine", body: "Finished its turn" },
   waiting: { notes: [880, 880], wave: "triangle", body: "Needs your approval" },
   failed: { notes: [494, 330], wave: "triangle", body: "Turn failed" },

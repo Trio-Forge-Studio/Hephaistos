@@ -8,7 +8,6 @@ import { ApiKeys } from "./ApiKeys.tsx";
 import { type Project, type ProjectId, type Provider } from "@rofoundry/contracts";
 import { type Preference, availableScriptModel, availableTextModel } from "./modelPreferences.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
-import * as Record from "effect/Record";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -61,7 +60,7 @@ import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
-import { chime, cues, defaultNotifications, notificationSettings } from "./alerts.ts";
+import { defaultNotifications, notificationSettings } from "./alerts.ts";
 
 const sections = [
   ["Appearance", Palette],
@@ -216,21 +215,6 @@ function NotificationSettings() {
             set={(desktop) => setSettings({ ...settings, desktop })}
           />
         </div>
-      </div>
-      <h2 className="mt-7 mb-4">Preview chimes</h2>
-      <div className="setting-group">
-        {Record.keys(cues).map((kind) => (
-          <div className="pref-line" key={kind}>
-            <strong>{cues[kind].body}</strong>
-            <button
-              className="secondary"
-              aria-label={"Play " + cues[kind].body}
-              onClick={() => chime(kind)}
-            >
-              Play
-            </button>
-          </div>
-        ))}
       </div>
     </div>
   );
