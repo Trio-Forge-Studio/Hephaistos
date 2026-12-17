@@ -499,3 +499,19 @@
     @apply truncate border-b border-line px-2 py-2.5 first:w-[48%] first:text-left;
   }
 }
+
+.performance-overlay {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: 60;
+  pointer-events: none;
+  padding: 3px 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-panel);
+  color: var(--color-panel-ink);
+  font: 11px/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
