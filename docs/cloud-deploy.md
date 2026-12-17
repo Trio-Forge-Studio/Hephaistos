@@ -165,10 +165,10 @@ All three accept the `main` branch only.
 | `RESEND_API_KEY`        | Secret   | `staging`                                                                  |
 | `CLOUDFLARE_API_TOKEN`  | Secret   | All three                                                                  |
 | `BETTER_AUTH_SECRET`    | Secret   | All three                                                                  |
-| `CANARY_EMAIL`          | Secret   | `staging` and `production`                                                 |
-| `CANARY_PASSWORD`       | Secret   | `staging` and `production`                                                 |
+| `SMOKE_EMAIL`           | Secret   | `staging` and `production`                                                 |
+| `SMOKE_PASSWORD`        | Secret   | `staging` and `production`                                                 |
 
-GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the canary's address are secrets for that reason, so GitHub masks them.
+GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the smoke account's address are secrets for that reason, so GitHub masks them.
 
 The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every merge, without an approval. The approval decides when production changes. It does not hide the production credentials from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
 
@@ -228,13 +228,13 @@ Two checks cover a deploy. They share their steps in `infra/cloud/flow.ts`.
 The smoke check has four parts.
 
 - **Probes.** `GET /v1/health`, both pages, and a 401 from `/v1/me` with no token.
-- **A canary sign-in.** The check signs in as the canary account and calls `/v1/me`. The probes alone pass while every signed-in user gets a 401, which a reviewer showed with a schema the Worker could not read.
-- **A device pairing.** The canary approves a device code. The check polls for the token, calls `/v1/me` with it, and signs that session out.
-- **One email.** The check asks for a password reset for the canary. The Worker answers 502 when the provider refuses the message, so a 200 shows that sending works. Each run leaves one email in the canary's mailbox.
+- **A sign-in.** The check signs in as the smoke account and calls `/v1/me`. The probes alone pass while every signed-in user gets a 401, which a reviewer showed with a schema the Worker could not read.
+- **A device pairing.** The smoke account approves a device code. The check polls for the token, calls `/v1/me` with it, and signs that session out.
+- **One email.** The check asks for a password reset for the smoke account. The Worker answers 502 when the provider refuses the message, so a 200 shows that sending works. Each run leaves one email in the smoke account's mailbox.
 
-The canary is one account per stage that a maintainer creates once, by hand, on the `/device` page. On staging its address must be the address of the staging Resend account's owner. The first deploy of a stage fails its smoke check, because the canary does not exist yet. Create it, set `CANARY_EMAIL` and `CANARY_PASSWORD`, and re-run the job.
+The smoke account is one account per stage that a maintainer creates once, by hand, on the `/device` page. On staging its address must be the address of the staging Resend account's owner. The first deploy of a stage fails its smoke check, because the smoke account does not exist yet. Create it, set `SMOKE_EMAIL` and `SMOKE_PASSWORD`, and re-run the job.
 
-The smoke check does not read mail. No deployed stage proves that a sign-up sends a verification link that points at `BASE_URL`. The local test proves it for the same bundle, and creating the canary proves it once per stage.
+The smoke check does not read mail. No deployed stage proves that a sign-up sends a verification link that points at `BASE_URL`. The local test proves it for the same bundle, and creating the smoke account proves it once per stage.
 
 The Worker gets no test-only route in either stage.
 
@@ -282,7 +282,7 @@ Two runs of `cloud-deploy.yml` against the staging account on 16 December 2026 s
 | The Cloudflare Worker provider plans no change for an unchanged Worker | Held. The second run was a later commit with the same Worker, and it printed `Cloud apply: no changes`                                   |
 | The guard lets a hand-started run pass after a failed attempt          | Held. The first run failed its smoke check, and the second ran the smoke check for that reason                                           |
 | Resend, with no verified domain, sends only to the account owner       | Held. It answered 403 for another address, with "You can only send testing emails to your own email address", and delivered to the owner |
-| The smoke check passes against the deployed Worker                     | Held on staging, with the canary                                                                                                         |
+| The smoke check passes against the deployed Worker                     | Held on staging, with the smoke account                                                                                                  |
 
 Still unproven, because each needs a live account:
 
@@ -302,9 +302,9 @@ Each step ends in a check that can run.
 2. **Test through the deploy bundle.** Done. The device-flow test loads the bundle from Alchemy's deploy bundler into the local Workers runtime, not through `alchemy dev`, which reports success even when the Worker did not start.
 3. **Add the workflows.** Done. `ci.yml` runs on every pull request. `cloud-deploy.yml` runs only by hand for now. With a push trigger, every merge to `main` would fail at `production-plan` until production is configured. Add `push` on `main` to the workflow after step 7.
 4. **Create staging.** Done. The first run deployed, and the second reported no changes.
-5. **Run the smoke check on staging.** Done. It passes with the staging canary, and Resend delivers its email.
+5. **Run the smoke check on staging.** Done. It passes with the staging smoke account, and Resend delivers its email.
 6. **Harden for production.** Rate limits stored in D1, Turnstile on sign-up and on the routes that send email, and a 10 minute device code. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
-7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the canary account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Until then the `production-plan` job fails after staging succeeds.
+7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Until then the `production-plan` job fails after staging succeeds.
 
 Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.
 
@@ -319,7 +319,7 @@ The owner decided these on 14 December 2026.
 The owner decided this on 16 December 2026.
 
 - **Email providers behind one interface.** Production sends through Cloudflare Email Sending on Workers Paid. Staging sends through Resend, because Cloudflare refuses a sender domain that another account owns and staging has no domain. The owner first chose Cloudflare on both stages the same day, then changed it for that reason.
-- **The smoke check uses a canary on both stages.** The first staging smoke test signed up with a Resend test address and read the link back through Resend's API. Cloudflare has no such read. One check that works with every provider replaced it.
+- **The smoke check uses one existing account on both stages.** The first staging smoke test signed up with a Resend test address and read the link back through Resend's API. Cloudflare has no such read. One check that works with every provider replaced it.
 
 ## Open decisions
 
