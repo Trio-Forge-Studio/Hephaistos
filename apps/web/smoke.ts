@@ -1,8 +1,8 @@
-import { checkAccessibility } from "./checks/a11y.ts";
 import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright-core";
 import { preview } from "vite-plus";
 
+import { checkAccessibility } from "./checks/a11y.ts";
 import { checkSeo } from "./checks/seo.ts";
 
 async function checkCrossing(page: Page, path: string) {
