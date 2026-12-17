@@ -7,7 +7,7 @@
     <title>Rofoundry | Build Roblox games with AI</title>
     <meta
       name="description"
-      content="Make a Roblox game with AI, even if you’ve never written code. Describe your idea to Rofoundry, try different versions and choose what to publish."
+      content="Make your own Roblox game with AI. Describe the gameplay, create 3D objects, design menus and choose when to publish. No coding experience needed."
     />
     <meta property="og:title" content="Rofoundry | Build Roblox games with AI" />
     <meta
@@ -27,6 +27,8 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./fonts.css" />
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./examples.css" />
+    <script type="module" src="./examples.ts"></script>
   </head>
   <body id="top">
     <a class="skip" href="#main">Skip to content</a>
@@ -36,7 +38,7 @@
       </a>
       <nav aria-label="Main">
         <a href="#request">How it works</a>
-        <a href="#ideas">Game ideas</a>
+        <a href="#features">Features</a>
         <a href="#faq">FAQ</a>
       </nav>
       <a class="button" href="#license">Get Rofoundry</a>
@@ -54,19 +56,19 @@
           </div>
         </div>
         <section class="opening">
-          <p class="label">Build Roblox games with AI</p>
-          <h1>What if the bridge <span>fell apart behind you?</span></h1>
+          <p class="label">No coding experience needed</p>
+          <h1>Make your own <span>Roblox game.</span></h1>
           <p class="intro">
-            Rofoundry turns your idea into a Roblox game you can play with friends. No coding
-            experience needed.
+            Describe a game you’d love to play with friends. Use AI in Rofoundry to write the code,
+            design the menus and create 3D props.
           </p>
           <div class="actions">
             <a class="button" href="#license">
               Get Rofoundry
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
             </a>
-            <a href="#request">
-              See how it works
+            <a href="#features">
+              Try the demo
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7" /></svg>
             </a>
           </div>
@@ -74,77 +76,179 @@
 
         <section id="request" class="scene">
           <div class="scene-copy">
-            <p class="label">Start with one rule</p>
-            <h2>“Make each stone fall <span>one second</span> after I step on it.”</h2>
+            <p class="label">Voice and chat</p>
+            <h2>Start with <span>a sentence.</span></h2>
             <p>
-              Type your idea or say it out loud. Rofoundry writes the code. You play your game in
-              Roblox Studio.
+              Type what you want to happen or hold Right&nbsp;Alt to say it. Try the change in
+              Roblox Studio, then ask for the next one.
             </p>
+            <img
+              class="request-example"
+              src="/demo/request.webp"
+              width="968"
+              height="186"
+              alt="Example request in Rofoundry. Make each stone fall one second after I step on it."
+            />
           </div>
         </section>
       </div>
 
-      <section id="ideas" aria-labelledby="ideas-title">
-        <div>
-          <p class="label">Pick a twist</p>
-          <h2 id="ideas-title">One bridge.<br />Three games.</h2>
-          <p>
-            Rofoundry can build several versions at once. Try each one without changing your
-            original game.
-          </p>
-          <fieldset aria-label="Choose a game idea">
-            <label>
-              <input type="radio" name="idea" aria-controls="race" checked />
-              Race
-            </label>
-            <label>
-              <input type="radio" name="idea" aria-controls="treasure" />
-              Treasure hunt
-            </label>
-            <label>
-              <input type="radio" name="idea" aria-controls="coop" />
-              Co-op
-            </label>
-          </fieldset>
-        </div>
-        <figure>
-          <div class="versions" aria-live="polite" aria-atomic="true">
-            <div id="race">
-              <img src="/race.webp" loading="lazy" alt="Two runners sprint toward a bronze bell." />
-              <blockquote>“Make it a race. The first player to ring the bell wins.”</blockquote>
-            </div>
-            <div id="treasure">
-              <img
-                src="/treasure.webp"
-                loading="lazy"
-                alt="A chest spills gold beneath the bridge."
-              />
-              <blockquote>
-                “Hide a key in the rubble. It opens a chest under the bridge.”
-              </blockquote>
-            </div>
-            <div id="coop">
-              <img
-                src="/coop.webp"
-                loading="lazy"
-                alt="Two players light fires on opposite sides of a gate."
-              />
-              <blockquote>“Open the gate only if we light both fires together.”</blockquote>
-            </div>
+      <section id="features" aria-label="Rofoundry features">
+        <div class="showcase" id="ideas">
+          <div>
+            <p class="label">Gameplay and menus</p>
+            <h2>Make the rules.</h2>
+            <p>
+              Want a pet shop? Ask Rofoundry to make crystals collectible, keep count and let
+              players trade them for a companion.
+            </p>
+            <p class="try-it" role="status">Tap the three crystals to choose a pet.</p>
           </div>
-          <figcaption>Concept art · Rofoundry demo recording coming soon</figcaption>
-        </figure>
+          <section class="game" aria-label="Crystal Rush interactive example">
+            <div class="game-bar">
+              <span>Crystal Rush</span>
+              <span>Interactive example</span>
+              <button type="button" class="reset" aria-label="Restart Crystal Rush">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7" />
+                </svg>
+              </button>
+            </div>
+            <div class="playground">
+              <img
+                class="world"
+                src="/demo/playground.webp"
+                loading="lazy"
+                alt="A blocky player in an orange hoodie in a sunny hillside village."
+              />
+              <div class="wallet" aria-hidden="true">
+                <span class="sprite gem"></span> <span class="count">0</span> / 3
+              </div>
+              <div class="pickups">
+                <button type="button" aria-label="Collect crystal 1"></button>
+                <button type="button" aria-label="Collect crystal 2"></button>
+                <button type="button" aria-label="Collect crystal 3"></button>
+              </div>
+              <div class="shop" role="group" aria-labelledby="shop-title" hidden>
+                <strong id="shop-title">Choose a pet</strong>
+                <div>
+                  <button type="button" value="fox"><span class="sprite fox"></span>Fox</button>
+                  <button type="button" value="axolotl">
+                    <span class="sprite axolotl"></span>Axolotl
+                  </button>
+                  <button type="button" value="dragon">
+                    <span class="sprite dragon"></span>Dragon
+                  </button>
+                </div>
+              </div>
+              <div class="companion" hidden><span class="sprite"></span></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="tools">
+          <article class="pizza">
+            <p class="label">Parallel builds · Example</p>
+            <h3>Build two features at once.</h3>
+            <p>
+              Have Claude Code work on the kitchen while Codex builds deliveries. Each works in a
+              separate copy of your game. You choose which changes to keep.
+            </p>
+            <figure>
+              <img
+                src="/demo/pizzeria.webp"
+                loading="lazy"
+                width="1672"
+                height="941"
+                alt="A pizza chef brings a pizza out to a delivery rider in a blocky seaside town."
+              />
+              <figcaption>
+                <span><b>Claude Code</b>Add faster ovens.</span>
+                <span><b>Codex</b>Give riders tips.</span>
+              </figcaption>
+            </figure>
+          </article>
+          <article class="model">
+            <p class="label">3D creation</p>
+            <h3>Make your own props.</h3>
+            <p>
+              Describe a crystal, a crate or a pine tree. Rofoundry uses Blender to make a 3D model
+              you can rotate and save for your game.
+            </p>
+            <a
+              class="recording"
+              href="/demo/crystal.mp4"
+              aria-label="Watch Rofoundry create a crystal in Blender"
+            >
+              <img src="/demo/crystal.webp" loading="lazy" alt="" width="1030" height="682" />
+              <span>App recording · 0:16</span>
+            </a>
+          </article>
+          <article class="map">
+            <p class="label">Game map</p>
+            <h3>See what a change affects.</h3>
+            <p>
+              Follow the score on screen back to the rules that update and save it. See what else
+              uses that score before you change it.
+            </p>
+            <a
+              class="recording"
+              href="/demo/map.mp4"
+              aria-label="Watch Rofoundry trace how a score is saved"
+            >
+              <img src="/demo/map.webp" loading="lazy" alt="" width="2060" height="1364" />
+              <span>App recording · 0:09</span>
+            </a>
+          </article>
+          <article class="race">
+            <p class="label">Interface previews · Example</p>
+            <h3>How does it look on a phone?</h3>
+            <p>
+              Preview your game’s interface on different screens. Select Boost to see how to pin a
+              note to a button for your AI.
+            </p>
+            <fieldset aria-label="Racing interface preview">
+              <div class="devices">
+                <label><input type="radio" name="device" checked value="desktop" />Desktop</label>
+                <label><input type="radio" name="device" value="tablet" />Tablet</label>
+                <label><input type="radio" name="device" value="phone" />Phone</label>
+              </div>
+              <div class="viewport">
+                <img
+                  src="/demo/kart.webp"
+                  loading="lazy"
+                  alt="A blocky kart racer on a tropical track."
+                />
+                <span class="lap">LAP &nbsp;2 / 3</span>
+                <span class="place">3<small>rd</small></span>
+                <button type="button" class="boost" aria-expanded="false" aria-controls="note">
+                  Boost
+                </button>
+                <p id="note" hidden>Make this bigger so it’s easier to tap.</p>
+              </div>
+            </fieldset>
+          </article>
+        </div>
+        <dialog aria-labelledby="film-title">
+          <form method="dialog">
+            <h3 id="film-title"></h3>
+            <button type="submit" aria-label="Close recording">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19" /></svg>
+            </button>
+          </form>
+          <video controls autoplay playsinline></video>
+        </dialog>
       </section>
 
-      <section id="checkpoint" class="scene beacon">
+      <section id="publish" class="scene beacon">
         <img src="/beacon.webp" loading="lazy" alt="" />
         <div class="scene-copy">
-          <p class="label">Change the rules</p>
-          <h2>Give me a <span>second chance.</span></h2>
-          <blockquote>
-            “Add a checkpoint halfway across. If I fall after that, bring me back to the flag.”
-          </blockquote>
-          <p>Design the flag, make its icon and add a chime that plays when a friend reaches it.</p>
+          <p class="label">Publishing</p>
+          <h2>You decide <span>what goes live.</span></h2>
+          <p>
+            Try the update in a separate Roblox place first. When you’re happy with it, approve that
+            same version for your players. Your project stays on your PC.
+          </p>
         </div>
       </section>
 
@@ -179,9 +283,8 @@
           <details>
             <summary>Can I make the art and sounds too?</summary>
             <p>
-              Yes. Create icons and thumbnails in Rofoundry, make 3D models with Blender, or connect
-              ElevenLabs for sound effects and music. Your game’s library keeps the versions you
-              save.
+              Yes. Create icons in Rofoundry, make 3D models with Blender, or connect ElevenLabs for
+              sound effects and music. Your game’s library keeps the versions you save.
             </p>
           </details>
           <details>

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chromium, type Locator, type Page } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
 import { preview } from "vite-plus";
 
 async function checkCrossing(page: Page, path: string) {
@@ -9,7 +9,7 @@ async function checkCrossing(page: Page, path: string) {
       requestAnimationFrame(() => requestAnimationFrame(() => done())),
     );
   });
-  const request = page.getByRole("heading", { name: /Make each stone fall/ });
+  const request = page.getByRole("heading", { name: "Start with a sentence." });
   const clear = await request.evaluate(
     (heading) =>
       !heading.checkVisibility({ opacityProperty: true }) ||
@@ -33,11 +33,64 @@ async function checkCrossing(page: Page, path: string) {
   assert(acrossScreen, "Molten metal must cross the full width between the two runners");
 }
 
-async function checkIdea(example: Locator, prompt: RegExp) {
-  assert.match(await example.innerText(), prompt);
-  const illustration = example.getByRole("img");
-  await illustration.evaluate((image: HTMLImageElement) => image.decode());
-  assert(await illustration.isVisible());
+async function checkRecording(page: Page, title: RegExp) {
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("link", { name: title }).click();
+  await dialog.waitFor({ state: "visible" });
+  await page.waitForFunction(() => {
+    const movie = document.querySelector("video");
+    return movie && movie.videoWidth > 0 && movie.currentTime > 0;
+  });
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.querySelector("video")?.paused);
+}
+
+async function checkExamples(page: Page, path: string) {
+  const game = page.getByRole("region", { name: /Crystal Rush/ });
+  await page.getByRole("link", { name: "Try the demo" }).click();
+  await page.waitForFunction(() => {
+    const section = document.getElementById("features")?.getBoundingClientRect();
+    const header = document.querySelector("header")?.getBoundingClientRect();
+    return section && header && Math.abs(section.top - header.bottom) < 1;
+  });
+  await game.getByRole("img").evaluate((image: HTMLImageElement) => image.decode());
+  const crystals = game.getByRole("button", { name: /Collect crystal/ });
+  const shop = game.getByRole("group", { name: "Choose a pet" });
+  assert.equal(await crystals.count(), 3);
+  assert(!(await shop.isVisible()));
+  await page.screenshot({ path: `${path}-features.png` });
+  await crystals.last().click();
+  await crystals.first().press("Space");
+  assert.equal(await crystals.count(), 1);
+  assert(!(await shop.isVisible()));
+  await page.keyboard.press("Enter");
+  assert(await shop.isVisible());
+  await shop.getByRole("button", { name: "Fox" }).click();
+  assert.match(await page.getByRole("status").innerText(), /fox joined/);
+  await game.getByRole("button", { name: /Restart/ }).click();
+  assert.equal(await crystals.count(), 3);
+
+  await checkRecording(page, /Watch Rofoundry create a crystal/);
+  await checkRecording(page, /Watch Rofoundry trace/);
+
+  const devices = page.getByRole("group", { name: "Racing interface preview" });
+  const kart = devices.getByRole("img");
+  await devices.scrollIntoViewIfNeeded();
+  await kart.evaluate((image: HTMLImageElement) => image.decode());
+  const desktop = await kart.boundingBox();
+  assert(desktop && desktop.width > desktop.height);
+  await devices.getByRole("radio", { name: "Tablet" }).check();
+  const tablet = await kart.boundingBox();
+  assert(tablet && tablet.width < desktop.width && tablet.width > tablet.height);
+  await devices.getByRole("radio", { name: "Phone" }).check();
+  assert(await kart.evaluate((image) => image.clientWidth < image.clientHeight));
+  const boost = devices.getByRole("button", { name: /boost/i });
+  const pin = devices.getByText(/Make this bigger/);
+  await boost.click();
+  assert(await pin.isVisible());
+  await boost.click();
+  assert(!(await pin.isVisible()));
 }
 
 await using browser = await chromium.launch();
@@ -63,46 +116,26 @@ try {
         await page.goto(url);
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         const title = page.getByRole("heading", { level: 1 });
-        assert.match(await title.innerText(), /What if the bridge\s+fell apart behind you\?/i);
+        assert.match(await title.innerText(), /Make your own\s+Roblox game/i);
         const path = `../../.headless/site/${viewport.width}-${reducedMotion}`;
         await page.screenshot({ path: `${path}.png` });
-        await page.getByRole("link", { name: "See how it works" }).click();
+        const how = page.getByRole("link", { name: "How it works" });
+        if (await how.isVisible()) await how.click();
+        else await page.goto(new URL("#request", url).href);
         await page.waitForURL(new URL("#request", url).href);
         await page.waitForFunction(() => {
           const scene = document.getElementById("request")?.getBoundingClientRect();
           return scene && Math.abs(scene.top) < 1;
         });
-        const request = page.getByRole("heading", { name: /Make each stone fall/ });
-        assert.match(await request.innerText(), /one second/);
+        const request = page.getByRole("img", { name: /Example request in Rofoundry/ });
+        await request.evaluate((image: HTMLImageElement) => image.decode());
         await page.screenshot({ path: `${path}-bridge.png` });
         if (reducedMotion === "reduce") {
           assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
         } else {
           await checkCrossing(page, `${path}-crossing.png`);
         }
-        const example = page.getByRole("figure");
-        const ideas = page.getByRole("link", { name: "Game ideas" });
-        if (await ideas.isVisible()) {
-          await ideas.click();
-          await page.waitForURL(new URL("#ideas", url).href);
-          await page.waitForFunction(() => {
-            const heading = document.getElementById("ideas")?.getBoundingClientRect();
-            const header = document.querySelector("header")?.getBoundingClientRect();
-            return heading && header && Math.abs(heading.top - header.bottom) < 1;
-          });
-        } else {
-          await example.scrollIntoViewIfNeeded();
-        }
-        assert.match(await example.innerText(), /Concept art .*recording coming soon/);
-        await checkIdea(example, /ring the bell/);
-        await page.screenshot({ path: `${path}-ideas.png` });
-        const treasure = page.getByRole("radio", { name: "Treasure hunt" });
-        await treasure.check();
-        await checkIdea(example, /Hide a key/);
-        await treasure.press("ArrowRight");
-        assert(await page.getByRole("radio", { name: "Co-op" }).isChecked());
-        await checkIdea(example, /Open the gate/);
-        await page.getByRole("heading", { name: /second chance/ }).scrollIntoViewIfNeeded();
+        await checkExamples(page, path);
         const offer = page.getByRole("link", { name: "Get Rofoundry" }).first();
         await offer.click();
         await page.waitForURL(new URL("#license", url).href);

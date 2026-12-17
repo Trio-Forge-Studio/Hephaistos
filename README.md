@@ -167,7 +167,7 @@ pnpm --filter @rofoundry/web exec playwright-core install chromium --only-shell
 vp run smoke:web
 ```
 
-The check builds the site, follows the bridge story and switches between the three game ideas with a click and the keyboard. It checks the license and FAQ, then returns to the top. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced.
+The check builds the site, follows the opening animation and plays the crystal collection demo with the mouse and keyboard. It plays both app recordings, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced.
 
 ## Build and release the installer
 
