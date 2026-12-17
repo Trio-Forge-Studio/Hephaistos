@@ -69,6 +69,8 @@ export function InterfacePreview({ className }: { className?: string }) {
         <img
           className="absolute inset-0 -z-1 size-full object-cover"
           src="/demo/kart.webp"
+          srcSet="/demo/kart-800.webp 800w, /demo/kart-1280.webp 1280w, /demo/kart.webp 1672w"
+          sizes="auto, 100vw"
           loading="lazy"
           alt="A blocky kart racer on a tropical track."
         />
