@@ -10,6 +10,17 @@ export const telemetryRateLimit = {
   simple: { limit: 30, period: 60 },
 } as const;
 
+export const stripeWebhookPath = "/v1/stripe/webhook";
+// Each of them changes whether a payment grants the license.
+export const stripeEvents = [
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
+  "charge.refunded",
+  "charge.dispute.created",
+  "charge.dispute.closed",
+];
+
 // A workers.dev or loopback address needs no custom domain.
 export function customDomain(baseUrl: string) {
   const { protocol, hostname } = new URL(baseUrl);

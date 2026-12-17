@@ -33,6 +33,18 @@ export class Authentication extends HttpApiMiddleware.Service<
   error: Unauthorized,
 }) {}
 
+// The site calls it with the session cookie: GET reads the state, POST starts a Checkout.
+export const purchasePath = "/v1/purchase";
+export const PurchaseStatus = Schema.Struct({
+  open: Schema.Boolean,
+  owned: Schema.Boolean,
+});
+export type PurchaseStatus = typeof PurchaseStatus.Type;
+export const PurchaseStarted = Schema.Struct({ url: Schema.String });
+
+// Minor units, VAT included. The deploy declares the Stripe price from these.
+export const lifetimePrice = { eur: 11999, usd: 12999 } as const;
+
 export const CloudApi = HttpApi.make("CloudApi").add(
   HttpApiGroup.make("cloud").add(
     HttpApiEndpoint.get("config", "/v1/config", {

@@ -121,6 +121,22 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 - **Staging does not test production's provider.** Creating the production smoke account tests Cloudflare Email Sending.
 - **A personal `dev_` stage sends nothing.** Alchemy's local runtime writes each message to a file.
 
+### Payments
+
+`STRIPE_API_KEY` decides whether a stage sells. With the secret set, the stack declares three Stripe objects in that key's account and binds their ids and the key to the Worker. Without it, the stack declares nothing, and the Worker answers that purchases are not open.
+
+| Object                              | What the stack sets                                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `Stripe.Product("LifetimeProduct")` | Tax code `txcd_10202000`, downloadable software for personal use                                                              |
+| `Stripe.Price("LifetimePrice")`     | `lifetimePrice` from `packages/contracts`: €119.99 and US$129.99, both VAT-inclusive                                          |
+| `Stripe.WebhookEndpoint("Billing")` | `BASE_URL` + `/v1/stripe/webhook`, the events in `stripeEvents`, the SDK's API version. Its signing secret goes to the Worker |
+
+- **Staging uses the Rofoundry sandbox.** Production stays closed until the live account is activated. Its key then goes in `production-plan` and `production`.
+- **Changing an amount replaces the price.** Stripe cannot edit a price, so the deploy creates a new one and the Worker gets the new id.
+- **Removing the key from a stage that sold does not clean up.** The deploy would need the key to delete the objects. Archive them in the Dashboard instead.
+- **The Worker uses the same key.** Stripe has no API to create a restricted key. A restricted key made in the Dashboard can replace it later.
+- **A personal `dev_` stage sells nothing.** `billing.test.ts` and the site's `smoke:auth` cover purchases against a fake Stripe.
+
 ### What a stage may be
 
 `alchemy.run.ts` reads the stage and fails for any name that is not `staging`, `prod` or a personal `dev_` stage. With no `--stage` flag Alchemy picks `live_<user>`, so the guard also stops an accidental deploy from a laptop.
@@ -173,6 +189,7 @@ All three accept the `main` branch only.
 | `EMAIL_FROM`            | Variable | All three                                                                  |
 | `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare`                                        |
 | `RESEND_API_KEY`        | Secret   | `staging`                                                                  |
+| `STRIPE_API_KEY`        | Secret   | `staging` for now. A sandbox key. Production gets a live key at launch     |
 | `CLOUDFLARE_API_TOKEN`  | Secret   | All three                                                                  |
 | `BETTER_AUTH_SECRET`    | Secret   | All three                                                                  |
 | `SMOKE_EMAIL`           | Secret   | `staging` and `production`                                                 |

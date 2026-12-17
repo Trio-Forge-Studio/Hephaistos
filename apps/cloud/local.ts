@@ -51,6 +51,13 @@ export async function localPort() {
 
 export const localSite = "http://127.0.0.1:5173";
 
+// Stands in for api.stripe.com, so a test can sell without a Stripe account.
+export interface LocalStripe {
+  api: (request: Request) => Response | Promise<Response>;
+  webhookSecret: string;
+  priceId: string;
+}
+
 export async function startLocal(
   secret: string,
   from: string,
@@ -58,6 +65,7 @@ export async function startLocal(
   provider: "cloudflare" | "resend" = "cloudflare",
   traces: TraceEnv = {},
   site = localSite,
+  stripe?: LocalStripe,
 ) {
   const key = crypto.randomUUID();
   const outboundService = {
@@ -65,6 +73,7 @@ export async function startLocal(
     handler: async (request: Request) => {
       if (request.url === "https://challenges.cloudflare.com/turnstile/v0/siteverify")
         return outboundFetch(request);
+      if (stripe && new URL(request.url).hostname === "api.stripe.com") return stripe.api(request);
       try {
         if (provider === "resend") {
           assert.equal(request.url, "https://api.resend.com/emails");
@@ -110,7 +119,7 @@ export async function startLocal(
     port,
     workers: [
       {
-        dev: provider === "resend" ? { outboundService } : {},
+        dev: provider === "resend" || stripe ? { outboundService } : {},
         config: {
           name: "cloud",
           compatibilityDate: runtime.date,
@@ -138,6 +147,13 @@ export async function startLocal(
               : {
                   EMAIL: { type: "worker" as const, worker: "mailbox", exportName: "Mailbox" },
                 }),
+            ...(stripe
+              ? {
+                  STRIPE_SECRET_KEY: { type: "text" as const, value: "sk_test_local" },
+                  STRIPE_WEBHOOK_SECRET: { type: "text" as const, value: stripe.webhookSecret },
+                  STRIPE_PRICE_ID: { type: "text" as const, value: stripe.priceId },
+                }
+              : {}),
             DB: { type: "d1", id: "auth" },
             TELEMETRY_RATE_LIMIT: {
               type: "rate-limit",
