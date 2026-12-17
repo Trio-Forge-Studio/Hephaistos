@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { canaryDue, latestTags, needsBump, nextCanary, promote } from "./release.ts";
 
 function git(...args: string[]) {
@@ -33,9 +33,9 @@ function preserveMigrations(previous: string, commit: string) {
 }
 
 async function prepare() {
-  const { CHANNEL, GITHUB_OUTPUT, GITHUB_ENV } = process.env;
-  if (!GITHUB_OUTPUT || !GITHUB_ENV || (CHANNEL !== "canary" && CHANNEL !== "stable")) {
-    throw new Error("Run this script from the Windows release workflow.");
+  const { CHANNEL, GITHUB_OUTPUT } = process.env;
+  if (!GITHUB_OUTPUT || (CHANNEL !== "canary" && CHANNEL !== "stable")) {
+    throw new Error("Run this script from the release workflow.");
   }
 
   const tags = latestTags(git("tag", "--list", "v*").split(/\r?\n/));
@@ -75,14 +75,13 @@ async function prepare() {
     if (tag && !manual && !publishedAt)
       throw new Error(`No public prerelease for ${tag}. Dispatch a replacement canary manually.`);
     if (previous) preserveMigrations(previous, main);
+    // The Windows job writes this version into its own checkout with stamp-release.ts.
     version = nextCanary(desktop.version, tags, now);
-    writeFileSync(path, JSON.stringify({ ...desktop, version }, null, 2) + "\n");
   }
   const commit = git("rev-parse", "HEAD");
   if (tags.stable) preserveMigrations(`refs/tags/v${tags.stable.version}`, commit);
   console.log(`Building v${version} from ${commit}.`);
   appendFileSync(GITHUB_OUTPUT, `version=${version}\ncommit=${commit}\n`);
-  appendFileSync(GITHUB_ENV, `SETUP=out/windows/Rofoundry-Setup-${version}-x64.exe\n`);
 }
 
 await prepare();
