@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { main, compatibility, migrations, telemetryRateLimit } from "./runtime.ts";
+import { resolve } from "node:path";
+import { main, compatibility, migrations, telemetryRateLimit, testTurnstile } from "./runtime.ts";
 import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
 import {
   getCompatibility,
@@ -19,7 +20,7 @@ import {
 import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import { Effect, Schema } from "effect";
-import { Miniflare, type Request, Response } from "miniflare";
+import { fetch as outboundFetch, Miniflare, type Request, Response } from "miniflare";
 import type { TraceEnv } from "./src/observability.ts";
 
 const Mail = Schema.Struct({
@@ -40,17 +41,39 @@ export class Mailbox extends WorkerEntrypoint {
 }
 export default { fetch: () => new Response(null, { status: 404 }) };`;
 
+export async function localPort() {
+  await using socket = createServer().listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const address = socket.address();
+  if (!address || typeof address === "string") throw new Error("Missing local port");
+  return address.port;
+}
+
+export const localSite = "http://127.0.0.1:5173";
+
+// Stands in for api.stripe.com, so a test can sell without a Stripe account.
+export interface LocalStripe {
+  api: (request: Request) => Response | Promise<Response>;
+  webhookSecret: string;
+  priceId: string;
+}
+
 export async function startLocal(
   secret: string,
   from: string,
   deliver: (mail: typeof Mail.Type) => void | Promise<void>,
   provider: "cloudflare" | "resend" = "cloudflare",
   traces: TraceEnv = {},
+  site = localSite,
+  stripe?: LocalStripe,
 ) {
   const key = crypto.randomUUID();
   const outboundService = {
     type: "fetcher" as const,
     handler: async (request: Request) => {
+      if (request.url === "https://challenges.cloudflare.com/turnstile/v0/siteverify")
+        return outboundFetch(request);
+      if (stripe && new URL(request.url).hostname === "api.stripe.com") return stripe.api(request);
       try {
         if (provider === "resend") {
           assert.equal(request.url, "https://api.resend.com/emails");
@@ -63,7 +86,7 @@ export async function startLocal(
       }
     },
   };
-  const props = { main, compatibility, isExternal: true };
+  const props = { main: resolve(import.meta.dirname, main), compatibility, isExternal: true };
   const runtime = getCompatibility(props);
   const { files } = await Effect.runPromise(
     Effect.gen(function* () {
@@ -72,7 +95,7 @@ export async function startLocal(
         workerBundleOptions({
           id: "Cloud",
           props,
-          compatibility: getToolingCompatibility(runtime, main),
+          compatibility: getToolingCompatibility(runtime, props.main),
           stack: { name: "Rofoundry", stage: "dev_local" },
         }),
       );
@@ -90,18 +113,13 @@ export async function startLocal(
       ]),
   );
   const host = "127.0.0.1";
-  const socket = createServer().listen(0, host);
-  await once(socket, "listening");
-  const address = socket.address();
-  await socket[Symbol.asyncDispose]();
-  if (!address || typeof address === "string") throw new Error("Missing local port");
-  const { port } = address;
+  const port = await localPort();
   const worker = new Miniflare({
     host,
     port,
     workers: [
       {
-        dev: provider === "resend" ? { outboundService } : {},
+        dev: provider === "resend" || stripe ? { outboundService } : {},
         config: {
           name: "cloud",
           compatibilityDate: runtime.date,
@@ -118,6 +136,9 @@ export async function startLocal(
               ]),
             ),
             BETTER_AUTH_SECRET: { type: "text", value: secret },
+            SITE_URL: { type: "text", value: site },
+            TURNSTILE_SITE_KEY: { type: "text", value: testTurnstile.sitekey },
+            TURNSTILE_SECRET_KEY: { type: "text", value: testTurnstile.secret },
             BASE_URL: { type: "text", value: `http://${host}:${port}` },
             EMAIL_FROM: { type: "text", value: from },
             EMAIL_PROVIDER: { type: "text", value: provider },
@@ -126,6 +147,13 @@ export async function startLocal(
               : {
                   EMAIL: { type: "worker" as const, worker: "mailbox", exportName: "Mailbox" },
                 }),
+            ...(stripe
+              ? {
+                  STRIPE_SECRET_KEY: { type: "text" as const, value: "sk_test_local" },
+                  STRIPE_WEBHOOK_SECRET: { type: "text" as const, value: stripe.webhookSecret },
+                  STRIPE_PRICE_ID: { type: "text" as const, value: stripe.priceId },
+                }
+              : {}),
             DB: { type: "d1", id: "auth" },
             TELEMETRY_RATE_LIMIT: {
               type: "rate-limit",
@@ -162,7 +190,7 @@ export async function startLocal(
     );
     await Effect.runPromise(
       runMigrations({
-        input: normalizeMigrationsInput(migrations),
+        input: normalizeMigrationsInput(resolve(import.meta.dirname, migrations)),
         stamped: {},
         withExecutor: (apply) => apply(executor),
       }).pipe(Effect.provide(PlatformServices)),
@@ -187,6 +215,7 @@ if (import.meta.main) {
           AXIOM_INGEST_TOKEN: process.env.AXIOM_INGEST_TOKEN ?? "",
         }
       : {},
+    process.env.SITE_URL,
   );
   console.log("Local Worker", (await worker.ready).origin);
 }

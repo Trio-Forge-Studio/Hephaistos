@@ -62,6 +62,26 @@ export const verification = sqliteTable(
   (t) => [index("verification_identifier").on(t.identifier)],
 );
 
+// One row per Checkout. `status` mirrors the payment in Stripe: pending, active or revoked.
+export const entitlement = sqliteTable(
+  "entitlement",
+  {
+    ...record(),
+    userId: userId(),
+    product: text().notNull(),
+    status: text({ enum: ["pending", "active", "revoked"] }).notNull(),
+    checkoutSessionId: text().unique(),
+    paymentIntentId: text().unique(),
+  },
+  (t) => [index("entitlement_user").on(t.userId, t.status)],
+);
+
+export const stripeEvent = sqliteTable("stripeEvent", {
+  id: text().primaryKey(),
+  type: text().notNull(),
+  createdAt: timestamp().notNull(),
+});
+
 export const deviceCode = sqliteTable("deviceCode", {
   id: text().primaryKey(),
   deviceCode: text().notNull().unique(),

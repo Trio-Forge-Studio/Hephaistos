@@ -100,6 +100,8 @@ The three alerts cover separate failures, so one failure raises one alert. The A
 
 The two hostnames must not share a registrable domain. A page on `staging.<domain>` can set a cookie for all of `<domain>`, and production would receive it. `workers.dev` is on the public suffix list, so the staging account's `workers.dev` subdomain is its own registrable domain. Staging therefore needs no second domain for its hostname. It does need one to send email.
 
+Each stage's `SITE_URL` must point at a site on the same registrable domain as its `BASE_URL`. Production uses `https://rofoundry.com` and `https://api.rofoundry.com`, respectively.
+
 The Worker names are explicit, not generated, so `BASE_URL` is known before the first deploy.
 
 A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets that host as the Worker's custom domain. The zone must already be in the stage's Cloudflare account. Production's host is `api.rofoundry.com`. Release builds carry that address since `v0.4.1-canary.20261217.2`, so a different host would strand installed builds until they update.
@@ -116,8 +118,24 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 - **Why two.** Cloudflare sends only from a domain that is onboarded in the same account, and `rofoundry.com` is in the production account. Cloudflare's docs name "owned by another account" as a refusal. Staging has no domain, and Resend can send without one.
 - **Staging sends from `onboarding@resend.dev`.** With no verified domain, Resend delivers only to the address of the account's owner and to its test addresses. This is what keeps staging from emailing real people. The Worker has no guard of its own, so a domain verified in the staging Resend account removes the limit.
 - **Production is on Workers Paid.** It may send to anyone. 3,000 emails a month are included, then $0.35 per 1,000.
-- **Staging does not test production's provider.** The first real send through Cloudflare happens in production, in the smoke check of the first deploy.
+- **Staging does not test production's provider.** Creating the production smoke account tests Cloudflare Email Sending.
 - **A personal `dev_` stage sends nothing.** Alchemy's local runtime writes each message to a file.
+
+### Payments
+
+`STRIPE_API_KEY` decides whether a stage sells. With the secret set, the stack declares three Stripe objects in that key's account and binds their ids and the key to the Worker. Without it, the stack declares nothing, and the Worker answers that purchases are not open.
+
+| Object                              | What the stack sets                                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `Stripe.Product("LifetimeProduct")` | Tax code `txcd_10202000`, downloadable software for personal use                                                              |
+| `Stripe.Price("LifetimePrice")`     | `lifetimePrice` from `packages/contracts`: €119.99 and US$129.99, both VAT-inclusive                                          |
+| `Stripe.WebhookEndpoint("Billing")` | `BASE_URL` + `/v1/stripe/webhook`, the events in `stripeEvents`, the SDK's API version. Its signing secret goes to the Worker |
+
+- **Staging uses the Rofoundry sandbox.** Production stays closed until the live account is activated. Its key then goes in `production-plan` and `production`.
+- **Changing an amount replaces the price.** Stripe cannot edit a price, so the deploy creates a new one and the Worker gets the new id.
+- **Removing the key from a stage that sold does not clean up.** The deploy would need the key to delete the objects. Archive them in the Dashboard instead.
+- **The Worker uses the same key.** Stripe has no API to create a restricted key. A restricted key made in the Dashboard can replace it later.
+- **A personal `dev_` stage sells nothing.** `billing.test.ts` and the site's `smoke:auth` cover purchases against a fake Stripe.
 
 ### What a stage may be
 
@@ -131,11 +149,19 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 ## The workflows
 
-| File               | Runs on                                              | Jobs                                                                | Secrets            |
-| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------- | ------------------ |
-| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml` | `vp run check` and `vp run @rofoundry/cloud#test` on `ubuntu-24.04` | None               |
-| `cloud-deploy.yml` | By hand for now, then every push to `main`           | `verify`, `staging`, `production-plan`, `production`                | Three environments |
-| `release.yml`      | A version tag                                        | The Windows installer. Unchanged                                    | None new           |
+**Deploy website** (`web-deploy.yml`) runs on every push to `main` that changes a file the site build reads: `apps/web`, the desktop renderer files it imports, the lockfile and the root configuration. Run it by hand from `main` for a change those paths miss.
+
+1. The `staging` job builds and smoke-tests the site with the staging `BASE_URL` as `VITE_CLOUD_ORIGIN`. It publishes to `https://rofoundry-web-staging.hephaistos-staging.workers.dev` and compares `/` and `/sign-in` at `SITE_URL` with the build.
+2. The `production` job waits for a maintainer to approve. It rebuilds the same commit with the production `BASE_URL`, because the build embeds the cloud origin, and smoke-tests it again. It then publishes to `rofoundry.com` and compares the homepage on both `rofoundry.com` and `www.rofoundry.com` with the build.
+
+To promote, open the run of the commit you checked on staging and approve `production`. Each job holds its own concurrency group, so a newer merge's request replaces an older one still waiting for approval. A run never cancels a deploy in progress. Both jobs use `deployment: false`, so the site never adds a record to the deployment history that the cloud guards read.
+
+| File               | Runs on                                                | Jobs                                                                | Secrets                    |
+| ------------------ | ------------------------------------------------------ | ------------------------------------------------------------------- | -------------------------- |
+| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check` and `vp run @rofoundry/cloud#test` on `ubuntu-24.04` | None                       |
+| `cloud-deploy.yml` | By hand for now, then every push to `main`             | `verify`, `staging`, `production-plan`, `production`                | Three environments         |
+| `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production` after approval                         | `staging` and `production` |
+| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | The Windows installer. See [the spec](spec.md)                      | None new                   |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
@@ -164,9 +190,11 @@ All three accept the `main` branch only.
 | `AXIOM_NOTIFIER_ID`     | Variable | Optional. Same Axiom notifier ID in `production-plan` and `production`     |
 | `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                                                                  |
 | `BASE_URL`              | Variable | All three. The origin, with no path                                        |
+| `SITE_URL`              | Variable | All three. The site origin, with no path or trailing slash                 |
 | `EMAIL_FROM`            | Variable | All three                                                                  |
 | `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare`                                        |
 | `RESEND_API_KEY`        | Secret   | `staging`                                                                  |
+| `STRIPE_API_KEY`        | Secret   | `staging` for now. A sandbox key. Production gets a live key at launch     |
 | `CLOUDFLARE_API_TOKEN`  | Secret   | All three                                                                  |
 | `BETTER_AUTH_SECRET`    | Secret   | All three                                                                  |
 | `SMOKE_EMAIL`           | Secret   | `staging` and `production`                                                 |
@@ -214,6 +242,8 @@ The guard treats a status it does not know as a failure. Both production jobs gu
 
 ### Token permissions
 
+The Cloudflare API tokens for both staging and production need **Turnstile Sites Write**. Alchemy creates a managed widget for the hostname in `SITE_URL`. It binds `TURNSTILE_SECRET_KEY` as a Worker secret and `TURNSTILE_SITE_KEY` as a plain variable.
+
 Each account's token needs Workers Admin, D1 Write and Secrets Store Write. The production token also needs Zone Read and Workers Routes Write on the zone of the custom domain. Secrets Store Write is needed on every run, because Alchemy reads its state credential through a Secrets Store binding.
 
 Create each token in its own account, under Account settings, Access management, Account API tokens. An account token belongs to the account and cannot reach another one.
@@ -231,12 +261,12 @@ Two checks cover a deploy. They share their steps in `apps/cloud/flow.ts`.
 
 The smoke check has four parts.
 
-- **Probes.** `GET /v1/health`, both pages, and a 401 from `/v1/me` with no token.
+- **Probes.** `GET /v1/health` and a 401 from `/v1/me` with no token.
 - **A sign-in.** The check signs in as the smoke account and calls `/v1/me`. The probes alone pass while every signed-in user gets a 401, which a reviewer showed with a schema the Worker could not read.
-- **A device pairing.** The smoke account approves a device code. The check polls for the token, calls `/v1/me` with it, and signs that session out.
-- **One email.** The check asks for a password reset for the smoke account. The Worker answers 502 when the provider refuses the message, so a 200 shows that sending works. Each run leaves one email in the smoke account's mailbox.
+- **A device pairing.** The check verifies the device link points to `SITE_URL/device`. The smoke account approves the code. The check polls for the token, calls `/v1/me` with it, and signs that session out.
+- **Turnstile.** The check requests a password reset without a token and expects HTTP 400 with `MISSING_RESPONSE`. It sends no email. Use the site to check delivery with a real challenge.
 
-The smoke account is one account per stage that a maintainer creates once, by hand, on the `/device` page. On staging its address must be the address of the staging Resend account's owner. The first deploy of a stage fails its smoke check, because the smoke account does not exist yet. Create it, set `SMOKE_EMAIL` and `SMOKE_PASSWORD`, and re-run the job.
+The smoke account is one account per stage that a maintainer creates once, by hand, on the site at `/sign-up`. On staging its address must be the address of the staging Resend account's owner. The first deploy of a stage fails its smoke check, because the smoke account does not exist yet. Create it, set `SMOKE_EMAIL` and `SMOKE_PASSWORD`, and re-run the job.
 
 The smoke check does not read mail. No deployed stage proves that a sign-up sends a verification link that points at `BASE_URL`. The local test proves it for the same bundle, and creating the smoke account proves it once per stage.
 
@@ -307,7 +337,7 @@ Each step ends in a check that can run.
 3. **Add the workflows.** Done. `ci.yml` runs on every pull request. `cloud-deploy.yml` runs only by hand for now. With a push trigger, every merge to `main` would fail at `production-plan` until production is configured. Add `push` on `main` to the workflow after step 7.
 4. **Create staging.** Done. The first run deployed, and the second reported no changes.
 5. **Run the smoke check on staging.** Done. It passes with the staging smoke account, and Resend delivers its email.
-6. **Harden for production.** Rate limits stored in D1, Turnstile on sign-up and on the routes that send email, and a 10 minute device code. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
+6. **Harden for production.** Store [rate limits](cloud.md#before-the-first-deploy) in D1.
 7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Deployed on 17 December 2026 (UTC), without the smoke account. Until `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set in `production`, its job fails at the smoke step after a successful apply.
 
 Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.

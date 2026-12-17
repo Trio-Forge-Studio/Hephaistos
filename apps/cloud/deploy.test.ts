@@ -17,6 +17,7 @@ test("the stack rejects unknown stages and a personal deployment serves health l
   });
   vi.stubEnv("GITHUB_OUTPUT", file);
   vi.stubEnv("BASE_URL", "http://localhost");
+  vi.stubEnv("SITE_URL", "http://localhost:5173");
   vi.stubEnv("EMAIL_FROM", "local@example.com");
   vi.stubEnv("EMAIL_PROVIDER", "resend");
   vi.stubEnv("BETTER_AUTH_SECRET", crypto.randomUUID());
@@ -32,6 +33,7 @@ test("the stack rejects unknown stages and a personal deployment serves health l
       vi.stubEnv("ALCHEMY_STAGE", "dev_" + crypto.randomUUID());
       for (const key of [
         "BASE_URL",
+        "SITE_URL",
         "EMAIL_FROM",
         "BETTER_AUTH_SECRET",
         "EMAIL_PROVIDER",

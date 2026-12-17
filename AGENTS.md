@@ -18,9 +18,10 @@ apps/
     src/persistence/ SQLite and Drizzle schema
     drizzle/        SQL migrations written by Drizzle Kit
   cloud/            Cloudflare Worker for accounts and sign-in. Deployed to staging and production
-    src/            Worker, Better Auth setup, Drizzle schema and the sign-in pages
+    src/            Worker, Better Auth setup and Drizzle schema
     drizzle/        SQL migrations written by Drizzle Kit
     scripts/        Deploy, guard and smoke scripts that the deploy workflow runs
+  web/              Static landing site, account pages and device approval
 packages/
   contracts/        Effect schemas, RPC definitions and client transport
   game-template/    Locked Roblox game starter and clean-copy verification
@@ -46,6 +47,7 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 | `vp run test`          | Runs the unit tests                                                                                |
 | `vp run build`         | Builds the local server, Electron main process, preload and renderer                               |
 | `vp run smoke`         | Starts the built app on an empty data folder, checks what its window shows, and saves a screenshot |
+| `vp run smoke:auth`    | Checks account and device flows in Chromium against a local Worker and saves screenshots           |
 | `vp run smoke:project` | Creates a temporary game and worktree, then checks the thread after restarting Electron            |
 | `vp run dev`           | Starts the app with hot reload. Its data goes to `.rofoundry/`, never to the real data folder      |
 | `vp run start`         | Starts the built app on the real data folder, `%APPDATA%\Rofoundry`                                |

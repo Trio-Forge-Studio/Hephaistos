@@ -3,32 +3,38 @@ import {
   CloudApi,
   CloudUserId,
   CurrentUser,
+  purchasePath,
   Unauthorized,
 } from "@rofoundry/contracts/cloud";
 import { telemetryPath } from "@rofoundry/contracts/telemetry";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { captcha } from "better-auth/plugins/captcha";
 import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { drizzle } from "drizzle-orm/d1";
 import { Effect, Layer, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { devicePage, resetPage } from "./device.ts";
+import { stripeWebhookPath } from "../runtime.ts";
+import { purchaseStatus, startPurchase, stripeWebhook, type BillingEnv } from "./billing.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
 import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
 import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 
-interface Env extends EmailEnv, TelemetryEnv {
+interface Env extends EmailEnv, TelemetryEnv, BillingEnv {
   BASE_URL: string;
-  DB: D1Database;
+  SITE_URL: string;
+  TURNSTILE_SITE_KEY: string;
+  TURNSTILE_SECRET_KEY: string;
   BETTER_AUTH_SECRET: string;
 }
 
 function makeAuth(env: Env) {
   return betterAuth({
     baseURL: new URL(env.BASE_URL).origin,
+    trustedOrigins: [env.SITE_URL],
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema }),
     emailAndPassword: {
@@ -36,8 +42,8 @@ function makeAuth(env: Env) {
       requireEmailVerification: true,
       sendResetPassword: ({ user, url }) => {
         const link = new URL(url);
-        if (!link.searchParams.get("callbackURL"))
-          link.searchParams.set("callbackURL", "/reset-password");
+        const callback = link.searchParams.get("callbackURL") || "/reset-password";
+        link.searchParams.set("callbackURL", new URL(callback, env.SITE_URL).href);
         return sendEmail(env, user.email, "Reset your Rofoundry password", link.href);
       },
     },
@@ -46,15 +52,21 @@ function makeAuth(env: Env) {
       sendVerificationEmail: ({ user, url }) => {
         const link = new URL(url);
         const callback = link.searchParams.get("callbackURL");
-        const page = new URL(!callback || callback === "/" ? "/device" : callback, link.origin);
+        const page = new URL(!callback || callback === "/" ? "/sign-in" : callback, env.SITE_URL);
         page.searchParams.set("verified", "1");
-        link.searchParams.set("callbackURL", page.pathname + page.search);
+        link.searchParams.set("callbackURL", page.href);
         return sendEmail(env, user.email, "Verify your Rofoundry email", link.href);
       },
     },
     plugins: [
+      captcha({
+        provider: "cloudflare-turnstile",
+        secretKey: env.TURNSTILE_SECRET_KEY,
+        endpoints: ["/sign-up/email", "/request-password-reset", "/send-verification-email"],
+      }),
       deviceAuthorization({
-        verificationUri: "/device",
+        verificationUri: env.SITE_URL + "/device",
+        expiresIn: "10m",
         validateClient: (id) => id === "rofoundry-desktop",
       }),
       bearer(),
@@ -62,13 +74,13 @@ function makeAuth(env: Env) {
   });
 }
 
-const handlers = HttpApiBuilder.group(CloudApi, "cloud", (group) =>
-  group
-    .handle("health", () => Effect.succeed({ status: "ok" as const }))
-    .handle("me", () => Effect.service(CurrentUser)),
-);
-
-function api(auth: ReturnType<typeof makeAuth>) {
+function api(auth: ReturnType<typeof makeAuth>, turnstileSiteKey: string) {
+  const handlers = HttpApiBuilder.group(CloudApi, "cloud", (group) =>
+    group
+      .handle("config", () => Effect.succeed({ turnstileSiteKey }))
+      .handle("health", () => Effect.succeed({ status: "ok" as const }))
+      .handle("me", () => Effect.service(CurrentUser)),
+  );
   const authentication = Layer.succeed(
     Authentication,
     Authentication.of({
@@ -100,6 +112,16 @@ function api(auth: ReturnType<typeof makeAuth>) {
   );
 }
 
+async function purchase(request: Request, env: Env, auth: ReturnType<typeof makeAuth>) {
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return Response.json({ message: "Sign in to continue." }, { status: 401 });
+  if (request.method === "GET") return Response.json(await purchaseStatus(env, session.user.id));
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  // Only the site starts a Checkout, so another origin cannot start one for the user.
+  if (request.headers.get("Origin") !== env.SITE_URL) return new Response(null, { status: 403 });
+  return startPurchase(env, session.user);
+}
+
 let auth: ReturnType<typeof makeAuth>;
 let router: ReturnType<typeof api>;
 
@@ -107,26 +129,35 @@ export default {
   fetch: withTracing(async (request: Request, env: Env) => {
     const { pathname } = new URL(request.url);
     if (pathname === telemetryPath && request.method === "POST") return postTelemetry(request, env);
-    if ((pathname === "/device" || pathname === "/reset-password") && request.method === "GET") {
-      return new Response(pathname === "/device" ? devicePage : resetPage, {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Content-Security-Policy":
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'",
-          "Cache-Control": "no-store",
-          "Referrer-Policy": "no-referrer",
-        },
-      });
-    }
+    if (pathname === stripeWebhookPath && request.method === "POST")
+      return stripeWebhook(request, env);
     auth ??= makeAuth(env);
-    if (pathname.startsWith("/api/auth/")) {
+    router ??= api(auth, env.TURNSTILE_SITE_KEY);
+    const isAuth = pathname.startsWith("/api/auth/");
+    const isPurchase = pathname === purchasePath;
+    if (!isAuth && !isPurchase && pathname !== "/v1/config") return router.handler(request);
+
+    let reply: Response;
+    if (request.method === "OPTIONS") {
+      reply = new Response(null, { status: 204 });
+    } else if (isAuth) {
       const result = { failed: false };
       const response = await delivery.run(result, () => auth.handler(request));
-      return result.failed
+      reply = result.failed
         ? Response.json({ message: "Email delivery failed. Please try again." }, { status: 502 })
-        : response;
+        : new Response(response.body, response);
+    } else if (isPurchase) {
+      reply = await purchase(request, env, auth);
+    } else {
+      reply = await router.handler(request);
     }
-    router ??= api(auth);
-    return router.handler(request);
+    reply.headers.append("Vary", "Origin");
+    if (request.headers.get("Origin") === env.SITE_URL) {
+      reply.headers.set("Access-Control-Allow-Origin", env.SITE_URL);
+      reply.headers.set("Access-Control-Allow-Credentials", "true");
+      reply.headers.set("Access-Control-Allow-Methods", "GET, POST");
+      reply.headers.set("Access-Control-Allow-Headers", "Content-Type, x-captcha-response");
+    }
+    return reply;
   }),
 };

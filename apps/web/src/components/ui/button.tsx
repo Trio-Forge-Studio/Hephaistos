@@ -12,6 +12,7 @@ const buttonVariants = cva(
         default:
           "bg-primary text-primary-foreground hover:bg-foreground hover:text-primary-foreground",
         inverse: "bg-foreground text-primary-foreground hover:bg-primary",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-white/20",
         link: "hover:text-primary",
         icon: "rounded-md hover:text-primary",
       },

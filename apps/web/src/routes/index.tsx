@@ -7,6 +7,7 @@ import { Publish } from "@/components/Publish";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Story } from "@/components/Story";
+import { monoFont } from "@/fonts";
 import { DESCRIPTION, HOME, IMAGE, IMAGE_ALT, JSON_LD, SOCIAL_DESCRIPTION, TITLE } from "@/seo";
 
 export const Route = createFileRoute("/")({
@@ -31,12 +32,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:image", content: IMAGE },
       { name: "twitter:image:alt", content: IMAGE_ALT },
     ],
-    links: [
-      { rel: "canonical", href: HOME },
-      { rel: "manifest", href: "/site.webmanifest" },
-      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
-      { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32.png" },
-    ],
+    links: [{ rel: "canonical", href: HOME }, monoFont],
     scripts: [{ type: "application/ld+json", children: JSON_LD }],
   }),
   component: Home,

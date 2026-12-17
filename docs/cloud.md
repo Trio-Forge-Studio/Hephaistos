@@ -17,23 +17,32 @@ The local hub stays the product. The cloud holds the account, what the account b
 
 ## Built
 
-The Worker is the `apps/cloud` package. It runs locally, on staging and in production.
+The API Worker in `apps/cloud` runs locally, on staging and in production. The website in `apps/web` serves the account pages. It builds a static HTML shell for each page and checks the session in the browser.
 
-| Route                 | What it does                                                                        |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| `/api/auth/*`         | Better Auth. Email and password, the device authorization flow, and bearer sessions |
-| `GET /v1/health`      | Returns `{ "status": "ok" }`                                                        |
-| `GET /v1/me`          | Returns the signed-in user. Needs `Authorization: Bearer <token>`                   |
-| `POST /v1/telemetry`  | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required       |
-| `GET /device`         | The page where a person signs in and approves or denies a device code               |
-| `GET /reset-password` | The page a password reset link opens                                                |
+| Site route         | What it does                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `/sign-up`         | Creates an account and sends a verification email                                                                   |
+| `/sign-in`         | Signs in and returns to the requested site page or the account page                                                 |
+| `/forgot-password` | Requests a reset link by email                                                                                      |
+| `/reset-password`  | Sets a new password with the emailed token                                                                          |
+| `/account`         | Shows the name and email. You can edit the name, change the password and sign out. Purchases are not available yet. |
+| `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                             |
+
+| API route            | What it does                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `/api/auth/*`        | Better Auth. Email and password, the device authorization flow, and bearer sessions |
+| `GET /v1/config`     | Returns the public `turnstileSiteKey` for the site's account forms                  |
+| `GET /v1/health`     | Returns `{ "status": "ok" }`                                                        |
+| `GET /v1/me`         | Returns the signed-in user. Needs `Authorization: Bearer <token>`                   |
+| `POST /v1/telemetry` | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required       |
 
 `packages/contracts/src/cloud.ts` declares health and account routes as an Effect `HttpApi`. The Worker handles [desktop telemetry](#desktop-telemetry) directly in `fetch` so it can limit requests and count bytes before decoding JSON.
 
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `apps/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `apps/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `apps/cloud` after a schema change.
-- **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other.
+- **Turnstile.** Sign-up, password reset requests and verification resends require a fresh `x-captcha-response` token. Sign-in needs none. The site reads the public key from `GET /v1/config`. The Worker verifies each token with Cloudflare. Local runs use [Cloudflare's test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) and need access to `challenges.cloudflare.com`.
+- **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other. Codes expire after 10 minutes.
 - **Email.** `apps/cloud/src/email.ts` sends through the provider that `EMAIL_PROVIDER` names: `cloudflare` uses a `send_email` binding named `EMAIL`, and `resend` calls Resend's HTTP API with `RESEND_API_KEY`. A failed send fails the request with a 502. [Deploying the cloud Worker](cloud-deploy.md#email) says which stage uses which.
-- **Configuration.** The Worker reads `BASE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Links in emails use `BASE_URL`, never the request's host.
+- **Configuration.** The Worker reads `BASE_URL`, `SITE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Email links open the API at `BASE_URL`. The API redirects to `SITE_URL` after verification or a password reset request. Only that site origin can make credentialed cross-origin requests to `/api/auth/*`. The browser sends the session cookie to the API host. The account routes on `www.rofoundry.com` redirect to `rofoundry.com` so both landing pages use the allowed origin. The site build reads `VITE_CLOUD_ORIGIN` and defaults to `https://api.rofoundry.com`.
 - **Tracing.** The Worker exports one `rofoundry-cloud` span per request, except for 4xx responses on the telemetry route. A valid W3C `traceparent` links it to the caller. Spans record the HTTP method, route and status. Auth routes share `/api/auth/*` and unknown paths use `/*` to keep tokens and identifiers out of traces. The Worker flushes through `waitUntil` after handling the request.
 - **Trace configuration.** [Alchemy binds a separate Axiom dataset per deployed stage](cloud-deploy.md#axiom). The resource attribute `deployment.environment.name` is `production` on `prod`, `staging` on `staging` and `development` elsewhere. Local export is off by default. To enable it, set `AXIOM_TRACES_URL` to an OTLP HTTP traces endpoint, `AXIOM_TRACES_DATASET` to the dataset name and `AXIOM_INGEST_TOKEN` to its ingest token. Leave the URL unset to disable export.
 
@@ -43,6 +52,9 @@ To run it:
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `vp run @rofoundry/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. It sends no email and prints each email to the console                                                    |
 | `vp run @rofoundry/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, and password reset. It needs no Cloudflare account |
+| `vp run smoke:auth`            | Builds the site against a temporary local Worker, runs the account and device flows in Chromium, and saves screenshots in `.headless/auth/`                                                      |
+
+Install Chromium with `vp exec playwright-core install chromium --only-shell` in `apps/web` before the first browser check. The local Worker defaults to `SITE_URL=http://127.0.0.1:5173`. To use it manually, set `VITE_CLOUD_ORIGIN` to the origin it prints and open the site on that loopback host.
 
 ### Desktop telemetry
 
@@ -63,9 +75,7 @@ The Worker builds OTLP JSON from the decoded fields and uses its own ingest toke
 These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) describes staging, production and CI, and the commands that plan, deploy and check a stage.
 
 - **Rate limits.** Better Auth limits requests only when `NODE_ENV` is `production`, and it counts in memory per isolate. Turn the limits on, store the counters in D1, and trust only the `CF-Connecting-IP` header.
-- **Device code life.** Better Auth's default is 30 minutes. Use 10.
 - **Concurrent approve and deny.** Better Auth 1.7.30 lets both succeed, and the last write wins. The page disables its buttons during a request. The fix belongs upstream.
-- **Sign-up abuse.** Add Turnstile to sign-up and to the two routes that send email.
 - **Sending domain.** Onboard `rofoundry.com` for Email Sending in the production account and set `EMAIL_FROM` to an address on it.
 
 ## The Worker (sketch)
@@ -83,24 +93,31 @@ Alchemy declares the Worker and the D1 database, and applies the Drizzle migrati
 - `@alchemy.run/better-auth` creates the Better Auth tables itself. That would give the database a second schema owner next to Drizzle.
 - `@alchemy.run/drizzle` requires Drizzle ORM 1.0.0-rc.5 exactly. The repository pins rc.6.
 
-`@alchemy.run/stripe` declares products and prices in code, and `Stripe.consumeEvents` creates the webhook endpoint. It is the plan for payment and is not installed yet.
+`@alchemy.run/stripe` declares the product, the price and the webhook endpoint. `Stripe.consumeEvents` is not used, because it needs Alchemy's Effect Worker class, and this Worker is a plain module. [Payments](cloud-deploy.md#payments) lists what the stack declares.
 
 ### Data
 
 Better Auth owns users, sessions, device codes, organisations, members and invitations. The Worker owns these tables.
 
-| Table          | Holds                                                                                                                                                 |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entitlement`  | Owner (user or organisation), product key, kind (`one_time` or `subscription`), status, Stripe ids, period end. A per-game addon also names its game. |
-| `stripe_event` | Processed event ids. A redelivered webhook changes nothing.                                                                                           |
-| `game`         | Owner, unique slug, Roblox universe id. The local project stores the id of its cloud game.                                                            |
-| `environment`  | Owner, host public key, label, last seen, revoked time                                                                                                |
+| Table         | Holds                                                                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entitlement` | One row per Checkout. User, product key (`lifetime`), status (`pending`, `active` or `revoked`), Checkout session id, payment intent id. Addons will add an organisation owner, a period end and a game. |
+| `stripeEvent` | Processed event ids. A redelivered webhook changes nothing.                                                                                                                                              |
+| `game`        | Owner, unique slug, Roblox universe id. The local project stores the id of its cloud game.                                                                                                               |
+| `environment` | Owner, host public key, label, last seen, revoked time                                                                                                                                                   |
 
 `game` is the record that the wiki, the Discord link and analytics all attach to. Create it before any of the three.
 
 ### Payment
 
-The lifetime purchase is a Stripe Checkout session in `payment` mode that carries the user id. The Worker grants the entitlement on `checkout.session.completed` and revokes it on a refund or a dispute. D1 has no interactive transactions, so the handler writes the event id and the entitlement in one batch.
+The lifetime license costs €119.99 or US$129.99, VAT included. Stripe Managed Payments is the merchant of record. Checkout shows the US price to American buyers, and Adaptive Pricing converts the euro price for everyone else.
+
+1. The account page calls `POST /v1/purchase` with the session cookie. The Worker refuses another origin and a buyer who already owns the license.
+2. The Worker writes a `pending` entitlement, then creates a hosted Checkout session in `payment` mode with `managed_payments` on. The entitlement id is the idempotency key, and it goes in the metadata of both the session and its payment intent.
+3. The site sends the buyer to Checkout. Stripe returns them to `/account?purchase=complete`, which polls `GET /v1/purchase` until the license shows.
+4. Each webhook event leads to its payment intent. The Worker reads that payment intent, its charge and its disputes from Stripe, and derives the status. It is `active` once paid, and `revoked` after a full refund or a dispute that is open or lost. A won dispute makes it `active` again.
+
+Reading the current state on every event means order does not matter. In a sandbox test, `charge.dispute.created` arrived before `checkout.session.completed`. A Stripe error answers 500, and Stripe delivers the event again. D1 has no interactive transactions, so the handler writes the event id and the entitlement in one batch.
 
 Better Auth's Stripe plugin documents subscriptions only. Do not use it for the lifetime purchase. It supports subscriptions owned by an organisation with a seat count, which may fit the addons.
 

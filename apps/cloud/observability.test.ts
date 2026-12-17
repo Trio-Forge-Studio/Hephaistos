@@ -88,9 +88,9 @@ test(
     const traceId = "0123456789abcdef0123456789abcdef";
     const parentSpanId = "fedcba9876543210";
     const headers = { traceparent: `00-${traceId}-${parentSpanId}-01` };
-    expect((await fetch(origin + "/device", { headers })).status).toBe(200);
+    expect((await fetch(origin + "/api/auth/get-session", { headers })).status).toBe(200);
     await expect.poll(spans).toHaveLength(2);
-    expect(spans()[1]).toMatchObject({ traceId, parentSpanId, name: "GET /device" });
+    expect(spans()[1]).toMatchObject({ traceId, parentSpanId, name: "GET /api/auth/get-session" });
 
     const marker = crypto.randomUUID();
     await fetch(origin + "/api/auth/reset-password/" + marker + "?token=" + marker, {
