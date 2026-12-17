@@ -1,55 +1,65 @@
 name: Deploy website
 
 on:
+  push:
+    branches: [main]
+    # Everything the site build reads. The site imports a few files from the desktop renderer.
+    paths:
+      - apps/web/**
+      - apps/desktop/src/renderer/**
+      - .github/workflows/web-deploy.yml
+      - .node-version
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - vite.config.ts
+  # Redeploys main to staging and offers it to production, for a change the paths above miss.
   workflow_dispatch:
-    inputs:
-      stage:
-        description: Site to publish
-        type: choice
-        required: true
-        options:
-          - staging
-          - production
 
 permissions:
   contents: read
 
-concurrency:
-  group: web-${{ inputs.stage }}
-  cancel-in-progress: false
-
 jobs:
-  deploy:
+  staging:
     if: github.repository == 'Trio-Forge-Studio/rofoundry' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment:
-      name: ${{ inputs.stage }}
+      name: staging
       # The API guard reads this environment's deployment history to detect failed migrations.
       deployment: false
+    concurrency:
+      group: web-staging
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
+      - &setup
+        uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
         with:
           node-version-file: .node-version
           run-install: false
-      - run: vp install --frozen-lockfile
-      - run: vp exec playwright-core install chromium --only-shell
+      - &install
+        run: vp install --frozen-lockfile
+      - &browser
+        run: vp exec playwright-core install chromium --only-shell
         working-directory: apps/web
-      - run: vp run smoke:web
+      - &smoke
+        run: vp run smoke:web
         env:
           VITE_CLOUD_ORIGIN: ${{ vars.BASE_URL }}
       - name: Publish the tested site
         working-directory: apps/web
-        run: vp exec wrangler deploy --env "${{ inputs.stage == 'staging' && 'staging' || '' }}"
-        env:
+        run: vp exec wrangler deploy --env staging
+        env: &cloudflare
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - name: Verify the published pages
         env:
-          PAGES: ${{ inputs.stage == 'production' && 'https://rofoundry.com/=index https://www.rofoundry.com/=index' || format('{0}/=index {0}/sign-in=sign-in', vars.SITE_URL) }}
-        run: |
+          PAGES: ${{ format('{0}/=index {0}/sign-in=sign-in', vars.SITE_URL) }}
+        run: &verify |
           # The edge can serve the previous build for a short while after a deploy.
           for page in $PAGES; do
             url=${page%=*}
@@ -66,3 +76,29 @@ jobs:
             cmp "$file" "$RUNNER_TEMP/page.html"
             exit 1
           done
+
+  # Waits for a maintainer to approve. A newer run's request replaces one still waiting.
+  production:
+    needs: staging
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      deployment: false
+    concurrency:
+      group: web-production
+      cancel-in-progress: false
+    steps:
+      - *checkout
+      - *setup
+      - *install
+      - *browser
+      # The build embeds the cloud origin, so production rebuilds the same commit with its own.
+      - *smoke
+      - name: Publish the tested site
+        working-directory: apps/web
+        run: vp exec wrangler deploy
+        env: *cloudflare
+      - name: Verify the published pages
+        env:
+          PAGES: https://rofoundry.com/=index https://www.rofoundry.com/=index
+        run: *verify
