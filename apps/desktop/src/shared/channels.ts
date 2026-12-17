@@ -10,4 +10,5 @@ export const ACCEPT_PUBLICATION = "rofoundry:accept-publication";
 export const ACCEPT_ASSET_UPLOAD = "rofoundry:accept-asset-upload";
 export const API_KEY_SETTINGS = "rofoundry:api-key-settings";
 export const CONNECT_ELEVENLABS = "rofoundry:connect-elevenlabs";
+export const SET_BADGE = "rofoundry:set-badge";
 export const SET_CAPTION_COLOR = "rofoundry:set-caption-color";

@@ -43,7 +43,7 @@ import { Anvil } from "./Anvil.tsx";
 import CommandPalette from "./CommandPalette.tsx";
 import { useCommands } from "./keybindings/dispatcher.ts";
 import { useShortcutLabels } from "./keybindings/store.ts";
-import { chime, notificationSettings, defaultNotifications, notify } from "./alerts.ts";
+import { chime, clearBadge, notificationSettings, defaultNotifications, notify } from "./alerts.ts";
 import { openPanel, projectPanels, projectView } from "./drafts.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import {
@@ -237,6 +237,11 @@ function ProjectShell({
       }),
     [registry],
   );
+
+  useLayoutEffect(() => {
+    window.addEventListener("focus", clearBadge);
+    return () => window.removeEventListener("focus", clearBadge);
+  }, []);
 
   useLayoutEffect(
     () =>

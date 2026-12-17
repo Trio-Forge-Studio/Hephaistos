@@ -60,7 +60,7 @@ import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
-import { defaultNotifications, notificationSettings } from "./alerts.ts";
+import { clearBadge, defaultNotifications, notificationSettings } from "./alerts.ts";
 
 const sections = [
   ["Appearance", Palette],
@@ -207,12 +207,17 @@ function NotificationSettings() {
         <div className="pref-line">
           <div>
             <strong>Desktop notifications</strong>
-            <p>Show alerts when Rofoundry is in the background.</p>
+            <p>
+              Show alerts and an unread count on the taskbar when Rofoundry is in the background.
+            </p>
           </div>
           <Toggle
             label="Desktop notifications"
             checked={settings.desktop}
-            set={(desktop) => setSettings({ ...settings, desktop })}
+            set={(desktop) => {
+              setSettings({ ...settings, desktop });
+              if (!desktop) clearBadge();
+            }}
           />
         </div>
       </div>
