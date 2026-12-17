@@ -72,6 +72,7 @@ import {
   Ellipsis,
   Wrench,
   CirclePause,
+  CircleAlert,
   CircleCheck,
   GitBranch,
   LoaderCircle,
@@ -384,6 +385,13 @@ function PanelActivity({ thread }: { thread: Thread | undefined }) {
       <span className="panel-status text-warning" title="Approval">
         <CirclePause size={14} />
         <span>Approval</span>
+      </span>
+    );
+  if (activity === "failed")
+    return (
+      <span className="panel-status text-danger" title="Failed">
+        <CircleAlert size={14} />
+        <span>Failed</span>
       </span>
     );
   if (activity === "working")

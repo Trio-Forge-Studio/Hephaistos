@@ -121,7 +121,7 @@ it.effect(
 
 type LiveTurn = Parameters<Services["run"]>[0];
 
-it.effect("counts each thread once per project and replaces its last successful turn", () =>
+it.effect("counts thread activity and alerts only for approvals and settled top-level turns", () =>
   Effect.gen(function* () {
     const db = yield* game;
     const other = ProjectId.make("other");
@@ -132,14 +132,14 @@ it.effect("counts each thread once per project and replaces its last successful 
       ...services,
       generateTitle: () => Effect.succeed("Child"),
       run: ({ prompt, ask }) => {
-        if (prompt === "finish") return Effect.succeed("session");
         if (prompt === "fail") return Effect.fail(new ThreadError({ reason: "Failed" }));
         if (prompt === "approve") void ask({ tool: "Edit", description: "pending" });
-        return Effect.never;
+        return prompt === "work" || prompt === "approve" ? Effect.never : Effect.succeed("session");
       },
     });
     const parent = yield* hub.createThread({ projectId, title: "Parent" });
     const peer = yield* hub.createThread({ projectId: other, title: "Peer" });
+    const alerts = yield* Stream.toQueue(hub.watchThreadAlerts(), { capacity: 8 });
     const activity = snapshot(hub.watchThreadActivity());
     const idle = snapshot(
       hub.watchThread({ threadId: parent.id }).pipe(Stream.filter((state) => !state.running)),
@@ -147,6 +147,8 @@ it.effect("counts each thread once per project and replaces its last successful 
     assert.deepStrictEqual((yield* activity).projects, {});
     yield* hub.sendMessage({ threadId: parent.id, prompt: "finish" });
     yield* idle;
+    const alert = { threadId: parent.id, projectId, title: parent.title };
+    assert.deepStrictEqual(yield* Queue.take(alerts), { ...alert, kind: "done" });
     assert.strictEqual((yield* hub.agents.listAgents(projectId))[0]?.status, "idle");
     yield* hub.agents.launch(
       { projectId, prompt: "work", provider: "codex" },
@@ -156,15 +158,22 @@ it.effect("counts each thread once per project and replaces its last successful 
     yield* snapshot(
       hub.watchThread({ threadId: peer.id }).pipe(Stream.filter((state) => !!state.permission)),
     );
+    assert.deepStrictEqual(yield* Queue.take(alerts), {
+      threadId: peer.id,
+      projectId: other,
+      title: peer.title,
+      kind: "waiting",
+    });
     assert.deepStrictEqual((yield* activity).projects, {
-      [projectId]: { working: 1, waiting: 0, done: 1 },
-      [other]: { working: 0, waiting: 1, done: 0 },
+      [projectId]: { working: 1, waiting: 0, done: 1, failed: 0 },
+      [other]: { working: 0, waiting: 1, done: 0, failed: 0 },
     });
     yield* hub.sendMessage({ threadId: parent.id, prompt: "work" });
     assert.deepStrictEqual((yield* activity).projects[projectId], {
       working: 2,
       waiting: 0,
       done: 0,
+      failed: 0,
     });
     yield* hub.interrupt({ threadId: parent.id });
     yield* idle;
@@ -172,14 +181,22 @@ it.effect("counts each thread once per project and replaces its last successful 
       working: 1,
       waiting: 0,
       done: 0,
+      failed: 0,
     });
     yield* hub.sendMessage({ threadId: parent.id, prompt: "fail" });
+    assert.deepStrictEqual(yield* Queue.take(alerts), { ...alert, kind: "failed" });
     yield* idle;
     assert.deepStrictEqual((yield* activity).projects[projectId], {
       working: 1,
       waiting: 0,
       done: 0,
+      failed: 1,
     });
+    yield* hub.agents.launch(
+      { projectId, prompt: "finish", provider: "codex" },
+      { senderThreadId: parent.id, parentThreadId: parent.id },
+    );
+    assert.deepStrictEqual(yield* Queue.take(alerts), { ...alert, kind: "done" });
   }).pipe(Effect.provide(database)),
 );
 

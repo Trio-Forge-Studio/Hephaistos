@@ -87,7 +87,11 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
   const { distro } = engine.value;
   const loaded = AsyncResult.isSuccess(studio) && AsyncResult.isSuccess(activity);
   const busy =
-    loaded && (studio.value.sessions.length > 0 || Object.keys(activity.value.threads).length > 0);
+    loaded &&
+    (studio.value.sessions.length > 0 ||
+      Object.values(activity.value.threads).some(
+        (status) => status === "working" || status === "waiting",
+      ));
   const select = async (target: string | null) => {
     setPending(target ?? "Windows");
     setFailure("");

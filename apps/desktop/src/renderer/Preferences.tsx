@@ -2,16 +2,18 @@ import { releaseChannel } from "@rofoundry/contracts/release";
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProviderModels } from "./ProviderModels.tsx";
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
 import { type Project, type ProjectId, type Provider } from "@rofoundry/contracts";
 import { type Preference, availableScriptModel, availableTextModel } from "./modelPreferences.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
+import * as Record from "effect/Record";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   Activity,
+  Bell,
   ArrowDown,
   Boxes,
   Keyboard,
@@ -59,11 +61,13 @@ import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
+import { chime, cues, defaultNotifications, notificationSettings } from "./alerts.ts";
 
 const sections = [
   ["Appearance", Palette],
   ["Keyboard", Keyboard],
   ["Voice", Mic],
+  ["Notifications", Bell],
   ["Environment", Terminal],
   ["Providers", Boxes],
   ["Connectors", KeyRound],
@@ -159,6 +163,8 @@ export function Preferences({
                     <KeyboardSettings />
                   ) : page === "Voice" ? (
                     <VoiceSettings openProviders={() => setPage("Providers")} />
+                  ) : page === "Notifications" ? (
+                    <NotificationSettings />
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
@@ -183,6 +189,53 @@ export function Preferences({
     </Dialog.Root>
   );
 }
+function NotificationSettings() {
+  const [settings = defaultNotifications, setSettings] = useAtom(notificationSettings);
+  return (
+    <div className="pref-content">
+      <div className="setting-group">
+        <div className="pref-line">
+          <div>
+            <strong>Chime</strong>
+            <p>Play a sound when a turn finishes, needs approval or fails.</p>
+          </div>
+          <Toggle
+            label="Chime"
+            checked={settings.chime}
+            set={(enabled) => setSettings({ ...settings, chime: enabled })}
+          />
+        </div>
+        <div className="pref-line">
+          <div>
+            <strong>Desktop notifications</strong>
+            <p>Show alerts when Rofoundry is in the background.</p>
+          </div>
+          <Toggle
+            label="Desktop notifications"
+            checked={settings.desktop}
+            set={(desktop) => setSettings({ ...settings, desktop })}
+          />
+        </div>
+      </div>
+      <h2 className="mt-7 mb-4">Preview chimes</h2>
+      <div className="setting-group">
+        {Record.keys(cues).map((kind) => (
+          <div className="pref-line" key={kind}>
+            <strong>{cues[kind].body}</strong>
+            <button
+              className="secondary"
+              aria-label={"Play " + cues[kind].body}
+              onClick={() => chime(kind)}
+            >
+              Play
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Privacy() {
   const setting = useAtomValue(telemetrySettingAtom);
   const refresh = useAtomRefresh(telemetrySettingAtom);

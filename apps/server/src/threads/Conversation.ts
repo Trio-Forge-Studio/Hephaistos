@@ -4,9 +4,8 @@ import {
   type Conversation,
   type Message,
   type Permission,
-  type ProjectId,
   type Thread,
-  type ThreadActivity,
+  type ThreadStatus,
   type ThreadId,
   type TurnOptions,
   ThreadError,
@@ -22,8 +21,8 @@ import type { AgentEvent, AgentInput } from "../agents/Agent.ts";
 import { outcome } from "./Delegation.ts";
 
 export type Activity = {
-  projectId: ProjectId;
-  status: keyof ThreadActivity["projects"][ProjectId];
+  thread: Thread;
+  status: ThreadStatus;
 };
 
 export type Prompt = {
@@ -210,10 +209,10 @@ export function conversation(
       const receiving = () => active === controller && !Deferred.isDoneUnsafe(controller);
       const calls = new Map<string, string>();
       const offset = state.messages.length + 1;
-      const updateTurn = (patch: Partial<Conversation>, idle?: "done") => {
+      const updateTurn = (patch: Partial<Conversation>, idle?: "done" | "failed") => {
         update(patch);
         const status = state.permission ? "waiting" : state.running ? "working" : idle;
-        onActivity?.(status && { projectId: thread.projectId, status });
+        onActivity?.(status && { thread, status });
       };
       prediction?.abort();
       const { suggestNextPrompt, ...prompt } = input;
@@ -321,7 +320,7 @@ export function conversation(
             }
             if (calls.size) update({ activeToolIds: [] });
             const messages = state.messages.slice(offset);
-            const completed = yield* save(
+            const idle = yield* save(
               messages,
               sessionId,
               phase === "interrupted" && !messages.some((m) => m.kind === "error"),
@@ -329,19 +328,20 @@ export function conversation(
               Effect.match({
                 onFailure: (error) => {
                   emit({ kind: "error", text: error.reason });
-                  return false;
+                  return "failed" as const;
                 },
-                onSuccess: () => phase === "settled" && outcome(messages).status === "completed",
+                onSuccess: (): "done" | "failed" | undefined => {
+                  if (phase !== "settled") return undefined;
+                  const { status } = outcome(messages);
+                  return status === "completed" ? "done" : status === "failed" ? status : undefined;
+                },
               }),
             );
             active = undefined;
-            if (!completed || tail !== done) pending?.abort();
+            if (idle !== "done" || tail !== done) pending?.abort();
             if (tail === done) {
               tail = undefined;
-              updateTurn(
-                { running: false, suggestion: pending?.value() },
-                completed ? "done" : undefined,
-              );
+              updateTurn({ running: false, suggestion: pending?.value() }, idle);
             }
             Deferred.doneUnsafe(done, Effect.void);
           }),

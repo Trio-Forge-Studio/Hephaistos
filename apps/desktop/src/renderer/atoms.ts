@@ -133,6 +133,9 @@ export const threadsAtom = Atom.family((projectId: ProjectId) =>
     .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThreads({ projectId }))))
     .pipe(Atom.setIdleTTL("5 minutes")),
 );
+export const threadAlertsAtom = runtime.atom(
+  Stream.unwrap(Session.useSync(({ client }) => client.watchThreadAlerts())),
+);
 export const threadActivityAtom = runtime.atom(
   Stream.unwrap(Session.useSync(({ client }) => client.watchThreadActivity())),
 );
