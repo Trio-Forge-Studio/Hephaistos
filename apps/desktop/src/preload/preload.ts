@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
+  SYSTEM_LANGUAGES,
   UPDATE_STATE,
   CHECK_UPDATE,
   SET_UPDATE_TRACK,
@@ -17,6 +18,7 @@ import {
 } from "../shared/channels.ts";
 
 contextBridge.exposeInMainWorld("rofoundry", {
+  systemLanguages: () => ipcRenderer.sendSync(SYSTEM_LANGUAGES),
   onUpdate: (receive: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown) => receive(state);
     ipcRenderer.on(UPDATE_STATE, listener);

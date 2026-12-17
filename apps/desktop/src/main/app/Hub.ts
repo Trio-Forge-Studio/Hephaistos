@@ -24,6 +24,7 @@ import * as Electron from "electron";
 import { isUpdateTrack } from "../../shared/updates.ts";
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
 import {
+  SYSTEM_LANGUAGES,
   UPDATE_STATE,
   CHECK_UPDATE,
   SET_UPDATE_TRACK,
@@ -104,8 +105,15 @@ const run = (
       chromeVersion: app.versions.chrome,
     }));
 
+    const systemLanguages = (event: Electron.IpcMainEvent) => {
+      event.returnValue =
+        mainWindow.isTrustedSender(event) && Option.isNone(smoke)
+          ? Electron.app.getPreferredSystemLanguages()
+          : ["en-US"];
+    };
     yield* Effect.acquireRelease(
       Effect.sync(() => {
+        Electron.ipcMain.on(SYSTEM_LANGUAGES, systemLanguages);
         Electron.ipcMain.handle(UPDATE_STATE, (event) => {
           if (mainWindow.isTrustedSender(event)) mainWindow.sendUpdate(updates.snapshot());
         });
@@ -276,6 +284,7 @@ const run = (
       }),
       () =>
         Effect.sync(() => {
+          Electron.ipcMain.off(SYSTEM_LANGUAGES, systemLanguages);
           Electron.ipcMain.removeHandler(UPDATE_STATE);
           Electron.ipcMain.removeHandler(SET_UPDATE_TRACK);
           Electron.ipcMain.removeHandler(CHECK_UPDATE);

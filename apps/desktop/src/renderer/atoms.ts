@@ -31,6 +31,7 @@ import { withThreadUsage } from "./threadUsage.ts";
 declare global {
   interface Window {
     readonly rofoundry: {
+      readonly systemLanguages: () => readonly string[];
       readonly onUpdate: (receive: (state: UpdateSnapshot) => void) => () => void;
       readonly setUpdateTrack: (track: UpdateTrack) => Promise<boolean>;
       readonly checkUpdate: () => Promise<void>;
