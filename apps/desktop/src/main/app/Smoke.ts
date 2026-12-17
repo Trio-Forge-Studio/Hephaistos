@@ -1,3 +1,4 @@
+import { releaseChannel } from "@rofoundry/contracts/release";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -569,8 +570,10 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   buttonWithText("About").click();
   await waitFor(() => find(modal + " dl"));
   const rows = Object.fromEntries([...document.querySelectorAll(modal + " dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
+  const suffix = " (${releaseChannel})";
+  if (!rows.Rofoundry.endsWith(suffix)) throw new Error("Unexpected release channel in About");
   const appInfo = {
-    appVersion: rows.Rofoundry, electronVersion: rows.Electron, chromeVersion: rows.Chromium,
+    appVersion: rows.Rofoundry.slice(0, -suffix.length), electronVersion: rows.Electron, chromeVersion: rows.Chromium,
     nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
   };
   await closeDialog();

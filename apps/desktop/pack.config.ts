@@ -1,3 +1,4 @@
+import { releaseDefine } from "@rofoundry/contracts/release";
 import { defineConfig } from "vite-plus/pack";
 
 const isProvidedByElectron = (id: string) =>
@@ -18,7 +19,10 @@ export default defineConfig([
     entry: { main: "src/main/main.ts" },
     clean: true,
     // Effect reads `import.meta.env` next to `process.env`. A CommonJS bundle has no `import.meta`.
-    define: { "import.meta.env": "undefined" },
+    define: {
+      ...releaseDefine(process.env.ROFOUNDRY_RELEASE_CHANNEL),
+      "import.meta.env": "undefined",
+    },
     minify: true,
     outputOptions: { codeSplitting: false, charset: "ascii", keepNames: true },
     deps: {

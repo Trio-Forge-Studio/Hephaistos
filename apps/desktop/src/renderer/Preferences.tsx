@@ -1,3 +1,4 @@
+import { releaseChannel } from "@rofoundry/contracts/release";
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProviderModels } from "./ProviderModels.tsx";
@@ -485,7 +486,7 @@ function About() {
     );
   const app = result.value;
   const runtime = [
-    ["Rofoundry", app.appVersion],
+    ["Rofoundry", `${app.appVersion} (${releaseChannel})`],
     ["Electron", app.electronVersion],
     ["Chromium", app.chromeVersion],
     ["Node.js", app.nodeVersion],
