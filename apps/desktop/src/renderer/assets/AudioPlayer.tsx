@@ -1,7 +1,8 @@
+import { useMessages, registry, messagesAtom } from "../i18n/runtime.ts";
 import type { AssetSample } from "@rofoundry/contracts";
 import { LoaderCircle, Pause, Play, Repeat, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { formats, generatorLabels, kindIcons } from "./catalogModel.ts";
+import { formats, kindIcons } from "./catalogModel.ts";
 import type { AssetsApi } from "./useAssets.ts";
 import "./audio.css";
 
@@ -12,13 +13,13 @@ type PlayerProps = {
   actions?: ReactNode;
 };
 
-export function clock(seconds: number, precise = false) {
+export function clock(seconds: number, precise = false, tag = registry.get(messagesAtom).tag) {
   const whole = Math.floor(seconds);
   return (
     Math.floor(whole / 60) +
     ":" +
     String(whole % 60).padStart(2, "0") +
-    (precise ? "." + (Math.floor(seconds * 10) % 10) : "")
+    (precise ? (tag === "fr-FR" ? "," : ".") + (Math.floor(seconds * 10) % 10) : "")
   );
 }
 
@@ -48,6 +49,7 @@ async function decodeWaveform(bytes: ArrayBuffer) {
 }
 
 export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
+  const t = useMessages();
   const Icon = kindIcons[sample.kind];
   const [loop, setLoop] = useState(false);
   const [volume, setVolume] = useState(1);
@@ -55,7 +57,7 @@ export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
   const level = muted ? 0 : Math.round(volume * 100);
   const volumeStyle: CSSProperties & { "--volume": string } = { "--volume": level + "%" };
   return (
-    <section className="audio-player" aria-label="Audio preview">
+    <section className="audio-player" aria-label={t.assets.audioPreview}>
       <header>
         <span className="audio-icon">
           <Icon size={20} />
@@ -63,7 +65,7 @@ export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
         <div className="audio-track" aria-live="polite">
           <h3 title={sample.name}>{sample.name}</h3>
           <p>
-            {label} · {generatorLabels[sample.generator]} · {formats[sample.mime]}
+            {label} · {t.assets.generators[sample.generator]} · {formats[sample.mime]}
           </p>
         </div>
         {actions}
@@ -78,8 +80,8 @@ export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
           <>
             <button
               type="button"
-              aria-label="Loop"
-              title="Loop"
+              aria-label={t.assets.loop}
+              title={t.assets.loop}
               aria-pressed={loop}
               onClick={() => setLoop(!loop)}
             >
@@ -88,8 +90,8 @@ export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
             <div className="audio-volume">
               <button
                 type="button"
-                aria-label={muted || !volume ? "Unmute" : "Mute"}
-                title={muted || !volume ? "Unmute" : "Mute"}
+                aria-label={muted || !volume ? t.assets.unmute : t.assets.mute}
+                title={muted || !volume ? t.assets.unmute : t.assets.mute}
                 onClick={() => {
                   if (!volume) setVolume(1);
                   setMuted(!!volume && !muted);
@@ -101,7 +103,7 @@ export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
                 type="range"
                 min="0"
                 max="100"
-                aria-label="Volume"
+                aria-label={t.assets.volume}
                 style={volumeStyle}
                 value={level}
                 onChange={(event) => {
@@ -130,13 +132,14 @@ function Transport({
   loop: boolean;
   controls: ReactNode;
 }) {
+  const t = useMessages();
   const player = useRef<HTMLAudioElement>(null);
   const [attempt, retry] = useState(0);
   const [path, setPath] = useState("");
   const [duration, setDuration] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"audioLoad" | "audioPlay" | "">("");
   const [hover, setHover] = useState<number | null>(null);
 
   useEffect(() => {
@@ -154,7 +157,7 @@ function Transport({
         const shape = await decodeWaveform(bytes.buffer).catch(() => "");
         if (active) setPath(shape);
       } catch {
-        if (active) setError("Could not load this audio file.");
+        if (active) setError("audioLoad");
       }
     }
     const timer = window.setTimeout(() => void load(audio), attempt ? 0 : 100);
@@ -195,7 +198,7 @@ function Transport({
       retry(attempt + 1);
     } else if (audio.paused) {
       void audio.play().catch(() => {
-        if (player.current === audio) setError("Could not play this audio file.");
+        if (player.current === audio) setError("audioPlay");
       });
     } else {
       audio.pause();
@@ -203,7 +206,7 @@ function Transport({
   }
   const precise = duration > 0 && duration < 10;
   const progress = (duration ? Math.min(1, elapsed / duration) : 0) * 100;
-  const action = error ? "Retry" : playing ? "Pause" : "Play";
+  const action = error ? t.assets.retry : playing ? t.assets.pause : t.assets.play;
   return (
     <>
       <audio
@@ -217,7 +220,7 @@ function Transport({
         onPause={() => setPlaying(false)}
         onEnded={() => setElapsed(duration)}
         onSeeked={({ currentTarget }) => setElapsed(currentTarget.currentTime)}
-        onError={() => setError("Could not play this audio file.")}
+        onError={() => setError("audioPlay")}
       />
       <div className="audio-timeline">
         <svg viewBox={`0 0 ${bars * 4} 100`} preserveAspectRatio="none" aria-hidden="true">
@@ -230,13 +233,16 @@ function Transport({
         <span className="audio-playhead" style={{ left: progress + "%" }} />
         {hover !== null && duration > 0 && (
           <span className="audio-hover" style={{ left: hover * 100 + "%" }}>
-            <span>{clock(hover * duration, precise)}</span>
+            <span>{clock(hover * duration, precise, t.tag)}</span>
           </span>
         )}
         <input
           type="range"
-          aria-label="Seek"
-          aria-valuetext={clock(elapsed, precise) + " of " + clock(duration, precise)}
+          aria-label={t.assets.seek}
+          aria-valuetext={t.assets.position(
+            clock(elapsed, precise, t.tag),
+            clock(duration, precise, t.tag),
+          )}
           min={0}
           max={duration}
           step={0.01}
@@ -273,11 +279,12 @@ function Transport({
           )}
         </button>
         <span className="audio-time">
-          {clock(elapsed, precise)} <span>/ {duration ? clock(duration, precise) : "–:––"}</span>
+          {clock(elapsed, precise, t.tag)}{" "}
+          <span>/ {duration ? clock(duration, precise, t.tag) : "–:––"}</span>
         </span>
         {controls}
       </div>
-      {error && <p role="alert">{error} Click Retry to reload.</p>}
+      {error && <p role="alert">{t.assets[error]}</p>}
     </>
   );
 }

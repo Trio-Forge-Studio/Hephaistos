@@ -1,10 +1,12 @@
+import { useMessages } from "../i18n/runtime.ts";
 import type { AssetSample } from "@rofoundry/contracts";
 import { useEffect, useState } from "react";
 import type { AssetsApi } from "./useAssets.ts";
 
 export function OriginalImage({ sample, file }: { sample: AssetSample; file: AssetsApi["file"] }) {
+  const t = useMessages();
   const [source, setSource] = useState(sample.preview);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | "imageLoad" | "imageDisplay">();
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
@@ -13,8 +15,7 @@ export function OriginalImage({ sample, file }: { sample: AssetSample; file: Ass
           if (active) setSource("data:image/png;base64," + result.data);
         },
         (cause) => {
-          if (active)
-            setError(cause instanceof Error ? cause.message : "Could not load the original image.");
+          if (active) setError(cause instanceof Error ? cause : "imageLoad");
         },
       );
     }, 120);
@@ -26,7 +27,7 @@ export function OriginalImage({ sample, file }: { sample: AssetSample; file: Ass
   if (error)
     return (
       <p role="alert" className="p-3 text-danger">
-        {error}
+        {error instanceof Error ? error.message : t.assets[error]}
       </p>
     );
   return (
@@ -34,7 +35,7 @@ export function OriginalImage({ sample, file }: { sample: AssetSample; file: Ass
       alt={sample.name}
       src={source}
       draggable={false}
-      onError={() => setError("Could not display this image.")}
+      onError={() => setError("imageDisplay")}
     />
   );
 }

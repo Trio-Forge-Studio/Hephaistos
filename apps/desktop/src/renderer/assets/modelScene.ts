@@ -1,3 +1,4 @@
+import { registry, messagesAtom } from "../i18n/runtime.ts";
 import type { AssetFile, AssetSample } from "@rofoundry/contracts";
 import {
   Box3,
@@ -50,7 +51,8 @@ export function frameModel(model: Group, generator: AssetSample["generator"]) {
       radius = Math.max(radius, point.distanceToSquared(center));
     }
   });
-  if (!triangles || !Number.isFinite(radius) || !radius) throw new Error("Missing model geometry.");
+  if (!triangles || !Number.isFinite(radius) || !radius)
+    throw new Error(registry.get(messagesAtom).assets.geometry);
   // Blender writes linear diffuse colors. FBXLoader decodes them as sRGB.
   for (const material of blenderMaterials) material.color.convertLinearToSRGB();
   const root = new Group();
@@ -69,7 +71,7 @@ export async function parseModel(
   if (mime === "model/fbx") return new FBXLoader(manager).parse(bytes, "");
   if (mime === "model/gltf-binary")
     return (await new GLTFLoader(manager).parseAsync(bytes, "")).scene;
-  throw new Error("Unsupported model.");
+  throw new Error(registry.get(messagesAtom).assets.unsupported);
 }
 
 function release(scene: Scene) {
