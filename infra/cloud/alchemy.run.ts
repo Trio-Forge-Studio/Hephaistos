@@ -1,4 +1,5 @@
 import { main, compatibility, migrations, telemetryRateLimit } from "./runtime.ts";
+import { declareMonitors } from "./src/monitoring.ts";
 import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
@@ -30,6 +31,7 @@ const traceBindings = Effect.fnUntraced(function* (stage: string) {
     retentionDays: stage === "prod" ? 30 : 7,
     useRetentionPeriod: true,
   });
+  yield* declareMonitors(stage, traces.name);
   const ingest = yield* Axiom.ApiToken("TraceIngest", {
     name: `rofoundry-trace-ingest-${stage}`,
     datasetCapabilities: Output.map(traces.name, (dataset) => ({
