@@ -495,9 +495,6 @@
 .race fieldset:has([value="tablet"]:checked) .viewport {
   aspect-ratio: 4 / 3;
   max-height: 67.5cqw;
-}
-
-.race fieldset:has(input:not([value="desktop"]):checked) .viewport {
   max-width: 90%;
   border: 0.25rem solid #3c3937;
   border-radius: 1.25rem;
@@ -506,14 +503,40 @@
 }
 
 .race fieldset:has([value="phone"]:checked) .viewport {
-  aspect-ratio: 9 / 16;
+  width: 90%;
+  height: auto;
+  aspect-ratio: 19.5 / 9;
+  margin-bottom: 5%;
+  border: clamp(4px, 1cqw, 8px) solid #101011;
+  border-radius: 6.5cqw;
+  box-shadow:
+    0 0 0 1px #888582,
+    0 0 0 3px #393839;
 }
 
-#features fieldset:has([value="phone"]:checked) .boost,
-.race fieldset:has([value="phone"]:checked) #note::after {
-  left: 50%;
-  right: auto;
-  translate: -50% 0;
+.race fieldset:has([value="phone"]:checked) .viewport::before {
+  content: "";
+  position: absolute;
+  left: 1.4%;
+  top: 34%;
+  width: 4.2%;
+  height: 32%;
+  border-radius: 100vw;
+  background: radial-gradient(circle at 50% 83%, #242739, #090a12 6%, black 9%);
+}
+
+.race fieldset:has([value="phone"]:checked) .lap {
+  left: 7%;
+}
+
+#features fieldset:has([value="phone"]:checked) :is(.boost, .place, #note) {
+  right: 7%;
+}
+
+.race fieldset:has([value="phone"]:checked) #note {
+  width: min(12rem, 54%);
+  font-size: clamp(0.75rem, 3cqw, 0.85rem);
+  padding: 0.35rem 0.5rem;
 }
 
 @media (min-width: 60rem) {
