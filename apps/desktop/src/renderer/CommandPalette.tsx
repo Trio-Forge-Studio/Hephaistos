@@ -1,5 +1,6 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
+import { useAtom } from "@effect/atom-react";
 import type { Project, ProjectId } from "@rofoundry/contracts";
 import {
   ArrowLeftRight,
@@ -7,6 +8,7 @@ import {
   ChartNoAxesColumn,
   ChevronRight,
   FolderOpen,
+  Gauge,
   Plus,
   Search,
   Settings,
@@ -18,6 +20,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { useShortcutLabels } from "./keybindings/store.ts";
 import { parseCalculation } from "./calculator.ts";
 import { CalculationResult } from "./CalculationResult.tsx";
+import { performanceOverlayAtom } from "./PerformanceOverlay.tsx";
 import { projectViews, type ProjectView } from "./projectViews.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { Backdrop } from "./ui/backdrop.tsx";
@@ -61,6 +64,7 @@ export default function CommandPalette({
   create,
 }: PaletteProps) {
   const [query, setQuery] = useState("");
+  const [performanceOverlay, setPerformanceOverlay] = useAtom(performanceOverlayAtom);
   const calculation = parseCalculation(query);
   const [previousFocus] = useState(() => document.activeElement);
   const search = useRef<HTMLInputElement>(null);
@@ -119,6 +123,15 @@ export default function CommandPalette({
           icon: <ArrowLeftRight size={16} />,
           keywords: "devex developer exchange earned rbx robux usd dollars cash eur convert money",
           example: "30000rbx to eur",
+        },
+        {
+          label: performanceOverlay ? "Hide performance overlay" : "Show performance overlay",
+          icon: <Gauge size={16} />,
+          keywords: "fps frame rate frame time debug",
+          run: () => {
+            setPerformanceOverlay(!performanceOverlay);
+            dismiss();
+          },
         },
       ],
     },

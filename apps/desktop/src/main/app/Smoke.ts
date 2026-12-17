@@ -590,6 +590,19 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   await choose("DevEx rate", "Eligible US 18+ · $0.0054");
   await waitFor(() => answer() === "$162.00");
   await closeDialog();
+  for (const action of ["Show", "Hide"]) {
+    fill(await openPalette({ ctrlKey: true }), "performance overlay");
+    const label = action + " performance overlay";
+    await waitFor(() => find(option)?.textContent.includes(label));
+    if (document.querySelectorAll(option).length !== 1) throw new Error("Expected only " + label);
+    find(option).click();
+    await waitFor(() => !find(modal));
+    if (action === "Show") {
+      await waitFor(() => /^\\d+ fps · \\d+\\.\\d ms · max \\d+\\.\\d ms$/.test(find(".performance-overlay")?.textContent));
+    } else {
+      await waitFor(() => !find(".performance-overlay"));
+    }
+  }
   find('button[aria-label="Usage"]').click();
   await waitFor(()=>buttonWithText("Limits")?.getAttribute("aria-pressed")==="true");
   await waitFor(()=>!find('[aria-label="Refresh usage"]')?.disabled, 35000);
