@@ -36,6 +36,7 @@ import {
   ACCEPT_ASSET_UPLOAD,
   API_KEY_SETTINGS,
   CONNECT_ELEVENLABS,
+  SET_BADGE,
   SET_CAPTION_COLOR,
 } from "../../shared/channels.ts";
 import { DesktopUpdates } from "../electron/DesktopUpdates.ts";
@@ -48,6 +49,12 @@ import { settings as apiKeySettings } from "./GenerationKeys.ts";
 import { makeConnection } from "./ElevenLabs.ts";
 import * as Headless from "./Headless.ts";
 import * as Smoke from "./Smoke.ts";
+
+const Badge = Schema.Struct({
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  image: Schema.NullOr(Schema.String.check(Schema.isStartingWith("data:image/png;base64,"))),
+  attention: Schema.Boolean,
+});
 
 const run = (
   ready: Effect.Effect<Backend.Server, Backend.ServerError>,
@@ -231,6 +238,19 @@ const run = (
             return { ok: false, message: "Invalid ElevenLabs connection request." };
           return elevenLabs.handle(input);
         });
+        Electron.ipcMain.handle(SET_BADGE, (event, input: unknown) => {
+          if (!mainWindow.isTrustedSender(event) || !Schema.is(Badge)(input)) return;
+          const window = Electron.BrowserWindow.fromWebContents(event.sender);
+          if (!window) return;
+          const { count, image, attention } = input;
+          if (process.platform === "win32") {
+            window.setOverlayIcon(
+              count > 0 && image ? Electron.nativeImage.createFromDataURL(image) : null,
+              `${count} unread agent alert${count === 1 ? "" : "s"}`,
+            );
+          } else Electron.app.setBadgeCount(count);
+          if (attention || count === 0) window.flashFrame(count > 0);
+        });
         Electron.ipcMain.handle(SET_CAPTION_COLOR, (event, color: unknown) => {
           if (
             process.platform !== "win32" ||
@@ -267,6 +287,7 @@ const run = (
           Electron.ipcMain.removeHandler(ACCEPT_ASSET_UPLOAD);
           Electron.ipcMain.removeHandler(API_KEY_SETTINGS);
           Electron.ipcMain.removeHandler(CONNECT_ELEVENLABS);
+          Electron.ipcMain.removeHandler(SET_BADGE);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),

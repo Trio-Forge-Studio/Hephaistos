@@ -35,6 +35,11 @@ declare global {
       readonly setUpdateTrack: (track: UpdateTrack) => Promise<boolean>;
       readonly checkUpdate: () => Promise<void>;
       readonly restartUpdate: () => Promise<void>;
+      readonly setBadge: (input: {
+        count: number;
+        image: string | null;
+        attention: boolean;
+      }) => Promise<void>;
       readonly setCaptionColor: (color: string) => Promise<void>;
       readonly apiKeySettings: (
         input: import("@rofoundry/contracts/ipc").ApiKeySettings,
