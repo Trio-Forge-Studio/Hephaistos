@@ -1,3 +1,4 @@
+import { telemetryPath } from "@rofoundry/contracts/telemetry";
 import { Context, Duration, Effect, Exit, Option } from "effect";
 import { FetchHttpClient, Headers, HttpTraceContext } from "effect/http";
 import { OtlpExporter, OtlpSerialization, OtlpTracer } from "effect/observability";
@@ -9,12 +10,18 @@ export interface TraceEnv {
   AXIOM_INGEST_TOKEN?: string;
 }
 
+export const traceHeaders = (env: TraceEnv) => ({
+  "X-Axiom-Dataset": env.AXIOM_TRACES_DATASET ?? "",
+  Authorization: `Bearer ${env.AXIOM_INGEST_TOKEN}`,
+});
+
 // A path outside this list can hold a token, as `/api/auth/reset-password/<token>` does.
 const routes = new Set([
   "/device",
   "/reset-password",
   "/v1/health",
   "/v1/me",
+  telemetryPath,
   "/api/auth/device",
   "/api/auth/device/approve",
   "/api/auth/device/code",
@@ -48,10 +55,7 @@ const exportRequest = Effect.fnUntraced(function* (
     stage === "prod" ? "production" : stage === "staging" ? "staging" : "development";
   const tracer = yield* OtlpTracer.make({
     url,
-    headers: {
-      "X-Axiom-Dataset": env.AXIOM_TRACES_DATASET,
-      Authorization: `Bearer ${env.AXIOM_INGEST_TOKEN}`,
-    },
+    headers: traceHeaders(env),
     resource: {
       serviceName: "rofoundry-cloud",
       attributes: { "deployment.environment.name": environment },
@@ -92,18 +96,22 @@ export function withTracing<Env extends TraceEnv>(
       status = response.status;
       return response;
     } finally {
-      // Closing this request's scope drains the exporter, even if the isolate goes idle.
-      ctx.waitUntil(
-        exportRequest(env, url, request, status, start, Date.now()).pipe(
-          Effect.scoped,
-          Effect.provide([
-            FetchHttpClient.layer,
-            OtlpSerialization.layerJson,
-            OtlpExporter.layerFlusher,
-          ]),
-          Effect.runPromiseExit,
-        ),
-      );
+      // Rejected uploads must not generate a second path to ingest spans.
+      const rejectedUpload =
+        status >= 400 && status < 500 && new URL(request.url).pathname === telemetryPath;
+      if (!rejectedUpload) {
+        ctx.waitUntil(
+          exportRequest(env, url, request, status, start, Date.now()).pipe(
+            Effect.scoped,
+            Effect.provide([
+              FetchHttpClient.layer,
+              OtlpSerialization.layerJson,
+              OtlpExporter.layerFlusher,
+            ]),
+            Effect.runPromiseExit,
+          ),
+        );
+      }
     }
   };
 }
