@@ -68,6 +68,7 @@ vp exec alchemy state bootstrap --backend cloudflare --no-input
 | Hostname           | `rofoundry-cloud-staging.<subdomain>.workers.dev` | `api.<domain>`, a custom domain     |
 | D1 restore window  | 7 days                                            | 30 days                             |
 | Axiom traces       | `rofoundry-traces-staging`, 7 days                | `rofoundry-traces-prod`, 30 days    |
+| Axiom monitors     | None                                              | Three, with optional notifications  |
 | Email              | Resend, from its shared test sender               | Cloudflare Email Sending            |
 | Data               | Throwaway accounts. Never a copy of production    | Real accounts                       |
 
@@ -78,6 +79,20 @@ Alchemy creates one `otel:traces:v1` dataset per deployed stage and one token th
 The GitHub environments hold separate management credentials. Alchemy needs to manage datasets and API tokens and grant ingest access to new datasets. **The staging management token can read production spans.** The stages share an Axiom organization and Axiom cannot scope dataset creation by name. Keep the management tokens out of the Worker.
 
 Workers Logs samples 1% of requests. Invocation logs are off because they would record the full request URL, including verification and password reset tokens.
+
+### Alerts
+
+Production uses all three Axiom monitor slots. Its management token also needs permission to manage monitors. Set the same optional `AXIOM_NOTIFIER_ID` in both production environments. With no ID, alerts remain visible in Axiom so you can inspect them before enabling notifications.
+
+Every minute, each monitor checks the last five minutes of server spans in `rofoundry-traces-prod`. The overlap allows for late spans. One failure triggers an alert even at low traffic. No traffic is normal, so these checks cannot detect a stopped exporter.
+
+| Alert                   | What happened and where to look first                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker errors           | A request outside the next two rows returned 500 or higher. One request may be the only report of a broken route. Group failing spans by `attributes.http.route` and check the latest deploy. |
+| Email sends failing     | A 502 on sign-up, verification resend or password reset can block one user. Check Cloudflare Email Sending for a rejected send.                                                               |
+| Telemetry route failing | A 500 or higher on `/v1/telemetry` can lose a whole batch. Check the Worker's export errors and Axiom ingest status.                                                                          |
+
+The three alerts cover separate failures, so one failure raises one alert. The APL and notification delivery have yet to be tested live.
 
 ### Hostnames
 
@@ -142,6 +157,7 @@ All three accept the `main` branch only.
 | `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`                                             |
 | `AXIOM_TOKEN`           | Secret   | All three. Axiom management token                                          |
 | `AXIOM_ORG_ID`          | Secret   | All three when using a personal access token. Leave unset for an API token |
+| `AXIOM_NOTIFIER_ID`     | Variable | Optional. Same Axiom notifier ID in `production-plan` and `production`     |
 | `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                                                                  |
 | `BASE_URL`              | Variable | All three. The origin, with no path                                        |
 | `EMAIL_FROM`            | Variable | All three                                                                  |
