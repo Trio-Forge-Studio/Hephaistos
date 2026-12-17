@@ -492,14 +492,37 @@
   border-top-color: var(--spark);
 }
 
+.race fieldset:has([value="tablet"]:checked, [value="phone"]:checked) .viewport {
+  border: clamp(4px, 1cqw, 8px) solid #101011;
+  box-shadow:
+    0 0 0 1px #888582,
+    0 0 0 3px #393839;
+}
+
 .race fieldset:has([value="tablet"]:checked) .viewport {
   aspect-ratio: 4 / 3;
   max-height: 67.5cqw;
   max-width: 90%;
-  border: 0.25rem solid #3c3937;
   border-radius: 1.25rem;
   margin-bottom: 1rem;
   height: max(16rem, 49cqw - 1rem);
+}
+
+.race fieldset:has([value="tablet"]:checked) .viewport::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 42%;
+  width: 16%;
+  height: 3.2cqw;
+  border-radius: 0 0 3cqw 3cqw;
+  background: radial-gradient(
+    circle at 50% 40%,
+    #444964,
+    #080913 0.6cqw,
+    #292a34 0.75cqw,
+    #101011 0.9cqw
+  );
 }
 
 .race fieldset:has([value="phone"]:checked) .viewport {
@@ -507,11 +530,7 @@
   height: auto;
   aspect-ratio: 19.5 / 9;
   margin-bottom: 5%;
-  border: clamp(4px, 1cqw, 8px) solid #101011;
   border-radius: 6.5cqw;
-  box-shadow:
-    0 0 0 1px #888582,
-    0 0 0 3px #393839;
 }
 
 .race fieldset:has([value="phone"]:checked) .viewport::before {

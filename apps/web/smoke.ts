@@ -83,6 +83,7 @@ async function checkExamples(page: Page, path: string) {
   await devices.getByRole("radio", { name: "Tablet" }).check();
   const tablet = await kart.boundingBox();
   assert(tablet && tablet.width < desktop.width && tablet.width > tablet.height);
+  await devices.screenshot({ path: `${path}-tablet.png` });
   await devices.getByRole("radio", { name: "Phone" }).check();
   const phone = await kart.boundingBox();
   assert(phone && phone.width > 2 * phone.height && phone.width < desktop.width);
