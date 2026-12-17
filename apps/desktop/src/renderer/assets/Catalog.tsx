@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n/runtime.ts";
 import { Menu } from "@base-ui/react/menu";
 import { RegistryContext } from "@effect/atom-react";
 import type {
@@ -34,11 +35,8 @@ import {
   emptyFilters,
   filterAssets,
   formats,
-  generatorLabels,
   kindIcons,
-  kindLabels,
   robloxFormatSupported,
-  statusLabels,
   typeFilters,
   type CatalogFilters,
   type StatusFilter,
@@ -53,14 +51,15 @@ import { OriginalImage } from "./OriginalImage.tsx";
 const catalogScroll = Atom.family((_id: ProjectId) => Atom.make(0).pipe(Atom.keepAlive));
 const validCreatorId = Schema.is(TargetId);
 
-function message(error: unknown) {
-  return error instanceof Error ? error.message : "The asset operation failed.";
+function message(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback;
 }
 
 function RevisionStatus({ status }: { status: AssetRevision["status"] }) {
+  const t = useMessages();
   return (
     <span className="m5-asset-status" data-status={status}>
-      {statusLabels[status]}
+      {t.assets.statuses[status]}
     </span>
   );
 }
@@ -85,15 +84,16 @@ function Favorite({
   onError: (error: string) => void;
   card?: boolean;
 }) {
+  const t = useMessages();
   const [pending, setPending] = useState(false);
-  const label = `${asset.favorite ? "Remove favorite" : "Add favorite"}: ${asset.name}`;
+  const label = t.assets.favorite(asset.name, asset.favorite);
   async function toggle() {
     setPending(true);
     onError("");
     try {
       await api.favorite(asset.id, !asset.favorite);
     } catch (error) {
-      onError(message(error));
+      onError(message(error, t.assets.operationFailed));
     } finally {
       setPending(false);
     }
@@ -120,13 +120,14 @@ function StatusMenu({
   status: StatusFilter;
   onStatus: (status: StatusFilter) => void;
 }) {
+  const t = useMessages();
   return (
     <Menu.Root>
       <Menu.Trigger
         className="m5-catalog-button m5-catalog-icon m5-status-trigger"
         data-filtered={status !== "all"}
-        aria-label="Filter by status"
-        title="Filter by status"
+        aria-label={t.assets.filterStatus}
+        title={t.assets.filterStatus}
       >
         <SlidersHorizontal size={15} />
       </Menu.Trigger>
@@ -134,7 +135,7 @@ function StatusMenu({
         <Menu.Positioner align="end" sideOffset={5} className="m5-status-positioner">
           <Menu.Popup className="m5-status-menu">
             <Menu.RadioGroup value={status} onValueChange={onStatus}>
-              {Object.entries(statusLabels).map(([value, label]) => (
+              {Object.entries(t.assets.statuses).map(([value, label]) => (
                 <Menu.RadioItem key={value} value={value} closeOnClick>
                   {label}
                   <Menu.RadioItemIndicator>
@@ -175,6 +176,7 @@ export function Catalog({
   notice: string;
   onDismissNotice: () => void;
 }) {
+  const t = useMessages();
   const registry = useContext(RegistryContext);
   const scroll = catalogScroll(projectId);
   const scroller = useRef<HTMLDivElement>(null);
@@ -197,8 +199,8 @@ export function Catalog({
     filterAssets(api.assets, category).length > 0;
   const bar = (
     <div className="m5-catalog-bar">
-      <div className="m5-catalog-types" role="group" aria-label="Asset type">
-        {typeFilters.map(({ value, label, Icon }) => (
+      <div className="m5-catalog-types" role="group" aria-label={t.assets.assetType}>
+        {typeFilters.map(({ value, Icon }) => (
           <button
             type="button"
             key={value}
@@ -206,7 +208,7 @@ export function Catalog({
             aria-pressed={filters.kind === value}
             onClick={() => filter({ ...filters, kind: value })}
           >
-            <Icon size={15} /> {label}
+            <Icon size={15} /> {t.assets.filters[value]}
           </button>
         ))}
       </div>
@@ -215,8 +217,8 @@ export function Catalog({
           <Search size={14} />
           <input
             type="search"
-            aria-label="Search catalog"
-            placeholder="Search"
+            aria-label={t.assets.searchCatalog}
+            placeholder={t.assets.search}
             value={filters.query}
             onChange={(event) => filter({ ...filters, query: event.target.value })}
           />
@@ -227,12 +229,12 @@ export function Catalog({
             onStatus={(status) => filter({ ...filters, status })}
           />
         )}
-        <div className="m5-catalog-layout" role="group" aria-label="Catalog layout">
+        <div className="m5-catalog-layout" role="group" aria-label={t.assets.layout}>
           <button
             type="button"
             className="m5-catalog-button m5-catalog-icon"
-            aria-label="Grid view"
-            title="Grid view"
+            aria-label={t.assets.grid}
+            title={t.assets.grid}
             aria-pressed={layout === "grid"}
             onClick={() => onLayout("grid")}
           >
@@ -241,8 +243,8 @@ export function Catalog({
           <button
             type="button"
             className="m5-catalog-button m5-catalog-icon"
-            aria-label="List view"
-            title="List view"
+            aria-label={t.assets.list}
+            title={t.assets.list}
             aria-pressed={layout === "list"}
             onClick={() => onLayout("list")}
           >
@@ -276,7 +278,7 @@ export function Catalog({
             <button
               type="button"
               className="m5-catalog-button m5-catalog-icon"
-              aria-label="Dismiss notice"
+              aria-label={t.assets.dismiss}
               onClick={onDismissNotice}
             >
               <X size={14} />
@@ -287,7 +289,7 @@ export function Catalog({
           <div className="m5-catalog-error">
             <p role="alert">{api.error}</p>
             <button type="button" className="secondary" onClick={api.refresh}>
-              Retry
+              {t.assets.retry}
             </button>
           </div>
         )}
@@ -300,10 +302,10 @@ export function Catalog({
           <button
             type="button"
             className="m5-catalog-button m5-filter-pill"
-            aria-label={`Clear filter: ${statusLabels[filters.status]}`}
+            aria-label={t.assets.clearFilter(t.assets.statuses[filters.status])}
             onClick={() => filter({ ...filters, status: "all" })}
           >
-            <X size={13} /> {statusLabels[filters.status]}
+            <X size={13} /> {t.assets.statuses[filters.status]}
           </button>
         )}
         {matching.length > 0 ? (
@@ -317,7 +319,7 @@ export function Catalog({
                     type="button"
                     className="m5-catalog-card-main"
                     onClick={() => onOpen(asset.id)}
-                    aria-label={`Open ${asset.name}`}
+                    aria-label={t.assets.open(asset.name)}
                   >
                     <span className="m5-catalog-cover" data-kind={asset.kind}>
                       <Preview revision={revision} />
@@ -330,7 +332,7 @@ export function Catalog({
                     </span>
                     {layout === "list" && (
                       <span className="m5-list-generator">
-                        {generatorLabels[revision.generator]}
+                        {t.assets.generators[revision.generator]}
                       </span>
                     )}
                     <span className="m5-catalog-card-meta">
@@ -346,7 +348,7 @@ export function Catalog({
           </ul>
         ) : api.loading ? (
           <p className="m5-catalog-empty" role="status">
-            Loading assets…
+            {t.assets.loading}
           </p>
         ) : (
           !api.error && (
@@ -388,6 +390,7 @@ function UploadDialog({
   api: AssetsApi;
   close: () => void;
 }) {
+  const t = useMessages();
   const revision = asset.revisions[0];
   const [creatorType, setCreatorType] = useState<"user" | "group">("user");
   const [creatorId, setCreatorId] = useState("");
@@ -403,13 +406,19 @@ function UploadDialog({
       await api.upload(asset, creatorType, id, apiKey.trim());
       close();
     } catch (cause) {
-      setError(message(cause));
+      setError(message(cause, t.assets.operationFailed));
     } finally {
       setBusy(false);
     }
   }
   return (
-    <Modal open busy={busy} dismiss={close} title="Upload to Roblox?" icon={<Upload size={17} />}>
+    <Modal
+      open
+      busy={busy}
+      dismiss={close}
+      title={t.assets.uploadTitle}
+      icon={<Upload size={17} />}
+    >
       <form
         className="m5-upload-form"
         onSubmit={(event) => {
@@ -428,26 +437,23 @@ function UploadDialog({
             <p>{project.name}</p>
           </div>
         </div>
-        <p>
-          Upload this accepted revision as {formats[revision.mime]} media to the chosen Roblox
-          creator.
-        </p>
+        <p>{t.assets.uploadDetails(formats[revision.mime])}</p>
         <fieldset disabled={busy}>
           <label>
-            Creator type
+            {t.assets.creatorType}
             <Select<"user" | "group">
-              label="Creator type"
+              label={t.assets.creatorType}
               value={creatorType}
               items={[
-                { value: "user", label: "User" },
-                { value: "group", label: "Group" },
+                { value: "user", label: t.assets.user },
+                { value: "group", label: t.assets.group },
               ]}
               disabled={busy}
               onValueChange={setCreatorType}
             />
           </label>
           <label>
-            Roblox {creatorType === "user" ? "user" : "group"} ID
+            {creatorType === "user" ? t.assets.userId : t.assets.groupId}
             <input
               required
               inputMode="numeric"
@@ -457,11 +463,11 @@ function UploadDialog({
             />
           </label>
           <label>
-            Open Cloud API key (optional)
+            {t.assets.apiKey}
             <input
               type="password"
               autoComplete="off"
-              placeholder="Use saved project key"
+              placeholder={t.assets.savedKey}
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
             />
@@ -474,10 +480,10 @@ function UploadDialog({
         )}
         <div className="m5-upload-actions">
           <button type="button" className="secondary" disabled={busy} onClick={close}>
-            Cancel
+            {t.assets.cancel}
           </button>
           <button type="submit" className="primary" disabled={!valid || busy}>
-            {busy ? "Uploading…" : "Confirm upload"}
+            {busy ? t.assets.uploading : t.assets.confirmUpload}
           </button>
         </div>
       </form>
@@ -504,6 +510,7 @@ function RevisionInfo({
   onRevise: () => void;
   onThread: (id: ThreadId) => void;
 }) {
+  const t = useMessages();
   const [upload, showUpload] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -511,8 +518,8 @@ function RevisionInfo({
   const canAccept = current && (status === "review" || status === "draft");
   const supported = robloxFormatSupported(revision.mime);
   const date = new Date(revision.createdAt);
-  const created = Number.isNaN(date.valueOf()) ? revision.createdAt : date.toLocaleString();
-  const generator = generatorLabels[revision.generator];
+  const created = Number.isNaN(date.valueOf()) ? revision.createdAt : date.toLocaleString(t.tag);
+  const generator = t.assets.generators[revision.generator];
   const source = revision.model.toLowerCase().startsWith(generator.toLowerCase())
     ? revision.model
     : [generator, revision.model].filter(Boolean).join(" · ");
@@ -523,7 +530,7 @@ function RevisionInfo({
     try {
       await action();
     } catch (cause) {
-      setError(message(cause));
+      setError(message(cause, t.assets.operationFailed));
     } finally {
       setBusy(false);
     }
@@ -543,36 +550,36 @@ function RevisionInfo({
     <div className="m5-revision-info">
       <div className="m5-revision-info-title">
         <h3>
-          {kindLabels[asset.kind]} · v{revision.version}
+          {t.assets.kinds[asset.kind]} · v{revision.version}
         </h3>
         <RevisionStatus status={status} />
       </div>
       <dl>
         <div>
-          <dt>Format</dt>
+          <dt>{t.assets.format}</dt>
           <dd>{formats[revision.mime]}</dd>
         </div>
         <div>
-          <dt>Created with</dt>
+          <dt>{t.assets.createdWith}</dt>
           <dd>{source}</dd>
         </div>
         <div>
-          <dt>Created</dt>
+          <dt>{t.assets.created}</dt>
           <dd>{created}</dd>
         </div>
         <div>
-          <dt>Seed</dt>
+          <dt>{t.assets.seed}</dt>
           <dd>{revision.seed}</dd>
         </div>
         {revision.robloxId && (
           <div>
-            <dt>Roblox ID</dt>
+            <dt>{t.assets.robloxId}</dt>
             <dd>{revision.robloxId}</dd>
           </div>
         )}
       </dl>
       <div className="m5-revision-prompt">
-        <h4>Prompt</h4>
+        <h4>{t.assets.prompt}</h4>
         <p>{revision.prompt}</p>
       </div>
       {threadId ? (
@@ -581,10 +588,10 @@ function RevisionInfo({
           className="m5-catalog-button m5-revision-thread"
           onClick={() => onThread(threadId)}
         >
-          <MessagesSquare size={15} /> Open source thread <ArrowUpRight size={13} />
+          <MessagesSquare size={15} /> {t.assets.sourceThread} <ArrowUpRight size={13} />
         </button>
       ) : (
-        <div className="m5-revision-author">Created by you</div>
+        <div className="m5-revision-author">{t.assets.createdByYou}</div>
       )}
       <div className="m5-revision-actions">
         <button
@@ -593,16 +600,16 @@ function RevisionInfo({
           disabled={busy}
           onClick={() => void run(download)}
         >
-          <Download size={15} /> Download
+          <Download size={15} /> {t.assets.download}
         </button>
         {current && (
           <button type="button" className="secondary" onClick={onRevise}>
-            <RotateCcw size={15} /> Revise
+            <RotateCcw size={15} /> {t.assets.revise}
           </button>
         )}
         {!current && (
           <button type="button" className="primary" onClick={onLatest}>
-            Latest
+            {t.assets.latest}
           </button>
         )}
         {canAccept && (
@@ -614,26 +621,22 @@ function RevisionInfo({
               void run(() => api.accept({ assetId: asset.id, version: revision.version }))
             }
           >
-            <Check size={15} /> Accept v{revision.version}
+            <Check size={15} /> {t.assets.accept(revision.version)}
           </button>
         )}
         {current && status === "accepted" && supported && (
           <button type="button" className="primary" onClick={() => showUpload(true)}>
-            <Upload size={15} /> Upload to Roblox
+            <Upload size={15} /> {t.assets.upload}
           </button>
         )}
       </div>
       {current && status === "accepted" && !supported && (
         <p className="m5-revision-note">
-          Roblox uploads require {revision.kind === "model" ? "an FBX model" : "an MP3 file"}.
+          {revision.kind === "model" ? t.assets.requireModel : t.assets.requireAudio}
         </p>
       )}
-      {!current && <p className="m5-revision-note">Viewing a previous revision.</p>}
-      {canAccept && (
-        <p className="m5-revision-note">
-          Accepting this revision keeps it in the local library. Upload is a separate step.
-        </p>
-      )}
+      {!current && <p className="m5-revision-note">{t.assets.previousRevision}</p>}
+      {canAccept && <p className="m5-revision-note">{t.assets.acceptNote}</p>}
       {error && (
         <p className="m5-catalog-error" role="alert">
           {error}
@@ -663,6 +666,7 @@ export function AssetDetail({
   onRevise: () => void;
   onThread: (id: ThreadId) => void;
 }) {
+  const t = useMessages();
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -674,7 +678,7 @@ export function AssetDetail({
     <div className="m5-catalog-scroll">
       <div className="m5-asset-detail">
         <div className="m5-asset-detail-title">
-          <span>{kindLabels[asset.kind]}</span>
+          <span>{t.assets.kinds[asset.kind]}</span>
           <ChevronRight size={14} />
           <h2 className="m5-catalog-truncate" ref={heading} tabIndex={-1}>
             {asset.name}
@@ -689,8 +693,8 @@ export function AssetDetail({
         <div className="m5-revision-layout" data-kind={asset.kind}>
           <div>
             <RevisionPreview key={revision.id} revision={revision} api={api} />
-            <div className="m5-revision-versions" role="group" aria-label="Revisions">
-              <span>Revisions</span>
+            <div className="m5-revision-versions" role="group" aria-label={t.assets.revisions}>
+              <span>{t.assets.revisions}</span>
               {asset.revisions.map(({ version: itemVersion }) => (
                 <button
                   type="button"

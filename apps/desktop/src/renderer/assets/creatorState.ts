@@ -1,3 +1,4 @@
+import { registry, messagesAtom } from "../i18n/runtime.ts";
 import type {
   Asset,
   AssetGenerator,
@@ -85,12 +86,15 @@ export async function generateBatch(
     } else {
       results.push(...(await generate(request)));
     }
-    return { results, error: results.length ? "" : "No variations were returned." };
+    return { results, error: results.length ? "" : registry.get(messagesAtom).assets.noVariations };
   } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : "Generation failed.";
+    const reason =
+      cause instanceof Error ? cause.message : registry.get(messagesAtom).assets.generationFailed;
     return {
       results,
-      error: results.length ? `Received ${results.length} of ${request.count}. ${reason}` : reason,
+      error: results.length
+        ? registry.get(messagesAtom).assets.received(results.length, request.count, reason)
+        : reason,
     };
   }
 }

@@ -1,3 +1,4 @@
+import { registry, messagesAtom } from "./i18n/runtime.ts";
 import type { ThreadAlert, ThreadId } from "@rofoundry/contracts";
 import * as Hash from "effect/Hash";
 import * as Schema from "effect/Schema";
@@ -12,13 +13,12 @@ export const notificationSettings = workspaceValue(
 type Cue = {
   notes: [number, number];
   wave: OscillatorType;
-  body: string;
 };
 
 const cues = {
-  done: { notes: [659, 988], wave: "sine", body: "Finished its turn" },
-  waiting: { notes: [880, 880], wave: "triangle", body: "Needs your approval" },
-  failed: { notes: [494, 330], wave: "triangle", body: "Turn failed" },
+  done: { notes: [659, 988], wave: "sine" },
+  waiting: { notes: [880, 880], wave: "triangle" },
+  failed: { notes: [494, 330], wave: "triangle" },
 } satisfies Record<ThreadAlert["kind"], Cue>;
 
 let audio: AudioContext | undefined;
@@ -96,7 +96,7 @@ export function notify(alert: ThreadAlert, onClick: () => void) {
   if (!update) return;
   syncBadge(update);
   const notification = new Notification(alert.title, {
-    body: cues[alert.kind].body,
+    body: registry.get(messagesAtom).workspace.notification[alert.kind],
     tag: Hash.string(alert.threadId).toString(36),
     silent: true,
   });

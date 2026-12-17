@@ -1,9 +1,10 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtomValue } from "@effect/atom-react";
 import type { ExchangeRates } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftRight, Check, Copy, Equal } from "lucide-react";
-import { type Ref, useState } from "react";
+import { type Ref, useMemo, useState } from "react";
 
 import { exchangeRatesAtom } from "./atoms.ts";
 import type { Calculation } from "./calculator.ts";
@@ -11,16 +12,18 @@ import { convert, devExRates, money } from "./currency.ts";
 import { Select } from "./ui/select.tsx";
 
 const local = Atom.make(AsyncResult.success<ExchangeRates>({ quotes: {}, offline: false }));
-const names = new Intl.DisplayNames("en", { type: "currency" });
-const currencies = [
-  "RBX",
-  "USD",
-  "EUR",
-  ...Intl.supportedValuesOf("currency").filter((code) => code !== "USD" && code !== "EUR"),
-].map((value) => ({
-  value,
-  label: value + " · " + (value === "RBX" ? "Robux" : names.of(value)),
-}));
+function currencyOptions(tag: string) {
+  const names = new Intl.DisplayNames(tag, { type: "currency" });
+  return [
+    "RBX",
+    "USD",
+    "EUR",
+    ...Intl.supportedValuesOf("currency").filter((code) => code !== "USD" && code !== "EUR"),
+  ].map((value) => ({
+    value,
+    label: value + " · " + (value === "RBX" ? "Robux" : names.of(value)),
+  }));
+}
 
 interface Props {
   calculation: Calculation;
@@ -29,7 +32,8 @@ interface Props {
 }
 
 function CopyResult({ value, button }: { value: string; button: Props["copy"] }) {
-  const [message, setMessage] = useState("");
+  const t = useMessages().commands;
+  const [message, setMessage] = useState<"copy" | "copied" | "copyFailed">("copy");
   return (
     <button
       ref={button}
@@ -37,20 +41,22 @@ function CopyResult({ value, button }: { value: string; button: Props["copy"] })
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
-          setMessage("Copied");
+          setMessage("copied");
         } catch {
-          setMessage("Copy failed");
+          setMessage("copyFailed");
         }
       }}
     >
-      {message === "Copied" ? <Check size={14} className="text-ember" /> : <Copy size={14} />}
-      <span aria-live="polite">{message || "Copy result"}</span>
-      <kbd>Enter</kbd>
+      {message === "copied" ? <Check size={14} className="text-ember" /> : <Copy size={14} />}
+      <span aria-live="polite">{t[message]}</span>
+      <kbd>{t.enter}</kbd>
     </button>
   );
 }
 
 export function CalculationResult({ calculation, replace, copy }: Props) {
+  const { commands: t, tag } = useMessages();
+  const currencies = useMemo(() => currencyOptions(tag), [tag]);
   const [rate, setRate] = useState<(typeof devExRates)[number]>(devExRates[0]);
   const needsRates =
     calculation.kind === "conversion" &&
@@ -60,7 +66,8 @@ export function CalculationResult({ calculation, replace, copy }: Props) {
   if (calculation.kind === "error")
     return (
       <p role="status" className="px-5 py-6 text-muted">
-        {calculation.message}
+        {Object.entries(t.errors).find(([message]) => message === calculation.message)?.[1] ??
+          calculation.message}
       </p>
     );
   if (calculation.kind === "math") {
@@ -74,7 +81,7 @@ export function CalculationResult({ calculation, replace, copy }: Props) {
           </output>
         </div>
         <footer className="flex items-center justify-between border-t border-line px-3 py-1.5 text-xs text-muted">
-          <span className="pl-2">Calculator</span>
+          <span className="pl-2">{t.calculator}</span>
           <CopyResult key={result} button={copy} value={String(result)} />
         </footer>
       </>
@@ -83,7 +90,7 @@ export function CalculationResult({ calculation, replace, copy }: Props) {
   if (!AsyncResult.isSuccess(table))
     return (
       <p role="status" className="px-5 py-6 text-muted">
-        {AsyncResult.isInitial(table) ? "Getting exchange rates…" : "Exchange rates unavailable."}
+        {AsyncResult.isInitial(table) ? t.loading : t.unavailable}
       </p>
     );
 
@@ -92,7 +99,7 @@ export function CalculationResult({ calculation, replace, copy }: Props) {
   if (!result)
     return (
       <p role="status" className="px-5 py-6 text-muted">
-        No exchange rate for {from} to {to}.
+        {t.missingRate(from, to)}
       </p>
     );
   const { value, dates, unit } = result;
@@ -109,7 +116,7 @@ export function CalculationResult({ calculation, replace, copy }: Props) {
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-5 pt-5 pb-4">
         <div className="min-w-0 [&_button]:-ml-1.5 [&_button]:max-w-full">
           <Select
-            label="From currency"
+            label={t.from}
             variant="ghost"
             items={options}
             value={from}
@@ -121,15 +128,15 @@ export function CalculationResult({ calculation, replace, copy }: Props) {
         </div>
         <button
           className="icon size-9 rounded-full border border-line"
-          aria-label="Swap currencies"
-          title="Swap currencies"
+          aria-label={t.swap}
+          title={t.swap}
           onClick={() => change(to, from)}
         >
           <ArrowLeftRight size={16} />
         </button>
         <div className="min-w-0 [&_button]:-ml-1.5 [&_button]:max-w-full">
           <Select
-            label="To currency"
+            label={t.to}
             variant="ghost"
             items={options}
             value={to}
@@ -146,24 +153,29 @@ export function CalculationResult({ calculation, replace, copy }: Props) {
         </span>
         {dates.length > 0 && (
           <span>
-            {table.value.offline && "Offline · "}Frankfurter · {dates.join(" / ")}
+            {table.value.offline && t.offline + " · "}Frankfurter ·{" "}
+            {dates
+              .map((date) =>
+                tag === "en-US"
+                  ? date
+                  : new Date(date).toLocaleDateString(tag, { timeZone: "UTC" }),
+              )
+              .join(" / ")}
           </span>
         )}
-        {from === "RBX" && amount < 30000 && (
-          <span className="w-full">DevEx cash-outs require at least 30,000 Earned Robux.</span>
-        )}
+        {from === "RBX" && amount < 30000 && <span className="w-full">{t.minimum}</span>}
       </div>
       <footer className="flex items-center justify-between border-t border-line px-3 py-1.5 text-xs text-muted">
         {robux ? (
           <Select
-            label="DevEx rate"
-            items={[...devExRates]}
+            label={t.rate}
+            items={devExRates.map(({ value: id }) => ({ value: id, label: t.rates[id] }))}
             value={rate.value}
             variant="ghost"
             onValueChange={(key) => setRate(devExRates.find((item) => item.value === key) ?? rate)}
           />
         ) : (
-          <span className="pl-2">Currency converter</span>
+          <span className="pl-2">{t.converter}</span>
         )}
         <CopyResult key={output} button={copy} value={output.replace(/[^\d.-]/g, "")} />
       </footer>

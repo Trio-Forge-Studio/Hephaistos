@@ -1,3 +1,4 @@
+import { messagesAtom, registry, useMessages } from "../i18n/runtime.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { StoryBundle, StoryControl, StoryNode, ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -69,6 +70,7 @@ const storySource = (threadId: ThreadId, story: string, rebuild: boolean) =>
     .pipe(Atom.setIdleTTL(0));
 
 export default function StoryViewer(props: Props) {
+  const t = useMessages();
   const { threadId, story } = props;
   const [revision, restart] = useState(0);
   const source = useMemo(
@@ -87,7 +89,7 @@ export default function StoryViewer(props: Props) {
   }
   const failure = AsyncResult.isFailure(result) ? Cause.squash(result.cause) : undefined;
   return (
-    <section className="story-viewer" aria-label="UI story">
+    <section className="story-viewer" aria-label={t.projects.story}>
       <div className="m5-catalog-bar">
         <h2 className="truncate font-mono text-xs" title={story}>
           {story}
@@ -98,7 +100,7 @@ export default function StoryViewer(props: Props) {
           onClick={() => restart(revision + 1)}
         >
           <RefreshCw size={14} />
-          Rebuild
+          {t.projects.rebuild}
         </button>
       </div>
       {AsyncResult.isSuccess(result) ? (
@@ -111,10 +113,10 @@ export default function StoryViewer(props: Props) {
         />
       ) : failure ? (
         <p role="alert" className="story-status">
-          {failure instanceof Error ? failure.message : "The story could not load."}
+          {failure instanceof Error ? failure.message : t.projects.storyError}
         </p>
       ) : (
-        <Loading>Preparing the story…</Loading>
+        <Loading>{t.projects.preparingStory}</Loading>
       )}
     </section>
   );
@@ -131,6 +133,7 @@ function Preview({
   setPins: (pins: readonly StoryComment[]) => void;
   toDraft: (current?: StoryComment) => void;
 }) {
+  const t = useMessages();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [session, setSession] = useState<SessionState>({ kind: "loading" });
   const [device, setDevice] = useState<Device>("Desktop");
@@ -166,7 +169,9 @@ function Preview({
           setSession({ kind: "play", player });
         }
       } catch (error) {
-        fail(error instanceof Error ? error.message : "Failed to start the preview.");
+        fail(
+          error instanceof Error ? error.message : registry.get(messagesAtom).projects.startError,
+        );
       }
     }
     void start(view);
@@ -185,7 +190,7 @@ function Preview({
     } catch (error) {
       setSession({
         kind: "error",
-        message: error instanceof Error ? error.message : "The preview could not pause.",
+        message: error instanceof Error ? error.message : t.projects.pauseError,
       });
     }
   }
@@ -213,13 +218,18 @@ function Preview({
         <div className="story-tools">
           <DeviceIcon size={15} />
           <Select<Device>
-            label="Device"
+            label={t.projects.device}
             variant="ghost"
             value={device}
             disabled={commenting}
             items={(["Desktop", "Tablet", "Phone"] as const).map((name) => ({
               value: name,
-              label: name + " · " + devices[name].width + " × " + devices[name].height,
+              label:
+                t.projects.devices[name] +
+                " · " +
+                devices[name].width +
+                " × " +
+                devices[name].height,
             }))}
             onValueChange={(next) => {
               if (device !== next) {
@@ -230,12 +240,12 @@ function Preview({
             }}
           />
           <Select
-            label="Zoom"
+            label={t.projects.zoom}
             variant="ghost"
             value={zoom}
             items={["Fit", "50", "75", "100", "125", "150", "200"].map((value) => ({
               value,
-              label: value === "Fit" ? value : value + "%",
+              label: value === "Fit" ? t.projects.fit : t.projects.percent(Number(value)),
             }))}
             onValueChange={setZoom}
           />
@@ -248,7 +258,7 @@ function Preview({
               disabled={!playing && !commenting}
             >
               <Play size={14} />
-              Play
+              {t.projects.play}
             </button>
             <button
               type="button"
@@ -258,12 +268,12 @@ function Preview({
               disabled={!playing && !commenting}
             >
               <MessageSquarePlus size={14} />
-              Comment
+              {t.projects.comment}
             </button>
           </div>
         </div>
         <div className="story-stage">
-          {session.kind === "loading" && <Loading>Starting preview…</Loading>}
+          {session.kind === "loading" && <Loading>{t.projects.startingPreview}</Loading>}
           {session.kind === "error" && (
             <p role="alert" className="story-status">
               {session.message}
@@ -283,14 +293,14 @@ function Preview({
             <canvas
               key={bundle.id}
               ref={canvas}
-              aria-label="Story preview"
+              aria-label={t.projects.storyPreview}
               data-ready={playing || commenting}
               tabIndex={playing ? 0 : -1}
             />
             {commenting && (
               <div
                 className="story-picker"
-                aria-label="Select story element"
+                aria-label={t.projects.selectElement}
                 onPointerMove={(event) => {
                   const { x, y } = point(event);
                   setHover(pick(session.nodes, x, y));
@@ -334,7 +344,7 @@ function Preview({
                           top: (100 * pin.selection.y) / height + "%",
                         }}
                       >
-                        {index + 1}
+                        {(index + 1).toLocaleString(t.tag)}
                       </span>
                     ),
                 )}
@@ -348,12 +358,12 @@ function Preview({
           <section>
             <h3>
               <MousePointer2 size={15} />
-              Selection
+              {t.projects.selection}
             </h3>
             {selection && target ? (
               <>
                 <Select
-                  label="Element"
+                  label={t.projects.element}
                   value={String(target.id)}
                   items={selection.layers.map((layer) => ({
                     value: String(layer.id),
@@ -371,10 +381,12 @@ function Preview({
                     {Math.round(target.rect[2])} × {Math.round(target.rect[3])}
                   </span>
                 </div>
-                {target.props?.text && <p aria-label="Element text">{target.props.text}</p>}
+                {target.props?.text && (
+                  <p aria-label={t.projects.elementText}>{target.props.text}</p>
+                )}
                 <textarea
-                  aria-label="Comment on selection"
-                  placeholder="What should change?"
+                  aria-label={t.projects.commentSelection}
+                  placeholder={t.projects.change}
                   rows={3}
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
@@ -392,20 +404,20 @@ function Preview({
                   }}
                 >
                   <Pin size={14} />
-                  Pin comment
+                  {t.projects.pinComment}
                 </button>
               </>
             ) : (
-              <p>Click an element in the preview to leave a comment.</p>
+              <p>{t.projects.commentHint}</p>
             )}
           </section>
         ) : (
           <section>
             <h3>
               <SlidersHorizontal size={15} />
-              Controls
+              {t.projects.controls}
             </h3>
-            {controls.length === 0 && <p>This story has no controls.</p>}
+            {controls.length === 0 && <p>{t.projects.noControls}</p>}
             {controls.map(({ path, value }, index) => {
               const label = path.join(" / ");
               function update(next: StoryControl["value"]) {
@@ -448,18 +460,19 @@ function Preview({
         {pins.length > 0 && (
           <section>
             <h3>
-              Comments <span className="m5-catalog-count">{pins.length}</span>
+              {t.projects.comments}{" "}
+              <span className="m5-catalog-count">{pins.length.toLocaleString(t.tag)}</span>
             </h3>
             {pins.map((pin, index) => (
               <div className="story-comment" key={pin.selection.id}>
-                <span className="story-pin">{index + 1}</span>
+                <span className="story-pin">{(index + 1).toLocaleString(t.tag)}</span>
                 <div className="min-w-0">
                   <strong>{pin.selection.target.name}</strong>
                   <p>{pin.message}</p>
                 </div>
                 <button
                   className="m5-catalog-button m5-catalog-icon"
-                  aria-label={"Remove comment " + (index + 1)}
+                  aria-label={t.projects.removeComment((index + 1).toLocaleString(t.tag))}
                   onClick={() => setPins(pins.filter((item) => item !== pin))}
                 >
                   <X size={14} />
@@ -476,7 +489,7 @@ function Preview({
               disabled={!pins.length && !current}
               onClick={() => toDraft(current)}
             >
-              Add to draft
+              {t.projects.addToDraft}
             </button>
           </footer>
         )}

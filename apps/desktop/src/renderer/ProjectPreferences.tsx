@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
 import {
@@ -29,20 +30,16 @@ export function ProjectPreferences({
   projects: readonly Project[];
   active: ProjectId | undefined;
 }) {
+  const t = useMessages();
   const [selected, select] = useState(active);
   const project = projects.find((p) => p.id === selected) ?? projects.at(-1);
-  if (!project)
-    return (
-      <p className="pref-content text-muted">
-        Create a project to customize its name, icon, thread history artwork and default model.
-      </p>
-    );
+  if (!project) return <p className="pref-content text-muted">{t.projects.empty}</p>;
   return (
     <div className="pref-content @container max-w-[calc(740px+4rem)]">
       {projects.length > 1 && (
         <div className="mb-4 flex items-center gap-2">
           <Select
-            label="Project"
+            label={t.projects.project}
             value={project.id}
             onValueChange={select}
             items={projects.toReversed().map((p) => ({
@@ -63,6 +60,7 @@ export function ProjectPreferences({
 }
 
 function ProjectForm({ project }: { project: Project }) {
+  const t = useMessages();
   const fields = projectUpdates(project.id);
   const rename = useAtomSet(fields.name, { mode: "promiseExit" });
   const setIcon = useAtomSet(fields.icon, { mode: "promiseExit" });
@@ -76,7 +74,7 @@ function ProjectForm({ project }: { project: Project }) {
     const result = await update;
     if (Exit.isFailure(result)) {
       const reason = Cause.squash(result.cause);
-      setError(reason instanceof Error ? reason.message : "Could not save project settings.");
+      setError(reason instanceof Error ? reason.message : t.projects.settingsError);
       return false;
     }
     refresh();
@@ -88,7 +86,7 @@ function ProjectForm({ project }: { project: Project }) {
       <section className="divide-y divide-line rounded-xl border border-line bg-panel/40">
         <div className="pref-line">
           <label htmlFor="project-name" className="font-semibold" title={project.folder}>
-            Name
+            {t.projects.name}
           </label>
           <input
             className="h-8 max-w-64 px-2 text-[13px]"
@@ -99,7 +97,7 @@ function ProjectForm({ project }: { project: Project }) {
             onBlur={async (event) => {
               const trimmed = event.currentTarget.value.trim();
               setName(trimmed || project.name);
-              if (!trimmed) setError("Enter a project name.");
+              if (!trimmed) setError(t.projects.nameRequired);
               else if (trimmed !== project.name && !(await save(rename(trimmed))))
                 setName(project.name);
             }}
@@ -117,7 +115,7 @@ function ProjectForm({ project }: { project: Project }) {
       </section>
       <ArtworkPicker projectId={project.id} />
       <div className="pref-line mt-3 flex-wrap rounded-xl border border-line bg-panel/40">
-        <strong>Model for new threads</strong>
+        <strong>{t.projects.model}</strong>
         <ModelSetting
           scope="project"
           value={projectModel(project)}
@@ -143,18 +141,19 @@ function IconPicker({
   save: (icon: ProjectIcon) => Promise<boolean>;
   onError: (message: string) => void;
 }) {
+  const t = useMessages();
   const [open, setOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const icon = project.icon;
   return (
     <div className="pref-line flex-wrap">
-      <strong>Project icon</strong>
+      <strong>{t.projects.icon}</strong>
       <div className="flex items-center gap-2">
         <ProjectMark project={project} size={24} active />
         <Dialog.Root open={open} onOpenChange={setOpen}>
           <Dialog.Trigger className="secondary" disabled={importing}>
-            Choose icon
+            {t.projects.chooseIcon}
           </Dialog.Trigger>
           {open && (
             <Suspense fallback={null}>
@@ -163,7 +162,7 @@ function IconPicker({
           )}
         </Dialog.Root>
         <button className="secondary" disabled={importing} onClick={() => file.current?.click()}>
-          Choose file
+          {t.projects.chooseFile}
         </button>
         {icon.kind !== "automatic" && (
           <button
@@ -171,14 +170,14 @@ function IconPicker({
             disabled={importing}
             onClick={() => void save({ kind: "automatic" })}
           >
-            Reset
+            {t.projects.reset}
           </button>
         )}
         <input
           hidden
           ref={file}
           type="file"
-          aria-label="Import project logo"
+          aria-label={t.projects.importLogo}
           accept={imageTypes.join(",")}
           onChange={async (event) => {
             const picked = event.target.files?.[0];
@@ -189,7 +188,7 @@ function IconPicker({
               const src = await projectImage(picked, "logo");
               await save(Schema.decodeSync(ProjectIcon)({ kind: "logo", src }));
             } catch {
-              onError("Could not import that logo. Choose a valid PNG, JPEG or WebP up to 5 MB.");
+              onError(t.projects.logoError);
             }
             setImporting(false);
           }}

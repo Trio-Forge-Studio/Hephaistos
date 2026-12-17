@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProjectEmoji, type ProjectIcon } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
@@ -6,26 +7,27 @@ import { useRef, useState } from "react";
 
 import LucideMark, { searchIcons } from "./LucideMark.tsx";
 
-const colors = {
-  Slate: "#94a3b8",
-  Red: "#ef4444",
-  Orange: "#f97316",
-  Amber: "#f59e0b",
-  Yellow: "#eab308",
-  Lime: "#84cc16",
-  Green: "#22c55e",
-  Emerald: "#10b981",
-  Teal: "#14b8a6",
-  Cyan: "#06b6d4",
-  Sky: "#0ea5e9",
-  Blue: "#3b82f6",
-  Indigo: "#6366f1",
-  Violet: "#8b5cf6",
-  Purple: "#a855f7",
-  Fuchsia: "#d946ef",
-  Pink: "#ec4899",
-  Rose: "#f43f5e",
-};
+const defaultColor = "#3b82f6";
+const colors = [
+  ["Slate", "#94a3b8"],
+  ["Red", "#ef4444"],
+  ["Orange", "#f97316"],
+  ["Amber", "#f59e0b"],
+  ["Yellow", "#eab308"],
+  ["Lime", "#84cc16"],
+  ["Green", "#22c55e"],
+  ["Emerald", "#10b981"],
+  ["Teal", "#14b8a6"],
+  ["Cyan", "#06b6d4"],
+  ["Sky", "#0ea5e9"],
+  ["Blue", defaultColor],
+  ["Indigo", "#6366f1"],
+  ["Violet", "#8b5cf6"],
+  ["Purple", "#a855f7"],
+  ["Fuchsia", "#d946ef"],
+  ["Pink", "#ec4899"],
+  ["Rose", "#f43f5e"],
+] as const;
 const emojiChoices = [
   "💻",
   "🛠️",
@@ -71,12 +73,13 @@ export default function ProjectIconDialog({
   save: (icon: ProjectIcon) => Promise<boolean>;
   close: () => void;
 }) {
+  const t = useMessages();
   const [tab, setTab] = useState<"Icons" | "Emoji">(icon.kind === "emoji" ? "Emoji" : "Icons");
   const [name, setName] = useState(icon.kind === "lucide" ? icon.name : "FolderClosed");
   const [color, setColor] = useState(
-    icon.kind === "lucide" && icon.color ? icon.color.toLowerCase() : colors.Blue,
+    icon.kind === "lucide" && icon.color ? icon.color.toLowerCase() : defaultColor,
   );
-  const customColor = !Object.values(colors).includes(color);
+  const customColor = !colors.some(([, hex]) => hex === color);
   const [emoji, setEmoji] = useState(icon.kind === "emoji" ? icon.value : "");
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
@@ -93,31 +96,39 @@ export default function ProjectIconDialog({
         <div className="flex min-h-0 flex-col overflow-y-auto p-6">
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-xl font-semibold tracking-tight">
-              Choose project icon
+              {t.projects.chooseProjectIcon}
             </Dialog.Title>
-            <Dialog.Close className="icon" aria-label="Close icon picker">
+            <Dialog.Close className="icon" aria-label={t.projects.closeIcon}>
               <X size={15} />
             </Dialog.Close>
           </div>
           <Dialog.Description className="mt-2 text-muted">
-            Choose an icon or emoji.
+            {t.projects.chooseType}
           </Dialog.Description>
-          <div className="segment mt-4 mb-3 self-start" role="group" aria-label="Icon type">
+          <div
+            className="segment mt-4 mb-3 self-start"
+            role="group"
+            aria-label={t.projects.iconType}
+          >
             {(["Icons", "Emoji"] as const).map((item) => (
               <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
-                {item}
+                {t.projects.iconTabs[item]}
               </button>
             ))}
           </div>
           {tab === "Icons" ? (
             <>
-              <div className="mb-1 text-[13px] text-muted">Color</div>
-              <div className="-ml-1.5 flex flex-wrap" role="group" aria-label="Icon color">
-                {Object.entries(colors).map(([label, hex]) => (
+              <div className="mb-1 text-[13px] text-muted">{t.projects.color}</div>
+              <div
+                className="-ml-1.5 flex flex-wrap"
+                role="group"
+                aria-label={t.projects.iconColor}
+              >
+                {colors.map(([label, hex]) => (
                   <button
                     key={hex}
-                    title={label}
-                    aria-label={label}
+                    title={t.projects.colors[label]}
+                    aria-label={t.projects.colors[label]}
                     aria-pressed={color === hex}
                     onClick={() => setColor(hex)}
                     className="grid size-[30px] place-items-center rounded-full"
@@ -132,7 +143,9 @@ export default function ProjectIconDialog({
                   </button>
                 ))}
                 <label
-                  title={customColor ? "Custom color " + color : "Custom color"}
+                  title={
+                    customColor ? t.projects.customColor + " " + color : t.projects.customColor
+                  }
                   className="relative grid size-[30px] place-items-center rounded-full focus-within:outline-2 focus-within:outline-ember"
                 >
                   <span
@@ -146,7 +159,7 @@ export default function ProjectIconDialog({
                   />
                   <input
                     type="color"
-                    aria-label="Custom color"
+                    aria-label={t.projects.customColor}
                     className="absolute inset-0 m-0 size-full cursor-pointer p-0 opacity-0"
                     value={color}
                     onChange={(event) => setColor(event.target.value)}
@@ -159,8 +172,8 @@ export default function ProjectIconDialog({
                   ref={input}
                   type="search"
                   className="h-9 w-full pl-9"
-                  placeholder="Search all Lucide icons"
-                  aria-label="Search all Lucide icons"
+                  placeholder={t.projects.searchIcons}
+                  aria-label={t.projects.searchIcons}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
@@ -178,7 +191,7 @@ export default function ProjectIconDialog({
               <div
                 className="grid grid-cols-10 gap-y-1"
                 role="group"
-                aria-label="Emoji suggestions"
+                aria-label={t.projects.emojiSuggestions}
               >
                 {emojiChoices.map((item) => (
                   <button
@@ -192,11 +205,11 @@ export default function ProjectIconDialog({
                 ))}
               </div>
               <label className="mt-5 block text-[13px] text-muted">
-                Or paste any emoji
+                {t.projects.orPaste}
                 <input
                   ref={input}
                   className="h-9 text-sm text-ink"
-                  placeholder="Paste an emoji"
+                  placeholder={t.projects.paste}
                   value={emoji}
                   onFocus={(event) => event.target.select()}
                   onChange={(event) => setEmoji(event.target.value)}
@@ -205,14 +218,14 @@ export default function ProjectIconDialog({
               </label>
               {value && !valid && (
                 <p className="mt-2 text-xs text-danger" role="alert">
-                  Enter a single emoji.
+                  {t.projects.singleEmoji}
                 </p>
               )}
             </>
           )}
           {failed && (
             <p role="alert" className="mt-2 text-danger">
-              Could not save the icon. Try again.
+              {t.projects.iconError}
             </p>
           )}
         </div>
@@ -230,7 +243,7 @@ export default function ProjectIconDialog({
               valid && <span className="text-lg">{value}</span>
             )}
           </div>
-          <Dialog.Close className="secondary">Cancel</Dialog.Close>
+          <Dialog.Close className="secondary">{t.projects.cancel}</Dialog.Close>
           <button
             className="primary"
             disabled={saving || (tab === "Emoji" && !valid)}
@@ -243,7 +256,7 @@ export default function ProjectIconDialog({
               }
             }}
           >
-            Save icon
+            {t.projects.saveIcon}
           </button>
         </div>
       </Dialog.Popup>
@@ -262,10 +275,11 @@ function IconResults({
   select: (name: string) => void;
   color: string;
 }) {
+  const t = useMessages();
   const matches = searchIcons(query);
   const [limit, setLimit] = useState(60);
   return (
-    <div className="h-52 min-h-24 overflow-y-auto" role="group" aria-label="Lucide icons">
+    <div className="h-52 min-h-24 overflow-y-auto" role="group" aria-label={t.projects.lucideIcons}>
       <div className="grid grid-cols-10 gap-y-0.5">
         {matches.slice(0, limit).map((name) => (
           <button
@@ -282,12 +296,12 @@ function IconResults({
       </div>
       {!matches.length && (
         <p role="status" className="py-8 text-center text-muted">
-          No icons found.
+          {t.projects.noIcons}
         </p>
       )}
       {matches.length > limit && (
         <button className="toolbar mt-1 w-full" onClick={() => setLimit(limit + 60)}>
-          Show more icons
+          {t.projects.moreIcons}
         </button>
       )}
     </div>

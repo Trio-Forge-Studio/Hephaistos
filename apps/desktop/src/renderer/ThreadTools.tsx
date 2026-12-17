@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { BranchReview, MapReview, Thread } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -48,6 +49,8 @@ export function ThreadTools({
   readonly onResume: () => void;
   readonly onError: (text: string) => void;
 }) {
+  const messages = useMessages();
+  const t = messages.threads;
   const review = useAtomValue(reviewAtom(thread.id));
   const studio = useAtomValue(studioAtom);
   const host = AsyncResult.isSuccess(studio) ? studio.value : null;
@@ -73,19 +76,25 @@ export function ThreadTools({
     if (askBeforePause) setConfirmPause(true);
     else onPause();
   };
-  const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1) + " GiB";
+  const gib = (bytes: number) =>
+    t.gib(
+      (bytes / 1024 ** 3).toLocaleString(messages.tag, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }),
+    );
   const memory = host
     ? [
-        state?.memoryBytes ? gib(state.memoryBytes) + " used" : "",
-        gib(host.availableBytes) + " free",
+        state?.memoryBytes ? t.memoryUsed(gib(state.memoryBytes)) : "",
+        t.memoryFree(gib(host.availableBytes)),
       ]
         .filter(Boolean)
         .join(" · ")
     : "";
   const status = AsyncResult.isSuccess(review) ? review.value : null;
   const published = status?.last;
-  const reviewAction = status?.pending ? "Review " + status.pending.target : "Publish";
-  const studioAction = canClose ? "Close Studio" : starting ? "Opening Studio…" : "Open Studio";
+  const reviewAction = status?.pending ? t.reviewTarget[status.pending.target] : t.publish;
+  const studioAction = canClose ? t.closeStudio : starting ? t.openingStudio : t.openStudio;
   const action = async <A,>(task: Promise<Exit.Exit<A, unknown>>) => {
     setBusy(true);
     onError("");
@@ -93,7 +102,7 @@ export function ThreadTools({
     setBusy(false);
     if (Exit.isFailure(result)) {
       const error = Cause.squash(result.cause);
-      onError(error instanceof Error ? error.message : "The server did not respond.");
+      onError(error instanceof Error ? error.message : t.serverError);
       return undefined;
     }
     return result.value;
@@ -102,8 +111,8 @@ export function ThreadTools({
     <div className="thread-tools flex shrink-0 items-center gap-1.5">
       <button
         className={thread.paused ? "primary" : "toolbar"}
-        aria-label={thread.paused ? "Resume thread" : "Pause thread"}
-        title={thread.paused ? "Resume thread" : "Pause thread and release its Studio and compiler"}
+        aria-label={thread.paused ? t.resumeThread : t.pauseThread}
+        title={thread.paused ? t.resumeThread : t.pauseHint}
         disabled={busy || pending}
         aria-haspopup={!thread.paused && askBeforePause ? "dialog" : undefined}
         onClick={thread.paused ? onResume : requestPause}
@@ -111,7 +120,7 @@ export function ThreadTools({
         {thread.paused ? (
           <>
             <Play size={14} />
-            <span>Resume</span>
+            <span>{t.resume}</span>
           </>
         ) : (
           <Pause size={15} />
@@ -120,35 +129,35 @@ export function ThreadTools({
       {thread.paused && cleanupFailed && (
         <button
           className="secondary"
-          aria-label="Retry cleanup"
-          title="Retry cleanup"
+          aria-label={t.retryCleanup}
+          title={t.retryCleanup}
           disabled={busy || pending}
           aria-haspopup={askBeforePause ? "dialog" : undefined}
           onClick={requestPause}
         >
           <RefreshCw size={14} />
-          <span>Retry cleanup</span>
+          <span>{t.retryCleanup}</span>
         </button>
       )}
       {confirmPause && (
         <Modal
           open
-          title={thread.paused ? "Retry cleanup?" : "Pause thread?"}
+          title={thread.paused ? t.confirmCleanup : t.confirmPause}
           icon={<Pause size={16} />}
           dismiss={() => setConfirmPause(false)}
         >
           <div className="space-y-4 p-5">
             <p>
-              Pausing stops work in this thread and closes its Studio and compiler.
-              {(state || !host) && " Save any unsaved Studio edits first."}
+              {t.pauseEffect}
+              {(state || !host) && " " + t.saveEdits}
             </p>
             <p className="text-muted">
-              Your conversation and worktree stay available. Resume to send the next message.
-              {running !== false && " An interrupted turn won’t replay."}
+              {t.pauseResume}
+              {running !== false && " " + t.interrupted}
             </p>
             <div className="flex justify-end gap-2">
               <button className="secondary" onClick={() => setConfirmPause(false)}>
-                Cancel
+                {t.cancel}
               </button>
               <button
                 className="primary"
@@ -157,7 +166,7 @@ export function ThreadTools({
                   onPause();
                 }}
               >
-                {thread.paused ? "Retry cleanup" : "Pause thread"}
+                {thread.paused ? t.retryCleanup : t.pauseThread}
               </button>
             </div>
           </div>
@@ -169,17 +178,22 @@ export function ThreadTools({
         disabled={blocked || starting || !host}
         title={
           frozen
-            ? "Studio is not responding. Close it and reopen it to recover."
+            ? t.recover
             : ready
-              ? "Rojo + companion ready · Rojo port " +
-                state.port +
-                " · Companion " +
-                state.version +
-                " · PID " +
-                state.pid +
-                " · " +
-                memory
-              : [studioAction, !state && host?.launchWarning, memory].filter(Boolean).join(" · ")
+              ? [
+                  t.rojoReady,
+                  t.rojoPort + " " + state.port,
+                  t.companion + " " + state.version,
+                  "PID " + state.pid,
+                  memory,
+                ].join(" · ")
+              : [
+                  studioAction,
+                  !state && host?.launchWarning && t.memoryThreshold(host.memoryThresholdGiB),
+                  memory,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
         }
         onClick={() => {
           if (!canClose && host?.launchWarning) {
@@ -202,12 +216,12 @@ export function ThreadTools({
           {studioAction}
           {ready && state.memoryBytes ? " · " + gib(state.memoryBytes) : ""}
         </span>
-        {ready && <span className="studio-ready" aria-label="Rojo + companion ready" />}
+        {ready && <span className="studio-ready" aria-label={t.rojoReady} />}
       </button>
       <button
         className={map ? "primary" : "secondary"}
-        title={map ? (map.diff ? "Review " : "Capture ") + map.name : "Map edits"}
-        aria-label="Map edits"
+        title={map ? (map.diff ? t.reviewMap(map.name) : t.captureMap(map.name)) : t.mapEdits}
+        aria-label={t.mapEdits}
         disabled={blocked || frozen}
         onClick={async () => {
           const current = await action(mapReview({ type: "read" }));
@@ -233,8 +247,8 @@ export function ThreadTools({
       )}
       <button
         className="secondary"
-        aria-label="Review branch"
-        title="Review branch"
+        aria-label={t.reviewBranch}
+        title={t.reviewBranch}
         disabled={busy}
         onClick={async () => {
           const result = await action(inspect(undefined));
@@ -248,12 +262,14 @@ export function ThreadTools({
         aria-label={reviewAction}
         title={
           published
-            ? reviewAction + " · Last published to " + published.target + " v" + published.version
+            ? reviewAction +
+              " · " +
+              t.lastPublished(t.destination[published.target], published.version)
             : reviewAction
         }
         disabled={busy || AsyncResult.isInitial(review)}
         onClick={() => {
-          if (!status) onError("Could not read the project’s publication history.");
+          if (!status) onError(t.historyError);
           else setPublishing(true);
         }}
       >
@@ -262,20 +278,18 @@ export function ThreadTools({
           {reviewAction}
           {!status?.pending && published && (
             <span className="ml-1.5 text-xs text-success">
-              {published.target === "live" ? "Live" : "Staging"} v{published.version}
+              {t.target[published.target]} v{published.version}
             </span>
           )}
         </span>
       </button>
       {warning && !thread.paused && (
-        <Modal open title="Low memory" icon={<Box size={16} />} dismiss={() => setWarning(false)}>
+        <Modal open title={t.lowMemory} icon={<Box size={16} />} dismiss={() => setWarning(false)}>
           <div className="space-y-4 p-5">
-            <p>
-              {memory}. Studio can use another 3 GiB. Opening it now could slow down your computer.
-            </p>
+            <p>{t.lowMemoryWarning(memory)}</p>
             <div className="flex justify-end gap-2">
               <button className="secondary" onClick={() => setWarning(false)}>
-                Cancel
+                {t.cancel}
               </button>
               <button
                 className="primary"
@@ -284,7 +298,7 @@ export function ThreadTools({
                   void action(open(true));
                 }}
               >
-                Open anyway
+                {t.openAnyway}
               </button>
             </div>
           </div>

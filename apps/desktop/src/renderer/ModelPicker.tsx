@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import {
   modelEffort,
@@ -6,13 +7,20 @@ import {
   type Provider,
   type TurnOptions,
 } from "@rofoundry/contracts";
-import { ChevronUp, Zap } from "lucide-react";
+import { ChevronUp, Zap, Lock, Pencil, ShieldCheck, ShieldOff } from "lucide-react";
 import { useRef, useState, type RefObject } from "react";
 import { EffortMeter, EffortSlider, type Effort } from "./Effort.tsx";
 import { ModelPopover, type ModelCatalogs } from "./ModelPopover.tsx";
-import { modes } from "./permissionModes.ts";
+
 import { ProviderMark } from "./ProviderControls.tsx";
 import { useProviderNames } from "./providers.ts";
+
+const modeIcons = {
+  ask: Lock,
+  acceptEdits: Pencil,
+  auto: ShieldCheck,
+  full: ShieldOff,
+} satisfies Record<PermissionMode, typeof Lock>;
 
 function Permissions({
   mode,
@@ -25,24 +33,25 @@ function Permissions({
   onChange: (value: PermissionMode) => void;
   disabled?: boolean;
 }) {
+  const t = useMessages().models;
   const [preview, setPreview] = useState<PermissionMode>();
   const active = useRef<HTMLButtonElement>(null);
+  const modes = t.modes;
+  const SelectedIcon = modeIcons[mode];
   const selected = modes[mode];
   const describe = (value: PermissionMode) =>
-    value === "auto" && autoMode === false
-      ? "This model runs supervised because it does not support Auto."
-      : modes[value].description;
+    value === "auto" && autoMode === false ? t.supervised : modes[value].description;
   const shown = modes[preview ?? mode];
   return (
     <Popover.Root onOpenChange={() => setPreview(undefined)}>
       <Popover.Trigger
         className="permission-trigger"
         disabled={disabled}
-        aria-label="Permission mode"
+        aria-label={t.permissionMode}
         title={selected.label}
         aria-description={describe(mode)}
       >
-        <selected.icon size={16} />
+        <SelectedIcon size={16} />
         <span>{selected.label}</span>
         <ChevronUp size={13} />
       </Popover.Trigger>
@@ -51,12 +60,13 @@ function Permissions({
           <Popover.Popup
             initialFocus={active}
             className="model-bubble dropdown-glass"
-            aria-label="Permissions"
+            aria-label={t.permissions}
           >
-            <strong className="text-panel-muted">Permissions</strong>
+            <strong className="text-panel-muted">{t.permissions}</strong>
             <div className="permission-switch" onPointerLeave={() => setPreview(undefined)}>
               {PermissionMode.literals.map((value) => {
-                const { icon: Icon, label } = modes[value];
+                const Icon = modeIcons[value];
+                const { label } = modes[value];
                 return (
                   <button
                     type="button"
@@ -112,9 +122,10 @@ export function ModelPicker({
   settings,
   configure,
 }: Props) {
+  const t = useMessages().models;
   const names = useProviderNames();
   const { model, mode, fast, effort } = settings;
-  const name = selected?.name ?? (model ? model + " · Unavailable" : names[provider]);
+  const name = selected?.name ?? (model ? t.unavailable(model) : names[provider]);
   function choose(id: Provider, key: string, next?: Effort) {
     const level = modelEffort(
       catalogs[id].models.find((item) => item.id === key),
@@ -164,13 +175,13 @@ export function ModelPicker({
                 <button
                   type="button"
                   disabled={!selected?.fast}
-                  aria-label="Fast mode"
-                  title={selected?.fast ? "Fast mode" : "Fast mode unavailable for this model"}
+                  aria-label={t.fastMode}
+                  title={selected?.fast ? t.fastMode : t.fastUnavailable}
                   aria-pressed={fast}
                   onClick={() => configure(provider, { ...settings, fast: !fast })}
                 >
                   <Zap size={15} fill="currentColor" />
-                  Fast
+                  {t.fast}
                 </button>
                 {permissions}
               </div>
@@ -185,7 +196,7 @@ export function ModelPicker({
           </Popover.Trigger>
           <EffortMeter
             key={provider + ":" + model}
-            label="Composer effort"
+            label={t.composerEffort}
             model={selected}
             value={effort}
             onChange={setEffort}

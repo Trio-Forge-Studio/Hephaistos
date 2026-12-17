@@ -1,3 +1,4 @@
+import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   threadMentions,
@@ -27,7 +28,6 @@ import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
 import { MessageText } from "./FileChip.tsx";
-import { modes } from "./permissionModes.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
   describeActivity,
@@ -35,7 +35,7 @@ import {
   type ActionLabel,
   type StandaloneMessage,
 } from "./threadRows.ts";
-import { usageLabel } from "./threadUsage.ts";
+import { formatCost, usageLabel } from "./threadUsage.ts";
 
 const icons = {
   command: Terminal,
@@ -56,14 +56,65 @@ function ToolLabel({ kind, text, running }: ActionLabel & { running: boolean }) 
   );
 }
 
+function toolName(event: Message, t: Messages["threads"]) {
+  if (event.kind === "tool") {
+    if (event.text === "Run command") return t.runCommand;
+    if (event.text === "Edit files") return t.editFiles;
+  }
+  return event.text;
+}
+
+function noticeLabel(text: string, t: Messages["threads"]) {
+  switch (text) {
+    case "Turn stopped.":
+      return t.turnStopped;
+    case "The server stopped before this turn finished.":
+      return t.serverStopped;
+    case "This turn is still running.":
+      return t.running;
+    case "Continuing after the server restarted.":
+      return t.continuing;
+    case "Asset staged for review.":
+      return t.assetStaged;
+  }
+  const memory = "Project memory updated · ";
+  if (text.startsWith(memory)) return t.memoryUpdated(text.slice(memory.length));
+  const source = "Studio source SHA-256 ";
+  if (text.startsWith(source)) return t.studioSource(text.slice(source.length));
+  if (text.startsWith("Playtest ")) {
+    const [scenario, ...details] = text.slice("Playtest ".length).split(" · ");
+    const labels = details.map((detail) => {
+      switch (detail) {
+        case "phone":
+        case "tablet":
+          return t.device[detail];
+        case "2 players":
+          return t.twoPlayers;
+        case "MP4 saved":
+          return t.mp4Saved;
+        case "PASS":
+        case "FAIL":
+        case "INCONCLUSIVE":
+          return t.verdict[detail];
+        default:
+          return detail;
+      }
+    });
+    return [t.playtest(scenario ?? ""), ...labels].join(" · ");
+  }
+  return text;
+}
+
 function ToolDetail({ event }: { readonly event: Message }) {
-  return <pre title={event.text}>{event.detail || event.text}</pre>;
+  const name = toolName(event, useMessages().threads);
+  return <pre title={name}>{event.detail || name}</pre>;
 }
 
 const ActivityItem = memo(function ActivityItem({
   event,
   ...action
 }: ActionLabel & { readonly event: Message; readonly running: boolean }) {
+  const t = useMessages().threads;
   const label = <ToolLabel {...action} />;
   return (
     <li data-message>
@@ -76,7 +127,7 @@ const ActivityItem = memo(function ActivityItem({
           <ToolDetail event={event} />
         </details>
       ) : (
-        <div title={event.text}>{label}</div>
+        <div title={toolName(event, t)}>{label}</div>
       )}
     </li>
   );
@@ -89,13 +140,16 @@ function Activity({
   readonly events: readonly Message[];
   readonly activeToolIds: readonly string[];
 }) {
-  const { items, title } = describeActivity(events, activeToolIds);
+  const messages = useMessages();
+  const { items, title } = describeActivity(events, activeToolIds, messages);
   const single = events.length === 1 ? events[0] : undefined;
   return (
     <details className="thread-activity" data-message={single ? "" : undefined}>
       <summary>
         <ToolLabel {...title} />
-        {title.running && !single && <span className="tool-count">{items.length} actions</span>}
+        {title.running && !single && (
+          <span className="tool-count">{messages.threads.actionCount(items.length)}</span>
+        )}
         <ChevronRight size={13} />
       </summary>
       {single ? (
@@ -139,6 +193,7 @@ function Reply({
 }
 
 function Sender({ projectId, id }: { projectId: ProjectId; id: ThreadId }) {
+  const t = useMessages().threads;
   const sender = useAtomValue(threadsAtom(projectId), (state) =>
     AsyncResult.isSuccess(state) ? state.value.find((thread) => thread.id === id) : undefined,
   );
@@ -148,16 +203,17 @@ function Sender({ projectId, id }: { projectId: ProjectId; id: ThreadId }) {
       type="button"
       className="mb-1 flex max-w-full items-center gap-1.5 text-xs font-medium hover:underline"
       disabled={!sender}
-      title={"Open sender · " + id}
+      title={t.openSender(id)}
       onClick={() => sender && select((state) => state && openPanel(state, sender.id))}
     >
       {sender && <ProviderMark id={sender.provider} size={13} />}
-      <span className="truncate">From {sender?.title ?? id}</span>
+      <span className="truncate">{t.from(sender?.title ?? id)}</span>
     </button>
   );
 }
 
 function UserText({ projectId, text }: { projectId: ProjectId; text: string }) {
+  const t = useMessages().threads;
   const threads = useAtomValue(threadsAtom(projectId), (state) =>
     AsyncResult.isSuccess(state) ? state.value : undefined,
   );
@@ -176,7 +232,7 @@ function UserText({ projectId, text }: { projectId: ProjectId; text: string }) {
         key={index}
         type="button"
         className="thread-mention hover:underline"
-        title={"Open thread · " + thread.id}
+        title={t.openThread(thread.id)}
         onClick={() => select((state) => state && openPanel(state, thread.id))}
       >
         {text.slice(index, index + length)}
@@ -194,6 +250,8 @@ const MessageRow = memo(function MessageRow({
   readonly message: StandaloneMessage;
   readonly projectId: ProjectId;
 }) {
+  const messages = useMessages();
+  const t = messages.threads;
   const { kind, text } = message;
   switch (kind) {
     case "user":
@@ -205,7 +263,7 @@ const MessageRow = memo(function MessageRow({
           {message.senderThreadId ? (
             <Sender projectId={projectId} id={message.senderThreadId} />
           ) : (
-            <span className="sr-only">You </span>
+            <span className="sr-only">{t.you} </span>
           )}
           <UserText projectId={projectId} text={text} />
         </p>
@@ -215,19 +273,24 @@ const MessageRow = memo(function MessageRow({
     case "usage":
       return (
         <p data-message className="thread-note">
-          {message.usage ? "Turn · " + usageLabel(message.usage) : text}
+          {message.usage
+            ? t.turn + " · " + usageLabel(message.usage, true, messages)
+            : text === "Turn usage"
+              ? t.usage
+              : text}
         </p>
       );
     case "cost":
       return (
         <p data-message className="thread-note">
-          Turn cost · {text}
+          {t.turnCost} ·{" "}
+          {/^\$\d+(?:\.\d+)?$/.test(text) ? formatCost(Number(text.slice(1)), messages.tag) : text}
         </p>
       );
     case "error":
       return (
         <p data-message className="thread-note text-danger">
-          <CircleAlert size={15} aria-label="Error" />
+          <CircleAlert size={15} aria-label={t.error} />
           {text}
         </p>
       );
@@ -235,12 +298,12 @@ const MessageRow = memo(function MessageRow({
       return text === "Build passed." ? (
         <p data-message className="thread-note text-success">
           <CircleCheck size={15} />
-          {text}
+          {t.buildPassed}
         </p>
       ) : (
         <p data-message className="thread-note">
-          <Info size={15} aria-label="Hub" />
-          {text}
+          <Info size={15} aria-label={t.hub} />
+          {noticeLabel(text, t)}
         </p>
       );
   }
@@ -296,6 +359,10 @@ export function Timeline({
   readonly working: boolean;
   readonly pinnedRef: RefObject<boolean>;
 }) {
+  const {
+    threads: t,
+    models: { modes },
+  } = useMessages();
   const conversation = useAtomValue(conversationAtom(threadId), (state) =>
     AsyncResult.isSuccess(state) ? state.value : undefined,
   );
@@ -390,11 +457,7 @@ export function Timeline({
                   if (viewport.current) void reveal(viewport.current, !failed);
                 }}
               >
-                {loading
-                  ? "Loading earlier messages…"
-                  : failed
-                    ? "Retry loading earlier messages"
-                    : "Show all earlier messages"}
+                {loading ? t.loadingMessages : failed ? t.retryMessages : t.showMessages}
               </button>
             )}
             <History
@@ -416,7 +479,7 @@ export function Timeline({
           </>
         ) : (
           <div className="thread-reply">
-            <p>What should we work on?</p>
+            <p>{t.empty}</p>
             <p className="text-xs text-muted">
               {modes[mode].label} · {modes[mode].description}
             </p>
@@ -424,7 +487,7 @@ export function Timeline({
         )}
         {working && !conversation?.activeToolIds.length && (
           <p className="thread-thinking" role="status">
-            <Brain size={15} /> Thinking
+            <Brain size={15} /> {t.thinking}
           </p>
         )}
       </div>

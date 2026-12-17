@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { ArrowUp, FileCode, RotateCcw } from "lucide-react";
 import { updateAppearance, useAppearance } from "./appearance.ts";
 import { FileChip } from "./FileChip.tsx";
@@ -5,13 +6,18 @@ import { chatWidths, fonts, layoutDefaults, monoFonts, rowSizes, typeDefaults } 
 import { Toggle } from "./ProviderControls.tsx";
 import { Select } from "./ui/select.tsx";
 
-function Heading({ title, reset }: { title: string; reset: () => void }) {
+function Heading({ title, reset }: { title: "interface" | "typography"; reset: () => void }) {
+  const t = useMessages().appearance;
   return (
     <div className="appearance-heading">
-      <h2>{title}</h2>
-      <button className="secondary" aria-label={"Reset " + title.toLowerCase()} onClick={reset}>
+      <h2>{t[title]}</h2>
+      <button
+        className="secondary"
+        aria-label={title === "interface" ? t.resetInterface : t.resetTypography}
+        onClick={reset}
+      >
         <RotateCcw size={14} />
-        Reset
+        {t.reset}
       </button>
     </div>
   );
@@ -27,13 +33,14 @@ function Range({
   min: number;
   max: number;
 }) {
+  const t = useMessages().appearance;
   const value = useAppearance()[name];
   return (
     <div className="pref-line">
       <strong>{label}</strong>
       <div className="flex items-center gap-3">
         <output className="rounded-md border border-line bg-canvas px-2 py-1 text-xs tabular-nums">
-          {value}%
+          {t.percent(value)}
         </output>
         <input
           type="range"
@@ -49,53 +56,50 @@ function Range({
     </div>
   );
 }
-function choices<T extends string>(labels: readonly T[]) {
-  return labels.map((value) => ({ value, label: value }));
-}
 export function InterfaceSettings() {
+  const t = useMessages().appearance;
   const prefs = useAppearance();
   return (
-    <section className="mt-7" aria-label="Interface">
-      <Heading title="Interface" reset={() => updateAppearance(layoutDefaults)} />
+    <section className="mt-7" aria-label={t.interface}>
+      <Heading title="interface" reset={() => updateAppearance(layoutDefaults)} />
       <div className="setting-group">
-        <Range label="Contrast" name="contrast" min={80} max={145} />
-        <Range label="Glass opacity" name="opacity" min={40} max={100} />
+        <Range label={t.contrast} name="contrast" min={80} max={145} />
+        <Range label={t.opacity} name="opacity" min={40} max={100} />
         <div className="pref-line">
-          <strong>Chat width</strong>
+          <strong>{t.width}</strong>
           <Select
-            label="Chat width"
+            label={t.width}
             value={prefs.width}
-            items={choices(chatWidths)}
+            items={chatWidths.map((value) => ({ value, label: t[value] }))}
             onValueChange={(width) => updateAppearance({ width })}
           />
         </div>
         <div className="pref-line">
-          <strong>Thread spacing</strong>
+          <strong>{t.spacing}</strong>
           <Select
-            label="Thread spacing"
+            label={t.spacing}
             value={prefs.rows}
-            items={choices(rowSizes)}
+            items={rowSizes.map((value) => ({ value, label: t[value] }))}
             onValueChange={(rows) => updateAppearance({ rows })}
           />
         </div>
         <div className="pref-line">
-          <strong>Show branch name</strong>
+          <strong>{t.branch}</strong>
           <Toggle
-            label="Show branch name"
+            label={t.branch}
             checked={prefs.branch}
             set={(branch) => updateAppearance({ branch })}
           />
         </div>
       </div>
-      <div className="interface-sample mt-3" aria-label="Chat preview">
+      <div className="interface-sample mt-3" aria-label={t.preview}>
         <div
           className="mx-auto max-w-full"
           style={{ width: prefs.width === "Full" ? "100%" : "calc(var(--chat-width) / 2)" }}
         >
-          <div className="mb-4 text-ink">The change is ready to review.</div>
+          <div className="mb-4 text-ink">{t.review}</div>
           <div className="composer-glass flex items-center justify-between rounded-xl p-3 pl-4">
-            Message Claude…{" "}
-            <ArrowUp className="rounded-full bg-ember p-1 text-on-ember" size={26} />
+            {t.message} <ArrowUp className="rounded-full bg-ember p-1 text-on-ember" size={26} />
           </div>
         </div>
       </div>
@@ -130,23 +134,27 @@ function FontSize({
 }
 
 export function TypographySettings() {
+  const t = useMessages().appearance;
   const prefs = useAppearance();
   return (
-    <section className="mt-7" aria-label="Typography">
-      <Heading title="Typography" reset={() => updateAppearance(typeDefaults)} />
+    <section className="mt-7" aria-label={t.typography}>
+      <Heading title="typography" reset={() => updateAppearance(typeDefaults)} />
       <div className="setting-group">
         <div>
           <div className="pref-line flex-wrap">
-            <strong>Interface font</strong>
+            <strong>{t.font}</strong>
             <div className="flex gap-2">
               <Select
-                label="Interface font"
+                label={t.font}
                 value={prefs.font}
-                items={choices(fonts)}
+                items={fonts.map((value) => ({
+                  value,
+                  label: value === "System" ? t.system : value,
+                }))}
                 onValueChange={(font) => updateAppearance({ font })}
               />
               <FontSize
-                label="Interface font size"
+                label={t.fontSize}
                 value={prefs.fontSize}
                 min={12}
                 max={18}
@@ -155,22 +163,21 @@ export function TypographySettings() {
             </div>
           </div>
           <p className="mx-5 mb-5 rounded-lg border border-line bg-canvas p-4 leading-relaxed">
-            I changed <FileChip>RespawnService.ts</FileChip> so players keep their coins when they
-            fall off the island.
+            {t.changed} <FileChip>RespawnService.ts</FileChip> {t.coins}
           </p>
         </div>
         <div>
           <div className="pref-line flex-wrap">
-            <strong>Monospace font</strong>
+            <strong>{t.mono}</strong>
             <div className="flex gap-2">
               <Select
-                label="Monospace font"
+                label={t.mono}
                 value={prefs.mono}
-                items={choices(monoFonts)}
+                items={monoFonts.map((value) => ({ value, label: value }))}
                 onValueChange={(mono) => updateAppearance({ mono })}
               />
               <FontSize
-                label="Monospace font size"
+                label={t.monoSize}
                 value={prefs.monoSize}
                 min={11}
                 max={16}
@@ -198,12 +205,8 @@ export function TypographySettings() {
           </div>
         </div>
         <div className="pref-line">
-          <strong>Wrap long lines in code previews</strong>
-          <Toggle
-            label="Wrap long lines in code previews"
-            checked={prefs.wrap}
-            set={(wrap) => updateAppearance({ wrap })}
-          />
+          <strong>{t.wrap}</strong>
+          <Toggle label={t.wrap} checked={prefs.wrap} set={(wrap) => updateAppearance({ wrap })} />
         </div>
       </div>
     </section>

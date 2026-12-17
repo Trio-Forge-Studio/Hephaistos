@@ -1,3 +1,4 @@
+import { registry as appRegistry, messagesAtom } from "./i18n/runtime.ts";
 import type {
   BranchReview,
   FactInput,
@@ -31,6 +32,7 @@ import { withThreadUsage } from "./threadUsage.ts";
 declare global {
   interface Window {
     readonly rofoundry: {
+      readonly systemLanguages: () => readonly string[];
       readonly onUpdate: (receive: (state: UpdateSnapshot) => void) => () => void;
       readonly setUpdateTrack: (track: UpdateTrack) => Promise<boolean>;
       readonly checkUpdate: () => Promise<void>;
@@ -238,7 +240,8 @@ export const reviewFilmAtom = (input: { threadId: ThreadId; commit: string; roun
             Effect.try({
               try: () =>
                 URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], { type: "video/mp4" })),
-              catch: () => new ThreadError({ reason: "Could not open this Play film." }),
+              catch: () =>
+                new ThreadError({ reason: appRegistry.get(messagesAtom).workspace.filmError }),
             }),
             (url) => Effect.sync(() => URL.revokeObjectURL(url)),
           ),

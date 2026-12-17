@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Switch } from "@base-ui/react/switch";
 import { Dialog } from "@base-ui/react/dialog";
 import type { Provider } from "@rofoundry/contracts";
@@ -19,8 +20,9 @@ export function ProviderMark({ id, size = 20 }: { id: Provider; size?: number })
 }
 
 export function Close() {
+  const t = useMessages();
   return (
-    <Dialog.Close className="icon" aria-label="Close">
+    <Dialog.Close className="icon" data-action="close" aria-label={t.settings.close}>
       <X size={17} />
     </Dialog.Close>
   );

@@ -1,3 +1,4 @@
+import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpeechDevice, SpeechModel, SpeechModelState, TextModel } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -40,8 +41,6 @@ import {
 
 type Action = "download" | "cancel" | "delete";
 
-const megabytes = (bytes: number) => Math.round(bytes / 1_000_000).toLocaleString("en-US");
-
 interface ModelView {
   readonly icon?: ReactElement;
   readonly label: string;
@@ -52,16 +51,19 @@ interface ModelView {
 
 function modelView(
   download: SpeechModelState,
-  size: string,
+  modelBytes: number,
+  messages: Messages,
   pending: Action | undefined,
   run: (action: Action) => void,
   confirmDelete: () => void,
 ): ModelView {
+  const t = messages.appearance;
+  const megabytes = (bytes: number) => Math.round(bytes / 1_000_000).toLocaleString(messages.tag);
   return Match.value(download).pipe(
     Match.discriminatorsExhaustive("state")({
       missing: () => ({
-        label: "Not downloaded.",
-        detail: ` It takes ${size} MB and runs on this computer.`,
+        label: t.missing,
+        detail: t.modelSize(megabytes(modelBytes)),
         action: (
           <button
             className="secondary"
@@ -69,28 +71,28 @@ function modelView(
             onClick={() => run("download")}
           >
             <Download size={14} />
-            Download
+            {t.download}
           </button>
         ),
       }),
       downloading: ({ received: bytes, total }) => {
         const received = Math.min(bytes, total);
         return {
-          label: "Downloading.",
-          detail: ` ${megabytes(received)} of ${megabytes(total)} MB.`,
+          label: t.downloading,
+          detail: t.progress(megabytes(received), megabytes(total)),
           action: (
             <button
               className="secondary"
               disabled={pending === "cancel"}
               onClick={() => run("cancel")}
             >
-              Cancel
+              {t.cancel}
             </button>
           ),
           progress: (
             <div
               role="progressbar"
-              aria-label="Model download"
+              aria-label={t.downloadLabel}
               aria-valuemin={0}
               aria-valuemax={total}
               aria-valuenow={received}
@@ -106,24 +108,24 @@ function modelView(
       },
       ready: () => ({
         icon: <CircleCheck size={14} className="shrink-0 text-success" />,
-        label: "Ready.",
-        detail: ` It uses ${size} MB on this computer.`,
+        label: t.ready,
+        detail: t.usedSize(megabytes(modelBytes)),
         action: (
           <button className="secondary" disabled={pending === "delete"} onClick={confirmDelete}>
-            Delete
+            {t.delete}
           </button>
         ),
       }),
       failed: ({ message }) => ({
         icon: <CircleAlert size={14} className="shrink-0 text-warning" />,
-        label: "The download failed. " + message,
+        label: t.failedDownload(message),
         action: (
           <button
             className="secondary"
             disabled={pending === "download"}
             onClick={() => run("download")}
           >
-            Retry
+            {t.retry}
           </button>
         ),
       }),
@@ -132,6 +134,8 @@ function modelView(
 }
 
 function ModelRow({ model, download }: { model: SpeechModel; download: SpeechModelState }) {
+  const messages = useMessages();
+  const t = messages.appearance;
   const tasks = {
     download: useAtomSet(downloadSpeechModelAtom, { mode: "promiseExit" }),
     cancel: useAtomSet(cancelSpeechModelDownloadAtom, { mode: "promiseExit" }),
@@ -148,12 +152,13 @@ function ModelRow({ model, download }: { model: SpeechModel; download: SpeechMod
     setPending((current) => (current === action ? undefined : current));
     if (Exit.isFailure(exit)) {
       const cause = Cause.squash(exit.cause);
-      setError(cause instanceof Error ? cause.message : "Could not change the model. Try again.");
+      setError(cause instanceof Error ? cause.message : t.changeError);
     }
   };
   const view = modelView(
     download,
-    megabytes(model.bytes),
+    model.bytes,
+    messages,
     pending,
     (action) => void run(action),
     () => setConfirming(true),
@@ -174,14 +179,12 @@ function ModelRow({ model, download }: { model: SpeechModel; download: SpeechMod
       {view.progress}
       {confirming && download.state === "ready" && (
         <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-line p-3">
-          <span className="mr-auto">
-            Delete the model? Dictation stops working until you download it again.
-          </span>
+          <span className="mr-auto">{t.deleteConfirm}</span>
           <button className="toolbar" onClick={() => setConfirming(false)}>
-            Cancel
+            {t.cancel}
           </button>
           <button className="secondary text-danger" onClick={() => void run("delete")}>
-            Delete model
+            {t.deleteModel}
           </button>
         </div>
       )}
@@ -194,24 +197,21 @@ function ModelRow({ model, download }: { model: SpeechModel; download: SpeechMod
   );
 }
 
-function deviceText(device: SpeechDevice | null) {
-  if (!device) return "Rofoundry picks the GPU or the CPU the first time you dictate.";
-  return device.kind === "gpu" ? "Runs on " + device.name + "." : "Runs on the CPU.";
+function deviceText(t: Messages["appearance"], device: SpeechDevice | null) {
+  if (!device) return t.chooseDevice;
+  return device.kind === "gpu" ? t.gpu(device.name) : t.cpu;
 }
 
 function Dictionary() {
+  const t = useMessages().appearance;
   const words = useAtomValue(dictionaryWordsAtom);
   const [draft, setDraft] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   return (
     <>
       <div className="appearance-heading mt-7">
-        <h2>Your dictionary</h2>
-        {words.length > 0 && (
-          <span className="text-sm text-muted">
-            {words.length} {words.length === 1 ? "word" : "words"}
-          </span>
-        )}
+        <h2>{t.dictionary}</h2>
+        {words.length > 0 && <span className="text-sm text-muted">{t.words(words.length)}</span>}
       </div>
       <div className="setting-group">
         <form
@@ -221,15 +221,15 @@ function Dictionary() {
             const { tooLong, overLimit } = addDictionaryWords(draft);
             setDraft([...tooLong, ...overLimit].join(", "));
             setProblems([
-              ...(tooLong.length ? [`Words can be up to ${maxWordLength} characters.`] : []),
-              ...(overLimit.length ? [`Your dictionary is full at ${maxWords} words.`] : []),
+              ...(tooLong.length ? [t.tooLong(maxWordLength)] : []),
+              ...(overLimit.length ? [t.full(maxWords)] : []),
             ]);
           }}
         >
           <input
-            aria-label="Words to add"
+            aria-label={t.addWords}
             className="h-7 min-w-0 flex-1 px-2 text-[13px]"
-            placeholder="Words separated by commas"
+            placeholder={t.placeholder}
             spellCheck={false}
             value={draft}
             onChange={(event) => {
@@ -239,7 +239,7 @@ function Dictionary() {
           />
           <button type="submit" className="secondary" disabled={!draft.trim()}>
             <Plus size={14} />
-            Add
+            {t.add}
           </button>
           {problems.length > 0 && (
             <p role="alert" className="w-full text-danger">
@@ -248,7 +248,7 @@ function Dictionary() {
           )}
         </form>
         {words.length > 0 && (
-          <ul aria-label="Dictionary words" className="flex flex-wrap gap-1.5 px-4 py-3">
+          <ul aria-label={t.entries} className="flex flex-wrap gap-1.5 px-4 py-3">
             {words.map((word) => (
               <li
                 key={word}
@@ -257,8 +257,8 @@ function Dictionary() {
                 <span className="truncate">{word}</span>
                 <button
                   className="icon size-5"
-                  aria-label={"Remove " + word}
-                  title={"Remove " + word}
+                  aria-label={t.remove(word)}
+                  title={t.remove(word)}
                   onClick={() => removeDictionaryWord(word)}
                 >
                   <X size={12} />
@@ -268,9 +268,7 @@ function Dictionary() {
           </ul>
         )}
       </div>
-      <p className="mt-2 text-muted">
-        Dictation writes these words the way you spell them here. Roblox terms are built in.
-      </p>
+      <p className="mt-2 text-muted">{t.dictionaryHint}</p>
     </>
   );
 }
@@ -294,6 +292,7 @@ const sameModel = (left: TextModel | undefined, right: TextModel) =>
   left?.provider === right.provider && left.model === right.model && left.effort === right.effort;
 
 function Cleanup({ openProviders }: { openProviders: () => void }) {
+  const t = useMessages().appearance;
   const { cleanup } = useAtomValue(voicePreferencesAtom);
   const prefs = usePreferences();
   const names = useProviderNames();
@@ -305,7 +304,7 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
   const suggestion =
     recommended && !sameModel(availableCleanupModel(prefs), recommended)
       ? modelName(prefs, names, recommended) +
-        (recommended.effort ? `, ${recommended.effort} effort` : "")
+        (recommended.effort ? t.effort(t.levels[recommended.effort]) : "")
       : undefined;
   const useSeparate = (on: boolean) => {
     choose(on);
@@ -314,46 +313,42 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
   return (
     <>
       <div className="appearance-heading mt-7">
-        <h2>Cleanup</h2>
+        <h2>{t.cleanup}</h2>
       </div>
       <div className="setting-group">
         <div className="pref-line">
           <div>
-            <strong>Clean up transcripts</strong>
-            <p>
-              Fixes punctuation, filler words and corrections before the text is inserted. Sends the
-              transcript, the composer text around the cursor and your dictionary to the cleanup
-              model, never audio.
-            </p>
+            <strong>{t.clean}</strong>
+            <p>{t.cleanHint}</p>
           </div>
           <Toggle
-            label="Clean up transcripts"
+            label={t.clean}
             checked={cleanup}
             set={(on) => setVoicePreferences({ cleanup: on })}
           />
         </div>
         <div className={"pref-line flex-wrap gap-y-2" + (cleanup ? "" : " opacity-60")}>
           <div className="min-w-0 flex-1 basis-52">
-            <strong>Cleanup model</strong>
+            <strong>{t.cleanupModel}</strong>
             {separate ? (
-              <p>A model only for cleanup, such as a faster one. Turn off to use the text model.</p>
+              <p>{t.separateHint}</p>
             ) : text ? (
-              <p>Uses the text model, {text}. Turn on to choose a separate one.</p>
+              <p>{t.usingText(text)}</p>
             ) : (
               <p>
-                No text model is set.{" "}
+                {t.noText}{" "}
                 <button
                   type="button"
                   className="text-ink underline underline-offset-2"
                   disabled={!cleanup}
                   onClick={openProviders}
                 >
-                  Choose one in Providers
+                  {t.chooseProvider}
                 </button>
-                , or turn on to choose a separate one.
+                {t.orSeparate}
               </p>
             )}
-            {suggestion && <p>Suggested: {suggestion}.</p>}
+            {suggestion && <p>{t.suggested(suggestion)}</p>}
           </div>
           {separate && (
             <ModelSetting
@@ -366,17 +361,10 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
               }}
             />
           )}
-          <Toggle
-            label="Use a separate cleanup model"
-            checked={separate}
-            disabled={!cleanup}
-            set={useSeparate}
-          />
+          <Toggle label={t.separate} checked={separate} disabled={!cleanup} set={useSeparate} />
         </div>
       </div>
-      <p className="mt-2 text-muted">
-        If cleanup fails or runs out of time, the text is inserted as heard. Esc inserts it at once.
-      </p>
+      <p className="mt-2 text-muted">{t.fallback}</p>
     </>
   );
 }
@@ -408,31 +396,32 @@ function Choice<T extends string>({
   );
 }
 
-const looks = [
-  ["dashes", "Dashes"],
-  ["dots", "Dot scope"],
-] as const satisfies readonly (readonly [IndicatorLook, string])[];
-
-const positions = [
-  ["island", "Island"],
-  ["composer", "Composer"],
-] as const satisfies readonly (readonly [IndicatorPosition, string])[];
-
 function Indicator() {
+  const t = useMessages().appearance;
+  const looks = [
+    ["dashes", t.dashes],
+    ["dots", t.dots],
+  ] as const satisfies readonly (readonly [IndicatorLook, string])[];
+
+  const positions = [
+    ["island", t.island],
+    ["composer", t.composer],
+  ] as const satisfies readonly (readonly [IndicatorPosition, string])[];
+
   const { look, position } = useAtomValue(voicePreferencesAtom);
   return (
     <>
       <div className="appearance-heading mt-7">
-        <h2>Indicator</h2>
+        <h2>{t.indicator}</h2>
       </div>
       <div className="setting-group">
         <div className="pref-line">
           <div>
-            <strong>Style</strong>
-            <p>How the recording indicator draws your voice.</p>
+            <strong>{t.style}</strong>
+            <p>{t.styleHint}</p>
           </div>
           <Choice
-            label="Indicator style"
+            label={t.indicatorStyle}
             items={looks}
             current={look}
             choose={(next) => setVoicePreferences({ look: next })}
@@ -440,11 +429,11 @@ function Indicator() {
         </div>
         <div className="pref-line">
           <div>
-            <strong>Position</strong>
-            <p>Where the indicator shows while you dictate.</p>
+            <strong>{t.position}</strong>
+            <p>{t.positionHint}</p>
           </div>
           <Choice
-            label="Indicator position"
+            label={t.indicatorPosition}
             items={positions}
             current={position}
             choose={(next) => setVoicePreferences({ position: next })}
@@ -456,34 +445,33 @@ function Indicator() {
 }
 
 export function VoiceSettings({ openProviders }: { openProviders: () => void }) {
+  const t = useMessages().appearance;
   const result = useAtomValue(speechStatusAtom);
   return (
     <div className="pref-content">
       <div className="appearance-heading">
-        <h2>Dictation</h2>
+        <h2>{t.dictation}</h2>
       </div>
       {AsyncResult.isSuccess(result) ? (
         <div className="setting-group">
           <ModelRow model={result.value.model} download={result.value.download} />
           <div className="pref-line">
             <div>
-              <strong>Device</strong>
-              <p>{deviceText(result.value.device)}</p>
+              <strong>{t.device}</strong>
+              <p>{deviceText(t, result.value.device)}</p>
             </div>
           </div>
           <div className="pref-line">
             <div>
-              <strong>Shortcut</strong>
-              <p>Hold Right Alt to talk. Release to insert. Esc cancels.</p>
+              <strong>{t.shortcut}</strong>
+              <p>{t.shortcutHint}</p>
             </div>
-            <kbd className="bg-panel py-0.5">Right Alt</kbd>
+            <kbd className="bg-panel py-0.5">{t.rightAlt}</kbd>
           </div>
         </div>
       ) : (
         <p role="status" className="text-muted">
-          {AsyncResult.isFailure(result)
-            ? "Could not read the dictation status."
-            : "Checking dictation…"}
+          {AsyncResult.isFailure(result) ? t.statusError : t.checking}
         </p>
       )}
       <Dictionary />

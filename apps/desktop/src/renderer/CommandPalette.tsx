@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { useAtom } from "@effect/atom-react";
@@ -63,6 +64,10 @@ export default function CommandPalette({
   active,
   create,
 }: PaletteProps) {
+  const {
+    commands: t,
+    projects: { views },
+  } = useMessages();
   const [query, setQuery] = useState("");
   const [performanceOverlay, setPerformanceOverlay] = useAtom(performanceOverlayAtom);
   const calculation = parseCalculation(query);
@@ -80,54 +85,54 @@ export default function CommandPalette({
   const labels = useShortcutLabels();
   const navigation: Command[] = [
     {
-      label: "Settings",
+      label: t.settings,
       icon: <Settings size={16} />,
-      keywords: "preferences appearance providers",
+      keywords: t.settingsTerms,
       shortcut: labels("settings.open").kbd,
       run: () => navigate("settings"),
     },
     {
-      label: "Usage",
+      label: t.usage,
       icon: <ChartNoAxesColumn size={16} />,
-      keywords: "cost tokens limits",
+      keywords: t.usageTerms,
       shortcut: labels("usage.open").kbd,
       run: () => navigate("usage"),
     },
     {
-      label: "Switch project",
+      label: t.switchProject,
       icon: <FolderOpen size={16} />,
-      keywords: "projects open",
+      keywords: t.projectsTerms,
       shortcut: labels("projects.switch").kbd,
       run: () => navigate("projects"),
     },
   ];
   if (create)
     navigation.push({
-      label: "New project",
+      label: t.newProject,
       icon: <Plus size={16} />,
       shortcut: labels("project.new").kbd,
       run: create,
     });
   const groups: CommandGroup[] = [
     {
-      label: "Tools",
+      label: t.tools,
       items: [
         {
-          label: "Calculator",
+          label: t.calculator,
           icon: <Calculator size={16} />,
-          keywords: "math arithmetic percentage",
+          keywords: t.mathTerms,
           example: "(120 + 30) × 4",
         },
         {
-          label: "Currency converter",
+          label: t.converter,
           icon: <ArrowLeftRight size={16} />,
-          keywords: "devex developer exchange earned rbx robux usd dollars cash eur convert money",
+          keywords: t.currencyTerms,
           example: "30000rbx to eur",
         },
         {
-          label: performanceOverlay ? "Hide performance overlay" : "Show performance overlay",
+          label: performanceOverlay ? t.hidePerformance : t.showPerformance,
           icon: <Gauge size={16} />,
-          keywords: "fps frame rate frame time debug",
+          keywords: t.performanceTerms,
           run: () => {
             setPerformanceOverlay(!performanceOverlay);
             dismiss();
@@ -135,22 +140,23 @@ export default function CommandPalette({
         },
       ],
     },
-    { label: "Navigation", items: navigation },
+    { label: t.navigation, items: navigation },
   ];
   if (active)
     groups.push({
-      label: "Current project",
+      label: t.currentProject,
       items: [
-        ...projectViews.map(({ id, label, icon, keywords }) => ({
-          label,
+        ...projectViews.map(({ id, icon }) => ({
+          label: views[id].label,
+          keywords: views[id].keywords,
           icon,
-          keywords,
+
           current: active.view === id,
           shortcut: labels(`view.${id}`).kbd,
           run: () => active.switchView(id),
         })),
         {
-          label: "Project settings",
+          label: t.projectSettings,
           icon: <SlidersHorizontal size={16} />,
           shortcut: labels("project.settings").kbd,
           run: active.settings,
@@ -160,7 +166,7 @@ export default function CommandPalette({
   if (!calculation && projects.length) {
     const matches = query.trim() ? projects : projects.slice(-5);
     groups.push({
-      label: "Projects",
+      label: t.projects,
       items: matches.toReversed().map((project) => ({
         project,
         current: project.id === active?.project.id,
@@ -206,7 +212,7 @@ export default function CommandPalette({
                 .every((word) => terms.includes(word));
             }}
           >
-            <Dialog.Title className="sr-only">Command palette</Dialog.Title>
+            <Dialog.Title className="sr-only">{t.palette}</Dialog.Title>
             <div className="flex items-center gap-3 border-b border-line px-4 py-3">
               <Search size={18} className="text-muted" />
               <Autocomplete.Input
@@ -218,11 +224,11 @@ export default function CommandPalette({
                     copy.current?.click();
                   }
                 }}
-                aria-label="Search commands"
-                placeholder="Search commands, calculate, or convert currencies…"
+                aria-label={t.search}
+                placeholder={t.placeholder}
                 className="border-0 bg-transparent p-0 focus:outline-none"
               />
-              <Dialog.Close className="icon" aria-label="Close">
+              <Dialog.Close className="icon" aria-label={t.close}>
                 <X size={16} />
               </Dialog.Close>
             </div>
@@ -231,7 +237,7 @@ export default function CommandPalette({
             ) : (
               <>
                 <Autocomplete.Empty className="p-8 text-center text-muted empty:hidden">
-                  No matching commands.
+                  {t.empty}
                 </Autocomplete.Empty>
                 <Autocomplete.List className="max-h-[55vh] overflow-y-auto p-2 empty:hidden">
                   {(group: CommandGroup) => (
@@ -252,7 +258,7 @@ export default function CommandPalette({
                             <span className="truncate">{item.label}</span>
                             {item.current ? (
                               <>
-                                <span className="ml-auto text-xs text-ember">Current</span>
+                                <span className="ml-auto text-xs text-ember">{t.current}</span>
                                 {item.shortcut && <kbd>{item.shortcut}</kbd>}
                               </>
                             ) : "example" in item ? (
@@ -271,7 +277,8 @@ export default function CommandPalette({
                   )}
                 </Autocomplete.List>
                 <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-2 text-xs text-muted">
-                  <kbd>↑ ↓</kbd> Navigate <kbd>Enter</kbd> Open <kbd>Esc</kbd> Close
+                  <kbd>↑ ↓</kbd> {t.navigate} <kbd>{t.enter}</kbd> {t.open} <kbd>{t.esc}</kbd>{" "}
+                  {t.close}
                 </div>
               </>
             )}

@@ -1,3 +1,4 @@
+import { messagesAtom, registry } from "./i18n/runtime.ts";
 import type { Conversation, Message, TurnUsage, UsageSummary } from "@rofoundry/contracts";
 import * as Stream from "effect/Stream";
 
@@ -55,11 +56,25 @@ export function threadUsage(messages: readonly Message[], earlier?: UsageSummary
   return { input, cached, written, output, tokenTurns, costTurns, ...(costTurns ? { usd } : {}) };
 }
 
-export function usageLabel(usage: TurnUsage, hasTokens = true) {
+export function formatCost(usd: number, tag: string) {
+  return usd.toLocaleString(tag, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4,
+    useGrouping: false,
+  });
+}
+
+export function usageLabel(
+  usage: TurnUsage,
+  hasTokens = true,
+  messages = registry.get(messagesAtom),
+) {
   const count = usage.input + usage.cached + usage.written + usage.output;
   return [
-    hasTokens && count.toLocaleString() + (count === 1 ? " token" : " tokens"),
-    usage.usd !== undefined && "$" + usage.usd.toFixed(4),
+    hasTokens && messages.threads.tokens(count),
+    usage.usd !== undefined && formatCost(usage.usd, messages.tag),
   ]
     .filter(Boolean)
     .join(" · ");

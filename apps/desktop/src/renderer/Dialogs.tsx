@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Combobox } from "@base-ui/react/combobox";
 import { Dialog } from "@base-ui/react/dialog";
@@ -31,6 +32,8 @@ export function Modal({
   readonly busy?: boolean;
   readonly wide?: boolean;
 }) {
+  const t = useMessages().workspace;
+
   const panel = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root
@@ -49,7 +52,7 @@ export function Modal({
           <div className="flex items-center gap-2.5 border-b border-line px-5 py-3">
             <span className="text-muted">{icon}</span>
             <Dialog.Title className="font-semibold">{title}</Dialog.Title>
-            <Dialog.Close className="icon ml-auto" aria-label="Close" disabled={busy}>
+            <Dialog.Close className="icon ml-auto" aria-label={t.close} disabled={busy}>
               <X size={16} />
             </Dialog.Close>
           </div>
@@ -141,6 +144,8 @@ export function ProjectSwitcher({
   readonly select: (id: ProjectId) => void;
   readonly create: (() => void) | undefined;
 }) {
+  const t = useMessages().workspace;
+
   const virtualized = projects.length > 20;
   const items = useMemo(() => projects.toReversed(), [projects]);
   const list = useRef<HTMLDivElement>(null);
@@ -157,7 +162,7 @@ export function ProjectSwitcher({
     setFirst(Math.floor(view.scrollTop / projectRowHeight));
   };
   return (
-    <Modal open={open} dismiss={dismiss} title="Projects" icon={<FolderOpen size={17} />} wide>
+    <Modal open={open} dismiss={dismiss} title={t.projects} icon={<FolderOpen size={17} />} wide>
       {projects.length ? (
         <Combobox.Root<Project>
           items={items}
@@ -189,12 +194,12 @@ export function ProjectSwitcher({
             <Search size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
             <Combobox.Input
               className="w-full pl-9"
-              placeholder="Search by name or folder"
-              aria-label="Search projects"
+              placeholder={t.searchHint}
+              aria-label={t.search}
             />
           </div>
           <Combobox.Empty className="p-6 text-center text-muted empty:hidden">
-            No matching projects.
+            {t.noMatch}
           </Combobox.Empty>
           <ProjectList
             list={virtualized ? list : null}
@@ -218,21 +223,23 @@ export function ProjectSwitcher({
                   </div>
                 </div>
                 {project.id === tabs.active ? (
-                  <span className="text-xs text-ember">Active</span>
+                  <span className="text-xs text-ember">{t.active}</span>
                 ) : (
-                  tabs.open.includes(project.id) && <span className="text-xs text-muted">Open</span>
+                  tabs.open.includes(project.id) && (
+                    <span className="text-xs text-muted">{t.opened}</span>
+                  )
                 )}
               </Combobox.Item>
             )}
           </ProjectList>
         </Combobox.Root>
       ) : (
-        <p className="p-8 text-center text-muted">No projects yet.</p>
+        <p className="p-8 text-center text-muted">{t.noProjects}</p>
       )}
       <div className="border-t border-line p-2">
         <button className="row text-ink" disabled={!create} onClick={create}>
           <Plus size={16} />
-          New project
+          {t.newProject}
         </button>
       </div>
     </Modal>
@@ -246,6 +253,8 @@ interface ProjectFormProps {
 }
 
 function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
+  const t = useMessages().workspace;
+
   const [name, setName] = useState(initial?.name ?? "");
   const info = useAtomValue(appInfoAtom);
   const linux = AsyncResult.isSuccess(info) ? info.value.linuxProjects : undefined;
@@ -253,7 +262,7 @@ function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
   const parentFolder = folder ?? linux ?? "";
   const valid = Boolean(name.trim() && parentFolder.trim());
   return (
-    <Modal open dismiss={dismiss} title="New project" icon={<Box size={17} />}>
+    <Modal open dismiss={dismiss} title={t.newProject} icon={<Box size={17} />}>
       <form
         className="p-5"
         onSubmit={(event) => {
@@ -263,17 +272,17 @@ function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
       >
         <fieldset className="space-y-4">
           <label className="block">
-            Game name
+            {t.gameName}
             <input
               required
               name="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="My game"
+              placeholder={t.gameHint}
             />
           </label>
           <div>
-            <label htmlFor="folder">{linux ? "Linux parent folder" : "Parent folder"}</label>
+            <label htmlFor="folder">{linux ? t.linuxFolder : t.folder}</label>
             <div className="mt-2 flex gap-2">
               <input
                 id="folder"
@@ -281,7 +290,7 @@ function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
                 required
                 value={parentFolder}
                 onChange={(e) => setFolder(e.target.value)}
-                placeholder="Choose a folder"
+                placeholder={t.choose}
               />
               {AsyncResult.isSuccess(info) && !linux && (
                 <button
@@ -293,18 +302,16 @@ function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
                   }}
                 >
                   <FolderOpen size={15} />
-                  Browse
+                  {t.browse}
                 </button>
               )}
             </div>
           </div>
-          <p className="text-[13px] text-muted">
-            Rofoundry creates a new folder and commits the starter files to Git.
-          </p>
+          <p className="text-[13px] text-muted">{t.starter}</p>
           <div className="flex justify-end gap-2 pt-2">
-            <Dialog.Close className="secondary">Cancel</Dialog.Close>
+            <Dialog.Close className="secondary">{t.cancel}</Dialog.Close>
             <button type="submit" className="primary" disabled={!valid}>
-              Create project
+              {t.create}
             </button>
           </div>
         </fieldset>

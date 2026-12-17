@@ -1,3 +1,4 @@
+import { registry, messagesAtom } from "../i18n/runtime.ts";
 import { SPEECH_SAMPLE_RATE } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 
@@ -32,19 +33,13 @@ const REASONS: Partial<Record<string, MicrophoneError["reason"]>> = {
   NotReadableError: "unavailable",
 };
 
-const DETAILS = {
-  denied:
-    "Rofoundry can't use the microphone. Allow microphone access in Windows Settings, under Privacy & security.",
-  unavailable: "No microphone is available, or another app holds it.",
-  failed: "The microphone could not start.",
-} as const;
-
 const microphoneError = (cause: unknown) => {
   const reason = (cause instanceof Error && REASONS[cause.name]) || "failed";
+  const details = registry.get(messagesAtom).appearance.microphone;
   const detail =
     reason === "failed" && cause instanceof Error
-      ? `${DETAILS.failed} ${cause.message}`
-      : DETAILS[reason];
+      ? `${details.failed} ${cause.message}`
+      : details[reason];
   return new MicrophoneError({ reason, detail });
 };
 

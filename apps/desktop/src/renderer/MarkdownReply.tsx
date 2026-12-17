@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { createHtmlSession } from "@pierre/words";
 import { fromHtml } from "hast-util-from-html";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
@@ -64,8 +65,10 @@ function CopyButton({
   children?: ReactNode;
   code?: boolean;
 }) {
-  const [status, setStatus] = useState("");
-  const label = status || (code ? "Copy code" : children ? "Copy link" : "Copy Markdown");
+  const t = useMessages().threads;
+  const [status, setStatus] = useState<"copied" | "copyFailed">();
+  const feedback = status && t[status];
+  const label = feedback || (code ? t.copyCode : children ? t.copyLink : t.copyMarkdown);
   return (
     <button
       type="button"
@@ -78,18 +81,18 @@ function CopyButton({
       }
       aria-label={children ? undefined : label}
       title={children ? label + " · " + value : label}
-      onBlur={() => setStatus("")}
+      onBlur={() => setStatus(undefined)}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
-          setStatus("Copied");
+          setStatus("copied");
         } catch {
-          setStatus("Copy failed");
+          setStatus("copyFailed");
         }
       }}
     >
-      {children ?? (status === "Copied" ? <Check size={14} /> : <Copy size={14} />)}
-      {code && (status || "Copy")}
+      {children ?? (status === "copied" ? <Check size={14} /> : <Copy size={14} />)}
+      {code && (feedback || t.copy)}
     </button>
   );
 }
@@ -105,10 +108,11 @@ function CodeFence({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const t = useMessages().threads;
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-panel text-panel-ink">
       <div className="flex items-center gap-1 border-b border-line py-1 pr-1.5 pl-3 text-xs text-panel-muted">
-        <span className="mr-auto truncate font-mono">{language || "text"}</span>
+        <span className="mr-auto truncate font-mono">{language || t.plainText}</span>
         {actions}
         <CopyButton code value={code} />
       </div>
@@ -123,6 +127,7 @@ async function loadDiagram(code: string) {
 }
 
 function MermaidDiagram({ code }: { code: string }) {
+  const t = useMessages().threads;
   const preview = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [source, setSource] = useState(false);
@@ -150,15 +155,13 @@ function MermaidDiagram({ code }: { code: string }) {
       actions={
         status === "ready" && (
           <button type="button" className="toolbar" onClick={() => setSource(!source)}>
-            {source ? "Diagram" : "Source"}
+            {source ? t.diagram : t.source}
           </button>
         )
       }
     >
       <div className="reply-diagram" ref={preview} hidden={status !== "ready" || source} />
-      {status === "failed" && (
-        <p className="px-3 pt-3 text-xs text-warning">Couldn’t render diagram. Showing source.</p>
-      )}
+      {status === "failed" && <p className="px-3 pt-3 text-xs text-warning">{t.diagramError}</p>}
       {(status !== "ready" || source) && (
         <pre>
           <code>{code}</code>

@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import { modelEffort, type Model, type Provider, type TextModel } from "@rofoundry/contracts";
 import { ChevronDown, Gauge } from "lucide-react";
@@ -19,6 +20,7 @@ export function ModelSetting({
   value: TextModel | undefined;
   onChange: (choice: TextModel | undefined, models?: readonly Model[]) => void;
 }) {
+  const t = useMessages().models;
   const anyProvider = scope !== "codex" && scope !== "claude";
   const catalogs = {
     codex: useModelCatalog("codex", anyProvider || scope === "codex"),
@@ -30,23 +32,23 @@ export function ModelSetting({
   );
   const [label, resetLabel] =
     scope === "script"
-      ? ["3D model", "Blender presets"]
+      ? [t.scriptModel, t.blender]
       : scope === "text"
-        ? ["Text model", "Automatic"]
+        ? [t.textModel, t.automatic]
         : scope === "cleanup"
-          ? ["Cleanup model", "Same as text model"]
-          : ["Default model", "Provider default"];
+          ? [t.cleanupModel, t.sameAsText]
+          : [t.defaultModel, t.providerDefault];
   const provider = value?.provider ?? providers[0];
-  if (!provider) return <span className="shrink-0 text-xs text-muted">No providers enabled</span>;
+  if (!provider) return <span className="shrink-0 text-xs text-muted">{t.noProviders}</span>;
   const selected = providers.includes(provider)
     ? catalogs[provider].models.find((item) => item.id === value?.model)
     : undefined;
-  const name = value ? (selected?.name ?? value.model + " · Unavailable") : resetLabel;
+  const name = value ? (selected?.name ?? t.unavailable(value.model)) : resetLabel;
   const selectedEffort = modelEffort(selected, value?.effort);
-  const items = effortItems(selected).map((item) => ({
+  const items = effortItems(selected, t).map((item) => ({
     value: item.value,
     label: (
-      <span className="flex items-center gap-1.5" title="Reasoning effort">
+      <span className="flex items-center gap-1.5" title={t.reasoning}>
         <Gauge size={15} />
         {item.label}
       </span>
@@ -90,16 +92,16 @@ export function ModelSetting({
       {value && !selected && (
         <p role="status" className="w-full text-right">
           {scope === "script"
-            ? "Choose an available 3D model."
+            ? t.choose3d
             : scope === "cleanup"
-              ? "Cleanup will use the text model."
-              : "New threads will use the provider default."}
+              ? t.cleanupFallback
+              : t.threadFallback}
         </p>
       )}
       {value && selectedEffort && items.length > 1 && (
         <Select
           disabled={disabled}
-          label={label + " effort"}
+          label={t.effort(label)}
           value={selectedEffort}
           items={items}
           onValueChange={(effort) =>

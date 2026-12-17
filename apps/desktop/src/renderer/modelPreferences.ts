@@ -1,3 +1,4 @@
+import { registry, messagesAtom } from "./i18n/runtime.ts";
 import {
   availableModels,
   modelEffort,
@@ -158,6 +159,7 @@ export function modelGroups(
   models: readonly Model[],
   hidden: readonly string[],
   favorites: readonly string[] = [],
+  t = registry.get(messagesAtom).models,
 ) {
   const pinned: Model[] = [];
   const regular: Model[] = [];
@@ -168,9 +170,9 @@ export function modelGroups(
     else regular.push(model);
   }
   return [
-    { label: "Favorites", rows: pinned },
-    { label: pinned.length ? "All models" : "", rows: regular },
-    { label: "Hidden from picker", rows: excluded },
+    { label: t.favorites, rows: pinned },
+    { label: pinned.length ? t.allModels : "", rows: regular },
+    { label: t.hiddenGroup, rows: excluded },
   ] as const;
 }
 

@@ -1,4 +1,5 @@
 // Adapted from t3code, Copyright (c) 2026 T3 Tools Inc. (MIT). See THIRD_PARTY_NOTICES.md.
+import { commands as english } from "../i18n/en/commands.ts";
 import { commandIds, commands, type CommandId } from "./commands.ts";
 import {
   chordId,
@@ -66,7 +67,12 @@ export function editBindings(overrides: Overrides, command: CommandId, edit: Edi
     ? undefined
     : next;
 }
-export function conflictLabels(rows: readonly BindingRow[], command: CommandId, value: Assignment) {
+export function conflictLabels(
+  rows: readonly BindingRow[],
+  command: CommandId,
+  value: Assignment,
+  t = english,
+) {
   const when = printWhen(value.when);
   if (when === "false") return [];
   const labels = new Set<string>();
@@ -82,11 +88,11 @@ export function conflictLabels(rows: readonly BindingRow[], command: CommandId, 
       candidate !== "false" &&
       (!when || !candidate || when === "true" || candidate === "true" || when === candidate)
     )
-      labels.add(commands[other.command].label);
+      labels.add(t.labels[other.command]);
   }
   return [...labels].toSorted();
 }
-export function buildRows(overrides: Overrides, isMac: boolean): BindingRow[] {
+export function buildRows(overrides: Overrides, isMac: boolean, t = english): BindingRow[] {
   const rows: BindingRow[] = [];
   for (const command of commandIds) {
     const defaults = assignments(commands[command].defaults, isMac);
@@ -115,7 +121,9 @@ export function buildRows(overrides: Overrides, isMac: boolean): BindingRow[] {
     });
   }
   return rows.map((row) =>
-    row.shortcut ? Object.assign(row, { conflicts: conflictLabels(rows, row.command, row) }) : row,
+    row.shortcut
+      ? Object.assign(row, { conflicts: conflictLabels(rows, row.command, row, t) })
+      : row,
   );
 }
 export function groupRows(
@@ -123,19 +131,20 @@ export function groupRows(
   search: string,
   isMac: boolean,
   editing?: Pick<BindingRow, "command" | "index">,
+  t = english,
 ) {
   const query = search.trim().toLowerCase();
   const matches = rows.filter((row) => {
     if (editing?.command === row.command && editing.index === row.index) return true;
-    const parts = row.shortcut ? shortcutParts(row.shortcut, isMac) : ["Unassigned"];
+    const parts = row.shortcut ? shortcutParts(row.shortcut, isMac, t.keys) : [t.unassigned];
     return [
-      commands[row.command].label,
+      t.labels[row.command],
       row.command,
       parts.join(" "),
       parts.join("+"),
-      row.binding?.when ?? "Always",
-      row.custom ? "custom" : "",
+      row.binding?.when ?? t.always,
+      row.custom ? t.custom : "",
     ].some((field) => field.toLowerCase().includes(query));
   });
-  return Map.groupBy(matches, (row) => commands[row.command].group);
+  return Map.groupBy(matches, (row) => t[commands[row.command].group]);
 }

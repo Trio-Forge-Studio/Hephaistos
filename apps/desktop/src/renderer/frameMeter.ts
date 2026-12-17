@@ -1,3 +1,4 @@
+import { registry, messagesAtom } from "./i18n/runtime.ts";
 export type FrameStats = {
   readonly fps: number;
   readonly average: number;
@@ -19,5 +20,5 @@ export function frameStats(stamps: readonly number[]): FrameStats | undefined {
 }
 
 export function formatFrameStats({ fps, average, worst }: FrameStats) {
-  return `${Math.round(fps)} fps · ${average.toFixed(1)} ms · max ${worst.toFixed(1)} ms`;
+  return registry.get(messagesAtom).workspace.frames(fps, average, worst);
 }

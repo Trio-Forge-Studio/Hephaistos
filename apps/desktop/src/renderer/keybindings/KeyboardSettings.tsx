@@ -1,9 +1,10 @@
 // Adapted from t3code, Copyright (c) 2026 T3 Tools Inc. (MIT). See THIRD_PARTY_NOTICES.md.
+import { useMessages } from "../i18n/runtime.ts";
 import { Menu } from "@base-ui/react/menu";
 import { Ellipsis, Plus, RotateCcw } from "lucide-react";
 import { useRef, useState, type Ref } from "react";
 import { Select } from "../ui/select.tsx";
-import { commandIds, commands, type CommandId } from "./commands.ts";
+import { commandIds, type CommandId } from "./commands.ts";
 import { buildRows, groupRows, conflictLabels, editBindings, type BindingRow } from "./rows.ts";
 import { shortcutFromEvent, shortcutParts, type Shortcut, type WhenNode } from "./rules.ts";
 import {
@@ -14,10 +15,6 @@ import {
   useOverrides,
 } from "./store.ts";
 import { Warning, WhenBuilder } from "./WhenBuilder.tsx";
-
-const options = commandIds
-  .map((value) => ({ value, label: commands[value].label }))
-  .toSorted((a, b) => a.label.localeCompare(b.label));
 
 function Recorder({
   shortcut,
@@ -30,15 +27,16 @@ function Recorder({
   onRecord: (shortcut: Shortcut) => void;
   ref?: Ref<HTMLButtonElement>;
 }) {
+  const t = useMessages().commands;
   const [recording, setRecording] = useState(false);
-  const parts = shortcut && shortcutParts(shortcut, isMac);
+  const parts = shortcut && shortcutParts(shortcut, isMac, t.keys);
   return (
     <button
       ref={ref}
       className="flex min-w-0 flex-wrap items-center justify-end gap-y-1 rounded-md p-1 text-[13px] hover:bg-raised aria-pressed:bg-selection aria-pressed:text-selection-ink"
       data-keybinding-capture={recording ? "" : undefined}
       aria-pressed={recording}
-      aria-label={recording ? "Press shortcut…" : label + ", " + (parts?.join(" ") ?? "Unassigned")}
+      aria-label={recording ? t.record : label + ", " + (parts?.join(" ") ?? t.unassigned)}
       onClick={(event) => {
         event.currentTarget.focus();
         setRecording(true);
@@ -65,7 +63,7 @@ function Recorder({
       }}
     >
       <span role="status" className={recording ? "" : "sr-only"}>
-        {recording ? "Press shortcut…" : ""}
+        {recording ? t.record : ""}
       </span>
       {!recording &&
         (parts ? (
@@ -75,13 +73,14 @@ function Recorder({
             </kbd>
           ))
         ) : (
-          <span className="text-muted">Unassigned</span>
+          <span className="text-muted">{t.unassigned}</span>
         ))}
     </button>
   );
 }
 function Conflict({ labels }: { labels: readonly string[] }) {
-  return labels.length ? <Warning message={"Also bound to: " + labels.join(", ")} /> : null;
+  const t = useMessages().commands;
+  return labels.length ? <Warning message={t.conflict(labels)} /> : null;
 }
 const itemClass =
   "row cursor-pointer text-sm outline-none data-highlighted:bg-raised data-highlighted:text-ink data-disabled:cursor-default data-disabled:opacity-50";
@@ -92,9 +91,10 @@ function ShortcutRow({
   row: BindingRow;
   onEditing: (row: BindingRow | undefined) => void;
 }) {
+  const t = useMessages().commands;
   const overrides = useOverrides();
   const { command, index, shortcut, when } = row;
-  const { label } = commands[command];
+  const label = t.labels[command];
   const recorder = useRef<HTMLButtonElement>(null);
   function save(key: Shortcut, condition: WhenNode | undefined) {
     const value = { shortcut: key, when: condition };
@@ -115,7 +115,7 @@ function ShortcutRow({
           <strong>{label}</strong>
           {row.custom && (
             <span className="rounded border border-ember/25 bg-ember/10 px-1.5 text-[11px] font-medium text-ember">
-              Custom
+              {t.custom}
             </span>
           )}
         </div>
@@ -137,7 +137,7 @@ function ShortcutRow({
         />
       </div>
       <Menu.Root>
-        <Menu.Trigger className="icon" aria-label={"Shortcut actions for " + label}>
+        <Menu.Trigger className="icon" aria-label={t.actions(label)}>
           <Ellipsis size={16} />
         </Menu.Trigger>
         <Menu.Portal>
@@ -149,7 +149,7 @@ function ShortcutRow({
               }
             >
               <Menu.Item className={itemClass} onClick={() => recorder.current?.click()}>
-                Change shortcut
+                {t.change}
               </Menu.Item>
               <Menu.Item
                 className={itemClass}
@@ -161,14 +161,14 @@ function ShortcutRow({
                   )
                 }
               >
-                Remove shortcut
+                {t.remove}
               </Menu.Item>
               <Menu.Item
                 className={itemClass}
                 disabled={!overrides[command]}
                 onClick={() => setBindings(command, undefined)}
               >
-                Reset to default
+                {t.reset}
               </Menu.Item>
             </Menu.Popup>
           </Menu.Positioner>
@@ -179,7 +179,11 @@ function ShortcutRow({
 }
 
 function Draft({ rows, close }: { rows: readonly BindingRow[]; close: () => void }) {
+  const { commands: t, tag } = useMessages();
   const overrides = useOverrides();
+  const options = commandIds
+    .map((value) => ({ value, label: t.labels[value] }))
+    .toSorted((a, b) => a.label.localeCompare(b.label, tag));
   const [command, setCommand] = useState<CommandId>("commandPalette.toggle");
   const [shortcut, setShortcut] = useState<Shortcut>();
   const [when, setWhen] = useState<WhenNode>();
@@ -187,11 +191,11 @@ function Draft({ rows, close }: { rows: readonly BindingRow[]; close: () => void
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel/40 p-3">
       <div className="min-w-0 flex-1 basis-52">
-        <Select label="Command" items={options} value={command} onValueChange={setCommand} />
+        <Select label={t.command} items={options} value={command} onValueChange={setCommand} />
         <WhenBuilder value={when} onChange={setWhen} />
       </div>
-      {value && <Conflict labels={conflictLabels(rows, command, value)} />}
-      <Recorder shortcut={shortcut} label="New shortcut" onRecord={setShortcut} />
+      {value && <Conflict labels={conflictLabels(rows, command, value, t)} />}
+      <Recorder shortcut={shortcut} label={t.newShortcut} onRecord={setShortcut} />
       <button
         className="primary px-3 py-1 text-[13px]"
         disabled={!value}
@@ -201,43 +205,44 @@ function Draft({ rows, close }: { rows: readonly BindingRow[]; close: () => void
           close();
         }}
       >
-        Save
+        {t.save}
       </button>
       <button className="secondary" onClick={close}>
-        Cancel
+        {t.cancel}
       </button>
     </div>
   );
 }
 
 export function KeyboardSettings() {
+  const t = useMessages().commands;
   const overrides = useOverrides();
   const error = useKeybindingsSaveError();
   const [search, setSearch] = useState("");
   const [action, setAction] = useState<"add" | "reset">();
-  const rows = buildRows(overrides, isMac);
+  const rows = buildRows(overrides, isMac, t);
   const [editing, setEditing] = useState<BindingRow>();
-  const groups = groupRows(rows, search, isMac, editing);
+  const groups = groupRows(rows, search, isMac, editing, t);
   const close = () => setAction(undefined);
   return (
     <div className="pref-content space-y-5 !py-5">
       {error && (
         <p role="alert" className="text-danger">
-          Shortcut changes apply only to this session. Free up local storage to save them.
+          {t.storageError}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="search"
           className="basis-48 py-1.5"
-          placeholder="Search shortcuts"
-          aria-label="Search shortcuts"
+          placeholder={t.searchShortcuts}
+          aria-label={t.searchShortcuts}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
         <button className="secondary" disabled={!!action} onClick={() => setAction("add")}>
           <Plus size={14} />
-          Add shortcut
+          {t.add}
         </button>
         <button
           className="secondary"
@@ -245,12 +250,12 @@ export function KeyboardSettings() {
           onClick={() => setAction("reset")}
         >
           <RotateCcw size={13} />
-          Reset all
+          {t.resetAll}
         </button>
       </div>
       {action === "reset" && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3">
-          <span className="mr-auto">Reset all shortcuts to their defaults?</span>
+          <span className="mr-auto">{t.resetQuestion}</span>
           <button
             className="secondary text-danger"
             onClick={() => {
@@ -258,15 +263,15 @@ export function KeyboardSettings() {
               close();
             }}
           >
-            Confirm reset
+            {t.confirm}
           </button>
           <button className="secondary" onClick={close}>
-            Cancel
+            {t.cancel}
           </button>
         </div>
       )}
       {action === "add" && <Draft rows={rows} close={close} />}
-      {!groups.size && <p className="text-muted">No matching shortcuts.</p>}
+      {!groups.size && <p className="text-muted">{t.emptyShortcuts}</p>}
       {Array.from(groups, ([group, items]) => (
         <section key={group}>
           <h3 className="mb-2">{group}</h3>

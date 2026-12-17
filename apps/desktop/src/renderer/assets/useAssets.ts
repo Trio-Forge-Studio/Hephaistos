@@ -1,3 +1,4 @@
+import { registry, messagesAtom } from "../i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Asset, AssetRef, AssetRequest, AssetSave, ProjectId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -16,7 +17,9 @@ const connection = runtime.atom(Session.useSync(({ client }) => client));
 
 function failure(cause: Cause.Cause<unknown>) {
   const err = Cause.squash(cause);
-  return err instanceof Error ? err : new Error("The asset service is unavailable.");
+  return err instanceof Error
+    ? err
+    : new Error(registry.get(messagesAtom).assets.serviceUnavailable);
 }
 
 async function run<A, E>(request: Effect.Effect<A, E>) {
@@ -31,7 +34,8 @@ export function useAssets(projectId: ProjectId) {
   const session = useAtomValue(connection);
   const actions = useMemo(() => {
     function rpc() {
-      if (!AsyncResult.isSuccess(session)) throw new Error("Waiting for the asset service.");
+      if (!AsyncResult.isSuccess(session))
+        throw new Error(registry.get(messagesAtom).assets.serviceWaiting);
       return session.value;
     }
     return {

@@ -1,3 +1,4 @@
+import { messagesAtom, registry, useMessages } from "./i18n/runtime.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Fact, FactInput, ProjectId, Thread } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -9,8 +10,9 @@ import { memoryAtom, saveFactAtom, deleteFactAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { Select } from "./ui/select.tsx";
 function describe(cause: Cause.Cause<unknown>) {
+  const t = registry.get(messagesAtom);
   const error = Cause.squash(cause);
-  return error instanceof Error ? error.message : "Could not reach the server.";
+  return error instanceof Error ? error.message : t.projects.serverError;
 }
 function useMutation(done: () => void) {
   const [busy, setBusy] = useState(false);
@@ -38,6 +40,7 @@ function Actions({
   error: string;
   label: string;
 }) {
+  const t = useMessages();
   const [confirm, setConfirm] = useState(false);
   return (
     <>
@@ -54,11 +57,11 @@ function Actions({
             onClick={() => (confirm ? remove() : setConfirm(true))}
             onBlur={() => setConfirm(false)}
           >
-            {confirm ? "Confirm deletion" : "Delete"}
+            {confirm ? t.projects.confirmDeletion : t.projects.delete}
           </button>
         )}
         <button type="button" className="secondary" onClick={cancel}>
-          Cancel
+          {t.projects.cancel}
         </button>
         <button type="submit" className="primary" disabled={busy}>
           {label}
@@ -69,13 +72,9 @@ function Actions({
 }
 
 type EditorProps = { projectId: ProjectId; done: () => void };
-const kinds = [
-  { value: "decision", label: "Decision" },
-  { value: "convention", label: "Convention" },
-  { value: "lesson", label: "Lesson" },
-  { value: "reference", label: "Reference" },
-] satisfies { value: FactInput["kind"]; label: string }[];
+const kinds: readonly FactInput["kind"][] = ["decision", "convention", "lesson", "reference"];
 function FactEditor({ projectId, initial, done }: EditorProps & { initial: Fact | null }) {
+  const t = useMessages();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [body, setBody] = useState(initial?.body ?? "");
   const [kind, setKind] = useState<FactInput["kind"]>(initial?.kind ?? "decision");
@@ -95,19 +94,24 @@ function FactEditor({ projectId, initial, done }: EditorProps & { initial: Fact 
     >
       <fieldset className="space-y-4" disabled={busy}>
         <label className="block">
-          Title
+          {t.projects.title}
           <input
             name="factTitle"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             required
             maxLength={120}
-            placeholder="How scoring works"
+            placeholder={t.projects.exampleTitle}
           />
         </label>
-        <Select label="Fact type" items={kinds} value={kind} onValueChange={setKind} />
+        <Select
+          label={t.projects.factType}
+          items={kinds.map((value) => ({ value, label: t.projects.kinds[value] }))}
+          value={kind}
+          onValueChange={setKind}
+        />
         <label className="block">
-          Note
+          {t.projects.note}
           <textarea
             name="factBody"
             value={body}
@@ -116,11 +120,11 @@ function FactEditor({ projectId, initial, done }: EditorProps & { initial: Fact 
             maxLength={16000}
             className="mt-2 block w-full resize-y font-mono text-[13px]"
             rows={8}
-            placeholder="Write a fact or lesson in Markdown…"
+            placeholder={t.projects.writeFact}
           />
         </label>
         <Actions
-          label="Save fact"
+          label={t.projects.saveFact}
           cancel={done}
           remove={previous ? () => void submit(remove({ projectId, previous })) : undefined}
           error={error}
@@ -131,11 +135,12 @@ function FactEditor({ projectId, initial, done }: EditorProps & { initial: Fact 
   );
 }
 function Memory({ projectId, threads }: { projectId: ProjectId; threads: readonly Thread[] }) {
+  const t = useMessages();
   const data = useAtomValue(memoryAtom(projectId));
   const [editor, edit] = useState<Fact | null>();
   const [query, filter] = useState("");
   if (AsyncResult.isFailure(data)) return <p role="alert">{describe(data.cause)}</p>;
-  if (!AsyncResult.isSuccess(data)) return <p>Loading memory…</p>;
+  if (!AsyncResult.isSuccess(data)) return <p>{t.projects.loadingMemory}</p>;
   if (editor !== undefined)
     return (
       <FactEditor
@@ -148,24 +153,23 @@ function Memory({ projectId, threads }: { projectId: ProjectId; threads: readonl
       />
     );
   const facts = data.value.filter((f) =>
-    [f.title, f.body, f.kind].some((s) => s.toLowerCase().includes(query.toLowerCase())),
+    [f.title, f.body, f.kind, t.projects.kinds[f.kind]].some((s) =>
+      s.toLowerCase().includes(query.toLowerCase()),
+    ),
   );
   return (
     <>
-      <p className="mb-4 text-muted">
-        Shared by this project’s threads. Stored outside the game repository. Agents receive the
-        index and can request individual notes.
-      </p>
+      <p className="mb-4 text-muted">{t.projects.memoryHint}</p>
       <div className="mb-3 flex items-center gap-2">
         <input
-          aria-label="Search memory"
+          aria-label={t.projects.searchMemory}
           value={query}
           onChange={(event) => filter(event.target.value)}
-          placeholder="Search memory"
+          placeholder={t.projects.searchMemory}
         />
         <button className="secondary" onClick={() => edit(null)}>
           <Plus size={14} />
-          New fact
+          {t.projects.newFact}
         </button>
       </div>
       {facts.map((f) => (
@@ -174,9 +178,9 @@ function Memory({ projectId, threads }: { projectId: ProjectId; threads: readonl
             <span className="block truncate font-medium">{f.title}</span>
             <span className="mt-1 block truncate text-muted">{f.body}</span>
             <span className="mt-2 block truncate text-xs text-muted">
-              <span className="capitalize text-ember">{f.kind}</span> ·{" "}
-              {threads.find((t) => t.id === f.author)?.title ?? f.author} ·{" "}
-              {new Date(f.updatedAt).toLocaleString()}
+              <span className="capitalize text-ember">{t.projects.kinds[f.kind]}</span> ·{" "}
+              {threads.find((thread) => thread.id === f.author)?.title ?? f.author} ·{" "}
+              {new Date(f.updatedAt).toLocaleString(t.tag)}
             </span>
           </span>
           <ChevronRight className="mt-1 text-muted" size={14} />
@@ -184,7 +188,7 @@ function Memory({ projectId, threads }: { projectId: ProjectId; threads: readonl
       ))}
       {!facts.length && (
         <p className="py-7 text-center text-muted">
-          {query ? "No matching facts." : "No facts saved yet."}
+          {query ? t.projects.noMatches : t.projects.noFacts}
         </p>
       )}
     </>
@@ -199,8 +203,9 @@ export function ProjectMemory({
   threads: readonly Thread[];
   dismiss: () => void;
 }) {
+  const t = useMessages();
   return (
-    <Modal wide open dismiss={dismiss} title="Project memory" icon={<BookOpen size={16} />}>
+    <Modal wide open dismiss={dismiss} title={t.projects.memory} icon={<BookOpen size={16} />}>
       <div className="max-h-[calc(100vh-160px)] overflow-y-auto p-5">
         <Memory projectId={projectId} threads={threads} />
       </div>

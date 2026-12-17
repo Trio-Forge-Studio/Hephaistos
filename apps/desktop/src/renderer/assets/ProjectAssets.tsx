@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n/runtime.ts";
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtom } from "@effect/atom-react";
 import type { Asset, Project, ProjectId, Thread, ThreadId } from "@rofoundry/contracts";
@@ -24,7 +25,7 @@ type CatalogView = {
   worktree: ThreadId | null;
   start: CreatorStart | null;
   nonce: number;
-  notice: string;
+  notice: string | number;
 };
 
 const catalogView = Atom.family((_id: ProjectId) =>
@@ -58,6 +59,7 @@ export function ProjectAssets({
   onThread: (id: ThreadId) => void;
   agentTools?: ReactNode;
 }) {
+  const t = useMessages();
   const api = useAssets(project.id);
   const [catalog, setCatalog] = useAtom(catalogView(project.id));
   const { filters, layout, selection, start, notice } = catalog;
@@ -83,7 +85,7 @@ export function ProjectAssets({
       ...(saved?.length
         ? {
             filters: emptyFilters,
-            notice: saved.length === 1 ? `Saved ${saved[0]?.name}` : `Saved ${saved.length} assets`,
+            notice: saved.length === 1 && saved[0] ? saved[0].name : saved.length,
           }
         : {}),
     }));
@@ -119,34 +121,33 @@ export function ProjectAssets({
           {view === "assets" &&
             (creating || selected || preview ? (
               <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>
-                <ArrowLeft size={15} /> Catalog
+                <ArrowLeft size={15} /> {t.projects.catalog}
               </button>
             ) : (
               <span className="m5-catalog-heading">
                 {ui ? (
-                  "UI previews"
+                  t.projects.uiPreviews
                 ) : (
                   <>
-                    Catalog <span className="m5-catalog-count">{matching.length}</span>
+                    {t.projects.catalog}{" "}
+                    <span className="m5-catalog-count">
+                      {matching.length.toLocaleString(t.tag)}
+                    </span>
                   </>
                 )}
               </span>
             ))}
         </div>
-        <Tabs.List className="m5-project-tabs" aria-label="Project views">
-          {projectViews.map(({ id, label, icon }) => (
+        <Tabs.List className="m5-project-tabs" aria-label={t.projects.projectViews}>
+          {projectViews.map(({ id, icon }) => (
             <Tabs.Tab key={id} value={id}>
-              {icon} {label}
+              {icon} {t.projects.views[id].label}
               {id === "assets" && awaitingReview > 0 && (
                 <span
                   className="m5-catalog-review-count"
-                  title={
-                    awaitingReview === 1
-                      ? "1 asset needs review"
-                      : `${awaitingReview} assets need review`
-                  }
+                  title={t.projects.reviewAssets(awaitingReview, t.tag)}
                 >
-                  {awaitingReview}
+                  {awaitingReview.toLocaleString(t.tag)}
                 </span>
               )}
             </Tabs.Tab>
@@ -158,11 +159,11 @@ export function ProjectAssets({
             <button
               type="button"
               className="primary"
-              aria-label="New thread"
-              title="New thread"
+              aria-label={t.projects.newThread}
+              title={t.projects.newThread}
               onClick={onCreateThread}
             >
-              <Plus size={15} /> <span>New thread</span>
+              <Plus size={15} /> <span>{t.projects.newThread}</span>
             </button>
           )}
           {view === "assets" && ui && owner && (
@@ -179,7 +180,7 @@ export function ProjectAssets({
               <GitBranch size={14} className="shrink-0 text-muted" />
               <Select<ThreadId>
                 variant="ghost"
-                label="UI story worktree"
+                label={t.projects.storyWorktree}
                 value={checkout.id}
                 items={available.map(({ id, title }) => ({ value: id, label: title }))}
                 onValueChange={(worktree) => setCatalog((state) => ({ ...state, worktree }))}
@@ -190,11 +191,11 @@ export function ProjectAssets({
             <button
               type="button"
               className="primary"
-              aria-label="Create asset"
-              title="Create asset"
+              aria-label={t.projects.createAsset}
+              title={t.projects.createAsset}
               onClick={() => create()}
             >
-              <Plus size={15} /> <span>Create asset</span>
+              <Plus size={15} /> <span>{t.projects.createAsset}</span>
             </button>
           )}
         </div>
@@ -206,7 +207,7 @@ export function ProjectAssets({
             <Suspense
               fallback={
                 <p className="m5-catalog-empty" role="status">
-                  Opening story…
+                  {t.projects.openingStory}
                 </p>
               }
             >
@@ -242,14 +243,18 @@ export function ProjectAssets({
               onOpen={(id) =>
                 setCatalog((state) => ({ ...state, selection: { id, version: null } }))
               }
-              notice={notice}
+              notice={
+                typeof notice === "number"
+                  ? t.projects.savedAssets(notice, t.tag)
+                  : notice && t.projects.savedAsset(notice)
+              }
               onDismissNotice={() => setCatalog((state) => ({ ...state, notice: "" }))}
               stories={
                 checkout ? (
                   <Suspense
                     fallback={
                       <p className="m5-catalog-empty" role="status">
-                        Loading UI previews…
+                        {t.projects.loadingPreviews}
                       </p>
                     }
                   >

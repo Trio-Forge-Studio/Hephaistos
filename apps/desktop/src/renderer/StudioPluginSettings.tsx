@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -13,17 +14,8 @@ import {
 } from "./atoms.ts";
 import { Toggle } from "./ProviderControls.tsx";
 
-const states = {
-  current: "Up to date",
-  missing: "Not installed",
-  update: "Update available",
-  repair: "Allow writes to Studio’s content folder before repairing icons.",
-  newer: "Update Rofoundry to use this newer plugin.",
-  conflict: "Move the unrecognized file out of the Plugins folder, then check again.",
-};
-const actions = { missing: "Install plugin", update: "Update plugin", repair: "Repair icons" };
-
 export function StudioPluginSettings() {
+  const t = useMessages().models;
   const result = useAtomValue(studioPluginAtom);
   const refresh = useAtomRefresh(studioPluginAtom);
   const install = useAtomSet(installStudioPluginAtom, { mode: "promiseExit" });
@@ -38,7 +30,7 @@ export function StudioPluginSettings() {
     const exit = await task;
     if (Exit.isFailure(exit)) {
       const cause = Cause.squash(exit.cause);
-      setError(cause instanceof Error ? cause.message : "Could not update the Studio plugin.");
+      setError(cause instanceof Error ? cause.message : t.pluginError);
     }
     refresh();
     setBusy(false);
@@ -46,7 +38,7 @@ export function StudioPluginSettings() {
   const plugin = AsyncResult.isSuccess(result) ? result.value : undefined;
   const status = plugin?.status;
   const action =
-    status === "missing" || status === "update" || status === "repair" ? actions[status] : null;
+    status === "missing" || status === "update" || status === "repair" ? t.actions[status] : null;
   const ready = AsyncResult.isSuccess(studio)
     ? studio.value.sessions.filter((s) => s.phase === "ready").length
     : undefined;
@@ -54,7 +46,7 @@ export function StudioPluginSettings() {
   return (
     <div className="pref-content">
       <div className="appearance-heading">
-        <h2>Installation</h2>
+        <h2>{t.installation}</h2>
         <button
           className="secondary"
           disabled={busy || result.waiting}
@@ -64,7 +56,7 @@ export function StudioPluginSettings() {
           }}
         >
           <RefreshCw size={14} className={result.waiting ? "animate-spin" : ""} />
-          Check again
+          {t.checkAgain}
         </button>
       </div>
       {error && (
@@ -74,9 +66,7 @@ export function StudioPluginSettings() {
       )}
       {!plugin ? (
         <p role="status" className="text-muted">
-          {AsyncResult.isFailure(result)
-            ? "Could not read the Studio plugin installation."
-            : "Checking installation…"}
+          {AsyncResult.isFailure(result) ? t.pluginReadError : t.checkingInstallation}
         </p>
       ) : (
         <>
@@ -94,7 +84,7 @@ export function StudioPluginSettings() {
                     ) : (
                       <CircleAlert size={14} className="shrink-0 text-warning" />
                     )}
-                    {states[plugin.status]}
+                    {t.states[plugin.status]}
                   </div>
                 </div>
               </div>
@@ -110,7 +100,7 @@ export function StudioPluginSettings() {
             </div>
             <div className="pref-line">
               <div className="min-w-0">
-                <strong>Plugin file</strong>
+                <strong>{t.pluginFile}</strong>
                 <p className="select-text font-mono break-all">{plugin.path}</p>
               </div>
               <button
@@ -121,19 +111,21 @@ export function StudioPluginSettings() {
                 }}
               >
                 {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? "Copied" : "Copy path"}
+                {copied ? t.copied : t.copyPath}
               </button>
             </div>
           </div>
           <div className="appearance-heading mt-7">
-            <h2>Studio sessions</h2>
-            {ready !== undefined && <span className="text-sm text-muted">{ready} connected</span>}
+            <h2>{t.studioSessions}</h2>
+            {ready !== undefined && (
+              <span className="text-sm text-muted">{t.connected(ready)}</span>
+            )}
           </div>
           <div className="setting-group">
             <div className="pref-line">
-              <strong>Open panel on connect</strong>
+              <strong>{t.openPanel}</strong>
               <Toggle
-                label="Open panel on connect"
+                label={t.openPanel}
                 checked={plugin.openPanel}
                 disabled={busy || result.waiting}
                 set={(open) => void update(panel(open))}

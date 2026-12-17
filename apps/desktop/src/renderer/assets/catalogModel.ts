@@ -1,4 +1,4 @@
-import type { Asset, AssetKind, AssetMime, AssetRevision } from "@rofoundry/contracts";
+import type { Asset, AssetMime, AssetRevision } from "@rofoundry/contracts";
 import {
   Box,
   Image,
@@ -10,15 +10,6 @@ import {
   Waves,
 } from "lucide-react";
 
-export const kindLabels = {
-  thumbnail: "Thumbnail",
-  icon: "Icon",
-  image: "Image",
-  model: "3D model",
-  sound: "Sound",
-  music: "Music",
-} satisfies Record<AssetKind, string>;
-
 export const kindIcons = {
   thumbnail: Monitor,
   icon: Shapes,
@@ -29,27 +20,18 @@ export const kindIcons = {
 };
 
 export const typeFilters = [
-  { value: "all", label: "All", Icon: LayoutGrid },
-  { value: "thumbnail", label: "Thumbnails", Icon: kindIcons.thumbnail },
-  { value: "ui", label: "UI", Icon: PanelsTopLeft },
-  { value: "icon", label: "Icons", Icon: kindIcons.icon },
-  { value: "image", label: "Images", Icon: kindIcons.image },
-  { value: "model", label: "3D", Icon: kindIcons.model },
-  { value: "audio", label: "Audio", Icon: kindIcons.sound },
+  { value: "all", Icon: LayoutGrid },
+  { value: "thumbnail", Icon: kindIcons.thumbnail },
+  { value: "ui", Icon: PanelsTopLeft },
+  { value: "icon", Icon: kindIcons.icon },
+  { value: "image", Icon: kindIcons.image },
+  { value: "model", Icon: kindIcons.model },
+  { value: "audio", Icon: kindIcons.sound },
 ] as const;
 
 export type TypeFilter = (typeof typeFilters)[number]["value"];
 
-export const statusLabels = {
-  all: "All statuses",
-  review: "Needs review",
-  draft: "Draft",
-  accepted: "Accepted",
-  uploaded: "On Roblox",
-  favorites: "Favorites",
-};
-
-export type StatusFilter = keyof typeof statusLabels;
+export type StatusFilter = AssetRevision["status"] | "all" | "favorites";
 
 export interface CatalogFilters {
   readonly kind: TypeFilter;
@@ -80,16 +62,6 @@ export const formats = {
   "model/gltf-binary": "GLB",
   "model/fbx": "FBX",
 } satisfies Record<AssetMime, string>;
-
-export const generatorLabels = {
-  local: "Local preset",
-  chatgpt: "GPT Image · ChatGPT plan",
-  openai: "GPT Image · API key",
-  agent: "Blender AI",
-  blender: "Blender",
-  meshy: "Meshy",
-  elevenlabs: "ElevenLabs",
-} satisfies Record<AssetRevision["generator"], string>;
 
 export function robloxFormatSupported(mime: AssetMime) {
   return mime === "image/png" || mime === "audio/mpeg" || mime === "model/fbx";

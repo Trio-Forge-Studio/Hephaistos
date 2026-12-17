@@ -1,4 +1,5 @@
 // Adapted from t3code, Copyright (c) 2026 T3 Tools Inc. (MIT). See THIRD_PARTY_NOTICES.md.
+import { commands as english } from "../i18n/en/commands.ts";
 import { commands, commandIds, type CommandId, type ShortcutContext } from "./commands.ts";
 import {
   duplicateSymbolLetterKey,
@@ -244,15 +245,16 @@ const ariaNames = new Map(
 function keyName(key: string) {
   return ariaNames.get(key) ?? key.slice(0, 1).toUpperCase() + key.slice(1);
 }
-export function shortcutParts(shortcut: Shortcut, isMac: boolean): string[] {
+export function shortcutParts(
+  shortcut: Shortcut,
+  isMac: boolean,
+  keys: typeof english.keys & Readonly<Record<string, string>> = english.keys,
+): string[] {
   const labels = isMac
     ? { ctrl: "⌃", alt: "⌥", shift: "⇧", meta: "⌘" }
-    : { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Meta" };
-  const key = keyName(shortcut.key);
-  return [
-    ...modifiers.filter((m) => shortcut[m]).map((m) => labels[m]),
-    key === "Escape" ? "Esc" : key.replace(/^Arrow/, ""),
-  ];
+    : { ctrl: "Ctrl", alt: "Alt", shift: keys.Shift, meta: keys.Meta };
+  const key = keyName(shortcut.key).replace(/^Arrow/, "");
+  return [...modifiers.filter((m) => shortcut[m]).map((m) => labels[m]), keys[key] ?? key];
 }
 export function ariaKeyshortcuts(shortcut: Shortcut): string {
   return [

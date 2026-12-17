@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Tabs } from "@base-ui/react/tabs";
 import {
@@ -87,6 +88,8 @@ type Creation =
   | { status: "ready"; project: Project };
 
 export function App() {
+  const t = useMessages().workspace;
+
   const engine = useAtomValue(engineAtom);
   const projects = useAtomValue(projectsAtom);
   const refresh = useAtomRefresh(projectsAtom);
@@ -103,9 +106,9 @@ export function App() {
   if (AsyncResult.isInitial(projects) || AsyncResult.isInitial(engine)) return null;
   return (
     <main className="grid h-full place-content-center gap-3 text-center text-sm text-muted">
-      <p role="alert">Could not read projects.</p>
+      <p role="alert">{t.projectsError}</p>
       <button className="secondary" onClick={refresh}>
-        Try again
+        {t.tryAgain}
       </button>
     </main>
   );
@@ -115,22 +118,19 @@ const agentBadges = [
   {
     status: "done",
     dot: "bg-success",
-    label: "done this session",
     Icon: Check,
     className: "rounded-full bg-success/10 px-1 text-success inset-ring inset-ring-success/40",
   },
   {
     status: "failed",
     dot: "bg-danger",
-    label: "failed",
     Icon: CircleAlert,
     className: "text-danger",
   },
-  { status: "working", dot: "bg-muted", label: "running", Icon: Bot, className: "opacity-80" },
+  { status: "working", dot: "bg-muted", Icon: Bot, className: "opacity-80" },
   {
     status: "waiting",
     dot: "bg-warning",
-    label: "waiting for permission",
     Icon: CirclePause,
     className: "text-warning",
   },
@@ -139,6 +139,9 @@ const agentBadges = [
 const urgency = { waiting: 0, failed: 1, done: 2, working: 3 };
 
 function ProjectActivity({ id, folded }: { readonly id: ProjectId; readonly folded: boolean }) {
+  const messages = useMessages();
+  const t = messages.workspace;
+
   const counts = useAtomValue(threadActivityAtom, (state) =>
     AsyncResult.isSuccess(state) ? state.value.projects[id] : undefined,
   );
@@ -146,7 +149,7 @@ function ProjectActivity({ id, folded }: { readonly id: ProjectId; readonly fold
   const badges = agentBadges.flatMap((badge) => {
     const count = counts[badge.status];
     if (!count) return [];
-    const description = `${count} ${count === 1 ? "agent" : "agents"} ${badge.label}`;
+    const description = t.activity[badge.status](count);
     return [{ ...badge, count, description }];
   });
   if (folded) badges.sort((a, b) => urgency[a.status] - urgency[b.status]);
@@ -175,7 +178,7 @@ function ProjectActivity({ id, folded }: { readonly id: ProjectId; readonly fold
             className={`flex h-4.5 items-center gap-0.5 ${className}`}
           >
             <Icon aria-hidden size={14} />
-            {count}
+            {count.toLocaleString(messages.tag)}
           </span>
         );
       })}
@@ -194,6 +197,8 @@ function ProjectShell({
   readonly projects: readonly Project[];
   readonly refresh: () => void;
 }) {
+  const t = useMessages().workspace;
+
   const update = useAtomValue(updateAtom);
   const storageKey = distro ? "project-tabs:wsl:" + distro : "project-tabs";
   const [notice, setNotice] = useState(engineError);
@@ -277,8 +282,7 @@ function ProjectShell({
       setCreation({
         status: "failed",
         input,
-        message:
-          reason instanceof Error ? reason.message : "The server could not create the project.",
+        message: reason instanceof Error ? reason.message : t.createError,
       });
       return;
     }
@@ -375,18 +379,18 @@ function ProjectShell({
           className="toolbar"
           aria-haspopup="dialog"
           aria-keyshortcuts={switcher.aria}
-          title={switcher.title("Switch project")}
+          title={switcher.title(t.switchProject)}
           onClick={() => setDialog("projects")}
         >
           <FolderClosed size={16} />{" "}
-          <span className={current ? "sr-only" : undefined}>Projects</span>{" "}
+          <span className={current ? "sr-only" : undefined}>{t.projects}</span>{" "}
           <ChevronDown size={13} />
         </button>
         {tabs.open.length > 0 && (
           <Tabs.List
             ref={strip}
             activateOnFocus
-            aria-label="Open projects"
+            aria-label={t.openProjects}
             className="tabs flex min-w-0 gap-1 overflow-x-auto"
             onWheel={(event) => {
               if (!event.deltaX && !event.shiftKey && !event.ctrlKey) {
@@ -432,8 +436,8 @@ function ProjectShell({
                     {!folded && (
                       <button
                         tabIndex={-1}
-                        aria-label={`Close ${project.name}`}
-                        title={closeTabLabel.title("Close project")}
+                        aria-label={t.closeName(project.name)}
+                        title={closeTabLabel.title(t.closeProject)}
                         className="icon absolute right-1.5 size-6"
                         onClick={() => close(id)}
                       >
@@ -449,7 +453,7 @@ function ProjectShell({
                           onClick={() => setDialog({ projectSettings: id })}
                         >
                           <Settings size={14} />
-                          Settings
+                          {t.settings}
                         </ContextMenu.Item>
                       </ContextMenu.Popup>
                     </ContextMenu.Positioner>
@@ -461,22 +465,22 @@ function ProjectShell({
         )}
         <button
           className="toolbar"
-          aria-label="New project"
+          aria-label={t.newProject}
           aria-haspopup="dialog"
           aria-keyshortcuts={createProject.aria}
-          title={createProject.title("New project")}
+          title={createProject.title(t.newProject)}
           disabled={!newProject}
           onClick={newProject}
         >
-          <Plus size={17} /> {!current && <span>New project</span>}
+          <Plus size={17} /> {!current && <span>{t.newProject}</span>}
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
           <button
             className="toolbar gap-1"
-            aria-label="Command palette"
+            aria-label={t.palette}
             aria-keyshortcuts={palette.aria}
             aria-haspopup="dialog"
-            title={palette.title("Command palette")}
+            title={palette.title(t.palette)}
             onClick={() => setDialog("palette")}
           >
             <Search size={15} />
@@ -486,16 +490,16 @@ function ProjectShell({
             <button
               className="toolbar text-ember"
               disabled={creation?.status === "preparing"}
-              title={`Install Rofoundry ${update.version}`}
+              title={t.install(update.version)}
               onClick={() => window.rofoundry.restartUpdate()}
             >
-              <RefreshCw size={15} /> Restart to update
+              <RefreshCw size={15} /> {t.restart}
             </button>
           )}
           <button
             className="icon"
-            aria-label="Usage"
-            title={usage.title("Usage")}
+            aria-label={t.usage}
+            title={usage.title(t.usage)}
             aria-keyshortcuts={usage.aria}
             aria-haspopup="dialog"
             onClick={() => setDialog("usage")}
@@ -504,8 +508,8 @@ function ProjectShell({
           </button>
           <button
             className="icon"
-            aria-label="Settings"
-            title={settings.title("Settings")}
+            aria-label={t.settings}
+            title={settings.title(t.settings)}
             aria-keyshortcuts={settings.aria}
             aria-haspopup="dialog"
             onClick={() => setDialog("settings")}
@@ -518,7 +522,7 @@ function ProjectShell({
         <div role="alert" className="flex items-center justify-between gap-3 px-4 py-2 text-danger">
           {notice}
           <button className="secondary" onClick={() => setNotice(null)}>
-            Dismiss
+            {t.dismiss}
           </button>
         </div>
       )}
@@ -530,32 +534,32 @@ function ProjectShell({
           {creation.status === "preparing" ? (
             <>
               <LoaderCircle size={15} className="shrink-0 text-ember motion-safe:animate-spin" />
-              <span className="truncate">Preparing {creation.name}…</span>
+              <span className="truncate">{t.preparing(creation.name)}</span>
             </>
           ) : (
             <>
               {creation.status === "ready" ? (
                 <>
                   <CircleCheck size={15} className="shrink-0 text-ember" />
-                  <span className="truncate">{creation.project.name} is ready</span>
+                  <span className="truncate">{t.ready(creation.project.name)}</span>
                   <button className="toolbar text-ember" onClick={() => open(creation.project.id)}>
-                    Open
+                    {t.open}
                   </button>
                 </>
               ) : (
                 <>
                   <CircleAlert size={15} className="shrink-0 text-danger" />
                   <span className="max-h-20 overflow-y-auto wrap-anywhere">
-                    Could not create {creation.input.name}. {creation.message}
+                    {t.creationFailed(creation.input.name)} {creation.message}
                   </span>
                   <button className="toolbar text-ember" onClick={newProject}>
-                    Edit and retry
+                    {t.edit}
                   </button>
                 </>
               )}
               <button
                 className="icon ml-auto"
-                aria-label="Dismiss"
+                aria-label={t.dismiss}
                 onClick={() => setCreation(undefined)}
               >
                 <X size={15} />
@@ -582,7 +586,7 @@ function ProjectShell({
           />
         ) : (
           <p className="m-auto text-muted" role="status">
-            Opening project…
+            {t.openingProject}
           </p>
         )}
       </main>
@@ -641,15 +645,17 @@ function ProjectShell({
 }
 
 function WorkspaceSlot(props: React.ComponentProps<typeof import("./Workspace.tsx").Workspace>) {
+  const t = useMessages().workspace;
+
   const result = useAtomValue(workspaceModuleAtom);
   if (AsyncResult.isSuccess(result)) return <result.value.Workspace {...props} />;
   return AsyncResult.isFailure(result) ? (
     <p className="p-5 text-muted" role="alert">
-      Could not load the workspace. Restart Rofoundry to try again.
+      {t.loadError}
     </p>
   ) : (
     <p className="p-5 text-muted" role="status">
-      Opening workspace…
+      {t.opening}
     </p>
   );
 }
@@ -665,6 +671,8 @@ function Home({
   readonly create: (() => void) | undefined;
   readonly browse: () => void;
 }) {
+  const t = useMessages().workspace;
+
   const labels = useShortcutLabels();
   const browseKey = labels("projects.switch").kbd;
   const createKey = labels("project.new").kbd;
@@ -673,7 +681,7 @@ function Home({
       <div className="my-auto flex w-full max-w-lg flex-col items-center pb-10 [@media(max-height:640px)]:pb-0">
         <StarterBrick />
         <h1 className="mb-2 text-[28px] leading-tight font-semibold tracking-tight">
-          {projects.length ? "Open a project" : "Create your first game"}
+          {projects.length ? t.openProject : t.firstGame}
         </h1>
         {projects.length ? (
           <div className="mt-4 mb-5 w-full">
@@ -696,17 +704,17 @@ function Home({
               ))}
           </div>
         ) : (
-          <p className="mb-6 text-[15px] text-muted">Start a new Roblox project.</p>
+          <p className="mb-6 text-[15px] text-muted">{t.start}</p>
         )}
         <div className="flex gap-2">
           {projects.length > 0 && (
             <button className="secondary" onClick={browse}>
-              All projects {browseKey && <kbd>{browseKey}</kbd>}
+              {t.allProjects} {browseKey && <kbd>{browseKey}</kbd>}
             </button>
           )}
           <button className="primary" disabled={!create} onClick={create}>
             <Plus size={16} />
-            New project {createKey && <kbd>{createKey}</kbd>}
+            {t.newProject} {createKey && <kbd>{createKey}</kbd>}
           </button>
         </div>
       </div>

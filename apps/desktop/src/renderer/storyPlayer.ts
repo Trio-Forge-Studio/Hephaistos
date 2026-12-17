@@ -1,3 +1,4 @@
+import { messagesAtom, registry } from "./i18n/runtime.ts";
 import { StoryControl, StoryNode, type StoryBundle } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 
@@ -27,7 +28,7 @@ const loadScript = (file: string) =>
     script.addEventListener("load", () => resolve(), { once: true });
     script.addEventListener(
       "error",
-      () => reject(new Error("Could not load the bundled RUR Web renderer.")),
+      () => reject(new Error(registry.get(messagesAtom).projects.rendererError)),
       { once: true },
     );
     document.head.append(script);
@@ -50,7 +51,7 @@ function controlValues(controls: readonly StoryControl[]) {
     let group = values;
     for (const name of path.slice(0, -1)) {
       const next: Group | StoryControl["value"] = (group[name] ??= Object.create(null));
-      if (typeof next !== "object") throw new Error("Overlapping UI Labs controls");
+      if (typeof next !== "object") throw new Error(registry.get(messagesAtom).projects.overlap);
       group = next;
     }
     const key = path.at(-1);
@@ -77,7 +78,7 @@ export async function mountStory(
   );
   await scripts;
   const runtime = window.RurHost;
-  if (!runtime) throw new Error("RUR Web is unavailable.");
+  if (!runtime) throw new Error(registry.get(messagesAtom).projects.runtimeError);
   signal.throwIfAborted();
   let loading = hosts.get(canvas);
   if (!loading) {

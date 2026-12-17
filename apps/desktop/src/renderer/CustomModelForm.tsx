@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { ModelId, type Provider } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
@@ -19,6 +20,7 @@ export function CustomModelForm({
   onAdd: (key: string) => void;
   onCancel: () => void;
 }) {
+  const t = useMessages().models;
   const [custom, setCustom] = useState("");
   const [error, setError] = useState("");
   return (
@@ -29,11 +31,11 @@ export function CustomModelForm({
         event.stopPropagation();
         const key = custom.trim();
         if (!Schema.is(ModelId)(key)) {
-          setError("Enter a valid model ID without spaces.");
+          setError(t.invalidModel);
           return;
         }
         if (allModels(pref).some((m) => m.id === key)) {
-          setError("This model is already listed.");
+          setError(t.duplicateModel);
           return;
         }
         change(id, { ...visibility(pref, [key], true), custom: [...pref.custom, key] });
@@ -43,19 +45,19 @@ export function CustomModelForm({
       <input
         ref={focusModelInput}
         className="h-8 min-w-32 px-2 text-[13px]"
-        placeholder="Model ID"
-        aria-label="Model ID"
+        placeholder={t.modelId}
+        aria-label={t.modelId}
         value={custom}
         onChange={(e) => {
           setCustom(e.target.value);
           setError("");
         }}
       />
-      <button className="secondary" aria-label="Add model" disabled={!custom.trim()}>
-        Add
+      <button className="secondary" aria-label={t.addModel} disabled={!custom.trim()}>
+        {t.add}
       </button>
       <button type="button" className="toolbar" onClick={onCancel}>
-        Cancel
+        {t.cancel}
       </button>
       {error && (
         <p role="alert" className="w-full text-xs text-danger">

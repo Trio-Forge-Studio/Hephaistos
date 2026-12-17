@@ -329,6 +329,8 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
     if (document.activeElement !== search) throw new Error("Command search did not get focus");
     return search;
   };
+  await waitFor(()=>find('[aria-label="Language"]'));
+  buttonWithText("Appearance").click();
   await waitFor(()=>buttonWithText("Create theme"));
   await afterPaint();
   const settingsMs = Math.round(performance.now() - settingsStart);
@@ -1306,6 +1308,8 @@ const readPage = (parent: string | undefined, reopen: boolean, stories: string) 
   const storyMode = ${JSON.stringify(stories)};
   if (storyMode) {
     openSettings();
+    await waitFor(() => buttonWithText("Appearance"));
+    buttonWithText("Appearance").click();
     await waitFor(() => buttonWithText("Create theme"));
     find('[title="Use Default for light and dark"]').click();
     buttonWithText(storyMode === "light" ? "Light" : "Dark").click();

@@ -1,4 +1,5 @@
 import { ProjectId, type Project, type Thread, ThreadId } from "@rofoundry/contracts";
+import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -12,16 +13,15 @@ const state = vi.hoisted(() => ({
   gameMap: vi.fn(),
 }));
 
-vi.mock("@effect/atom-react", () => ({
+vi.mock("@effect/atom-react", async (original) => ({
+  ...(await original<typeof import("@effect/atom-react")>()),
   useAtom: () => [state.selected, vi.fn()],
-  useAtomValue: (value: unknown) => value,
-  useAtomRefresh: () => vi.fn(),
 }));
 
 vi.mock("../atoms.ts", () => ({
-  threadsAtom: state.threads,
-  reviewAtom: state.review,
-  runtime: { atom: (value: unknown) => value },
+  threadsAtom: (id: ProjectId) => Atom.make(state.threads(id)),
+  reviewAtom: (id: ThreadId) => Atom.make(state.review(id)),
+  runtime: { atom: (value: unknown) => Atom.make(value) },
   Session: {
     use: (fn: (value: { client: { gameMap: typeof state.gameMap } }) => unknown) =>
       fn({ client: { gameMap: state.gameMap } }),

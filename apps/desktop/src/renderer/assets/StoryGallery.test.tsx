@@ -1,16 +1,14 @@
 import { ThreadId } from "@rofoundry/contracts";
+import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import StoryGallery from "./StoryGallery.tsx";
 
 const listStories = vi.hoisted(() => vi.fn());
-vi.mock("@effect/atom-react", () => ({
-  useAtomValue: (value: unknown) => value,
-  useAtomRefresh: () => vi.fn(),
-}));
+
 vi.mock("../atoms.ts", () => ({
-  runtime: { atom: (value: unknown) => value },
+  runtime: { atom: (value: unknown) => Atom.make(value) },
   Session: {
     use: (fn: (value: { client: { listStories: typeof listStories } }) => unknown) =>
       fn({ client: { listStories } }),

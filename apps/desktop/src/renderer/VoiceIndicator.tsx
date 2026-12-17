@@ -1,3 +1,4 @@
+import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { LoaderCircle, Mic } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -209,10 +210,10 @@ export function VoiceIsland({ draftKey }: { draftKey: DraftKey }) {
 }
 
 /** What a click on the mic does now, for the tooltip and for assistive technology. */
-function micAction(phase: ComposerPhase, cleanup: boolean) {
-  if (phase === "starting" || phase === "recording") return "Stop dictation";
-  if (phase === "cleaning" || (phase === "finishing" && cleanup)) return "Insert without cleanup";
-  if (phase === "finishing") return "Transcribing";
+function micAction(t: Messages["appearance"], phase: ComposerPhase, cleanup: boolean) {
+  if (phase === "starting" || phase === "recording") return t.stop;
+  if (phase === "cleaning" || (phase === "finishing" && cleanup)) return t.raw;
+  if (phase === "finishing") return t.transcribing;
   return null;
 }
 
@@ -222,20 +223,21 @@ function micAction(phase: ComposerPhase, cleanup: boolean) {
  * During cleanup a click inserts the text as heard.
  */
 export function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; disabled: boolean }) {
+  const t = useMessages().appearance;
   const dictation = useAtomValue(dictationControlAtom);
   const phase = useAtomValue(dictationAtom, (view) => composerPhase(view, draftKey));
   const cleanup = useAtomValue(voicePreferencesAtom, (preferences) => preferences.cleanup);
   const plate = useVoicePlate(draftKey, "composer");
   const active = phase !== "idle";
-  const action = micAction(phase, cleanup);
+  const action = micAction(t, phase, cleanup);
   const processing = phase === "finishing" || phase === "cleaning";
   return (
-    <Hint side="top" label={action ?? "Dictate (hold Right Alt)"}>
+    <Hint side="top" label={action ?? t.dictateHint}>
       <button
         type="button"
         {...(plate ? plateAttributes("composer", plate) : { className: "thread-mic" })}
         data-phase={phase}
-        aria-label="Dictate"
+        aria-label={t.dictate}
         aria-pressed={active}
         aria-description={action ?? undefined}
         disabled={disabled && !active}

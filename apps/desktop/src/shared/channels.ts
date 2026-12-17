@@ -1,3 +1,4 @@
+export const SYSTEM_LANGUAGES = "rofoundry:system-languages";
 export const UPDATE_STATE = "rofoundry:update-state";
 export const SET_UPDATE_TRACK = "rofoundry:set-update-track";
 export const CHECK_UPDATE = "rofoundry:check-update";

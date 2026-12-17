@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n/runtime.ts";
 import type { AssetSample } from "@rofoundry/contracts";
 import { Box, LoaderCircle, Minus, Plus, RotateCcw, Rotate3D } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ const loadScene = () => import("./modelScene.ts");
 type Viewer = Awaited<ReturnType<typeof mountModel>>;
 
 export function ModelPreview({ sample, file }: { sample: AssetSample; file: AssetsApi["file"] }) {
+  const t = useMessages();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [viewer, setViewer] = useState<Viewer>();
   const [failed, setFailed] = useState(false);
@@ -46,11 +48,11 @@ export function ModelPreview({ sample, file }: { sample: AssetSample; file: Asse
   }, [sample.id, sample.generator, file, retry]);
 
   return (
-    <section className="model-view" aria-label="3D preview">
+    <section className="model-view" aria-label={t.assets.modelPreview}>
       <canvas
         key={retry}
         ref={canvas}
-        aria-label={`Rotate ${sample.name} with the arrow keys. Use plus and minus to zoom. Home resets the view.`}
+        aria-label={t.assets.rotateKeys(sample.name)}
         tabIndex={viewer ? 0 : -1}
         onKeyDown={(event) => {
           if (!orbit || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -88,29 +90,29 @@ export function ModelPreview({ sample, file }: { sample: AssetSample; file: Asse
         <>
           <div className="model-info">
             <Box size={14} />
-            {viewer.triangles.toLocaleString()} triangles
+            {t.assets.triangles(viewer.triangles, t.tag)}
           </div>
-          <div className="model-controls" role="group" aria-label="Camera">
+          <div className="model-controls" role="group" aria-label={t.assets.camera}>
             <button
               type="button"
-              aria-label="Zoom out"
-              title="Zoom out (−)"
+              aria-label={t.assets.zoomOut}
+              title={t.assets.zoomOutKey}
               onClick={() => viewer.orbit.dollyOut(0.8)}
             >
               <Minus size={15} />
             </button>
             <button
               type="button"
-              aria-label="Zoom in"
-              title="Zoom in (+)"
+              aria-label={t.assets.zoomIn}
+              title={t.assets.zoomInKey}
               onClick={() => viewer.orbit.dollyIn(0.8)}
             >
               <Plus size={15} />
             </button>
             <button
               type="button"
-              aria-label="Reset view"
-              title="Reset view (Home)"
+              aria-label={t.assets.reset}
+              title={t.assets.resetKey}
               onClick={() => viewer.orbit.reset()}
             >
               <RotateCcw size={14} />
@@ -118,7 +120,7 @@ export function ModelPreview({ sample, file }: { sample: AssetSample; file: Asse
           </div>
           <div className="model-guide">
             <Rotate3D size={15} />
-            Drag to rotate · Scroll to zoom
+            {t.assets.rotate}
           </div>
         </>
       ) : (
@@ -127,7 +129,7 @@ export function ModelPreview({ sample, file }: { sample: AssetSample; file: Asse
           <div className="model-status" role="status">
             {failed ? (
               <>
-                {sample.preview ? "Static preview only" : "3D preview unavailable"}
+                {sample.preview ? t.assets.staticOnly : t.assets.unavailable}
                 <button
                   type="button"
                   onClick={() => {
@@ -135,13 +137,13 @@ export function ModelPreview({ sample, file }: { sample: AssetSample; file: Asse
                     setRetry(retry + 1);
                   }}
                 >
-                  Retry
+                  {t.assets.retry}
                 </button>
               </>
             ) : (
               <>
                 <LoaderCircle size={14} className="animate-spin" />
-                Loading model…
+                {t.assets.loadingModel}
               </>
             )}
           </div>

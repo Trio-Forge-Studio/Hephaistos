@@ -1,3 +1,4 @@
+import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import { Mosaic } from "./Mosaic.tsx";
 import { panelIds } from "./mosaic.ts";
@@ -56,7 +57,7 @@ import {
   turnSettings,
   type DraftKey,
 } from "./drafts.ts";
-import { usageLabel } from "./threadUsage.ts";
+import { formatCost, usageLabel } from "./threadUsage.ts";
 import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
@@ -98,9 +99,9 @@ import { ThreadTools } from "./ThreadTools.tsx";
 import { branchLabel } from "./threadRows.ts";
 import "./workspace.css";
 
-function describe(cause: Cause.Cause<unknown>) {
+function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
   const reason = Cause.squash(cause);
-  return reason instanceof Error ? reason.message : "The server did not answer.";
+  return reason instanceof Error ? reason.message : t.serverError;
 }
 
 export function Workspace({
@@ -110,6 +111,8 @@ export function Workspace({
   readonly project: Project;
   readonly onProjects: () => void;
 }) {
+  const t = useMessages().workspace;
+
   const list = threadsAtom(project.id);
   const threads = useAtomValue(list);
   const refresh = useAtomRefresh(list);
@@ -178,10 +181,10 @@ export function Workspace({
         {toolbar}
         <div className="flex items-center gap-3 p-5">
           <p className="text-danger" role="alert">
-            {describe(threads.cause)}
+            {describe(t, threads.cause)}
           </p>
           <button className="secondary" onClick={refresh}>
-            Retry
+            {t.retry}
           </button>
         </div>
       </>
@@ -190,7 +193,7 @@ export function Workspace({
     return (
       <>
         {toolbar}
-        <p className="p-5 text-muted">Loading threads…</p>
+        <p className="p-5 text-muted">{t.loading}</p>
       </>
     );
 
@@ -203,13 +206,12 @@ export function Workspace({
       {toolbar}
       {saveFailed && (
         <p role="alert" className="px-4 py-2 text-warning">
-          Could not save all layout and draft changes on this device. Copy unsent messages before
-          closing the app.
+          {t.saveError}
         </p>
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col" ref={workspace}>
         {panels.focused && (
-          <nav className="focus-tabs" aria-label="Open threads">
+          <nav className="focus-tabs" aria-label={t.openThreads}>
             {openIds.map((id) => (
               <button
                 key={id}
@@ -217,7 +219,7 @@ export function Workspace({
                 onClick={() => setPanels((state) => state && { ...state, active: id })}
               >
                 <PanelActivity thread={find(id)} />
-                <span className="truncate">{find(id)?.title ?? "New thread"}</span>
+                <span className="truncate">{find(id)?.title ?? t.newThread}</span>
               </button>
             ))}
           </nav>
@@ -246,14 +248,14 @@ export function Workspace({
             if (!thread)
               return (
                 <p role="status" className="p-5 text-muted">
-                  Opening thread…
+                  {t.openingThread}
                 </p>
               );
             return (
               <Chat
                 thread={thread}
                 controls={controls}
-                parent={available.find((t) => t.id === thread.parentThreadId)}
+                parent={available.find((candidate) => candidate.id === thread.parentThreadId)}
                 onSelect={select}
               />
             );
@@ -265,11 +267,13 @@ export function Workspace({
 }
 
 function HiddenDraft({ id, onOpen }: { id: DraftId; onOpen: () => void }) {
+  const t = useMessages().workspace;
+
   const text = useAtomValue(draftMessage(id));
   return (
     <button onClick={onOpen}>
       <SquarePen size={14} />
-      <span className="truncate">Draft · {text}</span>
+      <span className="truncate">{t.draft(text ?? "")}</span>
     </button>
   );
 }
@@ -294,9 +298,11 @@ function PanelHead({
   draft?: DraftId;
   busy: boolean;
 }) {
+  const t = useMessages().workspace;
+
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const point = anchor && anchor !== "trigger" ? anchor : null;
-  const label = controls.focused ? "Restore panels" : "Focus thread";
+  const label = controls.focused ? t.restore : t.focus;
   const registry = useContext(RegistryContext);
   const dictation = useAtomValue(dictationControlAtom);
   return (
@@ -320,8 +326,8 @@ function PanelHead({
           open={anchor !== null}
           onOpenChange={(open) => setAnchor(open ? "trigger" : null)}
         >
-          <Hint label="Panel actions">
-            <Popover.Trigger className="icon" aria-label="Panel actions">
+          <Hint label={t.panels}>
+            <Popover.Trigger className="icon" aria-label={t.panels}>
               <Ellipsis size={16} />
             </Popover.Trigger>
           </Hint>
@@ -336,16 +342,16 @@ function PanelHead({
             >
               <Popover.Popup
                 className="panel-actions dropdown-glass"
-                aria-label="Panel actions"
+                aria-label={t.panels}
                 finalFocus={false}
               >
                 <Popover.Close onClick={() => controls.onSplit("x")}>
                   <Columns2 size={15} />
-                  Split right
+                  {t.right}
                 </Popover.Close>
                 <Popover.Close onClick={() => controls.onSplit("y")}>
                   <Rows2 size={15} />
-                  Split below
+                  {t.below}
                 </Popover.Close>
                 {controls.onHide && (
                   <Popover.Close
@@ -357,7 +363,7 @@ function PanelHead({
                     }
                   >
                     <X size={15} />
-                    Hide panel
+                    {t.hide}
                   </Popover.Close>
                 )}
               </Popover.Popup>
@@ -370,42 +376,44 @@ function PanelHead({
 }
 
 function PanelActivity({ thread }: { thread: Thread | undefined }) {
+  const t = useMessages().workspace;
+
   const activity = useAtomValue(threadActivityAtom, (result) =>
     thread && AsyncResult.isSuccess(result) ? result.value.threads[thread.id] : undefined,
   );
   if (thread?.paused)
     return (
-      <span className="panel-status" title="Paused">
+      <span className="panel-status" title={t.paused}>
         <Pause size={14} />
-        <span>Paused</span>
+        <span>{t.paused}</span>
       </span>
     );
   if (activity === "waiting")
     return (
-      <span className="panel-status text-warning" title="Approval">
+      <span className="panel-status text-warning" title={t.approval}>
         <CirclePause size={14} />
-        <span>Approval</span>
+        <span>{t.approval}</span>
       </span>
     );
   if (activity === "failed")
     return (
-      <span className="panel-status text-danger" title="Failed">
+      <span className="panel-status text-danger" title={t.failed}>
         <CircleAlert size={14} />
-        <span>Failed</span>
+        <span>{t.failed}</span>
       </span>
     );
   if (activity === "working")
     return (
-      <span className="panel-status text-ember" title="Working">
+      <span className="panel-status text-ember" title={t.working}>
         <LoaderCircle size={14} className="motion-safe:animate-spin" />
-        <span>Working</span>
+        <span>{t.working}</span>
       </span>
     );
   if (activity === "done")
     return (
-      <span className="panel-status text-success" title="Done">
+      <span className="panel-status text-success" title={t.done}>
         <CircleCheck size={14} />
-        <span>Done</span>
+        <span>{t.done}</span>
       </span>
     );
   return null;
@@ -420,6 +428,8 @@ function NewThread({
   readonly id: DraftId;
   readonly controls: PanelControls;
 }) {
+  const t = useMessages().workspace;
+
   const [setup = { provider: "claude" }, setSetup] = useAtom(draftSetup(id));
   const [request, start] = useAtom(startThreadAtom(id));
   const prefs = usePreferences();
@@ -429,18 +439,18 @@ function NewThread({
   const provider = prefs[preferred].enabled ? preferred : (fallback ?? preferred);
   const busy = request.waiting;
   return (
-    <section className="thread-chat" aria-label="New thread">
+    <section className="thread-chat" aria-label={t.newThread}>
       <PanelHead controls={controls} draft={id} busy={busy}>
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">New thread</h2>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t.newThread}</h2>
       </PanelHead>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <h1 className="my-auto flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
-          <span>What should we build in</span>
+          <span>{t.build}</span>
           <span className="flex min-w-0 max-w-full">
             <span className="truncate font-semibold" title={project.name}>
               {project.name}
             </span>
-            ?
+            {t.question}
           </span>
         </h1>
         <div className="thread-dock">
@@ -465,7 +475,7 @@ function NewThread({
             />
             {AsyncResult.isFailure(request) && !request.waiting && (
               <p role="alert" className="px-3 text-danger wrap-anywhere">
-                {describe(request.cause)}
+                {describe(t, request.cause)}
               </p>
             )}
           </div>
@@ -476,41 +486,44 @@ function NewThread({
 }
 
 function ThreadUsage({ threadId }: { threadId: ThreadId }) {
+  const messages = useMessages();
+  const t = messages.workspace;
+
   const usage = useAtomValue(conversationAtom(threadId), (result) =>
     AsyncResult.isSuccess(result) ? result.value.usage : undefined,
   );
   if (!usage) return null;
-  const turns = (n: number) => n + (n === 1 ? " turn" : " turns");
+
   return (
     <Tooltip>
       <TooltipTrigger
         delay={150}
         className="shrink-0 tabular-nums hover:text-ink"
-        aria-label="Thread usage"
+        aria-label={t.threadUsage}
       >
-        {usageLabel(usage, usage.tokenTurns > 0)}
+        {usageLabel(usage, usage.tokenTurns > 0, messages)}
       </TooltipTrigger>
       <TooltipContent>
-        <div className="font-medium">Thread usage</div>
+        <div className="font-medium">{t.threadUsage}</div>
         {usage.tokenTurns > 0 && (
           <>
-            <div className="text-muted">Tokens reported for {turns(usage.tokenTurns)}</div>
+            <div className="text-muted">{t.tokens(usage.tokenTurns)}</div>
             <dl className="my-1 grid grid-cols-2 gap-x-5 tabular-nums">
-              <dt>Fresh input</dt>
-              <dd className="text-right">{usage.input.toLocaleString()}</dd>
-              <dt>Cache read</dt>
-              <dd className="text-right">{usage.cached.toLocaleString()}</dd>
-              <dt>Cache write</dt>
-              <dd className="text-right">{usage.written.toLocaleString()}</dd>
-              <dt>Output</dt>
-              <dd className="text-right">{usage.output.toLocaleString()}</dd>
+              <dt>{t.input}</dt>
+              <dd className="text-right">{usage.input.toLocaleString(messages.tag)}</dd>
+              <dt>{t.read}</dt>
+              <dd className="text-right">{usage.cached.toLocaleString(messages.tag)}</dd>
+              <dt>{t.written}</dt>
+              <dd className="text-right">{usage.written.toLocaleString(messages.tag)}</dd>
+              <dt>{t.output}</dt>
+              <dd className="text-right">{usage.output.toLocaleString(messages.tag)}</dd>
             </dl>
           </>
         )}
         <div className="text-muted">
           {usage.usd === undefined
-            ? "Provider did not report a cost."
-            : "Cost reported for " + turns(usage.costTurns) + " · $" + usage.usd.toFixed(4)}
+            ? t.noCost
+            : t.cost(usage.costTurns, formatCost(usage.usd, messages.tag))}
         </div>
       </TooltipContent>
     </Tooltip>
@@ -518,15 +531,15 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
 }
 
 function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
+  const t = useMessages().workspace;
+
   const changes = useAtomValue(changesAtom(thread.id));
   const refresh = useAtomRefresh(changesAtom(thread.id));
   return (
-    <Modal open wide dismiss={dismiss} title="Thread changes" icon={<FileDiff size={17} />}>
+    <Modal open wide dismiss={dismiss} title={t.changes} icon={<FileDiff size={17} />}>
       <div className="flex items-center justify-between gap-2 px-5 py-3 text-xs text-muted">
-        <span className="truncate">
-          {thread.title} · since {thread.baseCommit.slice(0, 8)}
-        </span>
-        <button className="icon" aria-label="Refresh changes" onClick={refresh}>
+        <span className="truncate">{t.since(thread.title, thread.baseCommit.slice(0, 8))}</span>
+        <button className="icon" aria-label={t.refresh} onClick={refresh}>
           <RefreshCw size={14} />
         </button>
       </div>
@@ -535,12 +548,12 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
           changes.value ? (
             <Diff text={changes.value} />
           ) : (
-            "No changes yet."
+            t.unchanged
           )
         ) : AsyncResult.isFailure(changes) ? (
-          describe(changes.cause)
+          describe(t, changes.cause)
         ) : (
-          "Reading changes…"
+          t.reading
         )}
       </div>
     </Modal>
@@ -548,6 +561,8 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
 }
 
 function DictationFailure({ draftKey }: { draftKey: DraftKey }) {
+  const t = useMessages().workspace;
+
   const dictation = useAtomValue(dictationControlAtom);
   const failure = useAtomValue(dictationAtom, (view) =>
     view.failure?.target === draftKey ? view.failure : null,
@@ -560,13 +575,13 @@ function DictationFailure({ draftKey }: { draftKey: DraftKey }) {
       <span className="min-w-0 flex-1 wrap-anywhere">{failure.message}</span>
       {(failure.reason === "model" || failure.reason === "cleanup") && (
         <button type="button" className="secondary" onClick={() => openVoiceSettings(true)}>
-          Voice settings
+          {t.voice}
         </button>
       )}
       <button
         type="button"
         className="icon"
-        aria-label="Dismiss dictation error"
+        aria-label={t.dismissError}
         onClick={() => dictation.dismiss()}
       >
         <X size={14} />
@@ -604,6 +619,8 @@ function Composer({
   onSend: (input: TurnInput) => void;
   onStop?: (() => void) | undefined;
 }) {
+  const t = useMessages().workspace;
+
   const prefs = usePreferences();
   const names = useProviderNames();
   const pref = prefs[provider];
@@ -650,7 +667,7 @@ function Composer({
     >
       {pref.enabled && unavailable && (
         <p role="status" className="surface-glass text-xs text-warning">
-          The saved model is unavailable. Choose a different model or enable it in Settings.
+          {t.missingModel}
         </p>
       )}
       <DictationFailure draftKey={draftKey} />
@@ -667,7 +684,7 @@ function Composer({
           {pref.enabled ? (
             <ModelPicker
               anchor={composer}
-              label={onProviderChange ? "Provider and model" : name + " model"}
+              label={onProviderChange ? t.provider : t.model(name)}
               disabled={running || pending}
               providers={providers}
               catalogs={catalogs}
@@ -680,7 +697,7 @@ function Composer({
               }}
             />
           ) : (
-            <span className="text-xs text-muted">Enable {name} in Settings to send a message.</span>
+            <span className="text-xs text-muted">{t.enable(name)}</span>
           )}
 
           <DictationButton draftKey={draftKey} disabled={pending} />
@@ -688,8 +705,8 @@ function Composer({
             <button
               type="button"
               className="thread-send stop"
-              title="Stop"
-              aria-label="Stop"
+              title={t.stop}
+              aria-label={t.stop}
               disabled={pending}
               onClick={onStop}
             >
@@ -699,9 +716,9 @@ function Composer({
             <button
               type="submit"
               className="thread-send"
-              aria-label="Send"
+              aria-label={t.send}
               aria-keyshortcuts="Enter"
-              title={paused ? "Resume the thread to send" : "Send (Enter)"}
+              title={paused ? t.resume : t.sendHint}
               disabled={!canSend}
             >
               <ArrowUp size={19} strokeWidth={2.25} />
@@ -724,6 +741,8 @@ function Chat({
   readonly parent: Thread | undefined;
   readonly onSelect: (thread: Thread) => void;
 }) {
+  const t = useMessages().workspace;
+
   const threadId = thread.id;
   const name = useProviderNames()[thread.provider];
   const [configured, configure] = useAtom(turnSettings(thread.id));
@@ -771,11 +790,11 @@ function Chat({
     setError("");
     const result = await action;
     setPending(false);
-    if (Exit.isFailure(result)) setError(describe(result.cause));
+    if (Exit.isFailure(result)) setError(describe(t, result.cause));
     return Exit.isSuccess(result);
   };
   return (
-    <section className="thread-chat" aria-label="Conversation">
+    <section className="thread-chat" aria-label={t.conversation}>
       <PanelHead controls={controls} busy={pending}>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-semibold tracking-tight" title={thread.title}>
@@ -786,10 +805,10 @@ function Chat({
               <button
                 type="button"
                 className="max-w-64 truncate hover:text-ink hover:underline"
-                title={"Open parent thread · " + parent.title}
+                title={t.openParent(parent.title)}
                 onClick={() => onSelect(parent)}
               >
-                Subagent of {parent.title}
+                {t.subagent(parent.title)}
               </button>
             )}
             <div className="thread-branch min-w-0" title={thread.branch + "\n" + thread.folder}>
@@ -813,10 +832,10 @@ function Chat({
             }
           }}
         >
-          <Hint label="Thread tools">
+          <Hint label={t.tools}>
             <button
               className="icon thread-tools-trigger"
-              aria-label="Thread tools"
+              aria-label={t.tools}
               aria-expanded={toolsOpen}
               onClick={() => setToolsOpen(!toolsOpen)}
             >
@@ -824,12 +843,8 @@ function Chat({
             </button>
           </Hint>
           <div className="thread-tool-row" onClick={() => setToolsOpen(false)}>
-            <Hint label="Thread changes">
-              <button
-                className="icon"
-                aria-label="Thread changes"
-                onClick={() => setShowChanges(true)}
-              >
+            <Hint label={t.changes}>
+              <button className="icon" aria-label={t.changes} onClick={() => setShowChanges(true)}>
                 <FileDiff size={16} />
               </button>
             </Hint>
@@ -853,11 +868,11 @@ function Chat({
       </PanelHead>
       {state && AsyncResult.isFailure(state) ? (
         <p role="alert" className="flex-1 p-5 text-danger">
-          {describe(state.cause)}
+          {describe(t, state.cause)}
         </p>
       ) : state ? (
         <p className="flex-1 p-5 text-muted" role="status">
-          Opening thread…
+          {t.openingThread}
         </p>
       ) : (
         <Timeline
@@ -872,15 +887,13 @@ function Chat({
         {thread.paused ? (
           <p role="status" className="surface-glass flex items-center gap-2 text-sm text-muted">
             <Pause size={15} className="shrink-0" />
-            {pauseFailed
-              ? "Thread paused. Retry cleanup to release its resources."
-              : "Thread paused. Resume to send a message or open Studio."}
+            {pauseFailed ? t.pauseError : t.resumeHint}
           </p>
         ) : (
           frozen && (
             <p role="alert" className="surface-glass flex items-center gap-2 text-sm text-warning">
               <TriangleAlert size={15} className="shrink-0" />
-              Studio is not responding. Choose Close Studio, then Open Studio to reconnect.
+              {t.frozen}
             </p>
           )
         )}
@@ -888,7 +901,7 @@ function Chat({
           <div className="thread-permission dropdown-glass">
             <h3 className="flex items-center gap-2 font-medium">
               <ShieldQuestionMark size={17} className="text-ember" />
-              Allow {name} to use {permission.tool}?
+              {t.permission(name, permission.tool)}
             </h3>
             <pre>{permission.description}</pre>
             <div className="flex justify-end gap-2">
@@ -900,7 +913,7 @@ function Chat({
                   disabled={pending}
                   onClick={() => void handle(respond({ requestId: permission.id, allow }))}
                 >
-                  {allow ? "Allow once" : "Deny"}
+                  {allow ? t.allow : t.deny}
                 </button>
               ))}
             </div>
@@ -908,7 +921,7 @@ function Chat({
         )}
         {pauseFailed && (
           <p className="surface-glass text-danger" role="alert">
-            {describe(pauseRequest.cause)}
+            {describe(t, pauseRequest.cause)}
           </p>
         )}
         {error && (
