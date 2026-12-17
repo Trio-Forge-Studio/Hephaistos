@@ -110,18 +110,6 @@ export const commands = {
     eligible: "Eligible US 18+ · $0.0054",
     legacy: "Before Sep 5, 2025 · $0.0035",
   },
-  viewNames: {
-    agents: "Threads",
-    map: "Map",
-    assets: "Assets",
-    game: "My Game",
-  },
-  viewTerms: {
-    agents: "agents chat",
-    map: "features graph connections",
-    assets: "catalog",
-    game: "publishing verification analytics",
-  },
   keys: {
     Shift: "Shift",
     Meta: "Meta",

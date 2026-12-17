@@ -112,18 +112,6 @@ export const commands = {
     eligible: "États-Unis, 18 ans et plus, sous conditions · $0.0054",
     legacy: "Avant le 5 sept. 2025 · $0.0035",
   },
-  viewNames: {
-    agents: "Discussions",
-    map: "Carte",
-    assets: "Ressources",
-    game: "Mon jeu",
-  },
-  viewTerms: {
-    agents: "agents conversation",
-    map: "fonctionnalités graphe connexions",
-    assets: "catalogue",
-    game: "publication vérification statistiques",
-  },
   keys: {
     Shift: "Maj",
     Meta: "Méta",

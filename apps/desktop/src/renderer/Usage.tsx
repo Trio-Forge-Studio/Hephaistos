@@ -272,7 +272,6 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
 }
 
 const partKeys = ["Input", "Cache read", "Cache write", "Output"] as const;
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const value = (m: Metric, t: Total) => (m === "Cost" ? t.cost : t.tokens);
 function Summary({
   data,
@@ -289,6 +288,10 @@ function Summary({
 }) {
   const names = useProviderNames();
   const { models: t, tag } = useMessages();
+  const money = useMemo(
+    () => new Intl.NumberFormat(tag, { style: "currency", currency: "USD" }),
+    [tag],
+  );
   const compact = useMemo(
     () => new Intl.NumberFormat(tag, { notation: "compact", maximumFractionDigits: 2 }),
     [tag],

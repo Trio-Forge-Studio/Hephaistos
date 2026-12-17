@@ -1,4 +1,4 @@
-import { commands as english } from "../i18n/en/commands.ts";
+import type { Messages } from "../i18n/runtime.ts";
 import type { ProjectView } from "../projectViews.tsx";
 import type { Binding } from "./rules.ts";
 
@@ -54,6 +54,5 @@ export const commandIds = Object.keys(commands).filter((id): id is CommandId =>
   Object.hasOwn(commands, id),
 );
 
-export const contextKeys = english.context;
-export type ContextKey = keyof typeof contextKeys;
+export type ContextKey = keyof Messages["commands"]["context"];
 export type ShortcutContext = Partial<Record<ContextKey, boolean>>;

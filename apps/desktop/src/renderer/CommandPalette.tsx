@@ -64,7 +64,10 @@ export default function CommandPalette({
   active,
   create,
 }: PaletteProps) {
-  const t = useMessages().commands;
+  const {
+    commands: t,
+    projects: { views },
+  } = useMessages();
   const [query, setQuery] = useState("");
   const [performanceOverlay, setPerformanceOverlay] = useAtom(performanceOverlayAtom);
   const calculation = parseCalculation(query);
@@ -144,9 +147,10 @@ export default function CommandPalette({
       label: t.currentProject,
       items: [
         ...projectViews.map(({ id, icon }) => ({
-          label: t.viewNames[id],
+          label: views[id].label,
+          keywords: views[id].keywords,
           icon,
-          keywords: t.viewTerms[id],
+
           current: active.view === id,
           shortcut: labels(`view.${id}`).kbd,
           run: () => active.switchView(id),

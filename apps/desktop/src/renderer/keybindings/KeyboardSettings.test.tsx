@@ -1,5 +1,5 @@
 import { RegistryProvider } from "@effect/atom-react";
-import fr from "../i18n/fr/index.ts";
+import { loadMessages } from "../i18n/catalog.ts";
 import { messagesAtom } from "../i18n/runtime.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
@@ -19,7 +19,8 @@ it("shows conflicting custom shortcuts, unassigned commands and storage failures
   expect(html).toContain("Shortcut changes apply only to this session.");
 });
 
-it("shows French command names in shortcut conflicts and recorder labels", () => {
+it("shows French command names in shortcut conflicts and recorder labels", async () => {
+  const fr = await loadMessages("fr");
   const html = renderToStaticMarkup(
     <RegistryProvider initialValues={[[messagesAtom, fr]]}>
       <KeyboardSettings />
