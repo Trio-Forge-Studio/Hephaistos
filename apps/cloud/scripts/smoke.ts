@@ -40,14 +40,7 @@ try {
   const email = required("SMOKE_EMAIL");
   const password = required("SMOKE_PASSWORD");
   await health(origin);
-  const page = (path: string, label: string) =>
-    step("GET " + path, async () => {
-      const response = await fetch(origin + path, { redirect: "error" });
-      assert.equal(response.status, 200);
-      assert((await response.text()).includes(label));
-    });
-  await page("/device", "Approve");
-  await page("/reset-password", "New password");
+  const site = new URL(required("SITE_URL")).origin;
   await unauthorized(origin);
   const session = await step("account sign-in", async () => {
     const response = await post(origin, "sign-in/email", { email, password });
@@ -61,7 +54,7 @@ try {
     await step("account GET /v1/me", async () => {
       assert.equal((await me(origin, session.token)).email, email);
     });
-    const code = await issueCode(origin);
+    const code = await issueCode(origin, site);
     await approve(origin, code, session.cookie);
     await delay(code.interval * 1000);
     const token = await approvedToken(origin, code.device_code);
@@ -76,7 +69,6 @@ try {
     await step("account password reset email", async () => {
       const reset = await post(origin, "request-password-reset", {
         email,
-        redirectTo: "/reset-password",
       });
       assert.equal(reset.status, 200);
     });

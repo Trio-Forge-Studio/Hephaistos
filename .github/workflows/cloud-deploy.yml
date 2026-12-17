@@ -64,6 +64,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BASE_URL: ${{ vars.BASE_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
@@ -73,6 +74,7 @@ jobs:
         run: vp exec node scripts/smoke.ts
         env: &smoke
           BASE_URL: ${{ vars.BASE_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
           SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
 

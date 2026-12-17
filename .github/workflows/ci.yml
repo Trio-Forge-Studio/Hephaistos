@@ -34,3 +34,6 @@ jobs:
       - run: vp install --frozen-lockfile
       - run: vp run check
       - run: vp run @rofoundry/cloud#test
+      - run: vp exec playwright-core install chromium --only-shell
+        working-directory: apps/web
+      - run: vp run smoke:auth

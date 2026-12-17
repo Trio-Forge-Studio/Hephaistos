@@ -5,7 +5,8 @@
   "scripts": {
     "build": "vp build",
     "dev": "vp dev",
-    "smoke": "node smoke.ts"
+    "smoke": "node smoke.ts",
+    "smoke:auth": "node auth-smoke.ts"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
@@ -14,6 +15,7 @@
     "@fontsource/ibm-plex-mono": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
+    "better-auth": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "lucide-react": "catalog:",

@@ -2,12 +2,20 @@ name: Deploy website
 
 on:
   workflow_dispatch:
+    inputs:
+      stage:
+        description: Site to publish
+        type: choice
+        required: true
+        options:
+          - staging
+          - production
 
 permissions:
   contents: read
 
 concurrency:
-  group: web-production
+  group: web-${{ inputs.stage }}
   cancel-in-progress: false
 
 jobs:
@@ -15,7 +23,7 @@ jobs:
     if: github.repository == 'Trio-Forge-Studio/rofoundry' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment:
-      name: production
+      name: ${{ inputs.stage }}
       # The API guard reads this environment's deployment history to detect failed migrations.
       deployment: false
     steps:
@@ -30,16 +38,30 @@ jobs:
       - run: vp exec playwright-core install chromium --only-shell
         working-directory: apps/web
       - run: vp run smoke:web
+        env:
+          VITE_CLOUD_ORIGIN: ${{ vars.BASE_URL }}
       - name: Publish the tested site
         working-directory: apps/web
-        run: vp exec wrangler deploy
+        run: vp exec wrangler deploy --env "${{ inputs.stage == 'staging' && 'staging' || '' }}"
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - name: Verify the public homepage
+        if: inputs.stage == 'production'
         run: |
           for host in rofoundry.com www.rofoundry.com; do
             curl --fail --silent --show-error --retry 8 --retry-all-errors --max-time 20 \
               "https://$host/" --output "$RUNNER_TEMP/$host.html"
             cmp apps/web/dist/client/index.html "$RUNNER_TEMP/$host.html"
+          done
+      - name: Verify the staging homepage and sign-in page
+        if: inputs.stage == 'staging'
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          for path in / /sign-in; do
+            curl --fail --silent --show-error --retry 8 --retry-all-errors --max-time 20 \
+              "$SITE_URL$path" --output "$RUNNER_TEMP/page.html"
+            page=${path#/}
+            cmp "apps/web/dist/client/${page:-index}.html" "$RUNNER_TEMP/page.html"
           done

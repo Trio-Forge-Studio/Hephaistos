@@ -5,8 +5,9 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  build: { outDir: process.env.ROFOUNDRY_AUTH_SMOKE ? ".headless/auth" : "dist" },
   plugins: [
-    tanstackStart({ prerender: { enabled: true, crawlLinks: false } }),
+    tanstackStart({ prerender: { enabled: true, crawlLinks: false, autoSubfolderIndex: false } }),
     react(),
     tailwindcss(),
   ],
