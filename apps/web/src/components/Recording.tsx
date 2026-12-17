@@ -1,8 +1,14 @@
 import { useState, type MouseEvent } from "react";
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
-export type Film = { title: string; src: string };
+export type Film = { title: string; src: string; description: string };
 
 /** A poster that plays its app recording in a dialog, or opens the file in a new tab. */
 export function Recording({
@@ -25,9 +31,9 @@ export function Recording({
     <a
       className="relative isolate mt-auto block overflow-hidden rounded-lg border hover:border-primary motion-safe:transition-colors"
       href={film.src}
-      aria-label={film.title}
       onClick={play}
     >
+      <span className="sr-only">{film.title}. </span>
       <img src={poster.src} loading="lazy" alt="" width={poster.width} height={poster.height} />
       <span className="flex items-center justify-center gap-[0.65em] bg-secondary p-4 font-mono text-[0.82rem] leading-[normal] font-medium before:border-y-[0.45em] before:border-l-[0.75em] before:border-y-transparent before:border-l-primary before:content-['']">
         App recording · {length}
@@ -50,9 +56,11 @@ export function useRecordingDialog() {
         <DialogHeader>
           <DialogTitle>{film?.title}</DialogTitle>
         </DialogHeader>
+        <DialogDescription className="sr-only">{film?.description}</DialogDescription>
         <video
-          className="block aspect-1030/682 w-full"
+          className="block aspect-1030/682 w-full focus-visible:-outline-offset-4"
           src={film?.src}
+          aria-label={film?.title}
           controls
           autoPlay
           playsInline

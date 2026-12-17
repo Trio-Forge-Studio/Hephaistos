@@ -246,6 +246,7 @@
 @keyframes introduce {
   from {
     opacity: 0;
-    content-visibility: hidden;
+    /* Keep the composer in the tab order while the scene fades in. */
+    pointer-events: none;
   }
 }
