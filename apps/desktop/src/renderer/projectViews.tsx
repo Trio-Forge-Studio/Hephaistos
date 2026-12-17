@@ -1,15 +1,24 @@
+import { messagesAtom, registry, type Messages } from "./i18n/runtime.ts";
 import { Boxes, Gamepad2, MessagesSquare, Network } from "lucide-react";
 
+function view<Id extends keyof Messages["projects"]["views"]>(id: Id, icon: React.ReactElement) {
+  return {
+    id,
+    icon,
+    get label() {
+      return registry.get(messagesAtom).projects.views[id].label;
+    },
+    get keywords() {
+      return registry.get(messagesAtom).projects.views[id].keywords;
+    },
+  };
+}
+
 export const projectViews = [
-  { id: "agents", label: "Threads", icon: <MessagesSquare size={16} />, keywords: "agents chat" },
-  { id: "map", label: "Map", icon: <Network size={16} />, keywords: "features graph connections" },
-  { id: "assets", label: "Assets", icon: <Boxes size={16} />, keywords: "catalog" },
-  {
-    id: "game",
-    label: "My Game",
-    icon: <Gamepad2 size={16} />,
-    keywords: "publishing verification analytics",
-  },
+  view("agents", <MessagesSquare size={16} />),
+  view("map", <Network size={16} />),
+  view("assets", <Boxes size={16} />),
+  view("game", <Gamepad2 size={16} />),
 ] as const;
 
 export type ProjectView = (typeof projectViews)[number]["id"];

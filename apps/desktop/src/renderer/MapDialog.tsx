@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
 import type { MapAction, MapReview, ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -22,6 +23,7 @@ export default function MapDialog({
   readonly setReview: (next: MapReview | null) => void;
   readonly dismiss: () => void;
 }) {
+  const t = useMessages();
   const update = useAtomSet(mapReviewAtom(threadId), { mode: "promiseExit" });
   const refresh = useAtomRefresh(changesAtom(threadId));
   const [name, setName] = useState("");
@@ -36,7 +38,7 @@ export default function MapDialog({
     setBusy(false);
     if (Exit.isFailure(result)) {
       const reason = Cause.squash(result.cause);
-      setError(reason instanceof Error ? reason.message : "The map review could not be updated.");
+      setError(reason instanceof Error ? reason.message : t.projects.reviewError);
       return;
     }
     if (action.type === "apply") refresh();
@@ -45,13 +47,20 @@ export default function MapDialog({
       setReview(null);
       return;
     }
-    if (action.type === "apply" && review) setNotice("Added " + review.path + " to this worktree.");
-    if (action.type === "discard") setNotice("Review discarded. The Studio scene is unchanged.");
+    if (action.type === "apply" && review) setNotice(t.projects.addedPath(review.path));
+    if (action.type === "discard") setNotice(t.projects.discarded);
     setReview(result.value);
     setName("");
   };
   return (
-    <Modal open wide busy={busy} title="Map edits" icon={<MapPinned size={16} />} dismiss={dismiss}>
+    <Modal
+      open
+      wide
+      busy={busy}
+      title={t.projects.mapEdits}
+      icon={<MapPinned size={16} />}
+      dismiss={dismiss}
+    >
       <div className="space-y-4 p-5">
         {notice && (
           <p role="status" className="text-success">
@@ -60,14 +69,14 @@ export default function MapDialog({
         )}
         {frozen ? (
           <p role="alert" className="text-warning">
-            Studio is not responding. Close this dialog, then close and reopen Studio to reconnect.
+            {t.projects.frozen}
           </p>
         ) : review ? (
           <>
             <div className="flex items-center justify-between gap-3 font-mono text-xs">
               <span className="truncate">{review.path}</span>
               <span className="text-muted" title={review.revision}>
-                Base {review.revision.slice(0, 8)}
+                {t.projects.base(review.revision.slice(0, 8))}
               </span>
             </div>
             {review.diff ? (
@@ -76,25 +85,18 @@ export default function MapDialog({
               </pre>
             ) : (
               <p>
-                Add an anchored block Part named{" "}
-                <strong className="select-text">{review.name}</strong> directly under{" "}
-                <code>Workspace.Map</code> in this thread’s Studio. Leave the Part empty and capture
-                it for review. Avoid tags, attributes, joints and custom physics.
+                {t.projects.addPart} <strong className="select-text">{review.name}</strong>{" "}
+                {t.projects.under} <code>Workspace.Map</code> {t.projects.partHint}
               </p>
             )}
-            {review.diff && ready && (
-              <p className="text-xs text-muted">
-                Once Rojo syncs this file, its copy replaces the captured block in Studio. You can
-                undo that replacement in Studio.
-              </p>
-            )}
+            {review.diff && ready && <p className="text-xs text-muted">{t.projects.sync}</p>}
             <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 className="secondary"
                 disabled={busy}
                 onClick={() => void submit({ type: "discard", id: review.id })}
               >
-                Discard review
+                {t.projects.discard}
               </button>
               {review.diff && ready && (
                 <button
@@ -102,7 +104,7 @@ export default function MapDialog({
                   disabled={busy}
                   onClick={() => void submit({ type: "capture", id: review.id })}
                 >
-                  Recapture
+                  {t.projects.recapture}
                 </button>
               )}
               <button
@@ -112,7 +114,7 @@ export default function MapDialog({
                   void submit({ type: review.diff ? "apply" : "capture", id: review.id })
                 }
               >
-                {busy ? "Working…" : review.diff ? "Apply to worktree" : "Capture part"}
+                {busy ? t.projects.working : review.diff ? t.projects.apply : t.projects.capture}
               </button>
             </div>
           </>
@@ -125,14 +127,13 @@ export default function MapDialog({
             }}
           >
             <p>
-              Choose a new part name before adding a block to <code>Workspace.Map</code>. You’ll
-              review the new file before it enters the worktree.
+              {t.projects.chooseName} <code>Workspace.Map</code>. {t.projects.reviewHint}
             </p>
             <label className="grid gap-2">
-              Part name
+              {t.projects.partName}
               <input
                 name="partName"
-                placeholder="Pier"
+                placeholder={t.projects.pier}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 maxLength={63}
@@ -141,16 +142,14 @@ export default function MapDialog({
             </label>
             <div className="flex justify-end">
               <button type="submit" className="primary" disabled={busy || !ready || !name.trim()}>
-                Start capture
+                {t.projects.startCapture}
               </button>
             </div>
           </form>
         )}
         {!frozen && !ready && !review?.diff && (
           <p className="text-muted">
-            {review
-              ? "The original Studio session is unavailable. Discard this review to start again."
-              : "Open Studio for this thread first."}
+            {review ? t.projects.studioUnavailable : t.projects.openStudio}
           </p>
         )}
         {error && (

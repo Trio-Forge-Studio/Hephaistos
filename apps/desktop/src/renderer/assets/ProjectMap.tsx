@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -10,6 +11,7 @@ import { FeatureMap } from "./FeatureMap.tsx";
 import "./feature-map.css";
 
 export function ProjectMap({ project }: { project: Project }) {
+  const t = useMessages();
   const { thread, threads, select } = useProjectCheckout(project.id);
   const projectId = project.id;
   const threadId = thread?.id;
@@ -32,15 +34,15 @@ export function ProjectMap({ project }: { project: Project }) {
 
   const map = AsyncResult.isSuccess(result) ? result.value : undefined;
   return (
-    <section aria-label="Game map" className="feature-map">
+    <section aria-label={t.projects.gameMap} className="feature-map">
       <div className="map-checkout map-surface">
         <GitBranch size={15} aria-hidden />
         <Select<ThreadId | "project">
           variant="ghost"
-          label="Game map checkout"
+          label={t.projects.checkout}
           value={threadId ?? "project"}
           items={[
-            { value: "project", label: "Project" },
+            { value: "project", label: t.projects.project },
             ...threads.map(({ id, title }) => ({ value: id, label: title })),
           ]}
           onValueChange={select}
@@ -48,8 +50,8 @@ export function ProjectMap({ project }: { project: Project }) {
         <button
           type="button"
           className="map-icon"
-          title="Refresh game map"
-          aria-label="Refresh game map"
+          title={t.projects.refreshMap}
+          aria-label={t.projects.refreshMap}
           disabled={result.waiting}
           onClick={refresh}
         >
@@ -58,7 +60,7 @@ export function ProjectMap({ project }: { project: Project }) {
       </div>
       {map?.incomplete && (
         <p className="map-notice map-surface" role="status">
-          Some features may be missing.
+          {t.projects.incomplete}
         </p>
       )}
       {map?.features.length ? (
@@ -68,13 +70,13 @@ export function ProjectMap({ project }: { project: Project }) {
           <Network size={32} aria-hidden />
           {map ? (
             <>
-              <h2>No features on the map yet</h2>
-              <p>Ask your agent to map the features in your game.</p>
+              <h2>{t.projects.emptyMap}</h2>
+              <p>{t.projects.emptyMapHint}</p>
             </>
           ) : AsyncResult.isFailure(result) ? (
-            "Could not load the map. Try refreshing."
+            t.projects.mapError
           ) : (
-            "Loading map…"
+            t.projects.loadingMap
           )}
         </div>
       )}

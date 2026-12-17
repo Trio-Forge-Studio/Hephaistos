@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -11,6 +12,7 @@ import { Hint } from "../ui/tooltip.tsx";
 type Story = { threadId: ThreadId; story: string };
 
 function Thumbnail({ threadId, story }: Story) {
+  const t = useMessages();
   const source = useMemo(
     () => runtime.atom(Session.use(({ client }) => client.storyThumbnail({ threadId, story }))),
     [threadId, story],
@@ -18,7 +20,7 @@ function Thumbnail({ threadId, story }: Story) {
   const preview = useAtomValue(source);
   if (AsyncResult.isFailure(preview)) {
     const reason = Cause.squash(preview.cause);
-    const label = <span className="text-xs text-muted">Preview unavailable</span>;
+    const label = <span className="text-xs text-muted">{t.projects.previewUnavailable}</span>;
     return reason instanceof Error && reason.message ? (
       <Hint label={reason.message}>{label}</Hint>
     ) : (
@@ -62,6 +64,7 @@ export default function StoryGallery({
   layout: "grid" | "list";
   onOpen: (story: string) => void;
 }) {
+  const t = useMessages();
   const source = useMemo(
     () => runtime.atom(Session.use(({ client }) => client.listStories({ threadId }))),
     [threadId],
@@ -76,10 +79,7 @@ export default function StoryGallery({
   return (
     <div className="m5-catalog-scroll" aria-busy={result.waiting}>
       <div className="mb-3 flex items-center justify-between text-xs text-muted">
-        <span>
-          {matching.length > 0 &&
-            (matching.length === 1 ? "1 preview" : `${matching.length} previews`)}
-        </span>
+        <span>{matching.length > 0 && t.projects.previews(matching.length, t.tag)}</span>
         <button
           type="button"
           className="m5-catalog-button"
@@ -89,12 +89,12 @@ export default function StoryGallery({
             refresh();
           }}
         >
-          <RefreshCw size={14} /> Refresh
+          <RefreshCw size={14} /> {t.projects.refresh}
         </button>
       </div>
       {error ? (
         <p className="m5-catalog-error" role="alert">
-          {error instanceof Error ? error.message : "Could not read this worktree."}
+          {error instanceof Error ? error.message : t.projects.worktreeError}
         </p>
       ) : matching.length ? (
         <ul className="m5-catalog-gallery" data-layout={layout} data-filter="ui">
@@ -104,7 +104,7 @@ export default function StoryGallery({
                 type="button"
                 className="m5-catalog-card-main"
                 title={story}
-                aria-label={`Open story ${story}`}
+                aria-label={t.projects.openStory(story)}
                 onClick={() => onOpen(story)}
               >
                 <StoryCover key={revision} threadId={threadId} story={story} />
@@ -126,7 +126,7 @@ export default function StoryGallery({
         </ul>
       ) : result.waiting ? (
         <p className="m5-catalog-empty" role="status">
-          Loading UI previews…
+          {t.projects.loadingPreviews}
         </p>
       ) : (
         <CatalogEmpty kind="ui" onClear={stories.length ? onClear : undefined} />

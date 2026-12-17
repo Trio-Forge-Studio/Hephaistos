@@ -1,3 +1,4 @@
+import { useMessages } from "./i18n/runtime.ts";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectArtwork as Artwork, type ProjectId } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
@@ -11,13 +12,6 @@ import peaks from "./assets/art-peaks.svg";
 import { SkyCastle } from "./assets/art-sky.tsx";
 import { artworkAtom, updateArtworkAtom } from "./atoms.ts";
 import { Toggle } from "./ProviderControls.tsx";
-
-const artworkNames = {
-  none: "None",
-  sky: "Sky castle",
-  peaks: "Alpine lake",
-  image: "My artwork",
-};
 
 function Scene({ artwork, preview = false }: { artwork: Artwork; preview?: boolean }) {
   const frame = preview
@@ -39,6 +33,7 @@ export function ProjectArtwork({
   projectId: ProjectId;
   onEdit: () => void;
 }) {
+  const t = useMessages();
   const result = useAtomValue(artworkAtom(projectId));
   if (!AsyncResult.isSuccess(result) || result.value.hidden || result.value.kind === "none")
     return null;
@@ -46,13 +41,13 @@ export function ProjectArtwork({
     <div className="history-art flex min-h-0 items-end overflow-hidden">
       <button
         className="group relative flex max-h-full w-full justify-center -outline-offset-2"
-        aria-label="Edit project artwork"
-        title="Edit project artwork"
+        aria-label={t.projects.editProjectArtwork}
+        title={t.projects.editProjectArtwork}
         onClick={onEdit}
       >
         <Scene artwork={result.value} />
         <span className="absolute bottom-2 inline-flex items-center gap-1.5 rounded-md bg-black/85 px-2.5 py-1 text-[11px] text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 motion-safe:transition-opacity">
-          <Pencil size={13} /> Edit artwork
+          <Pencil size={13} /> {t.projects.editArtwork}
         </span>
       </button>
     </div>
@@ -60,6 +55,7 @@ export function ProjectArtwork({
 }
 
 export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
+  const t = useMessages();
   const source = artworkAtom(projectId);
   const result = useAtomValue(source);
   const refresh = useAtomRefresh(source);
@@ -72,22 +68,22 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
   if (AsyncResult.isFailure(result))
     return (
       <p className="pref-line text-danger" role="alert">
-        Could not load thread history artwork.
+        {t.projects.loadArtworkError}
         <button className="secondary" onClick={refresh}>
-          Retry
+          {t.projects.retry}
         </button>
       </p>
     );
   if (!AsyncResult.isSuccess(result))
-    return <p className="pref-line text-muted">Loading artwork…</p>;
+    return <p className="pref-line text-muted">{t.projects.loadingArtwork}</p>;
 
   const { kind, image, hidden } = result.value;
   if (kind === "none" && !choosing)
     return (
       <div className="pref-line mt-3 rounded-xl border border-line bg-panel/40">
-        <strong>Thread history artwork</strong>
+        <strong>{t.projects.artwork}</strong>
         <button className="secondary" onClick={() => setChoosing(true)}>
-          Choose artwork
+          {t.projects.chooseArtwork}
         </button>
       </div>
     );
@@ -112,30 +108,30 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
             })
           : choice;
       const saved = await update(artwork);
-      if (Exit.isFailure(saved)) setError("Could not save thread history artwork. Try again.");
+      if (Exit.isFailure(saved)) setError(t.projects.saveArtworkError);
       else {
         if (artwork.kind === "none") setChoosing(false);
         refresh();
       }
     } catch {
-      setError("Could not import that image. Choose a valid PNG, JPEG or WebP up to 5 MB.");
+      setError(t.projects.imageError);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <section aria-label="Thread history artwork">
+    <section aria-label={t.projects.artwork}>
       <div className="mx-4 mt-7 mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-base">Thread history artwork</h3>
+        <h3 className="text-base">{t.projects.artwork}</h3>
         <button className="secondary" disabled={busy} onClick={() => file.current?.click()}>
-          <Upload size={15} /> Import image
+          <Upload size={15} /> {t.projects.importImage}
         </button>
         <input
           hidden
           ref={file}
           type="file"
-          aria-label="Import thread history artwork"
+          aria-label={t.projects.importArtwork}
           accept={imageTypes.join(",")}
           onChange={(event) => {
             const picked = event.target.files?.[0];
@@ -163,7 +159,7 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
             <span className="relative grid aspect-[240/184] w-full place-items-center overflow-hidden rounded-md bg-sidebar text-sidebar-muted inset-ring inset-ring-sidebar-line">
               <Scene artwork={choice} preview />
             </span>
-            {artworkNames[choice.kind]}
+            {t.projects.artworkNames[choice.kind]}
           </button>
         ))}
       </div>
@@ -174,9 +170,9 @@ export function ArtworkPicker({ projectId }: { projectId: ProjectId }) {
       )}
       {kind !== "none" && (
         <div className="pref-line mt-3 rounded-xl border border-line bg-panel/40">
-          <strong>Show thread history artwork</strong>
+          <strong>{t.projects.showArtwork}</strong>
           <Toggle
-            label="Show thread history artwork"
+            label={t.projects.showArtwork}
             checked={!hidden}
             disabled={busy}
             set={(visible) => void save({ ...result.value, hidden: !visible })}

@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n/runtime.ts";
 import type { GameMap, Project } from "@rofoundry/contracts";
 import { ArrowUpRight, Maximize, Minus, Network, Plus, Search, X } from "lucide-react";
 import {
@@ -37,10 +38,6 @@ function nodeButton(target: EventTarget) {
   return target instanceof Element ? target.closest("button") : null;
 }
 
-function plural(count: number, label: string) {
-  return `${count} ${label}${count === 1 ? "" : "s"}`;
-}
-
 type Drag = {
   start: Point;
   camera: Camera;
@@ -49,6 +46,7 @@ type Drag = {
 };
 
 export function FeatureMap({ project, map }: { project: Project; map: GameMap }) {
+  const t = useMessages();
   const layout = useMemo(
     () => layoutFeatures(map.features, project.name),
     [map.features, project.name],
@@ -315,8 +313,8 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
       <div className="map-search map-surface">
         <Search size={16} aria-hidden />
         <input
-          aria-label="Search features"
-          placeholder="Search features"
+          aria-label={t.projects.searchFeatures}
+          placeholder={t.projects.searchFeatures}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -324,13 +322,17 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
           }}
         />
         {query && (
-          <button className="map-icon" aria-label="Clear search" onClick={() => setQuery("")}>
+          <button
+            className="map-icon"
+            aria-label={t.projects.clearSearch}
+            onClick={() => setQuery("")}
+          >
             <X size={15} />
           </button>
         )}
         {term && (
           <div className="map-results map-surface">
-            {matches.length === 0 && <p role="status">No matching features</p>}
+            {matches.length === 0 && <p role="status">{t.projects.noFeatures}</p>}
             {matches.map((node) => (
               <button key={node.id} style={tint(node)} onClick={() => focus(node)}>
                 <i />
@@ -342,27 +344,34 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
       </div>
       {selected && (
         <aside
-          aria-label="Feature details"
+          aria-label={t.projects.featureDetails}
           className="map-detail map-surface"
           style={tint(selected)}
         >
           <header>
             <i />
             {selected.group}
-            <button className="map-icon" aria-label="Close details" onClick={closeDetails}>
+            <button
+              className="map-icon"
+              aria-label={t.projects.closeDetails}
+              onClick={closeDetails}
+            >
               <X size={16} />
             </button>
           </header>
           {selected.kind === "feature" && <h2>{selected.name}</h2>}
           {selected.description && <p>{selected.description}</p>}
           {[
-            { title: "Features", items: nodes.filter((node) => node.parent === selected.id) },
             {
-              title: "Uses",
+              title: t.projects.features,
+              items: nodes.filter((node) => node.parent === selected.id),
+            },
+            {
+              title: t.projects.uses,
               items: map.links.filter((l) => l.from === selected.id).map((l) => byId.get(l.to)),
             },
             {
-              title: "Used by",
+              title: t.projects.usedBy,
               items: map.links.filter((l) => l.to === selected.id).map((l) => byId.get(l.from)),
             },
           ].map(
@@ -392,29 +401,42 @@ export function FeatureMap({ project, map }: { project: Project; map: GameMap })
             className="map-connections map-surface"
             aria-pressed={connections}
             onClick={() => setConnections(!connections)}
-            title="Show all feature connections"
+            title={t.projects.showConnections}
           >
-            <Network size={15} /> Connections <span />
+            <Network size={15} /> {t.projects.connections} <span />
           </button>
         )}
         <span>
-          {plural(map.features.length, "feature")} · {plural(layout.groups, "group")}
+          {t.projects.featureCount(map.features.length, t.tag)} ·{" "}
+          {t.projects.groupCount(layout.groups, t.tag)}
         </span>
       </div>
       <div className="map-zoom map-surface">
         <button
           className="map-icon"
-          title="Zoom out"
-          aria-label="Zoom out"
+          title={t.projects.zoomOut}
+          aria-label={t.projects.zoomOut}
           onClick={() => zoom(1 / 1.2)}
         >
           <Minus size={16} />
         </button>
-        <output aria-label="Zoom level">{Math.round(scale * 100)}%</output>
-        <button className="map-icon" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.2)}>
+        <output aria-label={t.projects.zoomLevel}>
+          {t.projects.percent(Math.round(scale * 100))}
+        </output>
+        <button
+          className="map-icon"
+          title={t.projects.zoomIn}
+          aria-label={t.projects.zoomIn}
+          onClick={() => zoom(1.2)}
+        >
           <Plus size={16} />
         </button>
-        <button className="map-icon" title="Fit map" aria-label="Fit map" onClick={closeDetails}>
+        <button
+          className="map-icon"
+          title={t.projects.fitMap}
+          aria-label={t.projects.fitMap}
+          onClick={closeDetails}
+        >
           <Maximize size={16} />
         </button>
       </div>
