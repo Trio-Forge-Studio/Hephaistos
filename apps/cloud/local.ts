@@ -40,12 +40,15 @@ export class Mailbox extends WorkerEntrypoint {
 }
 export default { fetch: () => new Response(null, { status: 404 }) };`;
 
+export const localSite = "http://127.0.0.1:5173";
+
 export async function startLocal(
   secret: string,
   from: string,
   deliver: (mail: typeof Mail.Type) => void | Promise<void>,
   provider: "cloudflare" | "resend" = "cloudflare",
   traces: TraceEnv = {},
+  site = localSite,
 ) {
   const key = crypto.randomUUID();
   const outboundService = {
@@ -118,6 +121,7 @@ export async function startLocal(
               ]),
             ),
             BETTER_AUTH_SECRET: { type: "text", value: secret },
+            SITE_URL: { type: "text", value: site },
             BASE_URL: { type: "text", value: `http://${host}:${port}` },
             EMAIL_FROM: { type: "text", value: from },
             EMAIL_PROVIDER: { type: "text", value: provider },
@@ -187,6 +191,7 @@ if (import.meta.main) {
           AXIOM_INGEST_TOKEN: process.env.AXIOM_INGEST_TOKEN ?? "",
         }
       : {},
+    process.env.SITE_URL,
   );
   console.log("Local Worker", (await worker.ready).origin);
 }

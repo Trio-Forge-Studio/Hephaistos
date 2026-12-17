@@ -1,7 +1,7 @@
-import { post, signInFlow } from "./flow.ts";
+import { emailLink, post, signInFlow } from "./flow.ts";
 
 import { expect, test } from "vitest";
-import { startLocal } from "./local.ts";
+import { localSite, startLocal } from "./local.ts";
 
 test.for(["cloudflare", "resend"] as const)(
   "a desktop device can exchange an approved code for a bearer session with %s email",
@@ -23,7 +23,7 @@ test.for(["cloudflare", "resend"] as const)(
     const { origin } = await worker.ready;
     const email = "desktop@example.com";
     let count = 0;
-    await signInFlow(origin, email, async (address) => {
+    await signInFlow(origin, localSite, email, async (address) => {
       expect(messages).toHaveLength(++count);
       const message = messages.at(-1);
       expect(message).toMatchObject({ from, to: address });
@@ -50,7 +50,36 @@ test.for(["cloudflare", "resend"] as const)(
     ).toBe(200);
     expect(messages.at(-1)).toMatchObject({
       to: "failed@example.com",
-      text: expect.stringContaining("callbackURL=%2Fdevice"),
     });
+    expect(emailLink(origin, messages.at(-1)?.text ?? "").searchParams.get("callbackURL")).toBe(
+      localSite + "/sign-in?verified=1",
+    );
   },
 );
+
+test("only the site's auth requests allow credentials across origins", async ({
+  onTestFinished,
+}) => {
+  const worker = await startLocal(crypto.randomUUID(), "local@example.com", () => {});
+  onTestFinished(() => worker.dispose());
+  const { origin } = await worker.ready;
+  const path = origin + "/api/auth/get-session";
+  await Promise.all(
+    ["GET", "OPTIONS"].map(async (method) => {
+      const response = await fetch(path, { method, headers: { origin: localSite } });
+      expect(response.status).toBe(method === "GET" ? 200 : 204);
+      expect(response.headers.get("vary")).toContain("Origin");
+      expect(response.headers.get("access-control-allow-origin")).toBe(localSite);
+      expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+      expect(response.headers.get("access-control-allow-methods")).toBe("GET, POST");
+      expect(response.headers.get("access-control-allow-headers")).toBe("Content-Type");
+      const other = await fetch(path, { method, headers: { origin: "https://other.example.com" } });
+      expect(other.headers.get("vary")).toContain("Origin");
+      expect(
+        [...other.headers.keys()].filter((name) => name.startsWith("access-control-")),
+      ).toEqual([]);
+    }),
+  );
+  const health = await fetch(origin + "/v1/health", { headers: { origin: localSite } });
+  expect(health.headers.has("access-control-allow-origin")).toBe(false);
+}, 60000);

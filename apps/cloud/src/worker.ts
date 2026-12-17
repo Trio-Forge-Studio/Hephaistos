@@ -22,6 +22,7 @@ import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 
 interface Env extends EmailEnv, TelemetryEnv {
   BASE_URL: string;
+  SITE_URL: string;
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
 }
@@ -29,6 +30,7 @@ interface Env extends EmailEnv, TelemetryEnv {
 function makeAuth(env: Env) {
   return betterAuth({
     baseURL: new URL(env.BASE_URL).origin,
+    trustedOrigins: [env.SITE_URL],
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema }),
     emailAndPassword: {
@@ -36,8 +38,8 @@ function makeAuth(env: Env) {
       requireEmailVerification: true,
       sendResetPassword: ({ user, url }) => {
         const link = new URL(url);
-        if (!link.searchParams.get("callbackURL"))
-          link.searchParams.set("callbackURL", "/reset-password");
+        const callback = link.searchParams.get("callbackURL") || "/reset-password";
+        link.searchParams.set("callbackURL", new URL(callback, env.SITE_URL).href);
         return sendEmail(env, user.email, "Reset your Rofoundry password", link.href);
       },
     },
@@ -46,15 +48,16 @@ function makeAuth(env: Env) {
       sendVerificationEmail: ({ user, url }) => {
         const link = new URL(url);
         const callback = link.searchParams.get("callbackURL");
-        const page = new URL(!callback || callback === "/" ? "/device" : callback, link.origin);
+        const page = new URL(!callback || callback === "/" ? "/sign-in" : callback, env.SITE_URL);
         page.searchParams.set("verified", "1");
-        link.searchParams.set("callbackURL", page.pathname + page.search);
+        link.searchParams.set("callbackURL", page.href);
         return sendEmail(env, user.email, "Verify your Rofoundry email", link.href);
       },
     },
     plugins: [
       deviceAuthorization({
-        verificationUri: "/device",
+        verificationUri: env.SITE_URL + "/device",
+        expiresIn: "10m",
         validateClient: (id) => id === "rofoundry-desktop",
       }),
       bearer(),
@@ -121,10 +124,21 @@ export default {
     auth ??= makeAuth(env);
     if (pathname.startsWith("/api/auth/")) {
       const result = { failed: false };
-      const response = await delivery.run(result, () => auth.handler(request));
-      return result.failed
+      const response =
+        request.method === "OPTIONS"
+          ? new Response(null, { status: 204 })
+          : await delivery.run(result, () => auth.handler(request));
+      const reply = result.failed
         ? Response.json({ message: "Email delivery failed. Please try again." }, { status: 502 })
-        : response;
+        : new Response(response.body, response);
+      reply.headers.append("Vary", "Origin");
+      if (request.headers.get("Origin") === env.SITE_URL) {
+        reply.headers.set("Access-Control-Allow-Origin", env.SITE_URL);
+        reply.headers.set("Access-Control-Allow-Credentials", "true");
+        reply.headers.set("Access-Control-Allow-Methods", "GET, POST");
+        reply.headers.set("Access-Control-Allow-Headers", "Content-Type");
+      }
+      return reply;
     }
     router ??= api(auth);
     return router.handler(request);

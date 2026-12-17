@@ -60,7 +60,7 @@ export function emailLink(origin: string, text: string) {
 
 const client_id = "rofoundry-desktop";
 
-export function issueCode(origin: string) {
+export function issueCode(origin: string, site: string) {
   return step("issue device code", async () => {
     const issued = await post(origin, "device/code", { client_id });
     assert.equal(issued.status, 200);
@@ -70,12 +70,11 @@ export function issueCode(origin: string) {
         device_code: Schema.String,
         verification_uri_complete: Schema.String,
         interval: Schema.Finite,
+        expires_in: Schema.Literal(600),
       }),
     )(await issued.json());
     const page = new URL(code.verification_uri_complete);
-    assert.equal(page.origin, origin);
-    assert.equal(page.pathname, "/device");
-    assert.equal(page.searchParams.get("user_code"), code.user_code);
+    assert.equal(page.href, site + "/device?user_code=" + code.user_code);
     return { ...code, page };
   });
 }
@@ -124,6 +123,7 @@ export function sessionCookie(response: Response) {
 
 export async function signInFlow(
   origin: string,
+  site: string,
   email: string,
   newest: (address: string) => Promise<string>,
 ) {
@@ -137,15 +137,8 @@ export async function signInFlow(
     );
   });
 
-  const issued = await issueCode(origin);
+  const issued = await issueCode(origin, site);
   const { user_code, device_code, page, interval } = issued;
-  const device = await step("GET /device", async () => {
-    const response = await fetch(page);
-    const html = await response.text();
-    for (const label of ["Approve", "Forgot password?", "Resend verification"])
-      assert(html.includes(label));
-    return response;
-  });
 
   const name = "Desktop";
   const password = crypto.randomUUID();
@@ -174,10 +167,8 @@ export async function signInFlow(
     assert.equal((await auth("device/approve", { userCode: user_code })).status, 401);
   });
   await step("verify email", async () => {
-    const verified = await fetch(verification);
-    assert.equal(verified.url, page.href + "&verified=1");
-    assert.equal(verified.status, 200);
-    assert((await verified.text()).includes("Email verified."));
+    const verified = await fetch(verification, { redirect: "manual" });
+    assert.equal(verified.headers.get("location"), page.href + "&verified=1");
   });
   const cookie = await step("verified sign-in", async () => {
     const signin = await auth("sign-in/email", { email, password });
@@ -195,7 +186,7 @@ export async function signInFlow(
     );
   });
   await approve(origin, issued, cookie);
-  const denied = await issueCode(origin);
+  const denied = await issueCode(origin, site);
   await step("deny device", async () => {
     const review = await fetch(origin + "/api/auth/device" + denied.page.search, {
       headers: { cookie },
@@ -217,17 +208,12 @@ export async function signInFlow(
     assert.equal((await auth("request-password-reset", reset)).status, 200);
   });
   const resetToken = await step("open password reset email", async () => {
-    const form = await fetch(emailLink(origin, await newest(email)));
-    const destination = new URL(form.url);
-    assert.equal(destination.origin, origin);
+    const form = await fetch(emailLink(origin, await newest(email)), { redirect: "manual" });
+    const destination = new URL(form.headers.get("location") ?? "");
+    assert.equal(destination.origin, site);
     assert.equal(destination.pathname, "/reset-password");
     assert.equal(destination.searchParams.get("user_code"), user_code);
-    assert.equal(
-      form.headers.get("content-security-policy"),
-      device.headers.get("content-security-policy"),
-    );
-    assert.equal(form.headers.get("referrer-policy"), "no-referrer");
-    assert((await form.text()).includes("New password"));
+
     return destination.searchParams.get("token");
   });
   const newPassword = crypto.randomUUID();

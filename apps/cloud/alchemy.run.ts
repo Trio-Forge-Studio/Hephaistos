@@ -60,6 +60,7 @@ export default Alchemy.Stack(
     if (!deployed(stage) && !stage.startsWith("dev_")) return yield* Effect.fail(invalidStage);
     const env = {
       BETTER_AUTH_SECRET: yield* secret("BETTER_AUTH_SECRET"),
+      SITE_URL: yield* Config.NonEmptyString("SITE_URL"),
       BASE_URL: yield* Config.NonEmptyString("BASE_URL"),
       EMAIL_FROM: yield* Config.NonEmptyString("EMAIL_FROM"),
     };
