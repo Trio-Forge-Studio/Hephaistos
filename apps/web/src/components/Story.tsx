@@ -77,6 +77,14 @@ export function Story() {
 
       <section
         id="request"
+        onFocus={(event) => {
+          if (
+            event.target.matches(":focus-visible") &&
+            !event.currentTarget.contains(event.relatedTarget)
+          ) {
+            event.currentTarget.scrollIntoView({ behavior: "instant" });
+          }
+        }}
         className={cn(sceneClass, "group/request [grid-area:2/1] scrolly:compact:pb-0")}
       >
         <SceneCopy

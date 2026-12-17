@@ -82,7 +82,11 @@ export function InterfacePreview({ className }: { className?: string }) {
           LAP &nbsp;2 / 3
         </span>
         <span
-          className={cn(arcade, edge, "top-[5%] text-[length:max(1.35rem,6cqw)] text-[#ffde4f]")}
+          className={cn(
+            arcade,
+            edge,
+            "top-[5%] rounded-md bg-[#101933dc] px-[0.3em] py-[0.15em] text-[length:max(1.35rem,6cqw)] text-[#ffde4f]",
+          )}
         >
           3<small className="text-[0.55em]">rd</small>
         </span>
