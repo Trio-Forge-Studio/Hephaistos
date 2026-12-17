@@ -1,3 +1,5 @@
+import "./composer.ts";
+
 const boost = document.querySelector<HTMLButtonElement>(".boost")!;
 const comment = document.getElementById("note")!;
 boost.addEventListener("click", () => {

@@ -33,6 +33,45 @@ async function checkCrossing(page: Page, path: string) {
   assert(acrossScreen, "Molten metal must cross the full width between the two runners");
 }
 
+async function checkComposer(page: Page, path: string, reducedMotion: boolean) {
+  const demo = page.getByRole("figure", { name: "Rofoundry composer demo" });
+  const typing = demo.getByRole("button", { name: "Show typing" });
+  const voice = demo.getByRole("button", { name: "Show voice input" });
+  const request = demo.getByText("Make each stone fall one second after I step on it.", {
+    exact: true,
+  });
+  const scope = demo.locator("canvas");
+  if (reducedMotion) {
+    assert(await request.isVisible());
+    assert.equal(await demo.getByRole("button").count(), 2);
+    await typing.click();
+    assert.equal(await typing.getAttribute("aria-pressed"), "true");
+    await voice.click();
+    assert(await request.isVisible());
+  } else {
+    await typing.click();
+    await demo.getByText(/^Make each/).waitFor();
+    assert(!(await request.isVisible()));
+    await voice.click();
+    await demo.getByText(/one second/).waitFor();
+    await demo.getByRole("button", { name: "Pause" }).click();
+  }
+  assert.equal(await voice.getAttribute("aria-pressed"), "true");
+  assert(
+    await scope.evaluate((canvas: HTMLCanvasElement) => {
+      const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      return pixels.data.some((value, i) => i % 4 === 3 && value > 0);
+    }),
+  );
+  await page.screenshot({ path: `${path}-bridge.png` });
+  if (!reducedMotion) {
+    await demo.getByRole("button", { name: "Resume" }).click();
+    await request.waitFor();
+    await demo.getByRole("button", { name: "Replay demo" }).press("Enter");
+    assert.equal(await typing.getAttribute("aria-pressed"), "true");
+  }
+}
+
 async function checkRecording(page: Page, title: RegExp) {
   const dialog = page.getByRole("dialog");
   await page.getByRole("link", { name: title }).click();
@@ -117,9 +156,7 @@ try {
           const scene = document.getElementById("request")?.getBoundingClientRect();
           return scene && Math.abs(scene.top) < 1;
         });
-        const request = page.getByRole("img", { name: /Example request in Rofoundry/ });
-        await request.evaluate((image: HTMLImageElement) => image.decode());
-        await page.screenshot({ path: `${path}-bridge.png` });
+        await checkComposer(page, path, reducedMotion === "reduce");
         if (reducedMotion === "reduce") {
           assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
         } else {

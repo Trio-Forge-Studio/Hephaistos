@@ -261,14 +261,6 @@ h1 span,
   max-width: 24em;
 }
 
-.request-example {
-  display: block;
-  width: min(100%, 30rem);
-  height: auto;
-  margin-top: 1.5rem;
-  border-radius: 6% / 30%;
-}
-
 .beacon {
   justify-items: end;
   min-height: max(84svh, 44vw);
@@ -584,14 +576,24 @@ footer a {
       animation-range: contain 38% contain 100%;
     }
 
+    @media (max-width: 34rem), (orientation: portrait) {
+      #request {
+        padding-bottom: 0;
+      }
+
+      .crossing img {
+        height: clamp(30svh, 100svh - 27rem, 55svh);
+      }
+    }
+
     .opening {
       min-height: 120svh;
     }
 
     #request .scene-copy {
-      animation: introduce linear both;
+      animation: introduce linear backwards;
       animation-timeline: --journey;
-      animation-range: contain 60% contain 100%;
+      animation-range: contain 60% contain 99%;
     }
 
     .beacon img {
