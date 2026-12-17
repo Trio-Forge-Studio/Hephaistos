@@ -47,29 +47,16 @@ async function checkRecording(page: Page, title: RegExp) {
 }
 
 async function checkExamples(page: Page, path: string) {
-  const game = page.getByRole("region", { name: /Crystal Rush/ });
-  await page.getByRole("link", { name: "Try the demo" }).click();
+  await page.getByRole("link", { name: "Explore features" }).click();
   await page.waitForFunction(() => {
     const section = document.getElementById("features")?.getBoundingClientRect();
     const header = document.querySelector("header")?.getBoundingClientRect();
     return section && header && Math.abs(section.top - header.bottom) < 1;
   });
-  await game.getByRole("img").evaluate((image: HTMLImageElement) => image.decode());
-  const crystals = game.getByRole("button", { name: /Collect crystal/ });
-  const shop = game.getByRole("group", { name: "Choose a pet" });
-  assert.equal(await crystals.count(), 3);
-  assert(!(await shop.isVisible()));
+  const pizza = page.getByRole("img", { name: /pizza chef/i });
+  await pizza.evaluate((image: HTMLImageElement) => image.decode());
+  assert(await pizza.isVisible());
   await page.screenshot({ path: `${path}-features.png` });
-  await crystals.last().click();
-  await crystals.first().press("Space");
-  assert.equal(await crystals.count(), 1);
-  assert(!(await shop.isVisible()));
-  await page.keyboard.press("Enter");
-  assert(await shop.isVisible());
-  await shop.getByRole("button", { name: "Fox" }).click();
-  assert.match(await page.getByRole("status").innerText(), /fox joined/);
-  await game.getByRole("button", { name: /Restart/ }).click();
-  assert.equal(await crystals.count(), 3);
 
   await checkRecording(page, /Watch Rofoundry create a crystal/);
   await checkRecording(page, /Watch Rofoundry trace/);
