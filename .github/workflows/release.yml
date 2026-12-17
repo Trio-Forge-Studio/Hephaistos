@@ -59,9 +59,11 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.version
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: write
+    # Holds the R2 credentials of the downloads bucket. Restrict it to main.
+    environment: downloads
     env:
       CHANNEL: ${{ inputs.channel || 'canary' }}
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -109,11 +111,23 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Setup exited with code $($setup.ExitCode)" }
           vp exec node apps/desktop/scripts/smoke.ts "--packaged=$directory\Rofoundry.exe"
 
-      # An installed canary asks for canary.yml first. Without it every check starts with a 404.
+      # Installed builds read their updates from here. Forks have no credentials and skip it.
+      - name: Publish to the downloads bucket
+        if: github.repository == 'Trio-Forge-Studio/rofoundry'
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: vp exec node apps/desktop/scripts/publish-downloads.ts
+
+      # Builds released before the downloads bucket read the GitHub release feed, and an
+      # installed canary asks for canary.yml first. These copies reach them only while the
+      # repository is public.
       - name: Publish the update metadata under the canary name too
         if: env.CHANNEL == 'canary'
         run: Copy-Item out/windows/latest.yml out/windows/canary.yml
 
+      # The release and its tag record what was published. The next run reads them.
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: v${{ env.VERSION }}

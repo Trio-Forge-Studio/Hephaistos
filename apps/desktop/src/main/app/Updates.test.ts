@@ -34,7 +34,7 @@ it("retries offline checks manually and every four hours until stopped", async (
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValue(current);
   const updates = startUpdates(
-    { allowPrerelease: true, allowDowngrade: true, checkForUpdates, quitAndInstall: vi.fn() },
+    { channel: null, allowDowngrade: true, checkForUpdates, quitAndInstall: vi.fn() },
     vi.fn(),
     "stable",
     vi.fn(),
@@ -64,7 +64,7 @@ it("retries failed downloads and preserves a ready update across later checks an
   const notify = vi.fn();
   const quitAndInstall = vi.fn();
   const updates = startUpdates(
-    { allowPrerelease: false, allowDowngrade: true, checkForUpdates, quitAndInstall },
+    { channel: null, allowDowngrade: true, checkForUpdates, quitAndInstall },
     notify,
     "stable",
     vi.fn(),
@@ -94,7 +94,7 @@ it("allows restart once the update is ready and staging uploads finish, then ins
   const quitAndInstall = vi.fn();
   const updates = startUpdates(
     {
-      allowPrerelease: false,
+      channel: null,
       allowDowngrade: true,
       checkForUpdates: () => Promise.resolve(available(Promise.resolve(["setup.exe"]))),
       quitAndInstall,
@@ -119,10 +119,10 @@ it("defaults only canary versions to Canary", () => {
   expect(defaultTrack("1.0.0-canary.20261217.1")).toBe("canary");
 });
 
-it("checks each saved track without setting a channel or allowing downgrades", async () => {
+it("checks each saved track on its own feed without allowing downgrades", async () => {
   vi.useFakeTimers();
   const driver = {
-    allowPrerelease: true,
+    channel: null as string | null,
     allowDowngrade: true,
     checkForUpdates: vi.fn().mockResolvedValue(current),
     quitAndInstall: vi.fn(),
@@ -131,11 +131,10 @@ it("checks each saved track without setting a channel or allowing downgrades", a
   const updates = startUpdates(driver, vi.fn(), "stable", save);
   expect(updates.setTrack("canary")).toBe(false);
   await vi.advanceTimersByTimeAsync(0);
-  expect(driver).toMatchObject({ allowPrerelease: false, allowDowngrade: false });
+  expect(driver).toMatchObject({ channel: "latest", allowDowngrade: false });
   expect(await updates.setTrack("canary")).toBe(true);
   await vi.advanceTimersByTimeAsync(0);
-  expect(driver).toMatchObject({ allowPrerelease: true, allowDowngrade: false });
-  expect(driver).not.toHaveProperty("channel");
+  expect(driver).toMatchObject({ channel: "canary", allowDowngrade: false });
   expect(driver.checkForUpdates).toHaveBeenCalledTimes(2);
   expect(save).toHaveBeenCalledWith("canary");
   expect(updates.snapshot()).toEqual({ status: "current", track: "canary" });
@@ -146,7 +145,7 @@ it("keeps the original track during a download and until installation", async ()
   vi.useFakeTimers();
   const download = Promise.withResolvers<string[]>();
   const driver = {
-    allowPrerelease: false,
+    channel: null,
     allowDowngrade: true,
     checkForUpdates: vi.fn().mockResolvedValue(available(download.promise)),
     quitAndInstall: vi.fn(),
