@@ -21,6 +21,23 @@ export const models = {
   },
   reasoning: "Reasoning effort",
   supervised: "This model runs supervised because it does not support Auto.",
+  modes: {
+    ask: { label: "Supervised", description: "Ask before edits, commands and tool calls." },
+    acceptEdits: {
+      label: "Auto-accept edits",
+      description: "Allow worktree edits. Ask before commands and tool calls.",
+    },
+    auto: {
+      label: "Auto",
+      description:
+        "Let the provider approve routine actions. Ask when automatic review is unavailable.",
+    },
+    full: {
+      label: "Full access",
+      description:
+        "Run commands, edits and tools without prompts. Publishing still needs your approval.",
+    },
+  },
   permissionMode: "Permission mode",
   permissions: "Permissions",
   unavailable: (name: string) => name + " · Unavailable",

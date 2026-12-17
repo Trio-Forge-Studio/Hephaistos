@@ -28,7 +28,6 @@ import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
 import { MessageText } from "./FileChip.tsx";
-import { modes } from "./permissionModes.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
   describeActivity,
@@ -360,7 +359,10 @@ export function Timeline({
   readonly working: boolean;
   readonly pinnedRef: RefObject<boolean>;
 }) {
-  const t = useMessages().threads;
+  const {
+    threads: t,
+    models: { modes },
+  } = useMessages();
   const conversation = useAtomValue(conversationAtom(threadId), (state) =>
     AsyncResult.isSuccess(state) ? state.value : undefined,
   );

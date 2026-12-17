@@ -109,8 +109,7 @@ export const workspace = {
   creationFailed: (name: string) => `Impossible de créer ${name}.`,
   draft: (text: string) => `Brouillon · ${text}`,
   tokens: (count: number) => `Jetons déclarés pour ${turns(count)}`,
-  cost: (count: number, usd: number) =>
-    `Coût déclaré pour ${turns(count)} · ${usd.toLocaleString("fr-FR", { style: "currency", currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 4 })}`,
+  cost: (count: number, price: string) => `Coût déclaré pour ${turns(count)} · ${price}`,
   since: (title: string, commit: string) => `${title} · depuis ${commit}`,
   model: (name: string) => `Modèle de ${name}`,
   enable: (name: string) => `Activez ${name} dans les paramètres pour envoyer un message.`,

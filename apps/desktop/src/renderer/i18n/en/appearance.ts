@@ -87,7 +87,7 @@ export const appearance = {
   dictateHint: "Dictate (hold Right Alt)",
   dictate: "Dictate",
   progress: (received: string, total: string) => ` ${received} of ${total} MB.`,
-  words: (count: number) => `${count} ${count === 1 ? "word" : "words"}`,
+  words: (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "word" : "words"}`,
   tooLong: (max: number) => `Words can be up to ${max} characters.`,
   full: (max: number) => `Your dictionary is full at ${max} words.`,
   effort: (level: string) => `, ${level} effort`,

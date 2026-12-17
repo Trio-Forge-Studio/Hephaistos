@@ -57,7 +57,7 @@ import {
   turnSettings,
   type DraftKey,
 } from "./drafts.ts";
-import { usageLabel } from "./threadUsage.ts";
+import { formatCost, usageLabel } from "./threadUsage.ts";
 import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
@@ -501,7 +501,7 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
         className="shrink-0 tabular-nums hover:text-ink"
         aria-label={t.threadUsage}
       >
-        {usageLabel(usage, usage.tokenTurns > 0)}
+        {usageLabel(usage, usage.tokenTurns > 0, messages)}
       </TooltipTrigger>
       <TooltipContent>
         <div className="font-medium">{t.threadUsage}</div>
@@ -521,7 +521,9 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
           </>
         )}
         <div className="text-muted">
-          {usage.usd === undefined ? t.noCost : t.cost(usage.costTurns, usage.usd)}
+          {usage.usd === undefined
+            ? t.noCost
+            : t.cost(usage.costTurns, formatCost(usage.usd, messages.tag))}
         </div>
       </TooltipContent>
     </Tooltip>

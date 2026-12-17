@@ -74,7 +74,7 @@ export const commands = {
   operator: "Opérateur du groupe",
   when: "Quand",
   expression: "Expression de la condition",
-  syntax: "Utilisez des variables avec les opérateurs !, &&, || et des parenthèses.",
+  syntax: "Utilisez des variables avec les opérateurs !, &&, || et des parenthèses.",
   labels: {
     "commandPalette.toggle": "Palette de commandes : afficher ou masquer",
     "settings.open": "Paramètres : ouvrir",

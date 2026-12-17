@@ -22,6 +22,28 @@ export const models = {
   },
   reasoning: "Effort de raisonnement",
   supervised: "Ce modèle fonctionne en mode supervisé car il ne prend pas en charge le mode Auto.",
+  modes: {
+    ask: {
+      label: "Supervisé",
+      description:
+        "Demander votre autorisation avant chaque modification, commande ou appel d’outil.",
+    },
+    acceptEdits: {
+      label: "Modifications autorisées",
+      description:
+        "Autoriser les modifications dans l’arbre de travail. Demander votre autorisation avant chaque commande ou appel d’outil.",
+    },
+    auto: {
+      label: "Auto",
+      description:
+        "Laisser le fournisseur approuver les actions courantes. Demander votre autorisation si la vérification automatique est indisponible.",
+    },
+    full: {
+      label: "Accès complet",
+      description:
+        "Exécuter les commandes, modifier les fichiers et utiliser les outils sans confirmation. La publication nécessite toujours votre autorisation.",
+    },
+  },
   permissionMode: "Mode d’autorisation",
   permissions: "Autorisations",
   unavailable: (name: string) => name + " · Indisponible",
@@ -55,7 +77,7 @@ export const models = {
   cleanupModel: "Modèle de correction",
   sameAsText: "Identique au modèle de texte",
   defaultModel: "Modèle par défaut",
-  providerDefault: "Modèle par défaut du fournisseur",
+  providerDefault: "Choix du fournisseur",
   choose3d: "Choisissez un modèle 3D disponible.",
   cleanupFallback: "La correction utilisera le modèle de texte.",
   threadFallback: "Les nouvelles discussions utiliseront le modèle par défaut du fournisseur.",
