@@ -10,8 +10,10 @@
     "benchmark:studio": "node apps/server/src/benchmarks/BrambleBay.ts --verify --studio",
     "benchmark:verify": "node apps/server/src/benchmarks/BrambleBay.ts --verify",
     "build": "vp run @rofoundry/server#build && vp run @rofoundry/desktop#build",
+    "build:web": "vp run @rofoundry/web#build",
     "check": "effect-tsgo vp check",
     "dev": "vp run @rofoundry/desktop#dev",
+    "dev:web": "vp run @rofoundry/web#dev",
     "fmt": "vp fmt",
     "headless": "vp run @rofoundry/desktop#headless",
     "installer": "vp run build && node apps/desktop/scripts/installer.ts && vp run smoke:packaged",
@@ -20,6 +22,7 @@
     "start": "vp run @rofoundry/desktop#start",
     "test": "vp run -r test",
     "smoke:project": "vp run @rofoundry/desktop#smoke:project",
+    "smoke:web": "vp run build:web && vp run @rofoundry/web#smoke",
     "verify:playtest": "node apps/server/src/playtest/verify.ts",
     "verify:depth": "node apps/server/src/studio/verifyDepth.ts",
     "verify:media": "node apps/server/src/studio/verifyDepth.ts --media"

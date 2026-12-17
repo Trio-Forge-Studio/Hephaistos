@@ -1,0 +1,22 @@
+{
+  "name": "@rofoundry/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vp build",
+    "dev": "vp dev",
+    "preview": "vp preview",
+    "smoke": "node smoke.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource/ibm-plex-mono": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "playwright-core": "catalog:",
+    "vite-plus": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

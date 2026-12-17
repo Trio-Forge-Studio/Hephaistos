@@ -165,6 +165,21 @@ After `vp run build`, run `vp run smoke --wsl=Debian` to switch to Debian in Set
 | [`docs/lessons.md`](docs/lessons.md)         | What the first Hephaistos proved about Studio, ree, the compiler, the playtest verdict and the template |
 | [`docs/vibestarter.md`](docs/vibestarter.md) | What Vibestarter 4.6.0 does, the bar Rofoundry must clear                                               |
 
+## Run the public website
+
+Run `vp install` at the repository root. Start the [marketing site](apps/web/index.html) with `vp run dev:web` and open the local address it prints. The site runs independently of Electron and the account service.
+
+Run `vp run build:web` to produce the static site in `apps/web/dist`. To test the page in headless Chromium, install the browser once and run the web smoke check.
+
+```sh
+pnpm --filter @rofoundry/web exec playwright-core install chromium --only-shell
+vp run smoke:web
+```
+
+The check builds the site, follows the opening animation and tests the typing and voice demo. It plays both app recordings, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced.
+
+To publish, run [Deploy website](.github/workflows/web-deploy.yml) on `main` and approve the production job. It tests the build, publishes `apps/web/dist` to the separate `rofoundry-web` Worker and verifies the homepage at [rofoundry.com](https://rofoundry.com) and [www.rofoundry.com](https://www.rofoundry.com).
+
 ## Build and release the installer
 
 Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Rofoundry-Setup-X.Y.Z-x64.exe` and tests that the unpacked app can start with an empty profile without fetching optional tools. Run `vp run smoke:packaged --create` to install both providers, create a project and check that the CLIs are available after restart. Add `--stories=light` or `--stories=dark` to check the renderer download too.

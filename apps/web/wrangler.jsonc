@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "rofoundry-web",
+  "compatibility_date": "2026-11-24",
+  "assets": { "directory": "./dist" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "rofoundry.com", "custom_domain": true },
+    { "pattern": "www.rofoundry.com", "custom_domain": true },
+  ],
+}

@@ -4,6 +4,7 @@ node_modules/
 # Build output of the app
 out/
 dist/
+.wrangler/
 *.tsbuildinfo
 
 # Places and Studio lock files
