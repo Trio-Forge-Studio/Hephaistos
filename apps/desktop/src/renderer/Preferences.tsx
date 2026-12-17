@@ -11,7 +11,6 @@ import { ModelSetting } from "./ModelSetting.tsx";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  Activity,
   Bell,
   ArrowDown,
   Boxes,
@@ -19,7 +18,6 @@ import {
   KeyRound,
   FolderClosed,
   Info,
-  ArrowUpRight,
   Check,
   Copy,
   LoaderCircle,
@@ -135,13 +133,6 @@ export function Preferences({
                       {item}
                     </button>
                   ))}
-                  <div className="mt-auto border-t border-sidebar-line pt-3">
-                    <button className="row" onClick={() => setPage("Usage")}>
-                      <Activity size={16} />
-                      Usage
-                      <ArrowUpRight size={14} className="ml-auto" />
-                    </button>
-                  </div>
                 </nav>
               </aside>
               <section className="flex min-w-0 flex-1 flex-col">
