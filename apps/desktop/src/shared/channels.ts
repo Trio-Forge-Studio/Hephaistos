@@ -1,4 +1,5 @@
 export const UPDATE_STATE = "rofoundry:update-state";
+export const SET_UPDATE_TRACK = "rofoundry:set-update-track";
 export const CHECK_UPDATE = "rofoundry:check-update";
 export const RESTART_UPDATE = "rofoundry:restart-update";
 export const LIST_WSL = "rofoundry:list-wsl";

@@ -21,10 +21,12 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Electron from "electron";
 
+import { isUpdateTrack } from "../../shared/updates.ts";
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
 import {
   UPDATE_STATE,
   CHECK_UPDATE,
+  SET_UPDATE_TRACK,
   RESTART_UPDATE,
   LIST_WSL,
   SWITCH_ENGINE,
@@ -100,6 +102,11 @@ const run = (
         Electron.ipcMain.handle(UPDATE_STATE, (event) => {
           if (mainWindow.isTrustedSender(event)) mainWindow.sendUpdate(updates.snapshot());
         });
+        Electron.ipcMain.handle(
+          SET_UPDATE_TRACK,
+          (event, track: unknown) =>
+            mainWindow.isTrustedSender(event) && isUpdateTrack(track) && updates.setTrack(track),
+        );
         Electron.ipcMain.handle(CHECK_UPDATE, (event) => {
           if (mainWindow.isTrustedSender(event)) updates.check();
         });
@@ -250,6 +257,7 @@ const run = (
       () =>
         Effect.sync(() => {
           Electron.ipcMain.removeHandler(UPDATE_STATE);
+          Electron.ipcMain.removeHandler(SET_UPDATE_TRACK);
           Electron.ipcMain.removeHandler(CHECK_UPDATE);
           Electron.ipcMain.removeHandler(RESTART_UPDATE);
           Electron.ipcMain.removeHandler(LIST_WSL);
