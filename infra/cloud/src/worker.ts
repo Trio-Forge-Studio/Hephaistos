@@ -45,8 +45,10 @@ function makeAuth(env: Env) {
       sendOnSignUp: true,
       sendVerificationEmail: ({ user, url }) => {
         const link = new URL(url);
-        if (link.searchParams.get("callbackURL") === "/")
-          link.searchParams.set("callbackURL", "/device");
+        const callback = link.searchParams.get("callbackURL");
+        const page = new URL(!callback || callback === "/" ? "/device" : callback, link.origin);
+        page.searchParams.set("verified", "1");
+        link.searchParams.set("callbackURL", page.pathname + page.search);
         return sendEmail(env, user.email, "Verify your Rofoundry email", link.href);
       },
     },

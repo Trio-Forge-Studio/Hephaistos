@@ -71,10 +71,10 @@ jobs:
 
       - if: steps.deploy.outputs.changed == 'true' || steps.guard.outputs.previous_failed == 'true'
         run: vp exec node scripts/smoke.ts
-        env: &canary
+        env: &smoke
           BASE_URL: ${{ vars.BASE_URL }}
-          CANARY_EMAIL: ${{ secrets.CANARY_EMAIL }}
-          CANARY_PASSWORD: ${{ secrets.CANARY_PASSWORD }}
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
 
       - &summary
         name: Summarize deployment
@@ -128,5 +128,5 @@ jobs:
         run: date -u '+D1 restore point %Y-%m-%dT%H:%M:%SZ'
       - *apply
       - run: vp exec node scripts/smoke.ts
-        env: *canary
+        env: *smoke
       - *summary

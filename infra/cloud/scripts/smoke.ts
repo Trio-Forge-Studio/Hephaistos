@@ -37,8 +37,8 @@ function signOut(origin: string, name: string, headers: Record<string, string>) 
 
 try {
   const origin = new URL(required("BASE_URL")).origin;
-  const email = required("CANARY_EMAIL");
-  const password = required("CANARY_PASSWORD");
+  const email = required("SMOKE_EMAIL");
+  const password = required("SMOKE_PASSWORD");
   await health(origin);
   const page = (path: string, label: string) =>
     step("GET " + path, async () => {
@@ -49,7 +49,7 @@ try {
   await page("/device", "Approve");
   await page("/reset-password", "New password");
   await unauthorized(origin);
-  const session = await step("canary sign-in", async () => {
+  const session = await step("account sign-in", async () => {
     const response = await post(origin, "sign-in/email", { email, password });
     assert.equal(response.status, 200);
     const { token } = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.NonEmptyString }))(
@@ -58,7 +58,7 @@ try {
     return { token, cookie: sessionCookie(response) };
   });
   try {
-    await step("canary GET /v1/me", async () => {
+    await step("account GET /v1/me", async () => {
       assert.equal((await me(origin, session.token)).email, email);
     });
     const code = await issueCode(origin);
@@ -73,7 +73,7 @@ try {
       await signOut(origin, "device sign-out", { authorization: "Bearer " + token });
     }
     // The Worker answers 502 when Cloudflare refuses the message.
-    await step("canary password reset email", async () => {
+    await step("account password reset email", async () => {
       const reset = await post(origin, "request-password-reset", {
         email,
         redirectTo: "/reset-password",
@@ -81,7 +81,7 @@ try {
       assert.equal(reset.status, 200);
     });
   } finally {
-    await signOut(origin, "canary sign-out", { cookie: session.cookie });
+    await signOut(origin, "account sign-out", { cookie: session.cookie });
   }
 } catch (error) {
   console.error(
