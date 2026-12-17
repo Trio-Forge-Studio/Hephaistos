@@ -156,6 +156,9 @@ try {
         page.setDefaultTimeout(5000);
         const failures: string[] = [];
         page.on("pageerror", (error) => failures.push(error.message));
+        page.on("console", (message) => {
+          if (message.type() === "error") failures.push(message.text());
+        });
         page.on("response", (response) => {
           if (response.status() >= 400) failures.push(response.url());
         });
