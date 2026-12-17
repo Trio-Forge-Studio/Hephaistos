@@ -1,0 +1,155 @@
+name: Preview
+
+# Label a pull request `preview` to deploy it in the staging account: the Worker as Alchemy stage
+# pr-<number>, with its own database, and the site as Worker Preview pr-<number> of the staging site,
+# built against that Worker. Each push redeploys while the label stays. Closing the pull request or
+# removing the label deletes both. See docs/cloud-deploy.md.
+on:
+  pull_request:
+    types: [labeled, unlabeled, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  STAGE: pr-${{ github.event.pull_request.number }}
+  BASE_URL: https://rofoundry-cloud-pr-${{ github.event.pull_request.number }}.${{ vars.WORKERS_SUBDOMAIN }}
+  SITE_URL: https://pr-${{ github.event.pull_request.number }}-rofoundry-web-staging.${{ vars.WORKERS_SUBDOMAIN }}
+
+jobs:
+  deploy:
+    # A fork's pull request gets no secrets. A label event deploys only for the preview label.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.action != 'closed' && github.event.action != 'unlabeled' &&
+      contains(github.event.pull_request.labels.*.name, 'preview') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'preview')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: preview
+      # The cloud guards read the deployment history of staging and production. Previews add none.
+      deployment: false
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - &setup
+        uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
+        with:
+          node-version-file: .node-version
+          run-install: false
+
+      - &install
+        run: vp install --frozen-lockfile
+
+      - name: Deploy the Worker
+        working-directory: apps/cloud
+        run: vp exec node scripts/deploy.ts apply
+        env:
+          ALCHEMY_STAGE: ${{ env.STAGE }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+
+      - name: Check the Worker
+        run: curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 5 "$BASE_URL/v1/health"
+
+      - name: Build the site against the Worker
+        run: vp run build:web
+        env:
+          VITE_CLOUD_ORIGIN: ${{ env.BASE_URL }}
+
+      - name: Publish the site preview
+        working-directory: apps/web
+        run: vp exec wrangler preview --env staging --name "$STAGE" --message "${{ github.event.pull_request.head.sha }}"
+        env: &cloudflare
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Verify the site preview
+        run: |
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error --max-time 20 "$SITE_URL/" --output "$RUNNER_TEMP/page.html" &&
+              cmp --silent apps/web/dist/client/index.html "$RUNNER_TEMP/page.html"; then
+              echo "$SITE_URL serves this build"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "$SITE_URL does not serve this build after 20 attempts" >&2
+          exit 1
+
+      - &comment
+        name: Comment on the pull request
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          REMOVED: ${{ github.event.action == 'closed' || github.event.action == 'unlabeled' }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const marker = "<!-- rofoundry-preview -->";
+            const { BASE_URL, SITE_URL, STAGE, REMOVED, COMMIT } = process.env;
+            const body = REMOVED === "true"
+              ? `${marker}\nPreview \`${STAGE}\` removed.`
+              : [
+                  marker,
+                  `**Preview \`${STAGE}\`** of ${COMMIT}`,
+                  "",
+                  `- Site: ${SITE_URL}`,
+                  `- Worker: ${BASE_URL}`,
+                  "",
+                  "The Worker has its own empty database. Its email goes through the staging Resend account.",
+                ].join("\n");
+            const issue = { ...context.repo, issue_number: context.payload.pull_request.number };
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+            const previous = comments.find((comment) => comment.user?.type === "Bot" && comment.body?.startsWith(marker));
+            if (previous) await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+            else if (REMOVED !== "true") await github.rest.issues.createComment({ ...issue, body });
+
+  remove:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'preview')) ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'preview'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: preview
+      deployment: false
+    steps:
+      - *checkout
+      - *setup
+      - *install
+
+      - name: Delete the site preview
+        working-directory: apps/web
+        run: vp exec wrangler preview delete --env staging --name "$STAGE" --skip-confirmation
+        env: *cloudflare
+
+      - name: Destroy the Worker stage
+        if: ${{ !cancelled() }}
+        working-directory: apps/cloud
+        run: vp exec node scripts/destroy-preview.ts
+        env:
+          ALCHEMY_STAGE: ${{ env.STAGE }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - *comment

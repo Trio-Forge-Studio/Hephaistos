@@ -1,7 +1,7 @@
 import { appendFile } from "node:fs/promises";
 import * as Alchemist from "alchemy/Alchemist";
 import { Cause, Effect, Exit, Logger } from "effect";
-import stack, { deployed, invalidStage } from "../alchemy.run.ts";
+import stack, { deployed, invalidStage, preview } from "../alchemy.run.ts";
 
 export const deploy = Effect.fn("deploy")(function* (command: "plan" | "apply", force = false) {
   const stage = process.env.ALCHEMY_STAGE;
@@ -10,7 +10,7 @@ export const deploy = Effect.fn("deploy")(function* (command: "plan" | "apply", 
     operation: "deploy",
     stack,
     stage,
-    dev: !deployed(stage),
+    dev: !deployed(stage) && !preview(stage),
     force,
   });
   const changed = Alchemist.hasChanges(plan);

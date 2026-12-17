@@ -9,10 +9,13 @@ import { purchaseStatus, startPurchase, type PurchaseStatus } from "@/purchase";
 
 export const Route = createFileRoute("/_auth/account")({ component: Account });
 
+// Signing out empties the session before the page leaves for "/". The redirect for a signed-out visitor must not win that race.
+let signingOut = false;
+
 function Account() {
   const { data: session, isPending, error } = auth.useSession();
   useEffect(() => {
-    if (!isPending && !error && !session) location.replace("/sign-in?next=/account");
+    if (!isPending && !error && !session && !signingOut) location.replace("/sign-in?next=/account");
   }, [isPending, error, session]);
   if (error) return <Alert>{connectionError}</Alert>;
   if (!session) return <p role="status">Checking your session…</p>;
@@ -72,8 +75,10 @@ function Account() {
         submit="Sign out"
         secondary
         action={async () => {
+          signingOut = true;
           const result = await auth.signOut();
           if (!result.error) location.replace("/");
+          else signingOut = false;
           return result.error;
         }}
       />

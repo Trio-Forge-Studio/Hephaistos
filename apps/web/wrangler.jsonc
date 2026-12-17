@@ -9,8 +9,10 @@
     "staging": {
       "name": "rofoundry-web-staging",
       "workers_dev": true,
-      "preview_urls": false,
+      // A labeled pull request publishes the site as Worker Preview pr-<number>, which needs preview URLs. See docs/cloud-deploy.md.
+      "preview_urls": true,
       "routes": [],
+      "previews": {},
     },
   },
   "routes": [

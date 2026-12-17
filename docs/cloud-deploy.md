@@ -138,22 +138,23 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 
 ### What a stage may be
 
-`alchemy.run.ts` reads the stage and fails for any name that is not `staging`, `prod` or a personal `dev_` stage. With no `--stage` flag Alchemy picks `live_<user>`, so the guard also stops an accidental deploy from a laptop.
+`alchemy.run.ts` reads the stage and fails for any name that is not `staging`, `prod`, a pull request's `pr-<number>` or a personal `dev_` stage. With no `--stage` flag Alchemy picks `live_<user>`, so the guard also stops an accidental deploy from a laptop.
 
 A `dev_` stage never reaches Cloudflare. The deploy script runs it with Alchemy's local providers and keeps its state in memory.
 
-The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY_STAGE` next to its own credentials, and the deploy script reads only that variable. A job cannot combine the `prod` stage with the staging account.
+The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY_STAGE` next to its own credentials, and the deploy script reads only that variable. A job cannot combine the `prod` stage with the staging account. The one exception is the `preview` environment. It holds the staging account's credentials, and its workflow names the stage after the pull request. See [Pull request previews](#pull-request-previews).
 
-`alchemy destroy` skips the stack program, so the guard in `alchemy.run.ts` does not cover it. No workflow runs destroy, and the deploy script has no destroy command.
+`alchemy destroy` skips the stack program, so the guard in `alchemy.run.ts` does not cover it. The deploy script has no destroy command. Only `scripts/destroy-preview.ts` destroys, and it refuses any stage that is not `pr-<number>`.
 
 ## The workflows
 
-| File               | Runs on                                                | Jobs                                                                                     | Secrets                    |
-| ------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------------------- | -------------------------- |
-| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check`, `vp run @rofoundry/cloud#test` and `vp run smoke:auth` on `ubuntu-24.04` | None                       |
-| `cloud-deploy.yml` | By hand on `main` only. It has no push trigger yet     | `verify`, `staging`, `production-plan`, `production`                                     | Three environments         |
-| `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production`. See [The website](#the-website)                            | `staging` and `production` |
-| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | The Windows installer. See [the spec](spec.md)                                           | None new                   |
+| File               | Runs on                                                | Jobs                                                                                          | Secrets                    |
+| ------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------------- | -------------------------- |
+| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check`, `vp run @rofoundry/cloud#test` and `vp run smoke:auth` on `ubuntu-24.04`      | None                       |
+| `cloud-deploy.yml` | By hand on `main` only. It has no push trigger yet     | `verify`, `staging`, `production-plan`, `production`                                          | Three environments         |
+| `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `staging`, then `production`. See [The website](#the-website)                                 | `staging` and `production` |
+| `preview.yml`      | A pull request labeled `preview`                       | `deploy` on each push, `remove` on close. See [Pull request previews](#pull-request-previews) | `preview`                  |
+| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | The Windows installer. See [the spec](spec.md)                                                | None new                   |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
@@ -227,6 +228,7 @@ The guard treats a status it does not know as a failure. Both production jobs gu
 ### Safety in a public repository
 
 - A pull request from a fork gets a read-only token and no secret. No workflow uses `pull_request_target`.
+- A preview runs the pull request's own code with the staging account's token. It runs only for a branch of this repository, and only someone with triage access can add the `preview` label.
 - Deploy secrets live only in the environments.
 - Every workflow pins each action to a commit SHA. `ci.yml`, `cloud-deploy.yml` and `web-deploy.yml` set `permissions: contents: read`, and the cloud deploy jobs add `deployments: read` for the guard. `release.yml` grants `contents: write` to its Windows job to publish a release, and to its stable bump job to commit the next version to `main`.
 - The Cloudflare tokens carry an expiry date. Cloudflare has no short-lived OIDC exchange for GitHub Actions.
@@ -260,6 +262,35 @@ The site in `apps/web` is static. Wrangler publishes `apps/web/dist/client` to o
 Each job holds its own concurrency group, so a newer merge replaces an older run still waiting for its turn. A run never cancels a deploy in progress. To keep a change off production, cancel the run before staging passes.
 
 The jobs use the `staging` and `production` [GitHub environments](#github-environments) and read `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `BASE_URL` and `SITE_URL` from them. Both jobs use `deployment: false`, so the site never adds a record to the deployment history that the cloud guards read.
+
+## Pull request previews
+
+Label a pull request `preview` to try it before it merges. [Preview](../.github/workflows/preview.yml) deploys it in the staging account, and redeploys on every push while the label stays.
+
+| Part   | What it is                                                                                                                                           | Address                                                                    |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Worker | Alchemy stage `pr-<number>`: its own Worker, its own D1 database with every migration, test Turnstile keys, no traces and no payments                | `https://rofoundry-cloud-pr-<number>.hephaistos-staging.workers.dev`       |
+| Site   | Cloudflare [Worker Preview](https://developers.cloudflare.com/workers/previews/) `pr-<number>` of `rofoundry-web-staging`, built against that Worker | `https://pr-<number>-rofoundry-web-staging.hephaistos-staging.workers.dev` |
+
+The Worker trusts only the site preview as `SITE_URL`, so sign-in and the device flow work across the pair. Its database starts empty. Its email goes through the staging Resend account, which delivers only to the account owner. A comment on the pull request gives both addresses.
+
+Closing the pull request or removing the label deletes the site preview and destroys the stage, database included. A preview does not touch the staging Worker, its database or its deployment history.
+
+A site preview needs `preview_urls: true` on `rofoundry-web-staging`. Without it, `wrangler preview` uploads the preview and says it has no active URLs. The same setting also gives each staging site version its own preview address on workers.dev.
+
+A Worker Preview could not stand in for the stage. It shares the D1 database of its Worker, applies no migration, and Alchemy cannot create one.
+
+The `preview` environment accepts any branch and holds:
+
+| Name                    | Kind     | Value                                                                    |
+| ----------------------- | -------- | ------------------------------------------------------------------------ |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret   | The staging account                                                      |
+| `CLOUDFLARE_API_TOKEN`  | Secret   | A staging account token with the [Token permissions](#token-permissions) |
+| `BETTER_AUTH_SECRET`    | Secret   | A random value of its own                                                |
+| `RESEND_API_KEY`        | Secret   | The staging Resend key                                                   |
+| `EMAIL_FROM`            | Variable | `onboarding@resend.dev`                                                  |
+| `EMAIL_PROVIDER`        | Variable | `resend`                                                                 |
+| `WORKERS_SUBDOMAIN`     | Variable | `hephaistos-staging.workers.dev`                                         |
 
 ## Checking a deploy
 
@@ -348,7 +379,7 @@ Each step ends in a check that can run.
 6. **Harden for production.** Store [rate limits](cloud.md#before-launch) in D1.
 7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reported changes, so the first deploy went through the approval that production had then. Deployed on 17 December 2026 (UTC), without the smoke account. Until `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set in `production`, its job fails at the smoke step after a successful apply.
 
-Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.
+8. **Pull request previews.** A labeled pull request gets its own stage and site preview. See [Pull request previews](#pull-request-previews).
 
 ## Decided
 

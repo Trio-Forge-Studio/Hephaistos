@@ -20,10 +20,13 @@ import StripeApi from "stripe";
 
 export const invalidStage = new Config.ConfigError(
   new ConfigProvider.SourceError({
-    message: "ALCHEMY_STAGE must be staging, prod or a personal dev_ stage",
+    message:
+      "ALCHEMY_STAGE must be staging, prod, a pull request's pr-<number> or a personal dev_ stage",
   }),
 );
 export const deployed = (stage: string) => stage === "staging" || stage === "prod";
+// A pull request preview lives in the staging account with its own database, and is destroyed with the pull request.
+export const preview = (stage: string) => /^pr-[1-9]\d*$/.test(stage);
 const secret = (key: string) => Config.schema(Schema.Redacted(Schema.NonEmptyString), key);
 
 const traceBindings = Effect.fnUntraced(function* (stage: string) {
@@ -98,13 +101,14 @@ export default Alchemy.Stack(
     ),
     state: Layer.unwrap(
       Effect.map(Alchemy.Stage, (stage) =>
-        deployed(stage) ? Cloudflare.state() : Alchemy.inMemoryState(),
+        deployed(stage) || preview(stage) ? Cloudflare.state() : Alchemy.inMemoryState(),
       ),
     ),
   },
   Effect.gen(function* () {
     const stage = yield* Alchemy.Stage;
-    if (!deployed(stage) && !stage.startsWith("dev_")) return yield* Effect.fail(invalidStage);
+    if (!deployed(stage) && !preview(stage) && !stage.startsWith("dev_"))
+      return yield* Effect.fail(invalidStage);
     const env = {
       BETTER_AUTH_SECRET: yield* secret("BETTER_AUTH_SECRET"),
       SITE_URL: yield* Config.NonEmptyString("SITE_URL"),
