@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { startUpdates, updatesEnabled } from "./Updates.ts";
+import { defaultTrack, startUpdates, updatesEnabled } from "./Updates.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -21,10 +21,10 @@ it("only checks in packaged Windows sessions outside development and smoke", asy
   expect(updatesEnabled({ ...installed, dev: true })).toBe(false);
   expect(updatesEnabled({ ...installed, smoke: true })).toBe(false);
   vi.useFakeTimers();
-  const updates = startUpdates(undefined, vi.fn());
+  const updates = startUpdates(undefined, vi.fn(), "stable", vi.fn());
   updates.check();
   await vi.advanceTimersByTimeAsync(fourHours);
-  expect(updates.snapshot()).toEqual({ status: "unavailable" });
+  expect(updates.snapshot()).toEqual({ track: "stable", status: "unavailable" });
 });
 
 it("retries offline checks manually and every four hours until stopped", async () => {
@@ -33,14 +33,19 @@ it("retries offline checks manually and every four hours until stopped", async (
     .fn()
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValue(current);
-  const updates = startUpdates({ checkForUpdates, quitAndInstall: vi.fn() }, vi.fn());
-  expect(updates.snapshot()).toEqual({ status: "checking" });
+  const updates = startUpdates(
+    { allowPrerelease: true, allowDowngrade: true, checkForUpdates, quitAndInstall: vi.fn() },
+    vi.fn(),
+    "stable",
+    vi.fn(),
+  );
+  expect(updates.snapshot()).toEqual({ track: "stable", status: "checking" });
   updates.check();
   await vi.advanceTimersByTimeAsync(0);
-  expect(updates.snapshot()).toEqual({ status: "failed", operation: "check" });
+  expect(updates.snapshot()).toEqual({ track: "stable", status: "failed", operation: "check" });
   updates.check();
   await vi.advanceTimersByTimeAsync(fourHours - 1);
-  expect(updates.snapshot()).toEqual({ status: "current" });
+  expect(updates.snapshot()).toEqual({ track: "stable", status: "current" });
   expect(checkForUpdates).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(1);
   expect(checkForUpdates).toHaveBeenCalledTimes(3);
@@ -58,17 +63,27 @@ it("retries failed downloads and preserves a ready update across later checks an
     .mockResolvedValue(available(download.promise));
   const notify = vi.fn();
   const quitAndInstall = vi.fn();
-  const updates = startUpdates({ checkForUpdates, quitAndInstall }, notify);
+  const updates = startUpdates(
+    { allowPrerelease: false, allowDowngrade: true, checkForUpdates, quitAndInstall },
+    notify,
+    "stable",
+    vi.fn(),
+  );
   await vi.advanceTimersByTimeAsync(0);
-  expect(updates.snapshot()).toEqual({ status: "failed", operation: "download" });
+  expect(updates.snapshot()).toEqual({ track: "stable", status: "failed", operation: "download" });
   updates.check();
   await vi.advanceTimersByTimeAsync(0);
   updates.progress({ percent: 47.8 });
-  expect(notify).toHaveBeenLastCalledWith({ status: "downloading", version: "1.1.0", percent: 47 });
+  expect(notify).toHaveBeenLastCalledWith({
+    track: "stable",
+    status: "downloading",
+    version: "1.1.0",
+    percent: 47,
+  });
   updates.check();
   download.resolve(["setup.exe"]);
   await vi.advanceTimersByTimeAsync(fourHours);
-  expect(updates.snapshot()).toEqual({ status: "ready", version: "1.1.0" });
+  expect(updates.snapshot()).toEqual({ track: "stable", status: "ready", version: "1.1.0" });
   expect(checkForUpdates).toHaveBeenCalledTimes(2);
   updates.afterShutdown();
   expect(quitAndInstall).not.toHaveBeenCalled();
@@ -79,9 +94,13 @@ it("allows restart once the update is ready and staging uploads finish, then ins
   const quitAndInstall = vi.fn();
   const updates = startUpdates(
     {
+      allowPrerelease: false,
+      allowDowngrade: true,
       checkForUpdates: () => Promise.resolve(available(Promise.resolve(["setup.exe"]))),
       quitAndInstall,
     },
+    vi.fn(),
+    "stable",
     vi.fn(),
   );
   expect(updates.requestRestart(0)).toBeUndefined();
@@ -92,4 +111,54 @@ it("allows restart once the update is ready and staging uploads finish, then ins
   expect(quitAndInstall).not.toHaveBeenCalled();
   updates.afterShutdown();
   expect(quitAndInstall).toHaveBeenCalledWith(true, true);
+});
+
+it("defaults only canary versions to Canary", () => {
+  expect(defaultTrack("1.0.0")).toBe("stable");
+  expect(defaultTrack("1.0.0-beta.1")).toBe("stable");
+  expect(defaultTrack("1.0.0-canary.20261217.1")).toBe("canary");
+});
+
+it("checks each saved track without setting a channel or allowing downgrades", async () => {
+  vi.useFakeTimers();
+  const driver = {
+    allowPrerelease: true,
+    allowDowngrade: true,
+    checkForUpdates: vi.fn().mockResolvedValue(current),
+    quitAndInstall: vi.fn(),
+  };
+  const save = vi.fn().mockResolvedValue(undefined);
+  const updates = startUpdates(driver, vi.fn(), "stable", save);
+  expect(updates.setTrack("canary")).toBe(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(driver).toMatchObject({ allowPrerelease: false, allowDowngrade: false });
+  expect(await updates.setTrack("canary")).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(driver).toMatchObject({ allowPrerelease: true, allowDowngrade: false });
+  expect(driver).not.toHaveProperty("channel");
+  expect(driver.checkForUpdates).toHaveBeenCalledTimes(2);
+  expect(save).toHaveBeenCalledWith("canary");
+  expect(updates.snapshot()).toEqual({ status: "current", track: "canary" });
+  updates.stop();
+});
+
+it("keeps the original track during a download and until installation", async () => {
+  vi.useFakeTimers();
+  const download = Promise.withResolvers<string[]>();
+  const driver = {
+    allowPrerelease: false,
+    allowDowngrade: true,
+    checkForUpdates: vi.fn().mockResolvedValue(available(download.promise)),
+    quitAndInstall: vi.fn(),
+  };
+  const save = vi.fn();
+  const updates = startUpdates(driver, vi.fn(), "canary", save);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(updates.setTrack("stable")).toBe(false);
+  download.resolve(["setup.exe"]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(updates.setTrack("stable")).toBe(false);
+  expect(save).not.toHaveBeenCalled();
+  expect(updates.snapshot()).toMatchObject({ status: "ready", track: "canary" });
+  updates.stop();
 });

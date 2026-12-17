@@ -17,8 +17,7 @@ apps/
   server/           Local Effect RPC server and product services
     src/persistence/ SQLite and Drizzle schema
     drizzle/        SQL migrations written by Drizzle Kit
-infra/
-  cloud/            Cloudflare Worker for accounts and sign-in. Runs locally, never deployed
+  cloud/            Cloudflare Worker for accounts and sign-in. Deployed to staging and production
     src/            Worker, Better Auth setup, Drizzle schema and the sign-in pages
     drizzle/        SQL migrations written by Drizzle Kit
     scripts/        Deploy, guard and smoke scripts that the deploy workflow runs
@@ -30,7 +29,7 @@ docs/
   lessons.md        What the first Hephaistos proved
   vibestarter.md    What Vibestarter 4.6.0 does, the bar Rofoundry must clear
   cloud.md          Pricing decisions, what the cloud Worker does, the backend sketch and addon ideas
-  cloud-deploy.md   How the Worker deploys: staging, production and CI. Written, never run
+  cloud-deploy.md   How the Worker deploys: staging, production and CI. Staging runs, production does not yet
 ```
 
 The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read it with `git show 1cb4bae:<path>`, and do not restore it into the tree as it is.

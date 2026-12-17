@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { main, compatibility, migrations } from "./runtime.ts";
+import { main, compatibility, migrations, telemetryRateLimit } from "./runtime.ts";
 import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
 import {
   getCompatibility,
@@ -20,6 +20,7 @@ import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import { Effect, Schema } from "effect";
 import { Miniflare, type Request, Response } from "miniflare";
+import type { TraceEnv } from "./src/observability.ts";
 
 const Mail = Schema.Struct({
   from: Schema.String,
@@ -44,6 +45,7 @@ export async function startLocal(
   from: string,
   deliver: (mail: typeof Mail.Type) => void | Promise<void>,
   provider: "cloudflare" | "resend" = "cloudflare",
+  traces: TraceEnv = {},
 ) {
   const key = crypto.randomUUID();
   const outboundService = {
@@ -109,6 +111,12 @@ export async function startLocal(
             modules,
           },
           env: {
+            ...Object.fromEntries(
+              Object.entries(traces).map(([name, value]) => [
+                name,
+                { type: "text" as const, value },
+              ]),
+            ),
             BETTER_AUTH_SECRET: { type: "text", value: secret },
             BASE_URL: { type: "text", value: `http://${host}:${port}` },
             EMAIL_FROM: { type: "text", value: from },
@@ -119,6 +127,11 @@ export async function startLocal(
                   EMAIL: { type: "worker" as const, worker: "mailbox", exportName: "Mailbox" },
                 }),
             DB: { type: "d1", id: "auth" },
+            TELEMETRY_RATE_LIMIT: {
+              type: "rate-limit",
+              namespace: telemetryRateLimit.namespaceId,
+              simple: telemetryRateLimit.simple,
+            },
           },
         },
       },
@@ -166,6 +179,14 @@ if (import.meta.main) {
     process.env.BETTER_AUTH_SECRET || crypto.randomUUID(),
     process.env.EMAIL_FROM || "local@example.com",
     ({ text }) => console.log(text),
+    "cloudflare",
+    process.env.AXIOM_TRACES_URL
+      ? {
+          AXIOM_TRACES_URL: process.env.AXIOM_TRACES_URL,
+          AXIOM_TRACES_DATASET: process.env.AXIOM_TRACES_DATASET ?? "",
+          AXIOM_INGEST_TOKEN: process.env.AXIOM_INGEST_TOKEN ?? "",
+        }
+      : {},
   );
   console.log("Local Worker", (await worker.ready).origin);
 }

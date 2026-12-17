@@ -21,10 +21,12 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Electron from "electron";
 
+import { isUpdateTrack } from "../../shared/updates.ts";
 import type { DesktopBootstrap } from "../../shared/bootstrap.ts";
 import {
   UPDATE_STATE,
   CHECK_UPDATE,
+  SET_UPDATE_TRACK,
   RESTART_UPDATE,
   LIST_WSL,
   SWITCH_ENGINE,
@@ -34,6 +36,7 @@ import {
   ACCEPT_ASSET_UPLOAD,
   API_KEY_SETTINGS,
   CONNECT_ELEVENLABS,
+  SET_BADGE,
   SET_CAPTION_COLOR,
 } from "../../shared/channels.ts";
 import { DesktopUpdates } from "../electron/DesktopUpdates.ts";
@@ -46,6 +49,12 @@ import { settings as apiKeySettings } from "./GenerationKeys.ts";
 import { makeConnection } from "./ElevenLabs.ts";
 import * as Headless from "./Headless.ts";
 import * as Smoke from "./Smoke.ts";
+
+const Badge = Schema.Struct({
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  image: Schema.NullOr(Schema.String.check(Schema.isStartingWith("data:image/png;base64,"))),
+  attention: Schema.Boolean,
+});
 
 const run = (
   ready: Effect.Effect<Backend.Server, Backend.ServerError>,
@@ -100,6 +109,11 @@ const run = (
         Electron.ipcMain.handle(UPDATE_STATE, (event) => {
           if (mainWindow.isTrustedSender(event)) mainWindow.sendUpdate(updates.snapshot());
         });
+        Electron.ipcMain.handle(
+          SET_UPDATE_TRACK,
+          (event, track: unknown) =>
+            mainWindow.isTrustedSender(event) && isUpdateTrack(track) && updates.setTrack(track),
+        );
         Electron.ipcMain.handle(CHECK_UPDATE, (event) => {
           if (mainWindow.isTrustedSender(event)) updates.check();
         });
@@ -224,6 +238,19 @@ const run = (
             return { ok: false, message: "Invalid ElevenLabs connection request." };
           return elevenLabs.handle(input);
         });
+        Electron.ipcMain.handle(SET_BADGE, (event, input: unknown) => {
+          if (!mainWindow.isTrustedSender(event) || !Schema.is(Badge)(input)) return;
+          const window = Electron.BrowserWindow.fromWebContents(event.sender);
+          if (!window) return;
+          const { count, image, attention } = input;
+          if (process.platform === "win32") {
+            window.setOverlayIcon(
+              count > 0 && image ? Electron.nativeImage.createFromDataURL(image) : null,
+              `${count} unread agent alert${count === 1 ? "" : "s"}`,
+            );
+          } else Electron.app.setBadgeCount(count);
+          if (attention || count === 0) window.flashFrame(count > 0);
+        });
         Electron.ipcMain.handle(SET_CAPTION_COLOR, (event, color: unknown) => {
           if (
             process.platform !== "win32" ||
@@ -250,6 +277,7 @@ const run = (
       () =>
         Effect.sync(() => {
           Electron.ipcMain.removeHandler(UPDATE_STATE);
+          Electron.ipcMain.removeHandler(SET_UPDATE_TRACK);
           Electron.ipcMain.removeHandler(CHECK_UPDATE);
           Electron.ipcMain.removeHandler(RESTART_UPDATE);
           Electron.ipcMain.removeHandler(LIST_WSL);
@@ -259,6 +287,7 @@ const run = (
           Electron.ipcMain.removeHandler(ACCEPT_ASSET_UPLOAD);
           Electron.ipcMain.removeHandler(API_KEY_SETTINGS);
           Electron.ipcMain.removeHandler(CONNECT_ELEVENLABS);
+          Electron.ipcMain.removeHandler(SET_BADGE);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
         }),

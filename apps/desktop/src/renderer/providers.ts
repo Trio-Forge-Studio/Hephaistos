@@ -71,6 +71,20 @@ function sources(provider: Provider) {
   return { limits, profile, reports, windows };
 }
 const queries = { codex: sources("codex"), claude: sources("claude") };
+export const installProviderAtom = Atom.family((provider: Provider) =>
+  runtime
+    .fn((_: void, get) =>
+      Session.use(({ client }) => client.providerInstall({ provider })).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            get.refresh(queries[provider].profile);
+            get.refresh(queries[provider].limits);
+          }),
+        ),
+      ),
+    )
+    .pipe(Atom.keepAlive),
+);
 export function accountChanged(id: Provider) {
   queries[id] = sources(id);
   change(id, { models: [] });

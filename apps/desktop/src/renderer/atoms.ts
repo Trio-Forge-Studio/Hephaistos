@@ -22,7 +22,7 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 
-import type { UpdateState } from "../shared/updates.ts";
+import type { UpdateSnapshot, UpdateTrack } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
 import { syncAgentModels } from "./providerSettings.ts";
 import { acceptStartedThread, type DraftId } from "./drafts.ts";
@@ -31,9 +31,15 @@ import { withThreadUsage } from "./threadUsage.ts";
 declare global {
   interface Window {
     readonly rofoundry: {
-      readonly onUpdate: (receive: (state: UpdateState) => void) => () => void;
+      readonly onUpdate: (receive: (state: UpdateSnapshot) => void) => () => void;
+      readonly setUpdateTrack: (track: UpdateTrack) => Promise<boolean>;
       readonly checkUpdate: () => Promise<void>;
       readonly restartUpdate: () => Promise<void>;
+      readonly setBadge: (input: {
+        count: number;
+        image: string | null;
+        attention: boolean;
+      }) => Promise<void>;
       readonly setCaptionColor: (color: string) => Promise<void>;
       readonly apiKeySettings: (
         input: import("@rofoundry/contracts/ipc").ApiKeySettings,
@@ -78,9 +84,9 @@ export class Session extends Context.Service<Session, Effect.Success<typeof make
 
 export const runtime = Atom.runtime(Session.layer.pipe(Layer.provideMerge(Diagnostics.layer)));
 
-export const updateAtom = Atom.make((ctx): UpdateState => {
+export const updateAtom = Atom.make((ctx): UpdateSnapshot => {
   ctx.addFinalizer(window.rofoundry.onUpdate((state) => ctx.setSelf(state)));
-  return { status: "unavailable" };
+  return { status: "unavailable", track: "stable" };
 });
 
 export const appInfoAtom = runtime
@@ -93,6 +99,12 @@ export const appInfoAtom = runtime
   .pipe(Atom.keepAlive);
 
 export const engineAtom = runtime.atom(Session.useSync(({ desktop }) => desktop));
+export const telemetrySettingAtom = runtime.atom(
+  Session.use(({ client }) => client.telemetrySetting()),
+);
+export const setTelemetryAtom = runtime.fn((enabled: boolean) =>
+  Session.use(({ client }) => client.setTelemetry({ enabled })),
+);
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
 
 export const exchangeRatesAtom = runtime
@@ -125,6 +137,9 @@ export const threadsAtom = Atom.family((projectId: ProjectId) =>
   runtime
     .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchThreads({ projectId }))))
     .pipe(Atom.setIdleTTL("5 minutes")),
+);
+export const threadAlertsAtom = runtime.atom(
+  Stream.unwrap(Session.useSync(({ client }) => client.watchThreadAlerts())),
 );
 export const threadActivityAtom = runtime.atom(
   Stream.unwrap(Session.useSync(({ client }) => client.watchThreadActivity())),

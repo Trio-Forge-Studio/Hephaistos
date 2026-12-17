@@ -1,6 +1,40 @@
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Provider } from "@rofoundry/contracts";
+import { runtimePackage, windowsPackages } from "../toolchain/Runtime.ts";
+
+function providerTools() {
+  const home = process.env.ROFOUNDRY_HOME;
+  if (!windowsPackages || !home) return undefined;
+  const local = process.env.LOCALAPPDATA ?? join(homedir(), "AppData/Local");
+  let codex: string | undefined;
+  try {
+    // The vendor install points bin at a versioned folder with the matching command helpers.
+    codex = dirname(realpathSync(join(local, "Programs/OpenAI/Codex/bin")));
+  } catch {
+    // A user without the vendor install can set up a private copy.
+  }
+  return {
+    claude: runtimePackage(home, "claude", windowsPackages.claude, join(homedir(), ".local/bin")),
+    codex: runtimePackage(home, "codex", windowsPackages.codex, codex),
+  };
+}
+const tools = providerTools();
+const entries = { claude: "claude.exe", codex: "bin/codex.exe" };
+
+export async function installedBinary(provider: Provider, signal: AbortSignal) {
+  if (!tools) return bundled(provider);
+  const directory = await tools[provider].find(signal);
+  return directory && join(directory, entries[provider]);
+}
+
+export async function binary(provider: Provider, signal: AbortSignal) {
+  if (!tools) return bundled(provider);
+  return join(await tools[provider].ensure(signal), entries[provider]);
+}
+
 export function claudeEnvironment() {
   const keys = new Set([
     "APPDATA",
@@ -29,7 +63,7 @@ export function claudeEnvironment() {
   );
 }
 
-export function binary(provider: Provider) {
+function bundled(provider: Provider) {
   const local = createRequire(typeof __filename === "string" ? __filename : import.meta.url);
   if (process.platform === "linux") {
     if (provider === "claude")

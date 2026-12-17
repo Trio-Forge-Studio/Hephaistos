@@ -12,6 +12,7 @@ import {
   type TextModel,
   Thread,
   type ThreadActivity,
+  type ThreadAlert,
   ThreadError,
   ThreadId,
   type TurnInput,
@@ -156,8 +157,14 @@ export const make = Effect.fn("Threads.make")(function* (
   const activity = new Map<ThreadId, Activity>();
   const activeStatus = (id: ThreadId) => {
     const status = activity.get(id)?.status;
-    return status === "done" ? undefined : status;
+    return status === "done" || status === "failed" ? undefined : status;
   };
+  const alerts = yield* PubSub.unbounded<ThreadAlert>();
+  const watchThreadAlerts = Stream.unwrap(
+    PubSub.subscribe(alerts).pipe(
+      Effect.map((subscription) => Stream.fromSubscription(subscription)),
+    ),
+  );
   const updates = yield* PubSub.sliding<void>(1);
   const watchThreadActivity = Stream.unwrap(
     Effect.gen(function* () {
@@ -167,9 +174,15 @@ export const make = Effect.fn("Threads.make")(function* (
         Stream.map((): ThreadActivity => {
           const active: Record<ThreadId, ThreadActivity["threads"][ThreadId]> = {};
           const counts = new Map<ProjectId, Record<Activity["status"], number>>();
-          for (const [id, { projectId, status }] of activity) {
+          for (const [
+            id,
+            {
+              thread: { projectId },
+              status,
+            },
+          ] of activity) {
             active[id] = status;
-            const totals = counts.get(projectId) ?? { working: 0, done: 0, waiting: 0 };
+            const totals = counts.get(projectId) ?? { working: 0, done: 0, waiting: 0, failed: 0 };
             totals[status]++;
             counts.set(projectId, totals);
           }
@@ -295,8 +308,23 @@ export const make = Effect.fn("Threads.make")(function* (
       before,
       before ? yield* earlierUsage(id, before) : undefined,
       (entry) => {
-        if (entry) activity.set(id, entry);
-        else activity.delete(id);
+        if (entry) {
+          const previous = activity.get(id)?.status;
+          activity.set(id, entry);
+          const { thread, status } = entry;
+          if (
+            status !== "working" &&
+            status !== previous &&
+            (status === "waiting" || !thread.parentThreadId)
+          ) {
+            PubSub.publishUnsafe(alerts, {
+              threadId: id,
+              projectId: thread.projectId,
+              title: thread.title,
+              kind: status,
+            });
+          }
+        } else activity.delete(id);
         PubSub.publishUnsafe(updates, undefined);
       },
     );
@@ -901,6 +929,7 @@ export const make = Effect.fn("Threads.make")(function* (
       taskStatus,
     },
     watchThreads,
+    watchThreadAlerts: () => watchThreadAlerts,
     watchThreadActivity: () => watchThreadActivity,
     watchThread,
     readHistory,

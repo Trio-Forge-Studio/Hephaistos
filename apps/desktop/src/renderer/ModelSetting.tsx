@@ -19,13 +19,12 @@ export function ModelSetting({
   value: TextModel | undefined;
   onChange: (choice: TextModel | undefined, models?: readonly Model[]) => void;
 }) {
-  const discover = scope === "project" || scope === "script";
+  const anyProvider = scope !== "codex" && scope !== "claude";
   const catalogs = {
-    codex: useModelCatalog("codex", discover),
-    claude: useModelCatalog("claude", discover),
+    codex: useModelCatalog("codex", anyProvider || scope === "codex"),
+    claude: useModelCatalog("claude", anyProvider || scope === "claude"),
   };
   const names = useProviderNames();
-  const anyProvider = discover || scope === "text" || scope === "cleanup";
   const providers = ids.filter((id) =>
     anyProvider ? catalogs[id].preference.enabled : id === scope,
   );

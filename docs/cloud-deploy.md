@@ -1,8 +1,8 @@
 # Deploying the cloud Worker
 
-This document explains how the Worker in `infra/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
+This document explains how the Worker in `apps/cloud` reaches Cloudflare, how staging protects production, and how the pipeline avoids a deploy that would change nothing. [Cloud backend and paid features](cloud.md) describes the Worker itself.
 
-The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Nothing is deployed, and no workflow has run. Email has two providers, Resend on staging and Cloudflare Email Sending on production, and neither has sent yet. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
+The code is written: the stack, the deploy script, the guard, the two workflows and the smoke test. Both Cloudflare accounts exist, each with its state store, and the GitHub environments hold their credentials. Staging is deployed and its smoke check passes. Production was first deployed on 17 December 2026 (UTC) and serves `https://api.rofoundry.com`. Its smoke check has not passed, because production has no smoke account yet. Email has two providers, Resend on staging and Cloudflare Email Sending on production, and only Resend has sent. [Order of work](#order-of-work) says which steps are done. [What was measured](#what-was-measured) lists what held and what is still unproven.
 
 ## The shape
 
@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 - A pull request runs the checks and gets no secret.
-- A merge to `main` plans staging, then plans production. A stage whose plan finds no change is left alone. Until staging has passed once, the workflow has no push trigger and a maintainer starts it by hand.
+- A merge to `main` plans staging, then plans production. A stage whose plan finds no change is left alone. Until production is configured, the workflow has no push trigger and a maintainer starts it by hand.
 - Production is planned only after staging is deployed and healthy at the same commit.
 - A production deploy waits for a maintainer. A plan that finds no change asks nobody.
 
@@ -28,7 +28,7 @@ flowchart LR
 
 Alchemy already knows. It stores, per stage, a SHA-256 of the Worker bundle, of the Worker settings and bindings, and of each migration file. On the next deploy it compares and does nothing when they match. It does not upload the Worker again and it sends no migration query. The source is `Workers/WorkerProvider.ts` and `D1/Database.ts` in `@alchemy.run/cloudflare` 2.0.0-beta.88.
 
-The pipeline asks Alchemy the same question before it acts. `Alchemist.plan` builds the plan and `Alchemist.hasChanges` returns one boolean. The `alchemy` CLI uses that same predicate to decide whether to ask for confirmation. The CLI has no exit code for "no changes", so `infra/cloud/scripts/deploy.ts` calls the two functions and writes `changed=true` or `changed=false` for the workflow.
+The pipeline asks Alchemy the same question before it acts. `Alchemist.plan` builds the plan and `Alchemist.hasChanges` returns one boolean. The `alchemy` CLI uses that same predicate to decide whether to ask for confirmation. The CLI has no exit code for "no changes", so `apps/cloud/scripts/deploy.ts` calls the two functions and writes `changed=true` or `changed=false` for the workflow.
 
 Every question of the form "is this stage behind?" has this one answer. The design keeps no record of its own.
 
@@ -55,7 +55,7 @@ The reason is the token. A Cloudflare API token can be limited to one Worker, bu
 
 Each account has its own Alchemy state store, which `Cloudflare.state()` reads. A deploy to one account cannot read or write the other's state.
 
-A maintainer creates the store once per account. Alchemy refuses to create a missing store from CI. In `infra/cloud`, with `CI=true`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set for that account, run:
+A maintainer creates the store once per account. Alchemy refuses to create a missing store from CI. In `apps/cloud`, with `CI=true`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set for that account, run:
 
 ```sh
 vp exec alchemy state bootstrap --backend cloudflare --no-input
@@ -67,8 +67,34 @@ vp exec alchemy state bootstrap --backend cloudflare --no-input
 | Alchemy stage      | `staging`                                         | `prod`                              |
 | Hostname           | `rofoundry-cloud-staging.<subdomain>.workers.dev` | `api.<domain>`, a custom domain     |
 | D1 restore window  | 7 days                                            | 30 days                             |
+| Axiom traces       | `rofoundry-traces-staging`, 7 days                | `rofoundry-traces-prod`, 30 days    |
+| Axiom monitors     | None                                              | Three, with optional notifications  |
 | Email              | Resend, from its shared test sender               | Cloudflare Email Sending            |
 | Data               | Throwaway accounts. Never a copy of production    | Real accounts                       |
+
+### Axiom
+
+Alchemy creates one `otel:traces:v1` dataset per deployed stage and one token that can only ingest into that dataset. It binds the dataset's OTLP endpoint as `AXIOM_TRACES_URL`, its name as `AXIOM_TRACES_DATASET` and the token as the Worker secret `AXIOM_INGEST_TOKEN`. Personal stages create no Axiom resources.
+
+The GitHub environments hold separate management credentials. Alchemy needs to manage datasets and API tokens and grant ingest access to new datasets. **The staging management token can read production spans.** The stages share an Axiom organization and Axiom cannot scope dataset creation by name. Keep the management tokens out of the Worker.
+
+Workers Logs samples 1% of requests. Invocation logs are off because they would record the full request URL, including verification and password reset tokens.
+
+### Alerts
+
+Production uses all three Axiom monitor slots. Its management token also needs permission to manage monitors. Set the same optional `AXIOM_NOTIFIER_ID` in both production environments. With no ID, alerts remain visible in Axiom so you can inspect them before enabling notifications.
+
+Every minute, each monitor checks the last five minutes of server spans in `rofoundry-traces-prod`. The overlap allows for late spans. One failure triggers an alert even at low traffic. No traffic is normal, so these checks cannot detect a stopped exporter.
+
+Axiom checks a monitor's query against the fields its dataset already holds, and a new dataset holds none. The first deploy of a stage with monitors therefore fails at apply with `invalid field`, after the Worker is live. Send one request to the Worker and deploy again. Production needed that second pass.
+
+| Alert                   | What happened and where to look first                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker errors           | A request outside the next two rows returned 500 or higher. One request may be the only report of a broken route. Group failing spans by `attributes.http.route` and check the latest deploy. |
+| Email sends failing     | A 502 on sign-up, verification resend or password reset can block one user. Check Cloudflare Email Sending for a rejected send.                                                               |
+| Telemetry route failing | A 500 or higher on `/v1/telemetry` can lose a whole batch. Check the Worker's export errors and Axiom ingest status.                                                                          |
+
+The three alerts cover separate failures, so one failure raises one alert. The APL and notification delivery have yet to be tested live.
 
 ### Hostnames
 
@@ -76,9 +102,11 @@ The two hostnames must not share a registrable domain. A page on `staging.<domai
 
 The Worker names are explicit, not generated, so `BASE_URL` is known before the first deploy.
 
+A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets that host as the Worker's custom domain. The zone must already be in the stage's Cloudflare account. Production's host is `api.rofoundry.com`. Release builds carry that address since `v0.4.1-canary.20261217.2`, so a different host would strand installed builds until they update.
+
 ### Email
 
-`infra/cloud/src/email.ts` has one `sendEmail` function and one small function per provider. The environment variable `EMAIL_PROVIDER` picks the provider, and the stack refuses any other value. A failed send fails the request with a 502. A new provider is one function there and one branch in the stack.
+`apps/cloud/src/email.ts` has one `sendEmail` function and one small function per provider. The environment variable `EMAIL_PROVIDER` picks the provider, and the stack refuses any other value. A failed send fails the request with a 502. A new provider is one function there and one branch in the stack.
 
 | Provider     | Used on    | What the stack binds                                              |
 | ------------ | ---------- | ----------------------------------------------------------------- |
@@ -109,9 +137,9 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `cloud-deploy.yml` | By hand for now, then every push to `main`           | `verify`, `staging`, `production-plan`, `production`                | Three environments |
 | `release.yml`      | A version tag                                        | The Windows installer. Unchanged                                    | None new           |
 
-`ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `infra/cloud/drizzle` that exists on `main`.
+`ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
-| Command in `infra/cloud`                    | What it does                                                                      |
+| Command in `apps/cloud`                     | What it does                                                                      |
 | ------------------------------------------- | --------------------------------------------------------------------------------- |
 | `node scripts/deploy.ts plan`               | Plans the stage in `ALCHEMY_STAGE` and writes `changed` for the workflow          |
 | `node scripts/deploy.ts apply [--force]`    | Plans, then deploys when the plan has changes or `--force` is given               |
@@ -128,20 +156,23 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 All three accept the `main` branch only.
 
-| Name                    | Kind     | Where                               |
-| ----------------------- | -------- | ----------------------------------- |
-| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`      |
-| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                           |
-| `BASE_URL`              | Variable | All three. The origin, with no path |
-| `EMAIL_FROM`            | Variable | All three                           |
-| `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare` |
-| `RESEND_API_KEY`        | Secret   | `staging`                           |
-| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                           |
-| `BETTER_AUTH_SECRET`    | Secret   | All three                           |
-| `CANARY_EMAIL`          | Secret   | `staging` and `production`          |
-| `CANARY_PASSWORD`       | Secret   | `staging` and `production`          |
+| Name                    | Kind     | Where                                                                      |
+| ----------------------- | -------- | -------------------------------------------------------------------------- |
+| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`                                             |
+| `AXIOM_TOKEN`           | Secret   | All three. Axiom management token                                          |
+| `AXIOM_ORG_ID`          | Secret   | All three when using a personal access token. Leave unset for an API token |
+| `AXIOM_NOTIFIER_ID`     | Variable | Optional. Same Axiom notifier ID in `production-plan` and `production`     |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                                                                  |
+| `BASE_URL`              | Variable | All three. The origin, with no path                                        |
+| `EMAIL_FROM`            | Variable | All three                                                                  |
+| `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare`                                        |
+| `RESEND_API_KEY`        | Secret   | `staging`                                                                  |
+| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                                                                  |
+| `BETTER_AUTH_SECRET`    | Secret   | All three                                                                  |
+| `SMOKE_EMAIL`           | Secret   | `staging` and `production`                                                 |
+| `SMOKE_PASSWORD`        | Secret   | `staging` and `production`                                                 |
 
-GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the canary's address are secrets for that reason, so GitHub masks them.
+GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the smoke account's address are secrets for that reason, so GitHub masks them.
 
 The plan needs the production secrets, because the settings hash covers them and the state store needs the token. So the production secrets are used on every merge, without an approval. The approval decides when production changes. It does not hide the production credentials from code on `main`. [Decided](#decided) names the stricter alternative that was turned down.
 
@@ -193,21 +224,21 @@ These names come from the permission catalog in Alchemy's source and from Cloudf
 
 ## Checking a deploy
 
-Two checks cover a deploy. They share their steps in `infra/cloud/flow.ts`.
+Two checks cover a deploy. They share their steps in `apps/cloud/flow.ts`.
 
-- **The local test** is `infra/cloud/device.test.ts`. It runs the whole sign-in flow against the Worker in the local Workers runtime: sign up, open the verification link, request a device code, approve it, poll for the token, call `/v1/me`, and reset the password. It runs once per provider. A stand-in for the `EMAIL` binding or for Resend's API hands each message to the test. The Worker it loads is the bundle that Alchemy's deploy bundler writes, with the migrations applied by Alchemy's own runner.
+- **The local test** is `apps/cloud/device.test.ts`. It runs the whole sign-in flow against the Worker in the local Workers runtime: sign up, open the verification link, request a device code, approve it, poll for the token, call `/v1/me`, and reset the password. It runs once per provider. A stand-in for the `EMAIL` binding or for Resend's API hands each message to the test. The Worker it loads is the bundle that Alchemy's deploy bundler writes, with the migrations applied by Alchemy's own runner.
 - **The smoke check** is `scripts/smoke.ts`. It runs against a deployed Worker, and it is the same on staging and on production.
 
 The smoke check has four parts.
 
 - **Probes.** `GET /v1/health`, both pages, and a 401 from `/v1/me` with no token.
-- **A canary sign-in.** The check signs in as the canary account and calls `/v1/me`. The probes alone pass while every signed-in user gets a 401, which a reviewer showed with a schema the Worker could not read.
-- **A device pairing.** The canary approves a device code. The check polls for the token, calls `/v1/me` with it, and signs that session out.
-- **One email.** The check asks for a password reset for the canary. The Worker answers 502 when the provider refuses the message, so a 200 shows that sending works. Each run leaves one email in the canary's mailbox.
+- **A sign-in.** The check signs in as the smoke account and calls `/v1/me`. The probes alone pass while every signed-in user gets a 401, which a reviewer showed with a schema the Worker could not read.
+- **A device pairing.** The smoke account approves a device code. The check polls for the token, calls `/v1/me` with it, and signs that session out.
+- **One email.** The check asks for a password reset for the smoke account. The Worker answers 502 when the provider refuses the message, so a 200 shows that sending works. Each run leaves one email in the smoke account's mailbox.
 
-The canary is one account per stage that a maintainer creates once, by hand, on the `/device` page. On staging its address must be the address of the staging Resend account's owner. The first deploy of a stage fails its smoke check, because the canary does not exist yet. Create it, set `CANARY_EMAIL` and `CANARY_PASSWORD`, and re-run the job.
+The smoke account is one account per stage that a maintainer creates once, by hand, on the `/device` page. On staging its address must be the address of the staging Resend account's owner. The first deploy of a stage fails its smoke check, because the smoke account does not exist yet. Create it, set `SMOKE_EMAIL` and `SMOKE_PASSWORD`, and re-run the job.
 
-The smoke check does not read mail. No deployed stage proves that a sign-up sends a verification link that points at `BASE_URL`. The local test proves it for the same bundle, and creating the canary proves it once per stage.
+The smoke check does not read mail. No deployed stage proves that a sign-up sends a verification link that points at `BASE_URL`. The local test proves it for the same bundle, and creating the smoke account proves it once per stage.
 
 The Worker gets no test-only route in either stage.
 
@@ -247,16 +278,25 @@ Two reviewers ran these against the code at commit `b2741a2`, with Alchemy's loc
 | The Worker starts under `alchemy dev`                                        | Failed, now fixed. The compatibility date `2026-12-08` was newer than the runtime Alchemy 2.0.0-beta.88 ships, which stops at `2026-11-24`. The date is now `2026-11-24`. Alchemy reported the failed deploy as applied |
 | An unchanged Worker plans as no change, locally                              | Cannot be shown. Alchemy's local Worker provider plans an update in every new process                                                                                                                                   |
 
+Two runs of `cloud-deploy.yml` against the staging account on 16 December 2026 settled these. Both ran before the stack declared any Axiom resource, so the next run reports changes.
+
+| Claim                                                                  | Result                                                                                                                                   |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The token permissions are enough for a deploy                          | Held. The first run created the Worker and the database and applied the migration                                                        |
+| The Cloudflare Worker provider plans no change for an unchanged Worker | Held. The second run was a later commit with the same Worker, and it printed `Cloud apply: no changes`                                   |
+| The guard lets a hand-started run pass after a failed attempt          | Held. The first run failed its smoke check, and the second ran the smoke check for that reason                                           |
+| Resend, with no verified domain, sends only to the account owner       | Held. It answered 403 for another address, with "You can only send testing emails to your own email address", and delivered to the owner |
+| The smoke check passes against the deployed Worker                     | Held on staging, with the smoke account                                                                                                  |
+
 Still unproven, because each needs a live account:
 
-- That the Cloudflare Worker provider plans no change for an unchanged Worker. This is the core of "does not redeploy".
+- That an unchanged Worker plans no change when the commit is also the same. The second run was a different commit.
+- That Alchemy creates each Axiom dataset and ingest token, applies retention and configures Workers Logs. Query the stage's dataset for the smoke check's `rofoundry-cloud` spans, then repeat the plan at the same commit and check for no changes.
 - Whether remote D1 rolls back a migration that fails halfway.
-- That the token permissions are enough for a deploy. They are enough for the state store and for a plan.
 - That a Worker with a `send_email` binding deploys with the token permissions above.
 - That Cloudflare accepts a send from the production Worker.
-- That Resend, with no verified domain, delivers to the account owner's address and refuses any other real recipient.
 - How GitHub records a rejected or expired approval. The guard halts the stage if GitHub records it as a failure.
-- The workflows themselves. `actionlint` 1.7.12 accepts both files, and neither has run on GitHub.
+- The two production jobs. `production-plan` has only failed, for lack of configuration.
 
 ## Order of work
 
@@ -264,11 +304,11 @@ Each step ends in a check that can run.
 
 1. **Prepare the stack.** Done. `Cloudflare.state()` for deployed stages, the stage guard, the explicit names, the deploy script, and a compatibility date that every local runtime supports.
 2. **Test through the deploy bundle.** Done. The device-flow test loads the bundle from Alchemy's deploy bundler into the local Workers runtime, not through `alchemy dev`, which reports success even when the Worker did not start.
-3. **Add the workflows.** Written. `ci.yml` first runs when a pull request opens. `cloud-deploy.yml` runs only by hand for now. Staging cannot pass before it has a sending domain and a canary, and a push trigger would fail on every merge until then. Add `push` on `main` to the workflow after the first green staging run.
-4. **Create staging.** Partly done. The staging account, its token, its state store and the `staging` environment exist. `RESEND_API_KEY` and the canary are missing, and the deploy fails at configuration without the key. The first run deploys. A second run of the same commit must report no changes. That second run is the first real proof for "does not redeploy".
-5. **Run the smoke check on staging.** Written, and it passes against a local Worker with a stand-in for the email provider. The first staging deploy shows whether Resend sends.
+3. **Add the workflows.** Done. `ci.yml` runs on every pull request. `cloud-deploy.yml` runs only by hand for now. With a push trigger, every merge to `main` would fail at `production-plan` until production is configured. Add `push` on `main` to the workflow after step 7.
+4. **Create staging.** Done. The first run deployed, and the second reported no changes.
+5. **Run the smoke check on staging.** Done. It passes with the staging smoke account, and Resend delivers its email.
 6. **Harden for production.** Rate limits stored in D1, Turnstile on sign-up and on the routes that send email, and a 10 minute device code. [Before the first deploy](cloud.md#before-the-first-deploy) lists them.
-7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the canary account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Until then the `production-plan` job fails after staging succeeds.
+7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reports changes, so the first deploy goes through the approval. Deployed on 17 December 2026 (UTC), without the smoke account. Until `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set in `production`, its job fails at the smoke step after a successful apply.
 
 Pull request previews wait. Each one needs its own database, state, hostname and cleanup. Shared staging covers the need until two people work on the Worker at once.
 
@@ -283,9 +323,9 @@ The owner decided these on 14 December 2026.
 The owner decided this on 16 December 2026.
 
 - **Email providers behind one interface.** Production sends through Cloudflare Email Sending on Workers Paid. Staging sends through Resend, because Cloudflare refuses a sender domain that another account owns and staging has no domain. The owner first chose Cloudflare on both stages the same day, then changed it for that reason.
-- **The smoke check uses a canary on both stages.** The first staging smoke test signed up with a Resend test address and read the link back through Resend's API. Cloudflare has no such read. One check that works with every provider replaced it.
+- **The smoke check uses one existing account on both stages.** The first staging smoke test signed up with a Resend test address and read the link back through Resend's API. Cloudflare has no such read. One check that works with every provider replaced it.
 
 ## Open decisions
 
-- **The production host and sender.** The owner bought `rofoundry.com` on 16 December 2026. `api.rofoundry.com` and the sender address are proposed, not decided. The stack does not attach a custom domain yet.
+- **The production sender.** The owner bought `rofoundry.com` on 16 December 2026. The sender address is proposed, not decided.
 - **Checks on the rest of the repository.** `ci.yml` checks the whole repository for format, lint and types, and tests the cloud package only. The desktop and server tests run only at release today, on Windows.

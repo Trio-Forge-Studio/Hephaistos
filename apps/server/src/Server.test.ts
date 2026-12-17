@@ -112,6 +112,22 @@ const startAt = (directory?: string, git = false, verify: Effect.Effect<void> = 
 
 const start = startAt();
 
+it.live("keeps the diagnostics opt-out across server restarts", () =>
+  Effect.gen(function* () {
+    const home = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const client = yield* connect(yield* startAt(home));
+        assert.isTrue(yield* client.telemetrySetting());
+        yield* client.setTelemetry({ enabled: false });
+        assert.isFalse(yield* client.telemetrySetting());
+      }),
+    );
+    const client = yield* connect(yield* startAt(home));
+    assert.isFalse(yield* client.telemetrySetting());
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
 it.live(
   "reviews the exact thread's commit and playtest over RPC before merging",
   () =>
@@ -559,7 +575,7 @@ it.live(
         const [done] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
         assert.deepEqual(done, {
           threads: Object.fromEntries(pair.map((thread) => [thread.id, "done"])),
-          projects: { [project.id]: { working: 0, done: 2, waiting: 0 } },
+          projects: { [project.id]: { working: 0, done: 2, waiting: 0, failed: 0 } },
         });
         const { snapshot } = yield* Diagnostics;
         const { spans } = yield* snapshot;

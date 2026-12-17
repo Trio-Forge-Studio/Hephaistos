@@ -183,6 +183,9 @@ settings:
 
 catalogs:
   default:
+    '@alchemy.run/axiom':
+      specifier: 2.0.0-beta.88
+      version: 2.0.0-beta.88
     '@alchemy.run/cloudflare':
       specifier: 2.0.0-beta.88
       version: 2.0.0-beta.88
@@ -345,6 +348,9 @@ catalogs:
     typescript:
       specifier: 7.0.2
       version: 7.0.2
+    yaml:
+      specifier: 2.9.1
+      version: 2.9.1
 
 overrides:
   koffi: 3.5.0
@@ -369,6 +375,52 @@ importers:
       vite-plus:
         specifier: 1.9.0
         version: 1.9.0(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1)
+
+  apps/cloud:
+    dependencies:
+      '@rofoundry/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      better-auth:
+        specifier: 'catalog:'
+        version: 1.7.30(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7)
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@alchemy.run/axiom':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)
+      '@alchemy.run/cloudflare':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261208.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/node@24.19.5)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)(typescript@7.0.2)
+      '@alchemy.run/sql':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261208.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      alchemy:
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2)
+      drizzle-kit:
+        specifier: 'catalog:'
+        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7))
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261208.1(@types/node@24.19.5)
+      vite-plus:
+        specifier: 1.9.0
+        version: 1.9.0(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))
 
   apps/desktop:
     dependencies:
@@ -493,6 +545,9 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
     optionalDependencies:
       '@elevenlabs/cli-win32-x64':
         specifier: 'catalog:'
@@ -569,49 +624,6 @@ importers:
         specifier: 1.9.0
         version: 1.9.0(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1)
 
-  infra/cloud:
-    dependencies:
-      '@rofoundry/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      better-auth:
-        specifier: 'catalog:'
-        version: 1.7.30(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7)
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-    devDependencies:
-      '@alchemy.run/cloudflare':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261208.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/node@24.19.5)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)(typescript@7.0.2)
-      '@alchemy.run/sql':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261208.1
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.19.5
-      alchemy:
-        specifier: 'catalog:'
-        version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2)
-      drizzle-kit:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(zod@4.6.7))
-      miniflare:
-        specifier: 'catalog:'
-        version: 5.20261208.1(@types/node@24.19.5)
-      vite-plus:
-        specifier: 1.9.0
-        version: 1.9.0(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1)
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))
-
   packages/contracts:
     dependencies:
       effect:
@@ -622,6 +634,12 @@ packages:
 
   '@alchemy.run/acme@2.0.0-beta.88':
     resolution: {integrity: sha512-NqGNJkHllcqmzM0+V8blNavAqOpmaYzO85dGZWXHVeRACSt7BcdtAisTArexTOhtGNWtq8WaWmpBP36SxNNUCA==}
+    peerDependencies:
+      alchemy: 2.0.0-beta.88
+      effect: 4.2.1
+
+  '@alchemy.run/axiom@2.0.0-beta.88':
+    resolution: {integrity: sha512-6U7FJdr869eqbaL59KbKgUidENHKVGGvdatLCcoPDCjsVu7fraERt+7JMCHW65RA38gIMuNhZG9UGswwPZYz5Q==}
     peerDependencies:
       alchemy: 2.0.0-beta.88
       effect: 4.2.1
@@ -1005,6 +1023,11 @@ packages:
 
   '@distilled.cloud/aws@1.0.0-rc.23':
     resolution: {integrity: sha512-XA25AxaS8yzT/ihiFD7LFn9KD6KgfhkKF3XJDP6w0aa8sZDu7cfqEgd3H92BkX2Qrrn5CPt6qcUjmqYv2+CLNQ==}
+    peerDependencies:
+      effect: 4.2.1
+
+  '@distilled.cloud/axiom@1.0.0-rc.23':
+    resolution: {integrity: sha512-ferTxZ1yQO9hKH+tij3mjglRRtztkro462bpn08OlV6v9E5ZdW7eQQmELkOU6yDZs4cVdNDfj13DEvKVujGclw==}
     peerDependencies:
       effect: 4.2.1
 
@@ -5220,6 +5243,13 @@ snapshots:
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2)
       effect: 4.2.1
 
+  '@alchemy.run/axiom@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)':
+    dependencies:
+      '@distilled.cloud/axiom': 1.0.0-rc.23(effect@4.2.1)
+      '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(ws@8.23.2)
+      effect: 4.2.1
+
   '@alchemy.run/cloudflare-runtime@2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.1))(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@types/node@24.19.5)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))(effect@4.2.1)(rolldown@1.2.16)(typescript@7.0.2)':
     dependencies:
       '@alchemy.run/node-utils': 2.0.0-beta.88(effect@4.2.1)
@@ -5528,6 +5558,11 @@ snapshots:
     dependencies:
       '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
       '@distilled.cloud/s3': 1.0.0-rc.23(effect@4.2.1)
+      effect: 4.2.1
+
+  '@distilled.cloud/axiom@1.0.0-rc.23(effect@4.2.1)':
+    dependencies:
+      '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
       effect: 4.2.1
 
   '@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.1)':

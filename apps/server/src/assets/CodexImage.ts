@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { ThreadError } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { binary, environment } from "../agents/Binaries.ts";
+import { RuntimeError } from "../toolchain/Runtime.ts";
 import { problem } from "../threads/Conversation.ts";
 import { maxImageBytes } from "./ImagePng.ts";
 
@@ -83,7 +84,7 @@ async function generate(
 ) {
   const env = environment("codex");
   delete env.OPENAI_API_KEY;
-  const child = spawn(binary("codex"), args, {
+  const child = spawn(await binary("codex", signal), args, {
     cwd,
     env,
     windowsHide: true,
@@ -206,6 +207,7 @@ export async function codexImage(
   } catch (error) {
     if (signal.aborted) throw problem("Image generation was cancelled.");
     if (deadline.aborted) throw problem("ChatGPT image generation timed out.");
+    if (error instanceof RuntimeError) throw problem(error.message);
     if (error instanceof ThreadError) throw error;
     throw problem(unavailable);
   } finally {

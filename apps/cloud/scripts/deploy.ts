@@ -42,7 +42,7 @@ if (import.meta.main) {
       console.error(
         error === invalidStage
           ? invalidStage.cause.message
-          : `Cloud ${command} failed: ${error instanceof Error ? error.message : "unknown error"}`,
+          : `Cloud ${command} failed: ${error instanceof Error ? error.message : String(error)}`,
       );
       process.exitCode = 1;
     } else {

@@ -10,7 +10,7 @@ const smoke = (env: NodeJS.ProcessEnv) =>
     timeout: 90000,
   });
 
-test("the smoke check signs the canary in, pairs a device and sends one email", async ({
+test("the smoke check signs the smoke account in, pairs a device and sends one email", async ({
   onTestFinished,
 }) => {
   const messages: { to: string; text: string }[] = [];
@@ -21,13 +21,13 @@ test("the smoke check signs the canary in, pairs a device and sends one email", 
   });
   onTestFinished(() => worker.dispose());
   const { origin } = await worker.ready;
-  const email = "canary@example.com";
+  const email = "smoke@example.com";
   const password = crypto.randomUUID();
-  expect((await post(origin, "sign-up/email", { email, password, name: "Canary" })).status).toBe(
+  expect((await post(origin, "sign-up/email", { email, password, name: "Smoke" })).status).toBe(
     200,
   );
   expect((await fetch(emailLink(origin, messages[0]?.text ?? ""))).status).toBe(200);
-  const env = { BASE_URL: origin, CANARY_EMAIL: email, CANARY_PASSWORD: password };
+  const env = { BASE_URL: origin, SMOKE_EMAIL: email, SMOKE_PASSWORD: password };
   await smoke(env);
   const db = await worker.getD1Database("DB");
   const sessions = () => db.prepare("SELECT count(*) FROM session").first("count(*)");
@@ -36,15 +36,15 @@ test("the smoke check signs the canary in, pairs a device and sends one email", 
   expect(messages[1]).toMatchObject({ to: email, text: expect.stringContaining("Reset") });
   emailLink(origin, messages[1]?.text ?? "");
 
-  await expect(smoke({ ...env, CANARY_PASSWORD: crypto.randomUUID() })).rejects.toMatchObject({
+  await expect(smoke({ ...env, SMOKE_PASSWORD: crypto.randomUUID() })).rejects.toMatchObject({
     code: 1,
-    stderr: "Smoke check failed at canary sign-in\n",
+    stderr: "Smoke check failed at account sign-in\n",
     stdout: "",
   });
   fail = true;
   await expect(smoke(env)).rejects.toMatchObject({
     code: 1,
-    stderr: "Smoke check failed at canary password reset email\n",
+    stderr: "Smoke check failed at account password reset email\n",
   });
   expect(await sessions()).toBe(0);
   expect(messages).toHaveLength(2);

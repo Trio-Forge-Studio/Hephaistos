@@ -8,7 +8,9 @@
     "./client": "./src/client.ts",
     "./cloud": "./src/cloud.ts",
     "./diagnostics": "./src/diagnostics.ts",
-    "./ipc": "./src/ipc.ts"
+    "./ipc": "./src/ipc.ts",
+    "./release": "./src/release.ts",
+    "./telemetry": "./src/telemetry.ts"
   },
   "dependencies": {
     "effect": "catalog:"

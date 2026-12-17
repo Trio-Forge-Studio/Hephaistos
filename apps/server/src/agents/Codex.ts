@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type AgentInput, output, runWithSuggestion, TextProblem, validGateway } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
+import { RuntimeError } from "../toolchain/Runtime.ts";
 
 export class CodexError extends Schema.TaggedError<CodexError>()("CodexError", {
   message: Schema.String,
@@ -369,7 +370,7 @@ export const run = (input: AgentInput) =>
       const signal = AbortSignal.any([turn, lifetime.signal]);
       signal.throwIfAborted();
       const child = spawn(
-        binary("codex"),
+        await binary("codex", signal),
         [
           "app-server",
           "--stdio",
@@ -430,6 +431,8 @@ export const run = (input: AgentInput) =>
         : failure(
             input.signal.aborted
               ? "Codex turn cancelled."
-              : "Codex could not start or stream a response.",
+              : cause instanceof RuntimeError
+                ? cause.message
+                : "Codex could not start or stream a response.",
           ),
   });

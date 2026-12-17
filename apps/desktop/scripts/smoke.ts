@@ -6,6 +6,8 @@ import { createRequire } from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { pathToFileURL } from "node:url";
+import * as Schema from "effect/Schema";
+import { Archive, WindowsPackages } from "../../server/src/toolchain/Runtime.ts";
 import { profileId, wslExecutable } from "../../server/src/wsl/Setup.ts";
 import desktop from "../package.json" with { type: "json" };
 
@@ -26,12 +28,15 @@ const headed = process.argv.includes("--headed");
 const target = process.argv.find((arg) => arg.startsWith("--wsl="))?.slice(6);
 if (target === "") throw new Error("Specify a WSL distribution, for example --wsl=Debian.");
 const WSL_STARTUP_MS = 9 * 60_000;
-const TIMEOUT_MS = (target ? WSL_STARTUP_MS : 0) + (create ? 330_000 : 60_000);
 
 const installed = process.argv
   .find((arg) => arg.startsWith("--packaged="))
   ?.slice("--packaged=".length);
 const packaged = installed !== undefined || process.argv.includes("--packaged");
+const TIMEOUT_MS =
+  (target ? WSL_STARTUP_MS : 0) +
+  (create ? 330_000 : 60_000) +
+  (packaged && create ? 3 * 300_000 : 0);
 if (!packaged) requireBundles();
 const electron = packaged
   ? NodePath.resolve(
@@ -47,10 +52,8 @@ if (packaged) {
   const runtime = createRequire(NodePath.join(app, "apps/desktop", desktop.main));
   const rur = NodePath.join(app, "apps/desktop/dist-electron/rur");
   for (const file of [
-    "rur-native.exe",
     "archive.sha256",
     "native/web/rur-web.js",
-    "native/web/rur-web.gz.wasm",
     "native/web/host.js",
     "tools/web/bundle.mjs",
   ]) {
@@ -67,6 +70,21 @@ if (packaged) {
   if (!elevenLabs.startsWith(app + NodePath.sep) || version !== "elevenlabs 1.17.1")
     throw new Error("Missing packaged ElevenLabs CLI 1.17.1");
   const modules = NodePath.join(app, "apps/server/node_modules");
+  Schema.decodeSync(Schema.fromJsonString(WindowsPackages))(
+    NodeFS.readFileSync(NodePath.join(app, "apps/server/dist/windows.json"), "utf8"),
+  );
+  Schema.decodeSync(Schema.fromJsonString(Archive))(
+    NodeFS.readFileSync(NodePath.join(rur, "download.json"), "utf8"),
+  );
+  for (const file of [
+    NodePath.join(rur, "rur-native.exe"),
+    NodePath.join(rur, "native/web/rur-web.gz.wasm"),
+    NodePath.join(modules, "@openai/codex-win32-x64"),
+    NodePath.join(modules, "@anthropic-ai/claude-agent-sdk-win32-x64"),
+    NodePath.join(modules, "@transcribe-cpp/win32-x64-cpu-vulkan"),
+  ]) {
+    if (NodeFS.existsSync(file)) throw new Error("On-demand tool bundled in installer: " + file);
+  }
   const sdk = await import(
     pathToFileURL(NodePath.join(modules, "@anthropic-ai/claude-agent-sdk/sdk.mjs")).href
   );
@@ -189,6 +207,12 @@ function launch(first: boolean) {
     clearTimeout(timeout);
     const failures: Array<string> = [];
     if (code !== 0) failures.push(`the app exited with code ${code}`);
+    if (packaged && !linux && !create) {
+      for (const tool of ["claude", "codex", "speech", "rur"]) {
+        if (NodeFS.existsSync(NodePath.join(home, "toolchain", tool)))
+          failures.push("downloaded " + tool + " on an empty launch");
+      }
+    }
 
     if (NodeFS.existsSync(reportPath)) {
       const report = JSON.parse(NodeFS.readFileSync(reportPath, "utf8"));

@@ -1,6 +1,6 @@
 {
   "name": "@rofoundry/desktop",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -55,7 +55,8 @@
     "tailwindcss": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "yaml": "catalog:"
   },
   "optionalDependencies": {
     "@elevenlabs/cli-win32-x64": "catalog:"

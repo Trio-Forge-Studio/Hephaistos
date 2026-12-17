@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import {
   UPDATE_STATE,
   CHECK_UPDATE,
+  SET_UPDATE_TRACK,
   RESTART_UPDATE,
   LIST_WSL,
   SWITCH_ENGINE,
@@ -11,6 +12,7 @@ import {
   ACCEPT_ASSET_UPLOAD,
   API_KEY_SETTINGS,
   CONNECT_ELEVENLABS,
+  SET_BADGE,
   SET_CAPTION_COLOR,
 } from "../shared/channels.ts";
 
@@ -23,8 +25,10 @@ contextBridge.exposeInMainWorld("rofoundry", {
       ipcRenderer.off(UPDATE_STATE, listener);
     };
   },
+  setUpdateTrack: (track: unknown) => ipcRenderer.invoke(SET_UPDATE_TRACK, track),
   checkUpdate: () => ipcRenderer.invoke(CHECK_UPDATE),
   restartUpdate: () => ipcRenderer.invoke(RESTART_UPDATE),
+  setBadge: (input: unknown) => ipcRenderer.invoke(SET_BADGE, input),
   setCaptionColor: (color: string) => ipcRenderer.invoke(SET_CAPTION_COLOR, color),
   acceptPublication: (input: unknown): Promise<unknown> =>
     ipcRenderer.invoke(ACCEPT_PUBLICATION, input),

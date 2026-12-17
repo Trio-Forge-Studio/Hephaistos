@@ -5,6 +5,7 @@ import {
   CurrentUser,
   Unauthorized,
 } from "@rofoundry/contracts/cloud";
+import { telemetryPath } from "@rofoundry/contracts/telemetry";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins/bearer";
@@ -15,9 +16,11 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { devicePage, resetPage } from "./device.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
+import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
+import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 
-interface Env extends EmailEnv {
+interface Env extends EmailEnv, TelemetryEnv {
   BASE_URL: string;
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
@@ -42,8 +45,10 @@ function makeAuth(env: Env) {
       sendOnSignUp: true,
       sendVerificationEmail: ({ user, url }) => {
         const link = new URL(url);
-        if (link.searchParams.get("callbackURL") === "/")
-          link.searchParams.set("callbackURL", "/device");
+        const callback = link.searchParams.get("callbackURL");
+        const page = new URL(!callback || callback === "/" ? "/device" : callback, link.origin);
+        page.searchParams.set("verified", "1");
+        link.searchParams.set("callbackURL", page.pathname + page.search);
         return sendEmail(env, user.email, "Verify your Rofoundry email", link.href);
       },
     },
@@ -99,8 +104,9 @@ let auth: ReturnType<typeof makeAuth>;
 let router: ReturnType<typeof api>;
 
 export default {
-  async fetch(request: Request, env: Env) {
+  fetch: withTracing(async (request: Request, env: Env) => {
     const { pathname } = new URL(request.url);
+    if (pathname === telemetryPath && request.method === "POST") return postTelemetry(request, env);
     if ((pathname === "/device" || pathname === "/reset-password") && request.method === "GET") {
       return new Response(pathname === "/device" ? devicePage : resetPage, {
         headers: {
@@ -122,5 +128,5 @@ export default {
     }
     router ??= api(auth);
     return router.handler(request);
-  },
+  }),
 };

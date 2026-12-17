@@ -12,6 +12,7 @@ import { toolDirectories } from "../toolchain/Toolchain.ts";
 import { prepareLinux, profileId, wslExecutable, WslError } from "./Setup.ts";
 import { HostRequest } from "./Channel.ts";
 import { windowsHost } from "./WindowsHost.ts";
+import { ciVariables } from "../telemetry/config.ts";
 
 export function linuxLauncher(profile: string) {
   const child = fork(__filename, [], {
@@ -102,6 +103,7 @@ export async function launchLinux(distro: string, home: string, root: string) {
         env: {
           ...process.env,
           WSL_UTF8: "1",
+          ROFOUNDRY_TELEMETRY_HOME: home,
           // Stories draw with Studio's fonts. WSL translates this path to its Windows drive mount.
           ROFOUNDRY_STUDIO_VERSIONS: join(
             process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
@@ -113,6 +115,11 @@ export async function launchLinux(distro: string, home: string, root: string) {
             "ROFOUNDRY_STUDIO_VERSIONS/p",
             "ROFOUNDRY_SMOKE_CREATE",
             "ROFOUNDRY_SMOKE_DIR",
+            "ROFOUNDRY_HEADLESS",
+            "ROFOUNDRY_TELEMETRY_HOME/p",
+            "ROFOUNDRY_TELEMETRY_ENABLED",
+            "DO_NOT_TRACK",
+            ...ciVariables,
           ]
             .filter(Boolean)
             .join(":"),

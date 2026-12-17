@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import {
   type StoryBundle,
@@ -17,11 +17,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as RcMap from "effect/RcMap";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import { build } from "../mcp/Build.ts";
+import { Archive, runtimePackage, RuntimeError } from "../toolchain/Runtime.ts";
 import { problem } from "./Conversation.ts";
 
 export const list = (folder: string) =>
@@ -115,8 +117,27 @@ const failureText = (error: unknown) =>
 
 const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: string) {
   const linux = process.platform === "linux";
-  const engine = join(tool, linux ? "rur-native" : "rur-native.exe");
+  const manifest = join(tool, "download.json");
   const fs = yield* FileSystem.FileSystem;
+  const download = yield* fs.readFileString(manifest).pipe(
+    Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Archive))),
+    Effect.map((archive) => runtimePackage(dataDirectory, "rur", archive)),
+    Effect.mapError(() => problem("The story renderer manifest is damaged. Reinstall Rofoundry.")),
+    Effect.cached,
+  );
+  const renderer = existsSync(manifest)
+    ? Effect.flatMap(download, (runtime) =>
+        Effect.tryPromise({
+          try: runtime.ensure,
+          catch: (cause) =>
+            problem(
+              cause instanceof RuntimeError
+                ? cause.message
+                : "Could not install the story renderer.",
+            ),
+        }),
+      )
+    : Effect.succeed(tool);
   const gates = yield* RcMap.make({ lookup: (_id: ThreadId) => Semaphore.make(1) });
   const bundles = new Map<string, string>();
   // Studio is a Windows program. The Linux engine reads its fonts through the Windows drive mount.
@@ -140,11 +161,12 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
     rebuild: boolean,
   ) {
     if (thread.paused) return yield* problem("Resume this thread to preview stories.");
-    if (!existsSync(engine))
-      return yield* problem("The bundled story renderer is missing. Reinstall Rofoundry.");
     const { folder } = thread;
     if (!(yield* list(folder)).includes(story))
       return yield* problem("This story is no longer in the worktree.");
+    const engine = linux ? join(tool, "rur-native") : join(yield* renderer, "rur-native.exe");
+    if (!existsSync(engine))
+      return yield* problem("The story renderer is missing. Reinstall Rofoundry.");
     const gate = yield* RcMap.get(gates, thread.id);
     yield* gate.withPermits(1)(
       Effect.gen(function* () {
@@ -169,7 +191,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
     const entry = yield* storyEntry(fs, folder, story).pipe(
       Effect.mapError(() => problem("Could not prepare the compiled story.")),
     );
-    return { entry, env: yield* environment };
+    return { entry, engine, env: yield* environment };
   });
   const directory = () =>
     fs
@@ -177,7 +199,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
       .pipe(Effect.mapError(() => problem("Could not create a temporary story directory.")));
   const renders = Semaphore.makeUnsafe(2);
   const thumbnail = Effect.fn("Stories.thumbnail")(function* (thread: Thread, story: string) {
-    const { entry, env } = yield* prepare(thread, story, false);
+    const { entry, engine, env } = yield* prepare(thread, story, false);
     const dir = yield* directory();
     return yield* renders.withPermits(1)(
       Effect.tryPromise({
@@ -220,7 +242,8 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
     story: string,
     rebuild: boolean,
   ) {
-    const { entry, env } = yield* prepare(thread, story, rebuild);
+    const { entry, engine, env } = yield* prepare(thread, story, rebuild);
+    const web = join(linux ? yield* renderer : dirname(engine), "native/web");
     const dir = yield* directory();
     const script = join(tool, "tools/web/bundle.mjs");
     yield* Effect.tryPromise({
@@ -230,7 +253,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
           [
             script,
             "--web",
-            join(tool, "native/web"),
+            web,
             "--engine",
             engine,
             "--project",

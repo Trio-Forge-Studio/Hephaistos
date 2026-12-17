@@ -175,8 +175,9 @@ export async function signInFlow(
   });
   await step("verify email", async () => {
     const verified = await fetch(verification);
-    assert.equal(verified.url, page.href);
+    assert.equal(verified.url, page.href + "&verified=1");
     assert.equal(verified.status, 200);
+    assert((await verified.text()).includes("Email verified."));
   });
   const cookie = await step("verified sign-in", async () => {
     const signin = await auth("sign-in/email", { email, password });

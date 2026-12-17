@@ -1,7 +1,8 @@
+import { releaseChannel } from "@rofoundry/contracts/release";
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProviderModels } from "./ProviderModels.tsx";
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
 import { type Project, type ProjectId, type Provider } from "@rofoundry/contracts";
@@ -10,27 +11,28 @@ import { ModelSetting } from "./ModelSetting.tsx";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  Activity,
+  Bell,
   ArrowDown,
   Boxes,
   Keyboard,
   KeyRound,
   FolderClosed,
   Info,
-  ArrowUpRight,
   Check,
   Copy,
   LoaderCircle,
   Mic,
   RefreshCw,
   Settings2,
+  Shield,
   Palette,
   Terminal,
   Plug,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
-import type { UpdateState } from "../shared/updates.ts";
-import { appInfoAtom, updateAtom } from "./atoms.ts";
+import { Select } from "./ui/select.tsx";
+import { trackLocked, type UpdateTrack, type UpdateState } from "../shared/updates.ts";
+import { appInfoAtom, updateAtom, telemetrySettingAtom, setTelemetryAtom } from "./atoms.ts";
 import {
   displayName,
   accountChanged,
@@ -50,22 +52,26 @@ import {
 import { Usage } from "./Usage.tsx";
 
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
+import { InstallProvider } from "./InstallProvider.tsx";
 import { StudioPluginSettings } from "./StudioPluginSettings.tsx";
 import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
 import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
+import { clearBadge, defaultNotifications, notificationSettings } from "./alerts.ts";
 
 const sections = [
   ["Appearance", Palette],
   ["Keyboard", Keyboard],
   ["Voice", Mic],
+  ["Notifications", Bell],
   ["Environment", Terminal],
   ["Providers", Boxes],
   ["Connectors", KeyRound],
   ["Projects", FolderClosed],
   ["Studio Plugin", Plug],
+  ["Privacy", Shield],
   ["About", Info],
 ] as const;
 type Page = (typeof sections)[number][0] | "Usage";
@@ -128,13 +134,6 @@ export function Preferences({
                       {item}
                     </button>
                   ))}
-                  <div className="mt-auto border-t border-sidebar-line pt-3">
-                    <button className="row" onClick={() => setPage("Usage")}>
-                      <Activity size={16} />
-                      Usage
-                      <ArrowUpRight size={14} className="ml-auto" />
-                    </button>
-                  </div>
                 </nav>
               </aside>
               <section className="flex min-w-0 flex-1 flex-col">
@@ -155,6 +154,8 @@ export function Preferences({
                     <KeyboardSettings />
                   ) : page === "Voice" ? (
                     <VoiceSettings openProviders={() => setPage("Providers")} />
+                  ) : page === "Notifications" ? (
+                    <NotificationSettings />
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
@@ -165,6 +166,8 @@ export function Preferences({
                     <EnvironmentSettings creating={creating} />
                   ) : page === "Studio Plugin" ? (
                     <StudioPluginSettings />
+                  ) : page === "Privacy" ? (
+                    <Privacy />
                   ) : (
                     <About />
                   )}
@@ -175,6 +178,102 @@ export function Preferences({
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+function NotificationSettings() {
+  const [settings = defaultNotifications, setSettings] = useAtom(notificationSettings);
+  return (
+    <div className="pref-content">
+      <div className="setting-group">
+        <div className="pref-line">
+          <div>
+            <strong>Chime</strong>
+            <p>Play a sound when a turn finishes, needs approval or fails.</p>
+          </div>
+          <Toggle
+            label="Chime"
+            checked={settings.chime}
+            set={(enabled) => setSettings({ ...settings, chime: enabled })}
+          />
+        </div>
+        <div className="pref-line">
+          <div>
+            <strong>Desktop notifications</strong>
+            <p>
+              Show alerts and an unread count on the taskbar when Rofoundry is in the background.
+            </p>
+          </div>
+          <Toggle
+            label="Desktop notifications"
+            checked={settings.desktop}
+            set={(desktop) => {
+              setSettings({ ...settings, desktop });
+              if (!desktop) clearBadge();
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Privacy() {
+  const setting = useAtomValue(telemetrySettingAtom);
+  const refresh = useAtomRefresh(telemetrySettingAtom);
+  const save = useAtomSet(setTelemetryAtom, { mode: "promiseExit" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const setSharing = async (enabled: boolean) => {
+    setBusy(true);
+    setError("");
+    const result = await save(enabled);
+    if (Exit.isFailure(result))
+      setError(
+        enabled
+          ? "Could not turn on diagnostics."
+          : "Diagnostics are off for this session. Could not save your choice for the next launch.",
+      );
+    refresh();
+    setBusy(false);
+  };
+  return (
+    <div className="pref-content">
+      <h2 className="mb-4">Diagnostics</h2>
+      <div className="setting-group">
+        <div className="pref-line">
+          <div>
+            <strong>Share performance traces</strong>
+            <p>Help us find slow or failed operations in Rofoundry’s local server.</p>
+          </div>
+          {AsyncResult.isSuccess(setting) && (
+            <Toggle
+              label="Share performance traces"
+              checked={setting.value}
+              disabled={busy || setting.waiting}
+              set={setSharing}
+            />
+          )}
+        </div>
+      </div>
+      {AsyncResult.isFailure(setting) && (
+        <p role="alert" className="mt-3 text-danger">
+          Could not load diagnostics settings.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-danger">
+          {error}
+        </p>
+      )}
+      <p className="mt-4 text-muted">
+        Rofoundry sends operation names, timing, durations, outcomes, random trace and session IDs,
+        your platform, app version and release channel to its cloud service for analysis in Axiom.
+      </p>
+      <p className="mt-3 text-muted">
+        Traces never include prompts, file contents, paths, keys or account details. Turning this
+        off discards queued traces immediately.
+      </p>
+    </div>
   );
 }
 function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {
@@ -287,9 +386,11 @@ function Status({ id }: { id: Provider }) {
           ? ["Connected", info.plan].filter(Boolean).join(" · ")
           : info?.status === "signedOut"
             ? "Signed out"
-            : AsyncResult.isInitial(result)
-              ? "Checking…"
-              : "Unavailable"}
+            : info?.status === "notInstalled"
+              ? "Not installed"
+              : AsyncResult.isInitial(result)
+                ? "Checking…"
+                : "Unavailable"}
       </p>
     </>
   );
@@ -376,9 +477,13 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
       <h3 className="px-4 pt-5 pb-1 text-base">Setup</h3>
       <div className="pref-line">
         <strong>{names[id]} CLI</strong>
-        <span className="text-sm text-muted">
-          {info?.version ? "v" + info.version : loading ? "Checking…" : "Unavailable"}
-        </span>
+        {info?.status === "notInstalled" ? (
+          <InstallProvider provider={id} />
+        ) : (
+          <span className="text-sm text-muted">
+            {info?.version ? "v" + info.version : loading ? "Checking…" : "Unavailable"}
+          </span>
+        )}
       </div>
       <div className="pref-line flex-wrap">
         <div className="min-w-0">
@@ -476,6 +581,7 @@ function updateMessage(state: UpdateState) {
 function About() {
   const update = useAtomValue(updateAtom);
   const result = useAtomValue(appInfoAtom);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [copied, copy] = useState(false);
   if (!AsyncResult.isSuccess(result))
     return (
@@ -485,7 +591,7 @@ function About() {
     );
   const app = result.value;
   const runtime = [
-    ["Rofoundry", app.appVersion],
+    ["Rofoundry", `${app.appVersion} (${releaseChannel})`],
     ["Electron", app.electronVersion],
     ["Chromium", app.chromeVersion],
     ["Node.js", app.nodeVersion],
@@ -509,6 +615,30 @@ function About() {
         </button>
       </div>
       <Details rows={runtime} />
+      <div className="mt-6 flex items-start justify-between gap-6">
+        <div>
+          <span className="font-medium">Update track</span>
+          <p className="mt-1 text-muted">
+            Canary gets builds from main before release. Switching back to Stable keeps your current
+            build until a newer stable version ships.
+          </p>
+          {saveFailed && <p role="alert">Could not change the update track. Try again later.</p>}
+        </div>
+        <div className="shrink-0">
+          <Select<UpdateTrack>
+            label="Update track"
+            value={update.track}
+            items={[
+              { value: "stable", label: "Stable" },
+              { value: "canary", label: "Canary" },
+            ]}
+            disabled={trackLocked(update)}
+            onValueChange={async (track) => {
+              setSaveFailed(!(await window.rofoundry.setUpdateTrack(track)));
+            }}
+          />
+        </div>
+      </div>
       <div className="mt-4 flex items-center justify-between gap-3">
         <p role="status" className="text-muted">
           {updateMessage(update)}

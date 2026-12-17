@@ -43,13 +43,15 @@ import { Anvil } from "./Anvil.tsx";
 import CommandPalette from "./CommandPalette.tsx";
 import { useCommands } from "./keybindings/dispatcher.ts";
 import { useShortcutLabels } from "./keybindings/store.ts";
-import { projectView } from "./drafts.ts";
+import { chime, clearBadge, notificationSettings, defaultNotifications, notify } from "./alerts.ts";
+import { openPanel, projectPanels, projectView } from "./drafts.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import {
   engineAtom,
   createProjectAtom,
   projectsAtom,
   threadActivityAtom,
+  threadAlertsAtom,
   updateAtom,
 } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
@@ -117,6 +119,13 @@ const agentBadges = [
     Icon: Check,
     className: "rounded-full bg-success/10 px-1 text-success inset-ring inset-ring-success/40",
   },
+  {
+    status: "failed",
+    dot: "bg-danger",
+    label: "failed",
+    Icon: CircleAlert,
+    className: "text-danger",
+  },
   { status: "working", dot: "bg-muted", label: "running", Icon: Bot, className: "opacity-80" },
   {
     status: "waiting",
@@ -127,7 +136,7 @@ const agentBadges = [
   },
 ] as const;
 
-const urgency = { waiting: 0, done: 1, working: 2 };
+const urgency = { waiting: 0, failed: 1, done: 2, working: 3 };
 
 function ProjectActivity({ id, folded }: { readonly id: ProjectId; readonly folded: boolean }) {
   const counts = useAtomValue(threadActivityAtom, (state) =>
@@ -225,6 +234,34 @@ function ProjectShell({
         if (!requested) return;
         registry.set(voiceSettingsAtom, false);
         setDialog("voice");
+      }),
+    [registry],
+  );
+
+  useLayoutEffect(() => {
+    window.addEventListener("focus", clearBadge);
+    return () => window.removeEventListener("focus", clearBadge);
+  }, []);
+
+  useLayoutEffect(
+    () =>
+      registry.subscribe(threadAlertsAtom, (result) => {
+        if (!AsyncResult.isSuccess(result)) return;
+        const alert = result.value;
+        const settings = registry.get(notificationSettings) ?? defaultNotifications;
+        if (settings.chime) chime(alert.kind);
+        if (settings.desktop)
+          notify(alert, () => {
+            const { projectId, threadId } = alert;
+            window.focus();
+            setDialog(undefined);
+            setTabs((previous) => openTab(previous, projectId));
+            registry.set(projectView(projectId), "agents");
+            registry.update(
+              projectPanels(projectId),
+              (state) => state && openPanel(state, threadId),
+            );
+          });
       }),
     [registry],
   );

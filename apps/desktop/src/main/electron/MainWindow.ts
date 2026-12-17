@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Electron from "electron";
 
-import type { UpdateState } from "../../shared/updates.ts";
+import type { UpdateSnapshot } from "../../shared/updates.ts";
 import { UPDATE_STATE } from "../../shared/channels.ts";
 import { AppPaths } from "../app/AppPaths.ts";
 import type { WindowSize } from "../app/Headless.ts";
@@ -26,7 +26,7 @@ export class MainWindow extends Context.Service<
   {
     /** Creates the window and resolves once the renderer has loaded. Call it after the app is ready. */
     readonly open: (mode: WindowMode) => Effect.Effect<Electron.BrowserWindow>;
-    readonly sendUpdate: (state: UpdateState) => void;
+    readonly sendUpdate: (state: UpdateSnapshot) => void;
     readonly focus: Effect.Effect<void>;
     /** True when an IPC message comes from the top frame of the hub's own window. */
     readonly isTrustedSender: (event: Electron.IpcMainInvokeEvent) => boolean;
@@ -131,7 +131,7 @@ export class MainWindow extends Context.Service<
           event.senderFrame === current.webContents.mainFrame &&
           event.senderFrame.url === rendererUrl;
 
-        const sendUpdate = (state: UpdateState) => {
+        const sendUpdate = (state: UpdateSnapshot) => {
           if (current && !current.isDestroyed() && current.webContents.getURL() === rendererUrl)
             current.webContents.send(UPDATE_STATE, state);
         };
