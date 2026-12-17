@@ -11,7 +11,12 @@ export function useModelCatalog(id: Provider, active: boolean) {
   const pref = usePreferences()[id];
   const source = useProviderAtom(id, false);
   const profile = useAtomValue(active && pref.enabled ? source : noProfile);
-  const models = AsyncResult.isSuccess(profile) ? profile.value.models : [];
+  const account = AsyncResult.isSuccess(profile) ? profile.value : undefined;
+  const models = account?.models ?? [];
   const preference = models.length ? { ...pref, models } : pref;
-  return { preference, models: visibleModels(preference) };
+  return {
+    preference,
+    models: visibleModels(preference),
+    status: account?.status,
+  };
 }

@@ -191,9 +191,11 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
         <p className="rounded-lg border border-line p-4 text-[13px] text-muted">
           {info.status === "signedOut"
             ? "Sign in from Settings to see plan limits."
-            : info.status === "connected"
-              ? "This account didn’t return plan limits."
-              : "Could not reach this provider."}
+            : info.status === "notInstalled"
+              ? "Install this provider in Settings to see plan limits."
+              : info.status === "connected"
+                ? "This account didn’t return plan limits."
+                : "Could not reach this provider."}
         </p>
       )}
       {info.limits.map(({ label, used, reset }) => {

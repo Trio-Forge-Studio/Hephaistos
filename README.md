@@ -12,6 +12,10 @@ Download `Rofoundry-Setup-X.Y.Z-x64.exe` from [GitHub Releases](https://github.c
 
 Install Git for project work. Install Roblox Studio and sign in before opening a managed session. Uninstalling Rofoundry keeps your projects and the profile in `%APPDATA%\Rofoundry`.
 
+Open **Settings → Providers**, install the provider you want and sign in. Rofoundry can reuse a matching local installation of Claude Code or Codex. Otherwise it downloads its own copy on first use and leaves your command-line tools alone. Checking provider status downloads neither CLI.
+
+The first story preview and the first dictation setup also need internet access. Rofoundry verifies each tool download and caches it in `%APPDATA%\Rofoundry\toolchain`. Updates reuse the cache while the pinned files match. If a download fails, reconnect and retry the same action.
+
 If your version has no update controls in **Settings > About**, run the latest installer once under the same Windows account. Leave your existing installation in place.
 
 Rofoundry checks GitHub Releases at startup and every four hours. Updates download in the background and install when you quit. Open **Settings > About** to check manually or retry a failed download.
@@ -22,7 +26,7 @@ These personal builds are unsigned. The updater verifies the download against th
 
 ## Preview a Vide story
 
-The Windows app includes [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0), its WebAssembly renderer and the native thumbnail and bundling tools. Install Roblox Studio for its local fonts.
+Rofoundry downloads [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0) when the story gallery first needs a thumbnail or you open a preview. Install Roblox Studio for its local fonts.
 
 1. Open **Assets → UI**, choose a thread's worktree and open a story. New games include a [UI Labs counter](packages/game-template/template/tests/hud.story.luau).
 2. Click **Add**, turn on **Double** and click again. The count goes from 1 to 3. Changing device restarts the story.
@@ -37,7 +41,7 @@ RUR runs the story locally and draws it with WebGL2. Temporary bundles include p
 After `vp run build`, run `vp run smoke:project --wsl=Debian --stories=dark` or use `--stories=light`. The check requires the gallery thumbnail, so [install the Vulkan driver](#run-agents-in-wsl2) in the distribution first. It then opens the starter story, clicks its counter and adds two comments to the thread draft. Omit `--wsl=Debian` to run the same check on Windows.
 
 <details>
-<summary>Maintainers only · Rebuild the bundled renderer</summary>
+<summary>Maintainers only · Rebuild the story renderer</summary>
 
 Normal builds and development use the prebuilt Windows x64 archive. To refresh it, install Rust 1.99.1, activate Emscripten 6.0.10 and set `EMSDK` to the SDK directory. From the repository root, run
 
@@ -45,6 +49,11 @@ Normal builds and development use the prebuilt Windows x64 archive. To refresh i
 rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native
 rustup target add wasm32-unknown-emscripten
 vp run prebuild:stories
+```
+
+Commit the regenerated archive and make it available in the public repository. Update the commit URL and SHA-256 in [the installer manifest generator](apps/desktop/scripts/runtime.ts) to match that archive, then run
+
+```sh
 vp run installer
 vp run smoke:project --packaged --stories=dark
 ```
@@ -158,7 +167,7 @@ After `vp run build`, run `vp run smoke --wsl=Debian` to switch to Debian in Set
 
 ## Build and release the installer
 
-Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Rofoundry-Setup-X.Y.Z-x64.exe` and tests the unpacked app with a temporary profile. Run `vp run smoke:packaged --create` to check project creation and restart.
+Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Rofoundry-Setup-X.Y.Z-x64.exe` and tests that the unpacked app can start with an empty profile without fetching optional tools. Run `vp run smoke:packaged --create` to install both providers, create a project and check that the CLIs are available after restart. Add `--stories=light` or `--stories=dark` to check the renderer download too.
 
 To publish, set `version` in [apps/desktop/package.json](apps/desktop/package.json) and merge the change. Tag that commit with the matching version and push the tag. For example, for version `0.1.0`, run these commands on the merged commit.
 

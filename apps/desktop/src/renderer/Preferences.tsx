@@ -52,6 +52,7 @@ import {
 import { Usage } from "./Usage.tsx";
 
 import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
+import { InstallProvider } from "./InstallProvider.tsx";
 import { StudioPluginSettings } from "./StudioPluginSettings.tsx";
 import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
 import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
@@ -385,9 +386,11 @@ function Status({ id }: { id: Provider }) {
           ? ["Connected", info.plan].filter(Boolean).join(" · ")
           : info?.status === "signedOut"
             ? "Signed out"
-            : AsyncResult.isInitial(result)
-              ? "Checking…"
-              : "Unavailable"}
+            : info?.status === "notInstalled"
+              ? "Not installed"
+              : AsyncResult.isInitial(result)
+                ? "Checking…"
+                : "Unavailable"}
       </p>
     </>
   );
@@ -474,9 +477,13 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
       <h3 className="px-4 pt-5 pb-1 text-base">Setup</h3>
       <div className="pref-line">
         <strong>{names[id]} CLI</strong>
-        <span className="text-sm text-muted">
-          {info?.version ? "v" + info.version : loading ? "Checking…" : "Unavailable"}
-        </span>
+        {info?.status === "notInstalled" ? (
+          <InstallProvider provider={id} />
+        ) : (
+          <span className="text-sm text-muted">
+            {info?.version ? "v" + info.version : loading ? "Checking…" : "Unavailable"}
+          </span>
+        )}
       </div>
       <div className="pref-line flex-wrap">
         <div className="min-w-0">

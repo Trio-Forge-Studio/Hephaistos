@@ -169,6 +169,7 @@ export const layer = (
             Effect.flatMap((project) => memory.forProject(project.id).remove(previous)),
           ),
         providerInfo: ({ provider, limits }) => Providers.info(provider, limits),
+        providerInstall: ({ provider }) => Providers.install(provider),
         providerLogin: ({ provider }) => Providers.login(provider),
         providerLogout: ({ provider }) => Providers.logout(provider),
         providerUsage: makeUsage(),

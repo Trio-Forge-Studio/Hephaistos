@@ -17,6 +17,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import type { EngineRequest } from "./engineWorker.ts";
+import { speechLibrary } from "./Native.ts";
 
 export interface EnginePreview {
   readonly committed: string;
@@ -59,7 +60,7 @@ interface Worker {
   readonly kill: Effect.Effect<void>;
 }
 
-const spawn = Effect.fnUntraced(function* (workerPath: string) {
+const spawn = Effect.fnUntraced(function* (workerPath: string, library: string | undefined) {
   const exited = Deferred.makeUnsafe<void>();
   const pending = new Map<number, Deferred.Deferred<unknown, SpeechError>>();
   const child = yield* Effect.try({
@@ -67,7 +68,11 @@ const spawn = Effect.fnUntraced(function* (workerPath: string) {
       ChildProcess.fork(workerPath, [], {
         execPath: process.execPath,
         execArgv: [],
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: "1",
+          ...(library && { TRANSCRIBE_LIBRARY: library }),
+        },
         serialization: "advanced",
         stdio: ["ignore", "ignore", "ignore", "ipc"],
         windowsHide: true,
@@ -158,9 +163,9 @@ export class SpeechEngine extends Context.Service<
         let streaming = false;
         let idle: Fiber.Fiber<void> | undefined;
 
-        const attempt = (path: string, mode: "auto" | "cpu") =>
+        const attempt = (path: string, mode: "auto" | "cpu", library: string | undefined) =>
           Effect.uninterruptibleMask((restore) =>
-            Effect.flatMap(spawn(options.workerPath), (worker) =>
+            Effect.flatMap(spawn(options.workerPath, library), (worker) =>
               restore(
                 worker.request({ kind: "load", path, acceleration: mode }, SpeechDevice).pipe(
                   Effect.timeoutOrElse({
@@ -191,14 +196,16 @@ export class SpeechEngine extends Context.Service<
           );
 
         const start = Effect.fnUntraced(function* (path: string) {
-          const load = yield* Effect.uninterruptibleMask((restore) =>
-            restore(
-              attempt(path, acceleration).pipe(
-                Effect.catch((error) =>
-                  acceleration === "auto" ? attempt(path, "cpu") : Effect.fail(error),
-                ),
+          const launch = Effect.gen(function* () {
+            const library = yield* speechLibrary;
+            return yield* attempt(path, acceleration, library).pipe(
+              Effect.catch((error) =>
+                acceleration === "auto" ? attempt(path, "cpu", library) : Effect.fail(error),
               ),
-            ).pipe(Effect.tap(publish)),
+            );
+          });
+          const load = yield* Effect.uninterruptibleMask((restore) =>
+            restore(launch).pipe(Effect.tap(publish)),
           ).pipe(Effect.forkIn(lifetime));
           slot = { path, load };
           return slot;

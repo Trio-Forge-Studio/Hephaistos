@@ -74,7 +74,7 @@ export const PlanLimit = Schema.Struct({
 export type PlanLimit = typeof PlanLimit.Type;
 
 export const ProviderInfo = Schema.Struct({
-  status: Schema.Literals(["connected", "signedOut", "unavailable"]),
+  status: Schema.Literals(["connected", "signedOut", "notInstalled", "unavailable"]),
   version: Schema.String,
   plan: Schema.String,
   account: Schema.optional(Schema.String),
@@ -112,6 +112,7 @@ export const providerCalls = [
     payload: { provider: Provider, limits: Schema.Boolean },
     success: ProviderInfo,
   }),
+  Rpc.make("providerInstall", { payload: { provider: Provider }, error: ProviderError }),
   Rpc.make("providerLogin", { payload: { provider: Provider }, error: ProviderError }),
   Rpc.make("providerLogout", { payload: { provider: Provider }, error: ProviderError }),
   Rpc.make("providerUsage", {
