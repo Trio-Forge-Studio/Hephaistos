@@ -1,10 +1,11 @@
 // Adapted from t3code, Copyright (c) 2026 T3 Tools Inc. (MIT). See THIRD_PARTY_NOTICES.md.
+import { useMessages } from "../i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown, Plus, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { Select } from "../ui/select.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "../ui/tooltip.tsx";
-import { contextKeys } from "./commands.ts";
+
 import { parseWhen, printWhen, type WhenNode } from "./rules.ts";
 import {
   addChild,
@@ -17,13 +18,6 @@ import {
   type Operator,
 } from "./whenTree.ts";
 
-const variables = Object.entries({ ...contextKeys, true: "Always", false: "Never" }).map(
-  ([value, description]) => ({ value, label: <span title={description}>{value}</span> }),
-);
-const operators = [
-  { value: "and", label: "And" },
-  { value: "or", label: "Or" },
-] satisfies { value: Operator; label: string }[];
 type Change = (node: WhenNode | undefined) => void;
 
 export function Warning({ message }: { message: string }) {
@@ -46,6 +40,7 @@ function AddButtons({
   operator: Operator;
   onChange: Change;
 }) {
+  const t = useMessages().commands;
   return (
     <>
       {(["condition", "group"] as const).map((kind) => (
@@ -55,7 +50,7 @@ function AddButtons({
           onClick={() => onChange(addChild(node, operator, kind))}
         >
           <Plus size={13} />
-          {kind === "condition" ? "Condition" : "Group"}
+          {kind === "condition" ? t.condition : t.group}
         </button>
       ))}
     </>
@@ -71,6 +66,15 @@ function NodeEditor({
   onChange: Change;
   depth?: number;
 }) {
+  const t = useMessages().commands;
+  const variables = Object.entries({ ...t.context, true: t.always, false: t.never }).map(
+    ([value, description]) => ({ value, label: <span title={description}>{value}</span> }),
+  );
+  const operators = [
+    { value: "and", label: t.and },
+    { value: "or", label: t.or },
+  ] satisfies { value: Operator; label: string }[];
+
   const parts = conditionParts(node);
   const negated = node.type === "not";
   const toggle = (
@@ -79,13 +83,13 @@ function NodeEditor({
       aria-pressed={negated}
       onClick={() => onChange(setConditionNegated(node, !negated))}
     >
-      Not
+      {t.not}
     </button>
   );
   const remove = (
     <button
       className="icon ml-auto"
-      aria-label={parts ? "Remove condition" : "Remove group"}
+      aria-label={parts ? t.removeCondition : t.removeGroup}
       onClick={() => onChange(undefined)}
     >
       <X size={15} />
@@ -98,12 +102,12 @@ function NodeEditor({
       <div className="flex items-center gap-2">
         {toggle}
         <Select
-          label="Variable"
+          label={t.variable}
           value={value}
           items={known ? variables : [{ value, label: <span>{value}</span> }, ...variables]}
           onValueChange={(name) => onChange(setConditionIdentifier(node, name))}
         />
-        {!known && <Warning message="Unknown variable. It is always false." />}
+        {!known && <Warning message={t.unknown} />}
         {remove}
       </div>
     );
@@ -133,7 +137,7 @@ function NodeEditor({
       <div className="flex flex-wrap items-center gap-1">
         {toggle}
         <Select
-          label="Group operator"
+          label={t.operator}
           value={operator}
           items={operators}
           onValueChange={(next) => change(buildWhenExpressionGroup(children, next))}
@@ -164,6 +168,7 @@ function NodeEditor({
   );
 }
 function Editor({ value, onChange }: { value: WhenNode | undefined; onChange: Change }) {
+  const t = useMessages().commands;
   const [draft, setDraft] = useState(printWhen(value));
   const parsed = draft.trim() ? parseWhen(draft) : undefined;
   function edit(text: string) {
@@ -175,29 +180,29 @@ function Editor({ value, onChange }: { value: WhenNode | undefined; onChange: Ch
   return (
     <>
       <div className="flex flex-wrap items-center gap-1">
-        <Popover.Title className="mr-auto font-semibold">When</Popover.Title>
+        <Popover.Title className="mr-auto font-semibold">{t.when}</Popover.Title>
         <div className="flex" inert={parsed === null}>
           <AddButtons node={value} operator="and" onChange={change} />
         </div>
       </div>
       <input
         className="w-full font-mono text-xs"
-        aria-label="When expression"
+        aria-label={t.expression}
         aria-invalid={parsed === null}
-        placeholder="Always"
+        placeholder={t.always}
         value={draft}
         onChange={(event) => edit(event.target.value)}
       />
       {parsed === null && (
         <p role="alert" className="text-xs text-danger">
-          Use variables with !, &amp;&amp;, ||, and parentheses.
+          {t.syntax}
         </p>
       )}
       <div inert={parsed === null} className="inert:opacity-50">
         {value ? (
           <NodeEditor node={value} onChange={change} />
         ) : (
-          <span className="text-muted">Always</span>
+          <span className="text-muted">{t.always}</span>
         )}
       </div>
     </>
@@ -212,14 +217,15 @@ export function WhenBuilder({
   onChange: Change;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const text = printWhen(value) || "Always";
+  const t = useMessages().commands;
+  const text = printWhen(value) || t.always;
   return (
     <Popover.Root onOpenChange={onOpenChange}>
       <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted">
-        When
+        {t.when}
         <Popover.Trigger
           title={text}
-          aria-label={"When: " + text}
+          aria-label={t.whenLabel(text)}
           className="flex min-w-0 items-center gap-1 rounded-md border border-line bg-panel/60 px-1.5 py-0.5 font-mono hover:bg-raised hover:text-ink"
         >
           <span className="truncate">{text}</span>

@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n/runtime.ts";
 import { useSyncExternalStore } from "react";
 import { commandIds, type CommandId } from "./commands.ts";
 import {
@@ -96,11 +97,12 @@ export function useShortcut(command: CommandId) {
 }
 
 export function useShortcutLabels() {
+  const t = useMessages().commands;
   const snapshot = useKeybindingRules();
   return (command: CommandId) => {
     const bindings = snapshot.filter((rule) => rule.command === command);
     const first = bindings[0]?.shortcut;
-    const parts = first ? shortcutParts(first, isMac) : undefined;
+    const parts = first ? shortcutParts(first, isMac, t.keys) : undefined;
     return {
       kbd: parts?.join(" "),
       title: (label: string) => (parts ? label + " (" + parts.join("+") + ")" : label),
