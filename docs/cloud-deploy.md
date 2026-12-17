@@ -220,6 +220,8 @@ The guard treats a status it does not know as a failure. Both production jobs gu
 
 ### Token permissions
 
+The Cloudflare API tokens for both staging and production need **Turnstile Sites Write**. Alchemy creates a managed widget for the hostname in `SITE_URL`. It binds `TURNSTILE_SECRET_KEY` as a Worker secret and `TURNSTILE_SITE_KEY` as a plain variable.
+
 Each account's token needs Workers Admin, D1 Write and Secrets Store Write. The production token also needs Zone Read and Workers Routes Write on the zone of the custom domain. Secrets Store Write is needed on every run, because Alchemy reads its state credential through a Secrets Store binding.
 
 Create each token in its own account, under Account settings, Access management, Account API tokens. An account token belongs to the account and cannot reach another one.

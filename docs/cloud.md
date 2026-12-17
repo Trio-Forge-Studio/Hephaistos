@@ -31,6 +31,7 @@ The API Worker in `apps/cloud` runs locally, on staging and in production. The w
 | API route            | What it does                                                                        |
 | -------------------- | ----------------------------------------------------------------------------------- |
 | `/api/auth/*`        | Better Auth. Email and password, the device authorization flow, and bearer sessions |
+| `GET /v1/config`     | Returns the public `turnstileSiteKey` for the site's account forms                  |
 | `GET /v1/health`     | Returns `{ "status": "ok" }`                                                        |
 | `GET /v1/me`         | Returns the signed-in user. Needs `Authorization: Bearer <token>`                   |
 | `POST /v1/telemetry` | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required       |

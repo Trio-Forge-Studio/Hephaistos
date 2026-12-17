@@ -17,6 +17,7 @@ export const traceHeaders = (env: TraceEnv) => ({
 
 // A path outside this list can hold a token, as `/api/auth/reset-password/<token>` does.
 const routes = new Set([
+  "/v1/config",
   "/v1/health",
   "/v1/me",
   telemetryPath,

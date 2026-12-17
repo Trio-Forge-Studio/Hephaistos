@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
-import { main, compatibility, migrations, telemetryRateLimit } from "./runtime.ts";
+import { main, compatibility, migrations, telemetryRateLimit, testTurnstile } from "./runtime.ts";
 import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
 import {
   getCompatibility,
@@ -126,6 +126,8 @@ export async function startLocal(
             ),
             BETTER_AUTH_SECRET: { type: "text", value: secret },
             SITE_URL: { type: "text", value: site },
+            TURNSTILE_SITE_KEY: { type: "text", value: testTurnstile.sitekey },
+            TURNSTILE_SECRET_KEY: { type: "text", value: testTurnstile.secret },
             BASE_URL: { type: "text", value: `http://${host}:${port}` },
             EMAIL_FROM: { type: "text", value: from },
             EMAIL_PROVIDER: { type: "text", value: provider },

@@ -1,10 +1,17 @@
-import { main, compatibility, customDomain, migrations, telemetryRateLimit } from "./runtime.ts";
+import {
+  main,
+  compatibility,
+  customDomain,
+  migrations,
+  telemetryRateLimit,
+  testTurnstile,
+} from "./runtime.ts";
 import { declareMonitors } from "./src/monitoring.ts";
 import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
-import { Config, ConfigProvider, Effect, Layer, Schema } from "effect";
+import { Config, ConfigProvider, Effect, Layer, Redacted, Schema } from "effect";
 
 export const invalidStage = new Config.ConfigError(
   new ConfigProvider.SourceError({
@@ -77,6 +84,12 @@ export default Alchemy.Stack(
       migrations,
     });
     const domain = deployed(stage) ? customDomain(env.BASE_URL) : undefined;
+    const widget = deployed(stage)
+      ? yield* Cloudflare.Turnstile.Widget("Accounts", {
+          mode: "managed",
+          domains: [new URL(env.SITE_URL).hostname],
+        })
+      : { sitekey: testTurnstile.sitekey, secret: Redacted.make(testTurnstile.secret) };
     const worker = yield* Cloudflare.Worker("Cloud", {
       name: `rofoundry-cloud-${stage}`,
       main,
@@ -90,6 +103,8 @@ export default Alchemy.Stack(
       env: {
         ...env,
         ...email,
+        TURNSTILE_SITE_KEY: widget.sitekey,
+        TURNSTILE_SECRET_KEY: widget.secret,
         ...(yield* traceBindings(stage)),
         EMAIL_PROVIDER: provider,
         DB,

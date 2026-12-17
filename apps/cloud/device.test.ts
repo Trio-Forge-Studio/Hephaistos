@@ -57,29 +57,36 @@ test.for(["cloudflare", "resend"] as const)(
   },
 );
 
-test("only the site's auth requests allow credentials across origins", async ({
-  onTestFinished,
-}) => {
+test("only the site can read auth and public config across origins", async ({ onTestFinished }) => {
   const worker = await startLocal(crypto.randomUUID(), "local@example.com", () => {});
   onTestFinished(() => worker.dispose());
   const { origin } = await worker.ready;
-  const path = origin + "/api/auth/get-session";
   await Promise.all(
-    ["GET", "OPTIONS"].map(async (method) => {
-      const response = await fetch(path, { method, headers: { origin: localSite } });
-      expect(response.status).toBe(method === "GET" ? 200 : 204);
-      expect(response.headers.get("vary")).toContain("Origin");
-      expect(response.headers.get("access-control-allow-origin")).toBe(localSite);
-      expect(response.headers.get("access-control-allow-credentials")).toBe("true");
-      expect(response.headers.get("access-control-allow-methods")).toBe("GET, POST");
-      expect(response.headers.get("access-control-allow-headers")).toBe("Content-Type");
-      const other = await fetch(path, { method, headers: { origin: "https://other.example.com" } });
-      expect(other.headers.get("vary")).toContain("Origin");
-      expect(
-        [...other.headers.keys()].filter((name) => name.startsWith("access-control-")),
-      ).toEqual([]);
-    }),
+    [origin + "/api/auth/get-session", origin + "/v1/config"].flatMap((path) =>
+      ["GET", "OPTIONS"].map(async (method) => {
+        const response = await fetch(path, { method, headers: { origin: localSite } });
+        expect(response.status).toBe(method === "GET" ? 200 : 204);
+        expect(response.headers.get("vary")).toContain("Origin");
+        expect(response.headers.get("access-control-allow-origin")).toBe(localSite);
+        expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+        expect(response.headers.get("access-control-allow-methods")).toBe("GET, POST");
+        expect(response.headers.get("access-control-allow-headers")).toBe(
+          "Content-Type, x-captcha-response",
+        );
+        const other = await fetch(path, {
+          method,
+          headers: { origin: "https://other.example.com" },
+        });
+        expect(other.headers.get("vary")).toContain("Origin");
+        expect(
+          [...other.headers.keys()].filter((name) => name.startsWith("access-control-")),
+        ).toEqual([]);
+      }),
+    ),
   );
+  expect(await (await fetch(origin + "/v1/config")).json()).toEqual({
+    turnstileSiteKey: "1x00000000000000000000AA",
+  });
   expect((await fetch(origin + "/device")).status).toBe(404);
   expect((await fetch(origin + "/reset-password")).status).toBe(404);
   const health = await fetch(origin + "/v1/health", { headers: { origin: localSite } });
