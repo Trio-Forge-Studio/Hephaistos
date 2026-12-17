@@ -276,6 +276,8 @@ The Worker trusts only the site preview as `SITE_URL`, so sign-in and the device
 
 Closing the pull request or removing the label deletes the site preview and destroys the stage, database included. A preview does not touch the staging Worker, its database or its deployment history.
 
+A site preview needs `preview_urls: true` on `rofoundry-web-staging`. Without it, `wrangler preview` uploads the preview and says it has no active URLs. The same setting also gives each staging site version its own preview address on workers.dev.
+
 A Worker Preview could not stand in for the stage. It shares the D1 database of its Worker, applies no migration, and Alchemy cannot create one.
 
 The `preview` environment accepts any branch and holds:
