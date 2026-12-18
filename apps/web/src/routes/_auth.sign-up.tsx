@@ -39,7 +39,7 @@ function SignUp() {
             Create account <ArrowRightIcon aria-hidden="true" />
           </>
         }
-        captcha
+        captcha="on-mount"
         action={async ({ name, email, password }, options) => {
           const { error } = await auth.signUp.email(
             { name: name.trim(), email, password, callbackURL: verificationURL() },

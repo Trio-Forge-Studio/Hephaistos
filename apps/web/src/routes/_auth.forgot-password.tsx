@@ -12,7 +12,7 @@ function ForgotPassword() {
       <AuthForm
         defaultValues={{ email: "" }}
         submit="Send reset link"
-        captcha
+        captcha="on-mount"
         done="If you have an account, check your email for a reset link."
         action={async ({ email }, options) => {
           const { error } = await auth.requestPasswordReset(

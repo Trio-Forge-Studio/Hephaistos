@@ -59,21 +59,29 @@ await using browser = await chromium.launch();
 await using page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.setDefaultTimeout(10000);
 const errors: string[] = [];
+const config = origin + "/v1/config";
+const signInEndpoint = origin + "/api/auth/sign-in/email";
+let checks = 0;
+page.on("request", (request) => {
+  if (request.url() === config) checks++;
+});
 page.on("pageerror", (error) => errors.push(error.message));
 page.on("console", (message) => {
+  // Signing in before verification deliberately returns 403.
+  if (message.location().url === signInEndpoint && message.text().includes("403")) return;
   if (message.type() === "error") errors.push(message.text());
 });
 const input = (name: string) => page.getByLabel(name, { exact: true });
 const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
 const link = (name: string) => page.getByRole("link", { name, exact: true }).click();
 const visible = (text: string) => page.getByText(text, { exact: true }).waitFor();
+const hasChallenge = () =>
+  page.frames().some((frame) => frame.url().startsWith("https://challenges.cloudflare.com/"));
 async function shot(name: string, layout: "mobile" | "desktop" = "mobile") {
   const desktop = layout === "desktop";
   if (name === "sign-up" || name === "forgot-password") {
     await page.locator('button[type="submit"]:enabled').waitFor();
-    assert(
-      page.frames().some((frame) => frame.url().startsWith("https://challenges.cloudflare.com/")),
-    );
+    assert(hasChallenge());
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
@@ -103,6 +111,15 @@ async function signIn(password: string) {
   await input("Password").fill(password);
   await click("Sign in");
 }
+async function resend() {
+  const before = checks;
+  const request = page.waitForRequest(origin + "/api/auth/send-verification-email");
+  await click("Resend verification email");
+  assert(await (await request).headerValue("x-captcha-response"));
+  await visible("Check your email for a new link.");
+  assert.equal(checks, before + 1);
+  assert(!hasChallenge());
+}
 async function signOut() {
   await click("Sign out");
   await page.waitForURL(site + "/");
@@ -128,10 +145,44 @@ await input("Password").fill(password);
 await click("Create account");
 await visible("Check your email");
 assert.equal(messages.length, 1);
-await click("Resend verification email");
-await visible("Check your email for a new link.");
+await shot("check-email");
+assert.equal(checks, 1, "Only sign-up should have requested a challenge");
+assert(!hasChallenge());
+await resend();
 assert.equal(messages.length, 2);
-messages.shift();
+
+await link("Sign in");
+const unverified = page.waitForResponse(signInEndpoint);
+await signIn(password);
+assert.equal((await unverified).status(), 403);
+await visible("Verify your email before signing in.");
+await shot("unverified");
+assert.equal(checks, 2, "Offering to resend on sign-in must not start a challenge");
+assert.equal(await page.locator('script[src^="https://challenges.cloudflare.com/"]').count(), 0);
+
+// A failed check must leave the resend available without sending any mail.
+const failedCheck = Promise.withResolvers<void>();
+await page.route(
+  config,
+  async (route) => {
+    await failedCheck.promise;
+    await route.fulfill({ json: {} });
+  },
+  { times: 1 },
+);
+const resendButton = page.getByRole("button", { name: /Resend verification email/ });
+const position = await resendButton.boundingBox();
+await resendButton.click();
+const disabled = await resendButton.isDisabled();
+const checkingPosition = await resendButton.boundingBox();
+failedCheck.resolve();
+assert(disabled);
+assert.deepEqual(checkingPosition, position);
+await page.getByText(/^Could not load the security check/).waitFor();
+assert.equal(messages.length, 2);
+await resend();
+assert.equal(messages.length, 3);
+messages.splice(0, 2);
 await page.goto(emailLink(origin, messages.shift() ?? "").href);
 await visible("Email verified");
 assert.equal(new URL(page.url()).searchParams.get("next"), "/account");
@@ -179,6 +230,8 @@ await shot("forgot-password");
 await click("Send reset link");
 await visible("If you have an account, check your email for a reset link.");
 assert.equal(await input("Email").inputValue(), "");
+await page.locator('button[type="submit"]:enabled').waitFor();
+assert(hasChallenge());
 await page.goto(emailLink(origin, messages.shift() ?? "").href);
 const reset = crypto.randomUUID();
 await input("New password").waitFor();
