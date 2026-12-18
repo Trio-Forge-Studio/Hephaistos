@@ -38,8 +38,6 @@ Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.
 
 RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. With the [WSL2 engine](#run-agents-in-wsl2), the Linux build of RUR 0.20.0 prepares the bundle and reads Studio's fonts from the Windows drive mount. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
 
-After `vp run build`, run `vp run smoke:project --wsl=Debian --stories=dark` or use `--stories=light`. The check requires the gallery thumbnail, so [install the Vulkan driver](#run-agents-in-wsl2) in the distribution first. It then opens the starter story, clicks its counter and adds two comments to the thread draft. Omit `--wsl=Debian` to run the same check on Windows.
-
 <details>
 <summary>Maintainers only · Rebuild the story renderer</summary>
 
@@ -55,7 +53,7 @@ Commit the regenerated archive and make it available in the public repository. U
 
 ```sh
 vp run installer
-vp run smoke:project --packaged --stories=dark
+vp run smoke:packaged
 ```
 
 The prebuild pins the RUR checkout, adds Rojo support and UI Labs controls to the web build, and replaces Emscripten's dynamic time-zone lookup with a direct call. It packages the renderer, tools, data and notices. Never add a generated story bundle or Studio fonts to the archive.
@@ -157,7 +155,7 @@ The automated release check uses a real starter build and simulated Roblox respo
 
 [AGENTS.md](AGENTS.md) lists the build, test and smoke commands.
 
-After `vp run build`, run `vp run smoke --wsl=Debian` to switch to Debian in Settings and check the Linux database. Run `vp run smoke:project --wsl=Debian` to create a game and worktrees in Linux and reopen the saved thread after Electron restarts. Both checks run offscreen and remove their temporary Linux profile on exit. Replace `Debian` with your distribution name.
+After `vp run build`, run `vp run smoke --wsl=Debian` to switch to Debian in Settings, migrate a seeded Linux database and open its saved thread. The check runs offscreen and removes its temporary Linux profile on exit. Replace `Debian` with your distribution name.
 
 | Document                                     | Content                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -182,9 +180,9 @@ A merge to `main` that changes the site runs [Deploy website](.github/workflows/
 
 ## Build and release the installer
 
-Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Rofoundry-Setup-X.Y.Z-x64.exe` and tests that the unpacked app can start with an empty profile without fetching optional tools. Run `vp run smoke:packaged --create` to install both providers, create a project and check that the CLIs are available after restart. Add `--stories=light` or `--stories=dark` to check the renderer download too.
+Run `vp install --frozen-lockfile` and `vp run installer` on Windows x64. The build writes `out/windows/Rofoundry-Setup-X.Y.Z-x64.exe` and tests that the unpacked app can migrate a seeded database from an older build and open its thread without fetching optional tools.
 
-The [Windows release workflow](.github/workflows/release.yml) publishes from `main`. Pushing a tag starts no build. A Linux job decides whether a build is due and runs the checks and tests. A Windows job then runs the tests that need Windows, builds the installer, installs it and smoke-tests the installed app. It then uploads the tested installer, its `.blockmap` and the update feed to `download.rofoundry.com`, an R2 bucket in the production Cloudflare account, and records the version in a GitHub release that it tags itself. Installed copies read the feed there and download only the changed blocks. The same bucket serves the story renderer archive, so `--stories` in a packaged smoke run needs the bucket to be live.
+The [Windows release workflow](.github/workflows/release.yml) publishes from `main`. Pushing a tag starts no build. A Linux job decides whether a build is due and runs the checks and tests. A Windows job then runs the tests that need Windows, builds the installer, installs it and smoke-tests the installed app. It then uploads the tested installer, its `.blockmap` and the update feed to `download.rofoundry.com`, an R2 bucket in the production Cloudflare account, and records the version in a GitHub release that it tags itself. Installed copies read the feed there and download only the changed blocks. The same bucket serves the story renderer archive.
 
 - **Canary.** Every half hour the workflow builds a prerelease when `main` has new commits and the last canary is at least six hours old. Set the repository variable `PAUSE_CANARY=true` to pause the schedule. To build one now, run the workflow by hand with `channel=canary`.
 - **Stable.** Run the workflow by hand with `channel=stable`. It rebuilds the commit of the newest published canary as the stable release, then commits the next patch version in [apps/desktop/package.json](apps/desktop/package.json) to `main`, so canaries resume on their own. To skip a patch, raise the version by hand.

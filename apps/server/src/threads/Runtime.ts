@@ -35,37 +35,6 @@ export const makeServices = Effect.fn("Threads.services")(function* (
     discard: (project, threadId, worktree) =>
       Worktrees.cleanup({ dataDirectory, project, threadId, worktree }),
   };
-  const smoke = process.env.ROFOUNDRY_SMOKE_CREATE;
-  if ((smoke === "1" || smoke === "reopen") && process.env.ROFOUNDRY_SMOKE_DIR) {
-    return {
-      ...worktrees,
-      generateTitle: (provider, _project, _prompt, model?: string, effort?: ReasoningEffort) =>
-        Effect.succeed(
-          provider === "claude" && model === "smoke-claude" && effort === "low"
-            ? "Counter updates"
-            : "Project default",
-        ),
-      run: ({ ask, emit, onTool, thread, sessionId, onSession, suggestion }) =>
-        Effect.gen(function* () {
-          if (thread.provider === "claude") {
-            if (smoke === "1") {
-              onSession?.("smoke-session");
-              yield* Effect.promise(() => ask({ tool: "Read", description: "Read counter code" }));
-              emit({ kind: "assistant", text: "Planning counter" });
-              onTool({ type: "tool", tool: "Read", id: "read", detail: "src/counter.ts" });
-              onTool({ type: "toolCompleted", id: "read" });
-              onTool({ type: "tool", tool: "Bash", id: "resolve", detail: "Resolve-Path ." });
-              return yield* Effect.never;
-            }
-            if (sessionId === "smoke-session") emit({ kind: "assistant", text: "Plan complete" });
-            return sessionId;
-          }
-          emit({ kind: "assistant", text: "Counter ready" });
-          suggestion?.publish("Test the counter.");
-          return undefined;
-        }),
-    } satisfies Services;
-  }
   const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
   return {
     ...worktrees,

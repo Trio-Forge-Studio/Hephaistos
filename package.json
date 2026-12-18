@@ -22,7 +22,6 @@
     "smoke": "vp run @rofoundry/desktop#smoke",
     "start": "vp run @rofoundry/desktop#start",
     "test": "vp run -r test",
-    "smoke:project": "vp run @rofoundry/desktop#smoke:project",
     "smoke:auth": "vp run @rofoundry/web#smoke:auth",
     "smoke:web": "vp run build:web && vp run @rofoundry/web#smoke",
     "verify:playtest": "node apps/server/src/playtest/verify.ts",

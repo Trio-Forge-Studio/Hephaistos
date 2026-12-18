@@ -25,7 +25,7 @@ const usage = `Usage: vp run headless <command>
 
   start [--size 1280x800] [--profile <home>] [--keep-profile] [--fake-mic <wav>]
                          Start the built app offscreen. --profile copies a data folder, such as the
-                         home of a smoke:project run. --keep-profile reuses the last profile.
+                         home of a smoke run. --keep-profile reuses the last profile.
                          --fake-mic makes the WAV file the only microphone.
   stop                   Stop the app.
   eval <expression>      Evaluate JavaScript in the page and print the result as JSON.

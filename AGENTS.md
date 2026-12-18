@@ -22,19 +22,18 @@ The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read
 
 Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It takes the Node version from `.node-version` and the pnpm version from `package.json`.
 
-| Command                | What it does                                                                                       |
-| ---------------------- | -------------------------------------------------------------------------------------------------- |
-| `vp install`           | Installs the dependencies                                                                          |
-| `vp run check`         | Checks the format, the lint rules and the types                                                    |
-| `vp fmt`               | Fixes the format                                                                                   |
-| `vp run test`          | Runs the unit tests                                                                                |
-| `vp run build`         | Builds the local server, Electron main process, preload and renderer                               |
-| `vp run smoke`         | Starts the built app on an empty data folder, checks what its window shows, and saves a screenshot |
-| `vp run smoke:auth`    | Checks account and device flows in Chromium against a local Worker and saves screenshots           |
-| `vp run smoke:project` | Creates a temporary game and worktree, then checks the thread after restarting Electron            |
-| `vp run headless`      | Runs the built app offscreen on a throwaway profile, and drives and screenshots it                 |
-| `vp run dev`           | Starts the app with hot reload in a visible window. Its data goes to `.rofoundry/`                 |
-| `vp run start`         | Starts the built app in a visible window on the real data folder, `%APPDATA%\Rofoundry`            |
+| Command             | What it does                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `vp install`        | Installs the dependencies                                                                                           |
+| `vp run check`      | Checks the format, the lint rules and the types                                                                     |
+| `vp fmt`            | Fixes the format                                                                                                    |
+| `vp run test`       | Runs the unit tests                                                                                                 |
+| `vp run build`      | Builds the local server, Electron main process, preload and renderer                                                |
+| `vp run smoke`      | Starts the built app on a seeded database from an older build, checks what its window shows, and saves a screenshot |
+| `vp run smoke:auth` | Checks account and device flows in Chromium against a local Worker and saves screenshots                            |
+| `vp run headless`   | Runs the built app offscreen on a throwaway profile, and drives and screenshots it                                  |
+| `vp run dev`        | Starts the app with hot reload in a visible window. Its data goes to `.rofoundry/`                                  |
+| `vp run start`      | Starts the built app in a visible window on the real data folder, `%APPDATA%\Rofoundry`                             |
 
 - [.claude/skills/verify/SKILL.md](.claude/skills/verify/SKILL.md) says which check proves which change and how to drive the app headless. A visible window takes over the user's desktop, so open one only when the user asks.
 - A lint rule is an error or it is off.

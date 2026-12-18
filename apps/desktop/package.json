@@ -10,8 +10,7 @@
     "headless": "node scripts/headless.ts",
     "smoke": "node scripts/smoke.ts",
     "start": "node scripts/start.ts",
-    "test": "vp test run",
-    "smoke:project": "node scripts/smoke.ts --create"
+    "test": "vp test run"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",

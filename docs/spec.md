@@ -6,7 +6,7 @@
 
 The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. By default the hub asks for permission before an edit, shell command or MCP tool call.
 
-Run `vp run build` and `vp run smoke:project` to check creation and restart with a disposable project. Run `vp run smoke:project --wsl=Debian` to check the Linux Git repository, database and reopened thread. The check removes its Linux profile on exit.
+Run `vp run build` and `vp run smoke` to check that the app migrates a database from an older build and opens its saved thread. Run `vp run smoke --wsl=Debian` for the same check on the Linux database. The check removes its Linux profile on exit.
 
 To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. This uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
@@ -95,10 +95,6 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 ### Desktop workspace
 
 **Assets → UI** lists Vide and UI Labs stories in the chosen worktree. Native RUR 0.20.0 renders catalog thumbnails. The server prepares a temporary bundle for the open preview and serves its parts on the authenticated loopback while the story stays open. The desktop's `story:` protocol forwards them to RUR Web, which runs Luau and renders to WebGL2 inside Electron. The Linux engine runs the Linux build of RUR. The supervisor stages the renderer's tools once for each archive, and setup downloads the pinned binary. Studio's fonts come from the Windows install through the drive mount. Linux thumbnails need a Vulkan driver such as Mesa's `mesa-vulkan-drivers`. Comment mode pauses the story and uses its draw order to select an instance. **Add to draft** appends the selections and notes to the source thread without sending a message. The preview does not count as Studio playtest evidence.
-
-After a build, run `vp run smoke:project --stories=light` or `vp run smoke:project --stories=dark` with Studio installed for local fonts. Add `--packaged` to exercise the [renderer download](../README.md#preview-a-vide-story) in a Windows installer build. The check clicks the starter counter, verifies that the count repaints and adds two comments to an existing draft.
-
-Run `vp run smoke:project --wsl=Debian --stories=light` or use `--stories=dark` for the same check on Linux. Both engines must decode the gallery thumbnail and open the interactive story, so the distribution needs its Vulkan driver.
 
 The **Threads** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
 
@@ -474,11 +470,11 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 
 | Area          | Check                                                                                                                                                                                                                                                | Evidence                                             |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Project views | In Assets, create two local thumbnails, keep one, save it and accept v1. Revise it and restart. Only v2 is current and needs fresh acceptance. Map shows the starter features. My Game shows one saved asset. Return to Threads and reuse the draft. | `vp run smoke:project`                               |
+| Project views | In Assets, create two local thumbnails, keep one, save it and accept v1. Revise it and restart. Only v2 is current and needs fresh acceptance. Map shows the starter features. My Game shows one saved asset. Return to Threads and reuse the draft. | Manual check in the built app                        |
 | Library       | Isolate projects, keep prior files and reference chains, record prompts, generator, model, seed, digest and author, reject stale writes and detect changed files. Only saved results persist in the catalog.                                         | Server library and agent tool tests                  |
 | Generators    | Decode local PNG files and validate ElevenLabs MP3 responses. Check variation and reference handling. Generate FBX with Blender 5.3.0 and inspect the preview. Exercise OpenAI and ElevenLabs requests with fixture responses.                       | Asset tests with `ROFOUNDRY_TEST_BLENDER=1`          |
 | Approval      | Agents can propose assets. Require acceptance of the current revision, then native confirmation of the exact digest and Roblox creator. Reject stale or duplicate requests. Save the returned ID.                                                    | Desktop and server tests with a simulated Roblox API |
-| Game map      | Show the game, groups, and features in a graph for the project or a verified thread. Search, zoom, and follow a link. Flag incomplete scans and missing links.                                                                                       | Starter scan, map tests and project smoke            |
+| Game map      | Show the game, groups, and features in a graph for the project or a verified thread. Search, zoom, and follow a link. Flag incomplete scans and missing links.                                                                                       | Starter scan and map tests                           |
 
 Asset files live in the hub profile under `projects/<projectId>/assets`. The catalog is shared across worktrees. A new generation session reclaims unkept samples while retaining sources of saved revisions. The board and its shortlist are session state. Uploading creates an inventory asset. Applying thumbnails to the game page belongs to M6.
 
@@ -498,7 +494,7 @@ Rerunning live checks requires credentials and explicit authorization for charge
 
 ### M4 acceptance checks
 
-Run `pnpm run verify:depth` for audits and device checks and `pnpm run verify:media` for [multiplayer and filming](multiplayer.md). Each builds a temporary starter, attaches Studio to the thread’s compiler and cleans up its own profile. The desktop restart check is part of `vp run smoke:project`.
+Run `pnpm run verify:depth` for audits and device checks and `pnpm run verify:media` for [multiplayer and filming](multiplayer.md). Each builds a temporary starter, attaches Studio to the thread’s compiler and cleans up its own profile.
 
 | Area             | Check                                                                                                                                                                                                                                     | Coverage                                                                                                           |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |

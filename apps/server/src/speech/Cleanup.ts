@@ -386,17 +386,6 @@ export const makeCleanup = (
   });
 };
 
-export const smokeClean = (input: CleanupDictationInput) => {
-  const text = dropHesitations(input.transcript);
-  const capitalized = text.charAt(0).toUpperCase() + text.slice(1);
-  return Effect.succeed(!text || /[.!?…]$/.test(text) ? capitalized : capitalized + ".");
-};
-
-const smoke = () => {
-  const mode = process.env.ROFOUNDRY_SMOKE_CREATE;
-  return (mode === "1" || mode === "reopen") && !!process.env.ROFOUNDRY_SMOKE_DIR;
-};
-
 export class DictationCleanup extends Context.Service<
   DictationCleanup,
   {
@@ -406,14 +395,11 @@ export class DictationCleanup extends Context.Service<
   static readonly layer = (dataDirectory: string) =>
     Layer.sync(DictationCleanup, () =>
       DictationCleanup.of({
-        clean: smoke()
-          ? smokeClean
-          : makeCleanup({
-              generateText: (provider, request) =>
-                providers[provider].generateText(dataDirectory, request),
-              status: (provider) =>
-                Effect.map(Providers.info(provider, false), (info) => info.status),
-            }),
+        clean: makeCleanup({
+          generateText: (provider, request) =>
+            providers[provider].generateText(dataDirectory, request),
+          status: (provider) => Effect.map(Providers.info(provider, false), (info) => info.status),
+        }),
       }),
     );
 }

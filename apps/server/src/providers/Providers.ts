@@ -391,24 +391,8 @@ export const info = (provider: Provider, limits: boolean) =>
       ]);
       if (binaryInfo.status === "rejected") return { ...unavailable, runtimePath };
       const profile = account.status === "fulfilled" ? account.value : unavailable;
-      const smoke = process.env.ROFOUNDRY_SMOKE_CREATE;
-      const fixture = "smoke-" + provider;
       return {
         ...profile,
-        ...((smoke === "1" || smoke === "reopen") &&
-          process.env.ROFOUNDRY_SMOKE_DIR && {
-            models: [
-              {
-                id: fixture,
-                name: fixture,
-                ...reasoningOptions(
-                  provider === "codex"
-                    ? ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
-                    : ["low", "medium", "high"],
-                ),
-              },
-            ],
-          }),
         version: binaryInfo.value.stdout.match(/\d+\.\d+\.\d+/)?.[0] ?? "",
         runtimePath,
       };
