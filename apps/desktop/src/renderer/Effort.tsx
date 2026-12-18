@@ -94,7 +94,7 @@ export function EffortMeter({
           <i
             key={item.value}
             style={{
-              height: 4 + ((compact ? 8 : 9) * i) / last,
+              height: compact ? 3 + (6.5 * i) / last : 4 + (9 * i) / last,
               opacity: i <= index ? 1 : 0.23,
             }}
           />

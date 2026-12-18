@@ -71,7 +71,9 @@
     margin-bottom: var(--meter-inset);
   }
   &.compact {
-    align-items: center;
+    /* The bars have no text, so their bottom edge sits on the label's baseline. */
+    align-items: baseline;
+    height: auto;
     flex-direction: row-reverse;
     gap: 7px;
     margin-left: 2px;
@@ -101,7 +103,14 @@
 }
 .compact .effort-bars {
   gap: 2px;
-  padding-inline: 0;
+  height: auto;
+  padding: 0;
+  /* Keeps the slider as easy to grab as the full-height control. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -10px 0;
+  }
   & i {
     width: 2.5px;
   }
