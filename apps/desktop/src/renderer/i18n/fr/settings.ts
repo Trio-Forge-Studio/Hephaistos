@@ -10,6 +10,7 @@ export const settings = {
     Connectors: "Connecteurs",
     Projects: "Projets",
     "Studio Plugin": "Extension Studio",
+    Account: "Compte",
     About: "À propos",
     Usage: "Utilisation",
   },
@@ -111,4 +112,32 @@ export const settings = {
     "Téléchargement de Rofoundry " + version + "… " + percent.toLocaleString("fr-FR") + " %",
   ready: (version: string) =>
     "La version " + version + " sera installée à la fermeture de l’application.",
+  accountPage: {
+    heading: "Compte Rofoundry",
+    checking: "Vérification du compte…",
+    signedOut: "Connectez-vous pour utiliser votre compte Rofoundry sur cet appareil.",
+    signIn: "Se connecter",
+    signOut: "Se déconnecter",
+    signingOut: "Déconnexion…",
+    checkAgain: "Vérifier à nouveau",
+    cancel: "Annuler",
+    code: "Code de confirmation",
+    opened:
+      "Votre navigateur a ouvert la page de connexion Rofoundry. Vérifiez qu’elle affiche ce code, puis approuvez.",
+    openManually:
+      "Ouvrez cette page dans votre navigateur, vérifiez qu’elle affiche ce code, puis approuvez.",
+    waiting: "En attente de l’approbation…",
+    copyLink: "Copier le lien",
+    copied: "Copié",
+    open: "Ouvrir les paramètres du compte",
+    errors: {
+      unavailable:
+        "Cette version ne peut pas se connecter, car elle n’a pas d’adresse cloud Rofoundry.",
+      offline: "Impossible de joindre Rofoundry. Vérifiez votre connexion et réessayez.",
+      denied: "La connexion a été refusée dans le navigateur.",
+      expired: "Le code a expiré. Reconnectez-vous pour en obtenir un nouveau.",
+      storage: "Impossible de lire ou d’enregistrer la session sur cet appareil.",
+      failed: "La connexion a échoué. Réessayez.",
+    },
+  },
 } satisfies Messages["settings"];

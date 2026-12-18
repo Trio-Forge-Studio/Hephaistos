@@ -10,6 +10,7 @@ import {
   TargetId,
   ThreadId,
 } from "./ipc.ts";
+import { accountCalls } from "./account.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
 import { StoryBundle } from "./stories.ts";
@@ -45,6 +46,7 @@ export {
   ThreadId,
 } from "./ipc.ts";
 export * from "./providers.ts";
+export * from "./account.ts";
 export { threadMentions, type Mentionable, type ThreadMention } from "./threadMentions.ts";
 export { worktreeSlug } from "./worktreeSlug.ts";
 export * from "./assets.ts";
@@ -420,6 +422,7 @@ const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
   ...providerCalls,
+  ...accountCalls,
   Rpc.make("listStories", {
     payload: thread,
     success: Schema.Array(Schema.String),

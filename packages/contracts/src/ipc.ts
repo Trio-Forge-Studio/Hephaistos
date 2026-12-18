@@ -67,6 +67,25 @@ export const GenerationKeyReply = Schema.Struct({
   ]),
 });
 
+/** The server asks the desktop to read, save or remove the encrypted cloud session token. */
+export const CloudSessionRequest = Schema.Struct({
+  type: Schema.Literal("cloud-session"),
+  nonce: Schema.String.check(Schema.isUUID()),
+  origin: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+  action: Schema.Literals(["read", "write", "remove"]),
+  token: Schema.optionalKey(secret),
+});
+export type CloudSessionRequest = typeof CloudSessionRequest.Type;
+export const CloudSessionReply = Schema.Struct({
+  type: Schema.Literal("cloud-session-result"),
+  nonce: Schema.String.check(Schema.isUUID()),
+  result: Schema.Union([
+    Schema.Struct({ ok: Schema.Literal(true), token: Schema.NullOr(secret) }),
+    Schema.Struct({ ok: Schema.Literal(false) }),
+  ]),
+});
+export type CloudSessionReply = typeof CloudSessionReply.Type;
+
 export const ThreadId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("ThreadId"));
 export type ThreadId = typeof ThreadId.Type;
 

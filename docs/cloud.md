@@ -56,9 +56,22 @@ To run it:
 
 Install Chromium with `vp exec playwright-core install chromium --only-shell` in `apps/web` before the first browser check. The local Worker defaults to `SITE_URL=http://127.0.0.1:5173`. To use it manually, set `VITE_CLOUD_ORIGIN` to the origin it prints and open the site on that loopback host.
 
+### Desktop sign-in
+
+**Settings → Account** signs the desktop in and out. The license is not checked yet, so a signed-out hub still works.
+
+1. `apps/server` posts to `/api/auth/device/code` with the client id `rofoundry-desktop`. It opens the verification page in the default browser and returns the code and the page address to the renderer. A headless or smoke run opens no browser, and the page shows the address to open by hand.
+2. The server polls `/api/auth/device/token` at the interval the Worker gave and adds 5 seconds on `slow_down`. A dropped connection is retried until the code expires. `access_denied` and `expired_token` end the attempt. Leaving the page or choosing **Cancel** stops the poll.
+3. With the token, the server reads `GET /v1/me` and shows the name and email.
+4. **Sign out** posts to `/api/auth/sign-out` with the bearer token, then forgets the token, even when the Worker cannot be reached.
+
+The server never writes the token to disk. It asks desktop main over the private parent-child IPC, as it does for the image and audio API keys, and desktop main encrypts it with `safeStorage` under `cloud-session` in the data folder. Each cloud origin has its own slot, so a staging build never sends its token to production. The Linux engine asks through the same channel, and Windows opens the browser for it. On start, a token that `/v1/me` refuses with 401 is removed.
+
+The server reads the cloud origin from `ROFOUNDRY_CLOUD_URL` at build time, like telemetry. A build without it shows that it cannot sign in. To try sign-in locally, start the Worker with `vp run @rofoundry/cloud#dev`, then build with `ROFOUNDRY_CLOUD_URL` set to the origin it prints.
+
 ### Desktop telemetry
 
-`POST /v1/telemetry` takes a JSON [TelemetryBatch](../packages/contracts/src/telemetry.ts) with 1 to 512 spans from one desktop runtime. Desktop sign-in does not exist yet, so anyone can submit a batch. Cloudflare's rate limit binding counts up to 30 requests per minute per `CF-Connecting-IP`. One local server sends at most 6 batches a minute outside a burst, and a batch over the limit is lost. Requests without that header share a counter.
+`POST /v1/telemetry` takes a JSON [TelemetryBatch](../packages/contracts/src/telemetry.ts) with 1 to 512 spans from one desktop runtime. The route does not check the desktop sign-in, so anyone can submit a batch. Cloudflare's rate limit binding counts up to 30 requests per minute per `CF-Connecting-IP`. One local server sends at most 6 batches a minute outside a burst, and a batch over the limit is lost. Requests without that header share a counter.
 
 The Worker builds OTLP JSON from the decoded fields and uses its own ingest token. One resource identifies `rofoundry-main`, `rofoundry-renderer` or `rofoundry-server`, the app version, instance ID, platform and release channel. The channel determines the desktop environment (`production` for stable and canary, `development` for dev). The Worker stage determines the destination dataset. Each span keeps its trace and parent IDs, name, kind, timing and outcome. A failure sets the OTLP error status.
 

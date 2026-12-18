@@ -16,6 +16,7 @@ import { workingSets, launchWarning } from "../threads/StudioHost.ts";
 import { applyFiles, mirrorProject, roots } from "./Mirror.ts";
 import type { HostRequest } from "./Channel.ts";
 import { WslError } from "./Setup.ts";
+import { openUrl } from "../account/Browser.ts";
 
 type Session = Awaited<ReturnType<typeof createStudio>>;
 const failure = (message: string) => new WslError({ message });
@@ -50,6 +51,8 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
           renders.delete(id);
         }
       }
+      case "browse":
+        return typeof args[0] === "string" && openUrl(args[0]);
       case "plugin":
         return studioPlugin(home, pluginSource, process.env);
       case "repair":

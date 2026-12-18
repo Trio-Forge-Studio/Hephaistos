@@ -9,6 +9,7 @@ export const HostRequest = Schema.Struct({
   id: uuid,
   method: Schema.Literals([
     "blender",
+    "browse",
     "cancelBlender",
     "open",
     "close",

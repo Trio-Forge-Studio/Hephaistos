@@ -9,6 +9,7 @@ export const settings = {
     Connectors: "Connectors",
     Projects: "Projects",
     "Studio Plugin": "Studio Plugin",
+    Account: "Account",
     About: "About",
     Usage: "Usage",
   },
@@ -103,4 +104,30 @@ export const settings = {
   downloading: (version: string, percent: number) =>
     "Downloading Rofoundry " + version + "… " + percent + "%",
   ready: (version: string) => "Version " + version + " will install when you quit.",
+  accountPage: {
+    heading: "Rofoundry account",
+    checking: "Checking your account…",
+    signedOut: "Sign in to use your Rofoundry account on this device.",
+    signIn: "Sign in",
+    signOut: "Sign out",
+    signingOut: "Signing out…",
+    checkAgain: "Check again",
+    cancel: "Cancel",
+    code: "Confirmation code",
+    opened:
+      "Your browser opened the Rofoundry sign-in page. Check that it shows this code, then approve.",
+    openManually: "Open this page in your browser, check that it shows this code, then approve.",
+    waiting: "Waiting for approval…",
+    copyLink: "Copy link",
+    copied: "Copied",
+    open: "Open account settings",
+    errors: {
+      unavailable: "This build cannot sign in because it has no Rofoundry cloud address.",
+      offline: "Could not reach Rofoundry. Check your connection and try again.",
+      denied: "The sign-in was denied in the browser.",
+      expired: "The code expired. Sign in again for a new one.",
+      storage: "Could not read or save the session on this device.",
+      failed: "Sign-in failed. Try again.",
+    },
+  },
 };

@@ -30,6 +30,7 @@ import {
   Palette,
   Terminal,
   Plug,
+  UserRound,
 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { Select } from "./ui/select.tsx";
@@ -60,10 +61,9 @@ import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
 import { KeyboardSettings } from "./keybindings/KeyboardSettings.tsx";
 import { AppearanceSettings } from "./AppearanceSettings.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
+import { AccountAvatar, AccountSettings, useAccountUser } from "./Account.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 import { clearBadge, defaultNotifications, notificationSettings } from "./alerts.ts";
-
-const avatar = String.fromCharCode(65 + Math.floor(Math.random() * 26));
 
 type Page = keyof Messages["settings"]["pages"];
 type SettingsPage = Exclude<Page, "Usage">;
@@ -179,6 +179,13 @@ function settingsGroups(
       label: "",
       items: [
         entry(
+          "Account",
+          UserRound,
+          t.accountPage.heading,
+          t.accountPage.signIn,
+          t.accountPage.signOut,
+        ),
+        entry(
           "About",
           Info,
           t.track,
@@ -235,6 +242,7 @@ export function Preferences({
   };
 
   const saveError = useAppearanceSaveError();
+  const user = useAccountUser();
   const [selected, select] = useState<Provider>("codex");
   return (
     <Dialog.Root
@@ -346,13 +354,18 @@ export function Preferences({
                     </p>
                   )}
                 </nav>
-                <div
-                  aria-hidden="true"
-                  className="relative shrink-0 px-3 pb-4 pt-1 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-sidebar"
-                >
-                  <span className="grid size-7 place-items-center rounded-full bg-ember font-semibold text-on-ember">
-                    {avatar}
-                  </span>
+                <div className="relative shrink-0 px-2 pb-3 pt-1 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-sidebar">
+                  <button
+                    type="button"
+                    className="row"
+                    aria-label={t.accountPage.open}
+                    onClick={() => openPage("Account")}
+                  >
+                    <AccountAvatar name={user?.name ?? null} />
+                    <span className="min-w-0 truncate">
+                      {user ? user.name : t.accountPage.signIn}
+                    </span>
+                  </button>
                 </div>
               </aside>
               <section className="flex min-w-0 flex-1 flex-col">
@@ -388,6 +401,8 @@ export function Preferences({
                     <EnvironmentSettings creating={creating} />
                   ) : page === "Studio Plugin" ? (
                     <StudioPluginSettings />
+                  ) : page === "Account" ? (
+                    <AccountSettings />
                   ) : (
                     <About />
                   )}
