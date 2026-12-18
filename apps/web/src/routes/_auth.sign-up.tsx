@@ -3,7 +3,7 @@ import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { auth, authLink, verificationURL } from "@/auth";
-import { field, AuthForm, Email, Name, Password, Resend } from "@/AuthForm";
+import { AuthForm, Email, Name, Password, Resend } from "@/AuthForm";
 
 export const Route = createFileRoute("/_auth/sign-up")({ component: SignUp });
 
@@ -33,30 +33,29 @@ function SignUp() {
         {signIn}
       </header>
       <AuthForm
+        defaultValues={{ name: "", email: "", password: "" }}
         submit={
           <>
             Create account <ArrowRightIcon aria-hidden="true" />
           </>
         }
         captcha
-        action={async (data, options) => {
-          const email = field(data, "email");
+        action={async ({ name, email, password }, options) => {
           const { error } = await auth.signUp.email(
-            {
-              name: field(data, "name").trim(),
-              email,
-              password: field(data, "password"),
-              callbackURL: verificationURL(),
-            },
+            { name: name.trim(), email, password, callbackURL: verificationURL() },
             options,
           );
           if (!error) setAddress(email);
           return error;
         }}
       >
-        <Name />
-        <Email />
-        <Password />
+        {(Field) => (
+          <>
+            <Field name="name">{(field) => <Name field={field} />}</Field>
+            <Field name="email">{(field) => <Email field={field} />}</Field>
+            <Field name="password">{(field) => <Password field={field} />}</Field>
+          </>
+        )}
       </AuthForm>
     </>
   );

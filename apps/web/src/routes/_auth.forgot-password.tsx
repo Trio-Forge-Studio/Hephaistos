@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { auth } from "@/auth";
-import { field, AuthForm, Email } from "@/AuthForm";
+import { AuthForm, Email } from "@/AuthForm";
 
 export const Route = createFileRoute("/_auth/forgot-password")({ component: ForgotPassword });
 
@@ -10,13 +10,14 @@ function ForgotPassword() {
       <h1>Forgot password?</h1>
       <p>Enter the email you use for Rofoundry.</p>
       <AuthForm
+        defaultValues={{ email: "" }}
         submit="Send reset link"
         captcha
         done="If you have an account, check your email for a reset link."
-        action={async (data, options) => {
+        action={async ({ email }, options) => {
           const { error } = await auth.requestPasswordReset(
             {
-              email: field(data, "email"),
+              email,
               redirectTo: location.origin + "/reset-password",
             },
             options,
@@ -24,7 +25,7 @@ function ForgotPassword() {
           return error?.status === 502 ? null : error;
         }}
       >
-        <Email />
+        {(Field) => <Field name="email">{(field) => <Email field={field} />}</Field>}
       </AuthForm>
       <a className="text-primary hover:text-foreground" href="/sign-in">
         Back to sign in

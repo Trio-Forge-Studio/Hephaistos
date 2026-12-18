@@ -1,3 +1,4 @@
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import {
   CircleAlertIcon,
   EyeIcon,
@@ -19,16 +20,15 @@ import { Turnstile, type Challenge } from "@/Turnstile";
 
 type Status =
   | { kind: "idle" }
-  | { kind: "pending" }
   | { kind: "challenge-error"; message: string }
   | { kind: "error"; message: string }
   | { kind: "done" };
 
-export function Alert({ children }: { children: ReactNode }) {
+export function Alert({ children, focus = true }: { children: ReactNode; focus?: boolean }) {
   const alert = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    alert.current?.focus();
-  }, []);
+    if (focus) alert.current?.focus();
+  }, [focus]);
   return (
     <p
       className="flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-destructive"
@@ -42,63 +42,78 @@ export function Alert({ children }: { children: ReactNode }) {
   );
 }
 
-export function field(data: FormData, name: string) {
-  const value = data.get(name);
-  return typeof value === "string" ? value : "";
+type Submission<Values> = {
+  defaultValues: Values;
+  action: (
+    values: Values,
+    options: { headers: Record<string, string> },
+  ) => Promise<{ code?: string | undefined; message?: string | undefined } | null>;
+};
+
+function useAuthForm<Values>({ defaultValues, action }: Submission<Values>) {
+  const element = useRef<HTMLFormElement>(null);
+  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [challenge, setChallenge] = useState<Challenge>();
+  const form = useForm({
+    defaultValues,
+    validationLogic: revalidateLogic(),
+    onSubmitInvalid: () => {
+      requestAnimationFrame(() =>
+        element.current?.querySelector<HTMLElement>('[role="alert"]')?.focus(),
+      );
+    },
+    onSubmit: async ({ value, formApi }) => {
+      setStatus({ kind: "idle" });
+      try {
+        const error = await action(value, {
+          headers: challenge ? { "x-captcha-response": challenge.token } : {},
+        });
+        if (error) {
+          setStatus({ kind: "error", message: errorMessage(error) });
+        } else {
+          formApi.reset();
+          setStatus({ kind: "done" });
+        }
+      } catch {
+        setStatus({ kind: "error", message: connectionError });
+      } finally {
+        setChallenge(undefined);
+        challenge?.reset();
+      }
+    },
+  });
+  return { form, element, status, setStatus, challenge, setChallenge };
 }
 
-export function AuthForm({
+export function AuthForm<Values>({
   children,
   submit,
   done,
   secondary = false,
   captcha = false,
-  action,
-}: {
-  children?: ReactNode;
+  ...submission
+}: Submission<Values> & {
+  children?: (Field: ReturnType<typeof useAuthForm<Values>>["form"]["Field"]) => ReactNode;
   submit: ReactNode;
   done?: ReactNode;
   secondary?: boolean;
   captcha?: boolean;
-  action: (
-    data: FormData,
-    options: { headers: Record<string, string> },
-  ) => Promise<{ code?: string | undefined; message?: string | undefined } | null>;
 }) {
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const [challenge, setChallenge] = useState<Challenge>();
-  const pending = status.kind === "pending";
+  const { form, element, status, setStatus, challenge, setChallenge } = useAuthForm(submission);
+  const pending = useSelector(form.store, (state) => state.isSubmitting);
   const waiting = captcha && !challenge;
   const checking = waiting && status.kind !== "challenge-error";
   return (
     <form
+      ref={element}
       className="grid gap-4"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault();
-        if (pending || waiting) return;
-        const form = event.currentTarget;
-        const data = new FormData(form);
-        setStatus({ kind: "pending" });
-        try {
-          const error = await action(data, {
-            headers: challenge ? { "x-captcha-response": challenge.token } : {},
-          });
-          if (error) {
-            setStatus({ kind: "error", message: errorMessage(error) });
-          } else {
-            form.reset();
-            setStatus({ kind: "done" });
-          }
-        } catch {
-          setStatus({ kind: "error", message: connectionError });
-        } finally {
-          setChallenge(undefined);
-          challenge?.reset();
-        }
+        if (!form.state.isSubmitting && !waiting) void form.handleSubmit();
       }}
     >
       <fieldset className="grid min-w-0 gap-5" disabled={pending}>
-        {children}
+        {children?.(form.Field)}
         {captcha && (
           <Turnstile
             onSuccess={(value) => {
@@ -135,18 +150,28 @@ export function AuthForm({
   );
 }
 
+type TextField = {
+  name: string;
+  state: { value: string; meta: { errors: readonly unknown[] } };
+  handleChange: (value: string) => void;
+  handleBlur: () => void;
+};
+
 function Field({
+  field,
   label,
   icon: Icon,
   recovery,
   children,
   ...props
 }: ComponentProps<typeof Input> & {
+  field: TextField;
   label: string;
   icon: LucideIcon;
   recovery?: boolean;
 }) {
   const id = useId();
+  const error = field.state.meta.errors[0];
   return (
     <div className="grid grid-cols-[1fr_auto] items-baseline gap-2">
       <Label htmlFor={id}>{label}</Label>
@@ -157,6 +182,12 @@ function Field({
         />
         <Input
           id={id}
+          name={field.name}
+          value={field.state.value}
+          onChange={(event) => field.handleChange(event.target.value)}
+          onBlur={field.handleBlur}
+          aria-invalid={Boolean(error)}
+          aria-errormessage={error ? id + "-error" : undefined}
           aria-describedby={props.minLength ? id + "-hint" : undefined}
           className={cn(
             "h-[3.125rem] rounded-[0.6rem] pl-11 placeholder:text-[#92918c] hover:border-white/30",
@@ -181,31 +212,35 @@ function Field({
           Forgot password?
         </a>
       )}
+      {typeof error === "string" && (
+        <div className="col-span-full" id={id + "-error"}>
+          <Alert focus={false}>{error}</Alert>
+        </div>
+      )}
     </div>
   );
 }
 
-export function Name({ defaultValue }: { defaultValue?: string }) {
+export function Name({ field }: { field: TextField }) {
   return (
     <Field
       label="Name"
       icon={UserRoundIcon}
-      name="name"
+      field={field}
       autoComplete="name"
       placeholder="Your name"
-      defaultValue={defaultValue}
       pattern=".*\S.*"
     />
   );
 }
 
-export function Email() {
+export function Email({ field }: { field: TextField }) {
   return (
     <Field
       label="Email"
       icon={MailIcon}
       type="email"
-      name="email"
+      field={field}
       autoComplete="email"
       placeholder="you@example.com"
     />
@@ -220,14 +255,15 @@ const passwordPlaceholders = {
 
 export function Password({
   label = "Password",
-  name = "password",
+  field,
   recovery = false,
 }: {
   label?: string;
-  name?: keyof typeof passwordPlaceholders;
+  field: TextField & { name: keyof typeof passwordPlaceholders };
   recovery?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
+  const { name } = field;
   const Icon = visible ? EyeOffIcon : EyeIcon;
   const description = name === "confirm" ? "password confirmation" : label.toLowerCase();
   return (
@@ -236,7 +272,7 @@ export function Password({
       icon={LockKeyholeIcon}
       recovery={recovery}
       type={visible ? "text" : "password"}
-      name={name}
+      field={field}
       autoCapitalize="none"
       autoCorrect="off"
       spellCheck={false}
@@ -262,6 +298,7 @@ export function Password({
 export function Resend({ email }: { email: string }) {
   return (
     <AuthForm
+      defaultValues={{}}
       submit="Resend verification email"
       captcha
       done="Check your email for a new link."
