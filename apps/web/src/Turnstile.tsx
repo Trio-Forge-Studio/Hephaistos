@@ -17,7 +17,6 @@ interface Widget {
     },
   ): string;
   remove(id: string): void;
-  reset(id: string): void;
 }
 
 declare const turnstile: Widget;
@@ -27,7 +26,11 @@ function loadScript() {
     const tag = document.createElement("script");
     tag.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     tag.addEventListener("load", () => resolve(turnstile));
-    tag.addEventListener("error", reject);
+    tag.addEventListener("error", () => {
+      script = undefined;
+      tag.remove();
+      reject(new Error("Cannot load Turnstile"));
+    });
     document.head.append(tag);
   }));
 }
@@ -41,22 +44,25 @@ async function siteKey() {
   return turnstileSiteKey;
 }
 
-export type Challenge = { token: string; reset: () => void };
-
 export function Turnstile({
+  active,
   onSuccess,
   onError,
 }: {
-  onSuccess: (challenge: Challenge) => void;
-  onError: (message: string) => void;
+  active: boolean;
+  onSuccess: (token: string) => void;
+  onError: (reason: "expired" | "failed" | "unavailable") => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const success = useEffectEvent(onSuccess);
   const error = useEffectEvent(onError);
   useEffect(() => {
+    if (!active) return undefined;
     let disposed = false;
     let remove: (() => void) | undefined;
-    const expired = () => error("The security check expired. Please try again.");
+    const expired = () => {
+      if (!disposed) error("expired");
+    };
     void Promise.all([loadScript(), siteKey()])
       .then(([widget, sitekey]) => {
         const element = container.current;
@@ -66,20 +72,24 @@ export function Turnstile({
           theme: "dark",
           appearance: "interaction-only",
           size: element.clientWidth < 300 ? "compact" : "flexible",
-          callback: (token) => success({ token, reset: () => widget.reset(id) }),
+          callback: (token) => {
+            if (!disposed) success(token);
+          },
           "expired-callback": expired,
           "timeout-callback": expired,
-          "error-callback": () => error("The security check failed. Please try again."),
+          "error-callback": () => {
+            if (!disposed) error("failed");
+          },
         });
         remove = () => widget.remove(id);
       })
       .catch(() => {
-        if (!disposed) error("Could not load the security check. Refresh the page to try again.");
+        if (!disposed) error("unavailable");
       });
     return () => {
       disposed = true;
       remove?.();
     };
-  }, []);
+  }, [active]);
   return <div className="min-w-0" ref={container} />;
 }

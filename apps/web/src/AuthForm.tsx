@@ -16,10 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { Turnstile, type Challenge } from "@/Turnstile";
+import { Turnstile } from "@/Turnstile";
 
 type Status =
   | { kind: "idle" }
+  | { kind: "checking" }
   | { kind: "challenge-error"; message: string }
   | { kind: "error"; message: string }
   | { kind: "done" };
@@ -53,20 +54,22 @@ type Submission<Values> = {
 function useAuthForm<Values>({ defaultValues, action }: Submission<Values>) {
   const element = useRef<HTMLFormElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const [challenge, setChallenge] = useState<Challenge>();
+  const [token, setToken] = useState<string>();
   const form = useForm({
     defaultValues,
+    onSubmitMeta: token,
     validationLogic: revalidateLogic(),
     onSubmitInvalid: () => {
       requestAnimationFrame(() =>
         element.current?.querySelector<HTMLElement>('[role="alert"]')?.focus(),
       );
     },
-    onSubmit: async ({ value, formApi }) => {
+    onSubmit: async ({ value, formApi, meta: captchaToken }) => {
       setStatus({ kind: "idle" });
+      setToken(undefined);
       try {
         const error = await action(value, {
-          headers: challenge ? { "x-captcha-response": challenge.token } : {},
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
         });
         if (error) {
           setStatus({ kind: "error", message: errorMessage(error) });
@@ -76,13 +79,10 @@ function useAuthForm<Values>({ defaultValues, action }: Submission<Values>) {
         }
       } catch {
         setStatus({ kind: "error", message: connectionError });
-      } finally {
-        setChallenge(undefined);
-        challenge?.reset();
       }
     },
   });
-  return { form, element, status, setStatus, challenge, setChallenge };
+  return { form, element, status, setStatus, token, setToken };
 }
 
 export function AuthForm<Values>({
@@ -90,18 +90,19 @@ export function AuthForm<Values>({
   submit,
   done,
   secondary = false,
-  captcha = false,
+  captcha,
   ...submission
 }: Submission<Values> & {
   children?: (Field: ReturnType<typeof useAuthForm<Values>>["form"]["Field"]) => ReactNode;
   submit: ReactNode;
   done?: ReactNode;
   secondary?: boolean;
-  captcha?: boolean;
+  captcha?: "on-mount" | "on-submit";
 }) {
-  const { form, element, status, setStatus, challenge, setChallenge } = useAuthForm(submission);
+  const { form, element, status, setStatus, token, setToken } = useAuthForm(submission);
   const pending = useSelector(form.store, (state) => state.isSubmitting);
-  const waiting = captcha && !challenge;
+  const active = !pending && (captcha === "on-mount" || status.kind === "checking");
+  const waiting = active && !token;
   const checking = waiting && status.kind !== "challenge-error";
   return (
     <form
@@ -109,20 +110,38 @@ export function AuthForm<Values>({
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!form.state.isSubmitting && !waiting) void form.handleSubmit();
+        if (form.state.isSubmitting || waiting) return;
+        if (captcha === "on-submit") setStatus({ kind: "checking" });
+        else void form.handleSubmit();
       }}
     >
-      <fieldset className="grid min-w-0 gap-5" disabled={pending}>
+      <fieldset
+        className={cn("grid min-w-0", captcha === "on-submit" ? "gap-2" : "gap-5")}
+        disabled={pending}
+      >
         {children?.(form.Field)}
         {captcha && (
           <Turnstile
-            onSuccess={(value) => {
-              setChallenge(value);
+            active={active}
+            onSuccess={(response) => {
+              if (captcha === "on-submit") {
+                if (!form.state.isSubmitting) void form.handleSubmit(response);
+                return;
+              }
+              setToken(response);
               if (status.kind === "challenge-error") setStatus({ kind: "idle" });
             }}
-            onError={(message) => {
-              setChallenge(undefined);
-              if (!pending) setStatus({ kind: "challenge-error", message });
+            onError={(reason) => {
+              const messages = {
+                expired: "The security check expired. Please try again.",
+                failed: "The security check failed. Please try again.",
+                unavailable:
+                  captcha === "on-submit"
+                    ? "Could not load the security check. Try resending the email."
+                    : "Could not load the security check. Refresh the page to try again.",
+              };
+              setToken(undefined);
+              setStatus({ kind: "challenge-error", message: messages[reason] });
             }}
           />
         )}
@@ -298,9 +317,10 @@ export function Password({
 export function Resend({ email }: { email: string }) {
   return (
     <AuthForm
+      key={email}
       defaultValues={{}}
       submit="Resend verification email"
-      captcha
+      captcha="on-submit"
       done="Check your email for a new link."
       action={async (_, options) =>
         (await auth.sendVerificationEmail({ email, callbackURL: verificationURL() }, options)).error
