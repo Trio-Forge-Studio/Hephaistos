@@ -4,8 +4,6 @@ import { useState } from "react";
 import { auth } from "@/auth";
 import { field, Alert, AuthForm, Password } from "@/AuthForm";
 import { buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/_auth/reset-password")({ component: ResetPassword });
 
@@ -48,10 +46,7 @@ function ResetPassword() {
         }}
       >
         <Password label="New password" />
-        <Label>
-          Confirm password
-          <Input type="password" name="confirm" required autoComplete="new-password" />
-        </Label>
+        <Password label="Confirm password" name="confirm" />
       </AuthForm>
     </>
   );

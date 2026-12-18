@@ -1,9 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  CircleAlertIcon,
+  EyeIcon,
+  EyeOffIcon,
+  LoaderCircleIcon,
+  LockKeyholeIcon,
+  MailIcon,
+  UserRoundIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { auth, connectionError, errorMessage, verificationURL } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { Turnstile, type Challenge } from "@/Turnstile";
 
 type Status =
@@ -19,7 +30,13 @@ export function Alert({ children }: { children: ReactNode }) {
     alert.current?.focus();
   }, []);
   return (
-    <p className="text-destructive" role="alert" tabIndex={-1} ref={alert}>
+    <p
+      className="flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-destructive"
+      role="alert"
+      tabIndex={-1}
+      ref={alert}
+    >
+      <CircleAlertIcon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
       {children}
     </p>
   );
@@ -39,7 +56,7 @@ export function AuthForm({
   action,
 }: {
   children?: ReactNode;
-  submit: string;
+  submit: ReactNode;
   done?: ReactNode;
   secondary?: boolean;
   captcha?: boolean;
@@ -52,6 +69,7 @@ export function AuthForm({
   const [challenge, setChallenge] = useState<Challenge>();
   const pending = status.kind === "pending";
   const waiting = captcha && !challenge;
+  const checking = waiting && status.kind !== "challenge-error";
   return (
     <form
       className="grid gap-4"
@@ -79,7 +97,7 @@ export function AuthForm({
         }
       }}
     >
-      <fieldset className="grid min-w-0 gap-4" disabled={pending}>
+      <fieldset className="grid min-w-0 gap-5" disabled={pending}>
         {children}
         {captcha && (
           <Turnstile
@@ -93,7 +111,19 @@ export function AuthForm({
             }}
           />
         )}
-        <Button variant={secondary ? "secondary" : "default"} type="submit" disabled={waiting}>
+        <Button
+          variant={secondary ? "secondary" : "default"}
+          className={cn("min-h-12 rounded-[0.6rem]", !captcha && "not-first:mt-3")}
+          type="submit"
+          disabled={waiting}
+          aria-busy={pending || checking}
+        >
+          {checking && (
+            <LoaderCircleIcon
+              className="motion-safe:animate-spin"
+              aria-label="Security check in progress"
+            />
+          )}
           {pending ? "Please wait…" : submit}
         </Button>
       </fieldset>
@@ -105,34 +135,127 @@ export function AuthForm({
   );
 }
 
-export function Email() {
+function Field({
+  label,
+  icon: Icon,
+  recovery,
+  children,
+  ...props
+}: ComponentProps<typeof Input> & {
+  label: string;
+  icon: LucideIcon;
+  recovery?: boolean;
+}) {
+  const id = useId();
   return (
-    <Label>
-      Email
-      <Input type="email" name="email" autoComplete="email" required />
-    </Label>
+    <div className="grid grid-cols-[1fr_auto] items-baseline gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <div className="relative col-span-full flex min-w-0 items-center">
+        <Icon
+          className="pointer-events-none absolute left-4 size-[1.125rem] text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          id={id}
+          aria-describedby={props.minLength ? id + "-hint" : undefined}
+          className={cn(
+            "h-[3.125rem] rounded-[0.6rem] pl-11 placeholder:text-[#92918c] hover:border-white/30",
+            "focus:border-ring focus:ring-3 focus:ring-primary/15 focus:outline-hidden motion-safe:transition-colors",
+            children && "pr-12",
+          )}
+          required
+          {...props}
+        />
+        {children}
+      </div>
+      {props.minLength && (
+        <span id={id + "-hint"} className="col-start-2 row-start-1 text-sm text-muted-foreground">
+          At least {props.minLength} characters
+        </span>
+      )}
+      {recovery && (
+        <a
+          className="col-start-2 row-start-1 text-sm font-medium text-primary hover:underline"
+          href="/forgot-password"
+        >
+          Forgot password?
+        </a>
+      )}
+    </div>
   );
 }
 
+export function Name({ defaultValue }: { defaultValue?: string }) {
+  return (
+    <Field
+      label="Name"
+      icon={UserRoundIcon}
+      name="name"
+      autoComplete="name"
+      placeholder="Your name"
+      defaultValue={defaultValue}
+      pattern=".*\S.*"
+    />
+  );
+}
+
+export function Email() {
+  return (
+    <Field
+      label="Email"
+      icon={MailIcon}
+      type="email"
+      name="email"
+      autoComplete="email"
+      placeholder="you@example.com"
+    />
+  );
+}
+
+const passwordPlaceholders = {
+  currentPassword: "Enter your password",
+  password: "Create a password",
+  confirm: "Repeat your password",
+};
+
 export function Password({
   label = "Password",
-  current = false,
+  name = "password",
+  recovery = false,
 }: {
   label?: string;
-  current?: boolean;
+  name?: keyof typeof passwordPlaceholders;
+  recovery?: boolean;
 }) {
+  const [visible, setVisible] = useState(false);
+  const Icon = visible ? EyeOffIcon : EyeIcon;
+  const description = name === "confirm" ? "password confirmation" : label.toLowerCase();
   return (
-    <Label>
-      {label}
-      <Input
-        type="password"
-        name={current ? "currentPassword" : "password"}
-        autoComplete={current ? "current-password" : "new-password"}
-        minLength={current ? undefined : 8}
-        maxLength={128}
-        required
-      />
-    </Label>
+    <Field
+      label={label}
+      icon={LockKeyholeIcon}
+      recovery={recovery}
+      type={visible ? "text" : "password"}
+      name={name}
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      autoComplete={name === "currentPassword" ? "current-password" : "new-password"}
+      minLength={name === "password" ? 8 : undefined}
+      maxLength={name === "confirm" ? undefined : 128}
+      placeholder={passwordPlaceholders[name]}
+    >
+      <Button
+        variant="icon"
+        size="icon"
+        type="button"
+        className="absolute right-1 text-muted-foreground"
+        aria-label={`${visible ? "Hide" : "Show"} ${description}`}
+        onClick={() => setVisible(!visible)}
+      >
+        <Icon aria-hidden="true" />
+      </Button>
+    </Field>
   );
 }
 
