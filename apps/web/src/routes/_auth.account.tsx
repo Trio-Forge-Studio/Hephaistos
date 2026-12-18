@@ -2,8 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { auth, connectionError } from "@/auth";
-import { field, Alert, AuthForm, Password } from "@/AuthForm";
-import { Input } from "@/components/ui/input";
+import { field, Alert, AuthForm, Name, Password } from "@/AuthForm";
 import { Label } from "@/components/ui/label";
 import { purchaseStatus, startPurchase, type PurchaseStatus } from "@/purchase";
 
@@ -29,17 +28,7 @@ function Account() {
         done="Name saved."
         action={async (data) => (await auth.updateUser({ name: field(data, "name").trim() })).error}
       >
-        <Label>
-          Name
-          <Input
-            name="name"
-            autoComplete="name"
-            defaultValue={name}
-            key={name}
-            required
-            pattern=".*\S.*"
-          />
-        </Label>
+        <Name key={name} defaultValue={name} />
       </AuthForm>
       <section className="border-t pt-6">
         <h2 className="mb-4 text-[1.55rem]">Change password</h2>
@@ -56,7 +45,7 @@ function Account() {
             ).error
           }
         >
-          <Password label="Current password" current />
+          <Password label="Current password" name="currentPassword" />
           <Password label="New password" />
           <Label className="flex cursor-pointer items-center gap-2.5">
             <input

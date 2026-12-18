@@ -8,6 +8,7 @@ interface Widget {
     options: {
       sitekey: string;
       theme: "dark";
+      appearance: "interaction-only";
       size: "flexible" | "compact";
       callback: (token: string) => void;
       "error-callback": () => void;
@@ -63,6 +64,7 @@ export function Turnstile({
         const id = widget.render(element, {
           sitekey,
           theme: "dark",
+          appearance: "interaction-only",
           size: element.clientWidth < 300 ? "compact" : "flexible",
           callback: (token) => success({ token, reset: () => widget.reset(id) }),
           "expired-callback": expired,

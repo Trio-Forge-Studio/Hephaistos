@@ -56,7 +56,7 @@ await Promise.all(
 );
 console.log("Direct loads returned 200 for", paths.join(", "));
 await using browser = await chromium.launch();
-await using page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+await using page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.setDefaultTimeout(10000);
 const errors: string[] = [];
 page.on("pageerror", (error) => errors.push(error.message));
@@ -67,7 +67,8 @@ const input = (name: string) => page.getByLabel(name, { exact: true });
 const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
 const link = (name: string) => page.getByRole("link", { name, exact: true }).click();
 const visible = (text: string) => page.getByText(text, { exact: true }).waitFor();
-async function shot(name: string) {
+async function shot(name: string, layout: "mobile" | "desktop" = "mobile") {
+  const desktop = layout === "desktop";
   if (name === "sign-up" || name === "forgot-password") {
     await page.locator('button[type="submit"]:enabled').waitFor();
     assert(
@@ -76,9 +77,26 @@ async function shot(name: string) {
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
-  const path = resolve("../../.headless/auth", name + ".png");
+  if (desktop)
+    await page.locator("picture img").evaluate((image: HTMLImageElement) => image.decode());
+  const path = resolve("../../.headless/auth", name + (desktop ? "-desktop.png" : ".png"));
   await page.screenshot({ path, fullPage: true, animations: "disabled" });
   console.log(path);
+}
+async function checkPasswordVisibility() {
+  const password = input("Password");
+  await input("Email").focus();
+  await page.keyboard.press("Tab");
+  assert(await password.evaluate((node) => node === document.activeElement));
+  assert.equal(await password.getAttribute("type"), "password");
+  await password.fill("example only");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  assert.equal(await password.getAttribute("type"), "text");
+  await click("Hide password");
+  assert.equal(await password.getAttribute("type"), "password");
+  assert.equal(await password.inputValue(), "example only");
+  await password.clear();
 }
 async function signIn(password: string) {
   await input("Email").fill(email);
@@ -96,7 +114,13 @@ await page.goto(site + "/account");
 await page.waitForURL(
   (url) => url.pathname === "/sign-in" && url.searchParams.get("next") === "/account",
 );
+await input("Email").waitFor();
+await shot("sign-in", "desktop");
+await checkPasswordVisibility();
 await link("Create an account");
+await shot("sign-up", "desktop");
+await page.setViewportSize({ width: 360, height: 800 });
+await checkPasswordVisibility();
 await input("Name").fill("Player");
 await input("Email").fill(email);
 await shot("sign-up");
