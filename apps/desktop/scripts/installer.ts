@@ -122,6 +122,7 @@ await build({
       artifactName: "Rofoundry-Setup-${version}-${arch}.exe",
       perMachine: false,
       differentialPackage: true,
+      include: join(repositoryRoot, "apps/desktop/resources/installer.nsh"),
     },
     afterPack: ({ appOutDir }) => copyRuntime(join(appOutDir, "resources/app")),
   },
