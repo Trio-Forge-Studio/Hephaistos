@@ -47,6 +47,7 @@ import { SpeechEngine } from "./speech/Engine.ts";
 import { ModelStore } from "./speech/ModelStore.ts";
 import { Speech } from "./speech/Speech.ts";
 import { Telemetry } from "./telemetry/Telemetry.ts";
+import * as Account from "./account/Account.ts";
 
 const pluginAction = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -85,6 +86,7 @@ export const layer = (
       const memory = Memory.make(dataDirectory);
       const catalog = Providers.agentCatalog();
       const lifetime = yield* Effect.scope;
+      const account = Account.make({ origin: injected.cloudOrigin ?? null });
       const orchestrator = Orchestrator.make(catalog);
       const library = Library.make(dataDirectory, { catalog, generate, upload: uploadRobloxAsset });
       const services =
@@ -172,6 +174,9 @@ export const layer = (
         providerInstall: ({ provider }) => Providers.install(provider),
         providerLogin: ({ provider }) => Providers.login(provider),
         providerLogout: ({ provider }) => Providers.logout(provider),
+        accountStatus: () => account.status,
+        accountSignIn: () => account.signIn(),
+        accountSignOut: () => account.signOut,
         providerUsage: makeUsage(),
         exchangeRates: makeExchangeRates(),
         declineReview: approvals.decline,

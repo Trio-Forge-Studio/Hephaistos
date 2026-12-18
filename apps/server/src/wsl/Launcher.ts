@@ -6,7 +6,12 @@ import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { Connection } from "@rofoundry/contracts";
-import { AssetUploadReply, GenerationKeyRequest, PublishReply } from "@rofoundry/contracts/ipc";
+import {
+  AssetUploadReply,
+  CloudSessionRequest,
+  GenerationKeyRequest,
+  PublishReply,
+} from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { toolDirectories } from "../toolchain/Toolchain.ts";
 import { prepareLinux, profileId, wslExecutable, WslError } from "./Setup.ts";
@@ -50,7 +55,7 @@ export function linuxLauncher(profile: string) {
 const isHost = Schema.is(HostRequest);
 const isConnection = Schema.is(Connection);
 const isDesktopMessage = Schema.is(
-  Schema.Union([GenerationKeyRequest, PublishReply, AssetUploadReply]),
+  Schema.Union([GenerationKeyRequest, CloudSessionRequest, PublishReply, AssetUploadReply]),
 );
 async function waitForLoopback(
   connection: Connection,

@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 
 import { AppPaths } from "./AppPaths.ts";
+import { serveCloudSession } from "./CloudSession.ts";
 import { serveKeys } from "./GenerationKeys.ts";
 
 export class ServerError extends Schema.TaggedError<ServerError>()("ServerError", {
@@ -119,6 +120,7 @@ const launch = Effect.fn("Backend.launch")(function* (distro: string | null) {
   const { pid } = server;
   if (pid === undefined) return yield* new ServerError({ reason: "missing process id" });
   yield* serveKeys(server, paths.dataDirectory);
+  yield* serveCloudSession(server, paths.dataDirectory);
   const handshake = yield* Deferred.await(message).pipe(
     Effect.raceFirst(failed),
     Effect.timeoutOrElse({
