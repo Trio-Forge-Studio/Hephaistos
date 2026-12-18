@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { Message } from "./templates.ts";
 
 export interface EmailEnv {
   EMAIL_PROVIDER: string;
@@ -7,11 +8,9 @@ export interface EmailEnv {
   RESEND_API_KEY?: string;
 }
 
-interface Mail {
+interface Mail extends Message {
   from: string;
   to: string;
-  subject: string;
-  text: string;
 }
 
 // A provider rejects when the message was not accepted.
@@ -36,9 +35,9 @@ const providers: Record<string, (env: EmailEnv, mail: Mail) => Promise<unknown>>
 // Better Auth catches delivery errors inside runInBackgroundOrAwait.
 export const delivery = new AsyncLocalStorage<{ failed: boolean }>();
 
-export async function sendEmail(env: EmailEnv, to: string, subject: string, url: string) {
+export async function sendEmail(env: EmailEnv, to: string, message: Message) {
   const result = delivery.getStore();
-  const mail = { from: env.EMAIL_FROM, to, subject, text: subject + "\n\n" + url };
+  const mail = { from: env.EMAIL_FROM, to, ...message };
   await Promise.resolve()
     .then(() => providers[env.EMAIL_PROVIDER]!(env, mail))
     .catch(() => {

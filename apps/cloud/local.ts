@@ -28,6 +28,7 @@ const Mail = Schema.Struct({
   to: Schema.String,
   subject: Schema.String,
   text: Schema.String,
+  html: Schema.String,
 });
 
 // Stands in for the send_email binding and hands each message to Node.
