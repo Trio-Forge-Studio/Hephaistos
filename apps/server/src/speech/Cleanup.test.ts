@@ -23,7 +23,6 @@ import {
   dropHesitations,
   makeCleanup,
   sanitize,
-  smokeClean,
 } from "./Cleanup.ts";
 
 const input = (overrides: Partial<CleanupDictationInput> = {}): CleanupDictationInput => ({
@@ -657,17 +656,4 @@ describe("cleanup timeouts", () => {
       previous = limit;
     }
   });
-});
-
-describe("smokeClean", () => {
-  it.effect("cleans deterministically without a provider", () =>
-    Effect.gen(function* () {
-      assert.strictEqual(
-        yield* smokeClean(input({ transcript: "um add a shop uh button" })),
-        "Add a shop button.",
-      );
-      assert.strictEqual(yield* smokeClean(input({ transcript: "is it done?" })), "Is it done?");
-      assert.strictEqual(yield* smokeClean(input({ transcript: "uh" })), "");
-    }),
-  );
 });

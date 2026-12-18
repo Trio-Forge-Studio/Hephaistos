@@ -113,7 +113,6 @@ export async function launchLinux(distro: string, home: string, root: string) {
           WSLENV: [
             process.env.WSLENV,
             "ROFOUNDRY_STUDIO_VERSIONS/p",
-            "ROFOUNDRY_SMOKE_CREATE",
             "ROFOUNDRY_SMOKE_DIR",
             "ROFOUNDRY_HEADLESS",
             "ROFOUNDRY_TELEMETRY_HOME/p",

@@ -1,10 +1,17 @@
-// Starts the built app on an empty data folder and checks what its window shows.
+// Starts the built app on a seeded data folder and checks what its window shows.
 // The app checks itself from the inside (src/main/app/Smoke.ts) and writes a report here.
+//
+// fixtures/smoke.sqlite is a database as an older build left it, migrated through
+// 20261212202304_restart_continuation, on purpose: the app must migrate it forward, as it does for
+// every upgrading user. It holds one project, "Seeded Game", and one thread, "Release launch check",
+// with one turn. The thread and turn use the removed "review" permission mode, which a later
+// migration rewrites to "ask". The script points their folders at temporary ones before launch.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import { createRequire } from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import * as Schema from "effect/Schema";
 import { Archive, WindowsPackages } from "../../server/src/toolchain/Runtime.ts";
@@ -20,10 +27,6 @@ import {
   windowsOutput,
 } from "./electron.ts";
 
-const create = process.argv.includes("--create");
-const stories = process.argv.find((arg) => arg.startsWith("--stories="))?.slice(10);
-if (stories !== undefined && (!create || !["light", "dark"].includes(stories)))
-  throw new Error("Use smoke:project --stories=light or --stories=dark.");
 const headed = process.argv.includes("--headed");
 const target = process.argv.find((arg) => arg.startsWith("--wsl="))?.slice(6);
 if (target === "") throw new Error("Specify a WSL distribution, for example --wsl=Debian.");
@@ -33,10 +36,7 @@ const installed = process.argv
   .find((arg) => arg.startsWith("--packaged="))
   ?.slice("--packaged=".length);
 const packaged = installed !== undefined || process.argv.includes("--packaged");
-const TIMEOUT_MS =
-  (target ? WSL_STARTUP_MS : 0) +
-  (create ? 330_000 : 60_000) +
-  (packaged && create ? 3 * 300_000 : 0);
+const TIMEOUT_MS = (target ? WSL_STARTUP_MS : 0) + 60_000;
 if (!packaged) requireBundles();
 const electron = packaged
   ? NodePath.resolve(
@@ -92,7 +92,7 @@ if (packaged) {
 }
 
 function prepareSmoke(distro: string) {
-  const exec = (args: string[], input?: string) => {
+  const exec = (args: string[], input?: Buffer) => {
     const result = NodeChildProcess.spawnSync(
       wslExecutable(),
       ["-d", distro, "--cd", "~", "--exec", ...args],
@@ -158,29 +158,37 @@ process.once("SIGINT", () => {
 const linux = target ? prepareSmoke(target) : undefined;
 const path = linux ? NodePath.posix : NodePath;
 const database = path.join(linux?.profile ?? home, "rofoundry.sqlite");
-const folder = path.join(linux?.parent ?? workDirectory, "Smoke Game");
+const folder = path.join(linux?.parent ?? workDirectory, "Seeded Game");
+const worktree = path.join(linux?.parent ?? workDirectory, "Seeded Game worktree");
 
-function addHistory() {
-  const script = NodePath.join(import.meta.dirname, "smoke-history.ts");
+function seed() {
+  const seeded = NodePath.join(workDirectory, "seed.sqlite");
+  NodeFS.copyFileSync(NodePath.join(import.meta.dirname, "fixtures/smoke.sqlite"), seeded);
+  const db = new DatabaseSync(seeded);
+  db.prepare("UPDATE projects SET folder = ?").run(folder);
+  db.prepare("UPDATE threads SET folder = ?").run(worktree);
+  db.close();
   if (linux) {
-    const modules = linux.exec(["readlink", "-f", linux.profile + "/app/node_modules"]);
-    const node = path.join(path.dirname(modules), "node");
     linux.exec(
-      [node, "--input-type=module-typescript", "-", database],
-      NodeFS.readFileSync(script, "utf8"),
+      [
+        "sh",
+        "-ec",
+        'umask 077; mkdir -- "$1" "$2"; cat > "$3"',
+        "smoke",
+        folder,
+        worktree,
+        database,
+      ],
+      NodeFS.readFileSync(seeded),
     );
+    NodeFS.rmSync(seeded);
   } else {
-    NodeChildProcess.execFileSync(process.execPath, [script, database], { stdio: "inherit" });
+    for (const directory of [home, folder, worktree]) NodeFS.mkdirSync(directory);
+    NodeFS.renameSync(seeded, database);
   }
 }
 
-function isFile(file: string) {
-  if (!linux) return NodeFS.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
-  const found = linux.exec(["sh", "-c", 'test -f "$1" && echo found', "smoke", file]);
-  return found === "found";
-}
-
-function launch(first: boolean) {
+function launch() {
   const startedAt = Date.now();
   const args = packaged ? [] : [desktopDirectory];
   if (headed) args.push("--headed");
@@ -190,10 +198,7 @@ function launch(first: boolean) {
     env: electronEnvironment({
       ROFOUNDRY_HOME: home,
       ROFOUNDRY_SMOKE_WSL: linux?.distro ?? "",
-      ROFOUNDRY_SMOKE_PARENT: linux?.parent ?? workDirectory,
       ROFOUNDRY_SMOKE_DIR: workDirectory,
-      ROFOUNDRY_SMOKE_STORIES: stories ?? "",
-      ROFOUNDRY_SMOKE_CREATE: create ? (first ? "1" : "reopen") : "0",
     }),
   });
   active = child;
@@ -207,10 +212,10 @@ function launch(first: boolean) {
     clearTimeout(timeout);
     const failures: Array<string> = [];
     if (code !== 0) failures.push(`the app exited with code ${code}`);
-    if (packaged && !linux && !create) {
+    if (packaged && !linux) {
       for (const tool of ["claude", "codex", "speech", "rur"]) {
         if (NodeFS.existsSync(NodePath.join(home, "toolchain", tool)))
-          failures.push("downloaded " + tool + " on an empty launch");
+          failures.push("downloaded " + tool + " on launch");
       }
     }
 
@@ -245,7 +250,7 @@ function launch(first: boolean) {
       process.stdout.write(
         `smoke: ${report.offscreen ? "offscreen" : "headed"} window "${report.title}", Rofoundry ${info.appVersion}, Electron ${info.electronVersion}, Node ${info.nodeVersion}, ` +
           `SQLite ${info.sqliteVersion}, ${report.projectCount} projects, ` +
-          `${first ? "home" : "thread"} ready in ${report.readyAt - startedAt} ms, ` +
+          `thread ready in ${report.readyAt - startedAt} ms, ` +
           `Settings ${report.settingsMs} ms, Projects ${report.projectsMs} ms\n`,
       );
       // A unit test proves nothing about the app if it ran on another Node.
@@ -259,26 +264,26 @@ function launch(first: boolean) {
         failures.push("the window did not save the selected distribution");
       if (info.dataDirectory !== (linux?.profile ?? home) || info.databasePath !== database)
         failures.push(`unexpected database ${info.databasePath} in ${info.dataDirectory}`);
-      if (!isFile(database)) failures.push("the database file was not created");
       process.stdout.write(
         `smoke: ${linux ? "WSL2 " + linux.distro : "Windows"} database ${database}\n`,
       );
-      if (create) {
-        if (
-          report.projectCount !== 1 ||
-          !report.text.includes("Renamed Game") ||
-          !report.text.includes("Counter updates") ||
-          !isFile(path.join(folder, ".git", "HEAD"))
-        )
-          failures.push("game was not created or reopened");
-        else
-          process.stdout.write(
-            `smoke: ${first ? "created" : "reopened"} thread "Counter updates" in ${folder}\n`,
+      if (report.projectCount !== 1 || !report.text.includes("Release launch check"))
+        failures.push("the seeded project and thread did not open");
+      if (!linux) {
+        const db = new DatabaseSync(database, { readOnly: true });
+        const applied = db.prepare("SELECT count(*) AS count FROM __drizzle_migrations").get();
+        const preset = db.prepare("SELECT preset FROM threads").get();
+        db.close();
+        const migrations = NodeFS.readdirSync(
+          NodePath.join(desktopDirectory, "../server/drizzle"),
+        ).length;
+        if (applied?.count !== migrations || preset?.preset !== '{"mode":"ask"}')
+          failures.push(
+            `the seeded database was not migrated: ${String(applied?.count)} of ${migrations} migrations, preset ${String(preset?.preset)}`,
           );
-        if (stories && !first)
-          process.stdout.write(`smoke: ${stories} story opened from its gallery thumbnail\n`);
-      } else if (report.projectCount !== 0 || !report.text.includes("Create your first game"))
-        failures.push("the empty project list is not shown");
+        else
+          process.stdout.write(`smoke: migrated the seeded database to ${migrations} migrations\n`);
+      }
     } else {
       const failure = NodePath.join(workDirectory, "failure.txt");
       failures.push(
@@ -292,19 +297,10 @@ function launch(first: boolean) {
       process.stderr.write(`smoke: FAIL, ${failures.join("; ")}\n`);
       process.exit(1);
     }
-    if (create && first) {
-      NodeFS.renameSync(reportPath, NodePath.join(workDirectory, "created.json"));
-      NodeFS.renameSync(
-        NodePath.join(workDirectory, "window.png"),
-        NodePath.join(workDirectory, "draft.png"),
-      );
-      addHistory();
-      launch(false);
-      return;
-    }
     process.stdout.write(
       `smoke: PASS, screenshot at ${NodePath.join(workDirectory, "window.png")}\n`,
     );
   });
 }
-launch(true);
+seed();
+launch();

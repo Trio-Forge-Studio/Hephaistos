@@ -11,15 +11,13 @@ Run the cheapest check that proves the change, then name the command and what it
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Anything                                                    | `vp run check`. It must pass before a commit                                          |
 | Logic covered by unit tests                                 | `vp run test`, or `vp test run <file>` in the package for one file                    |
-| The desktop, the server or the contracts                    | `vp run build`, then `vp run smoke`                                                   |
-| Projects, threads or worktrees                              | `vp run build`, then `vp run smoke:project`                                           |
-| The composer, the Assets view or the story viewer           | `vp run smoke:project --stories=light` and `--stories=dark`                           |
+| The desktop, the server, the contracts or a migration       | `vp run build`, then `vp run smoke`                                                   |
 | `apps/server/src/wsl`, or a server feature that edits files | Add `--wsl=Debian` to the smoke you run                                               |
 | Accounts, sign-in or device approval                        | `vp run smoke:auth`                                                                   |
 | The game template                                           | `node packages/game-template/verify.mjs` and the template's `game-verification` skill |
 
-- The `--stories` runs need Studio installed for its fonts, so no workflow runs them.
-- A `--wsl` run creates the game in Linux and removes its Linux profile on exit.
+- `vp run smoke` starts on `apps/desktop/scripts/fixtures/smoke.sqlite`, a database left by an older build. The app must migrate it and open its seeded thread.
+- A `--wsl` run seeds the Linux database and removes its Linux profile on exit.
 - Server tests that start git time out at 5 s when many worktrees run at once. Rerun a failed file alone before you treat it as a failure.
 
 ## Look at the app headless
@@ -27,7 +25,7 @@ Run the cheapest check that proves the change, then name the command and what it
 Use `vp run headless` to look at or try a change. It needs `vp run build`, shows no window, and keeps its profile, log and screenshots in `.headless/`. A visible window (`vp run start`, `vp run dev` or `--headed`) takes over the user's desktop, so open one only when the user asks.
 
 - `vp run headless start --size 760x520` starts it. `vp run headless` with no command lists the rest: `eval`, `wait`, `hover`, `click`, `type`, `press`, `theme`, `shot` and `stop`.
-- For a project with threads, run `vp run smoke:project` once, then start with `--profile <folder>\home`, where `<folder>` holds the `window.png` that the smoke printed. `--profile` refuses the real and dev data folders.
+- For a project with a thread, run `vp run smoke` once, then start with `--profile <folder>\home`, where `<folder>` holds the `window.png` that the smoke printed. `--profile` refuses the real and dev data folders.
 - If `start` exits with code 13, retry once.
 - Run `vp run headless stop` when you are done.
 
