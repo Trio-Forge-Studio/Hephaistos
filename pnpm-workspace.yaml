@@ -36,6 +36,7 @@ catalog:
   # T3's build recognizes TeX delimiters inside Markdown, including table cells.
   "@pierre/words": https://raw.githubusercontent.com/pingdotgg/t3code/b053e816960bdec6f23bb7ab85c34ee13cd68b10/apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz
   "@tailwindcss/vite": 4.3.5
+  "@tanstack/react-form": 1.33.6
   "@tanstack/react-router": 1.171.0
   "@tanstack/react-start": 1.170.1
   "@types/d3-force": 3.0.10

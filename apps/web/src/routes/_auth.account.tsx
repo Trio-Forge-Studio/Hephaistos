@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { auth, connectionError } from "@/auth";
-import { field, Alert, AuthForm, Name, Password } from "@/AuthForm";
+import { Alert, AuthForm, Name, Password } from "@/AuthForm";
 import { Label } from "@/components/ui/label";
 import { purchaseStatus, startPurchase, type PurchaseStatus } from "@/purchase";
 
@@ -24,43 +24,60 @@ function Account() {
       <h1>Your account</h1>
       <p>{email}</p>
       <AuthForm
+        defaultValues={{ name }}
         submit="Save name"
         done="Name saved."
-        action={async (data) => (await auth.updateUser({ name: field(data, "name").trim() })).error}
+        action={async (value) => (await auth.updateUser({ name: value.name.trim() })).error}
       >
-        <Name key={name} defaultValue={name} />
+        {(Field) => <Field name="name">{(field) => <Name field={field} />}</Field>}
       </AuthForm>
       <section className="border-t pt-6">
         <h2 className="mb-4 text-[1.55rem]">Change password</h2>
         <AuthForm
+          defaultValues={{ currentPassword: "", password: "", revoke: true }}
           submit="Change password"
           done="Password changed."
-          action={async (data) =>
+          action={async ({ currentPassword, password, revoke }) =>
             (
               await auth.changePassword({
-                currentPassword: field(data, "currentPassword"),
-                newPassword: field(data, "password"),
-                revokeOtherSessions: data.has("revoke"),
+                currentPassword,
+                newPassword: password,
+                revokeOtherSessions: revoke,
               })
             ).error
           }
         >
-          <Password label="Current password" name="currentPassword" />
-          <Password label="New password" />
-          <Label className="flex cursor-pointer items-center gap-2.5">
-            <input
-              className="size-[1.1rem] accent-primary"
-              type="checkbox"
-              name="revoke"
-              autoComplete="off"
-              defaultChecked
-            />
-            Sign out other devices
-          </Label>
+          {(Field) => (
+            <>
+              <Field name="currentPassword">
+                {(field) => <Password field={field} label="Current password" />}
+              </Field>
+              <Field name="password">
+                {(field) => <Password field={field} label="New password" />}
+              </Field>
+              <Field name="revoke">
+                {(field) => (
+                  <Label className="flex cursor-pointer items-center gap-2.5">
+                    <input
+                      className="size-[1.1rem] accent-primary"
+                      type="checkbox"
+                      name={field.name}
+                      autoComplete="off"
+                      checked={field.state.value}
+                      onBlur={field.handleBlur}
+                      onChange={(event) => field.handleChange(event.target.checked)}
+                    />
+                    Sign out other devices
+                  </Label>
+                )}
+              </Field>
+            </>
+          )}
         </AuthForm>
       </section>
       <Purchases />
       <AuthForm
+        defaultValues={{}}
         submit="Sign out"
         secondary
         action={async () => {
@@ -115,6 +132,7 @@ function Purchases() {
           a secure Stripe page.
         </p>
         <AuthForm
+          defaultValues={{}}
           submit="Buy the lifetime license"
           action={async () => {
             const result = await startPurchase();

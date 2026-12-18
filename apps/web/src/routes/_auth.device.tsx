@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { auth, connectionError } from "@/auth";
-import { field, Alert } from "@/AuthForm";
+import { Alert, AuthForm } from "@/AuthForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +12,6 @@ export const Route = createFileRoute("/_auth/device")({ component: Device });
 type State =
   | { kind: "loading" }
   | { kind: "needs-code" }
-  | { kind: "checking"; code: string }
   | { kind: "review" | "deciding"; code: string; email: string }
   | { kind: "approved" | "denied" }
   | { kind: "invalid"; message: string };
@@ -42,18 +41,14 @@ async function checkCode(value: string): Promise<State | null> {
 function Device() {
   const [state, setState] = useState<State>({ kind: "loading" });
   useEffect(() => {
-    if (state.kind !== "loading" && state.kind !== "checking") return;
-    const value =
-      state.kind === "checking"
-        ? state.code
-        : (new URLSearchParams(location.search).get("user_code") ?? "");
+    const value = new URLSearchParams(location.search).get("user_code") ?? "";
     void checkCode(value).then(
       (next) => {
         if (next) setState(next);
       },
       () => setState({ kind: "invalid", message: connectionError }),
     );
-  }, [state]);
+  }, []);
 
   async function decide(action: "approve" | "deny") {
     if (state.kind !== "review") return;
@@ -78,24 +73,37 @@ function Device() {
     <>
       <h1>Connect a device</h1>
       {state.kind === "loading" && <p role="status">Checking your session…</p>}
-      {state.kind === "checking" && <p role="status">Checking your code…</p>}
       {state.kind === "approved" && <p role="status">Device approved. Return to Rofoundry.</p>}
       {state.kind === "denied" && <p role="status">Device denied. You can close this page.</p>}
       {state.kind === "invalid" && <Alert>{state.message}</Alert>}
       {(state.kind === "needs-code" || state.kind === "invalid") && (
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setState({ kind: "checking", code: field(new FormData(event.currentTarget), "code") });
+        <AuthForm
+          defaultValues={{ code: "" }}
+          submit="Check code"
+          action={async ({ code }) => {
+            const next = await checkCode(code);
+            if (next) setState(next);
+            return null;
           }}
         >
-          <Label>
-            Device code
-            <Input name="code" autoComplete="one-time-code" required />
-          </Label>
-          <Button type="submit">Check code</Button>
-        </form>
+          {(Field) => (
+            <Field name="code">
+              {(field) => (
+                <Label>
+                  Device code
+                  <Input
+                    name={field.name}
+                    value={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                    autoComplete="one-time-code"
+                    required
+                  />
+                </Label>
+              )}
+            </Field>
+          )}
+        </AuthForm>
       )}
       {(state.kind === "review" || state.kind === "deciding") && (
         <>

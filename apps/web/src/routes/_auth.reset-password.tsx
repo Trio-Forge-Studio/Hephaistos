@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { auth } from "@/auth";
-import { field, Alert, AuthForm, Password } from "@/AuthForm";
+import { Alert, AuthForm, Password } from "@/AuthForm";
 import { buttonVariants } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_auth/reset-password")({ component: ResetPassword });
@@ -35,18 +35,33 @@ function ResetPassword() {
     <>
       <h1>Reset password</h1>
       <AuthForm
+        defaultValues={{ password: "", confirm: "" }}
         submit="Reset password"
-        action={async (data) => {
-          const newPassword = field(data, "password");
-          if (newPassword !== data.get("confirm"))
-            return { message: "The passwords do not match." };
+        action={async ({ password: newPassword }) => {
           const { error } = await auth.resetPassword({ token, newPassword });
           if (!error) setChanged(true);
           return error;
         }}
       >
-        <Password label="New password" />
-        <Password label="Confirm password" name="confirm" />
+        {(Field) => (
+          <>
+            <Field name="password">
+              {(field) => <Password field={field} label="New password" />}
+            </Field>
+            <Field
+              name="confirm"
+              validators={{
+                onChangeListenTo: ["password"],
+                onDynamic: ({ value, fieldApi }) =>
+                  value !== fieldApi.form.getFieldValue("password")
+                    ? "The passwords do not match."
+                    : undefined,
+              }}
+            >
+              {(field) => <Password field={field} label="Confirm password" />}
+            </Field>
+          </>
+        )}
       </AuthForm>
     </>
   );

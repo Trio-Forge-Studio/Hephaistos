@@ -1,3 +1,4 @@
+import { useForm, useSelector } from "@tanstack/react-form";
 import {
   Bookmark,
   BookmarkCheck,
@@ -16,7 +17,7 @@ import {
   Sparkles,
   Waves,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { assets as t } from "../../../desktop/src/renderer/i18n/en/assets.ts";
 import { locales } from "../../../desktop/src/renderer/i18n/locales.ts";
@@ -156,18 +157,16 @@ function ModelView({ seed, busy }: { seed: number; busy: boolean }) {
 /** The hub's Assets view, making a 3D model with Blender. */
 export function ModelDemo({ className }: { className?: string }) {
   const [batch, setBatch] = useState(1);
-  const [busy, setBusy] = useState(false);
+  const form = useForm({
+    defaultValues: { prompt: PROMPT },
+    onSubmit: async () => {
+      await new Promise((resolve) => setTimeout(resolve, GENERATE_MS));
+      setBatch((old) => old + 1);
+    },
+  });
+  const busy = useSelector(form.store, (state) => state.isSubmitting);
   const [kept, setKept] = useState<ReadonlySet<number>>(new Set());
   const isKept = kept.has(batch);
-
-  useEffect(() => {
-    if (!busy) return undefined;
-    const timer = setTimeout(() => {
-      setBatch((old) => old + 1);
-      setBusy(false);
-    }, GENERATE_MS);
-    return () => clearTimeout(timer);
-  }, [busy]);
 
   const keep = () => {
     const next = new Set(kept);
@@ -231,14 +230,24 @@ export function ModelDemo({ className }: { className?: string }) {
           className="creator-prompt"
           onSubmit={(event) => {
             event.preventDefault();
-            setBusy(true);
+            if (!form.state.isSubmitting) void form.handleSubmit();
           }}
         >
           <div className="creator-prompt-label">
             <strong>{t.promptFor(t.kinds.model)}</strong>
             <span>FBX</span>
           </div>
-          <textarea aria-label={t.generationPrompt} value={PROMPT} rows={1} readOnly />
+          <form.Field name="prompt">
+            {(field) => (
+              <textarea
+                name={field.name}
+                aria-label={t.generationPrompt}
+                value={field.state.value}
+                rows={1}
+                readOnly
+              />
+            )}
+          </form.Field>
           <div className="creator-prompttools">
             <div className="creator-grow" />
             <span className="creator-button creator-select">

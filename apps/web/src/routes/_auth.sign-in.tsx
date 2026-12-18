@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRightIcon, CircleCheckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { auth, authLink, nextPath } from "@/auth";
-import { field, Alert, AuthForm, Email, Password, Resend } from "@/AuthForm";
+import { Alert, AuthForm, Email, Password, Resend } from "@/AuthForm";
 
 export const Route = createFileRoute("/_auth/sign-in")({ component: SignIn });
 
@@ -37,24 +37,25 @@ function SignIn() {
         )
       )}
       <AuthForm
+        defaultValues={{ email: "", currentPassword: "" }}
         submit={
           <>
             Sign in <ArrowRightIcon aria-hidden="true" />
           </>
         }
-        action={async (data) => {
-          const email = field(data, "email");
-          const { error } = await auth.signIn.email({
-            email,
-            password: field(data, "currentPassword"),
-          });
+        action={async ({ email, currentPassword }) => {
+          const { error } = await auth.signIn.email({ email, password: currentPassword });
           if (!error) location.replace(destination);
           setUnverified(error?.code === "EMAIL_NOT_VERIFIED" ? email : "");
           return error;
         }}
       >
-        <Email />
-        <Password name="currentPassword" recovery />
+        {(Field) => (
+          <>
+            <Field name="email">{(field) => <Email field={field} />}</Field>
+            <Field name="currentPassword">{(field) => <Password field={field} recovery />}</Field>
+          </>
+        )}
       </AuthForm>
       {unverified && <Resend email={unverified} />}
     </>
