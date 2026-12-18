@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "ask": [
+      "Bash(vp run start*)",
+      "Bash(vp run dev)",
+      "Bash(vp run dev *)",
+      "Bash(*--headed*)",
+      "Bash(*RobloxStudioBeta.exe*)",
+      "PowerShell(vp run start*)",
+      "PowerShell(vp run dev)",
+      "PowerShell(vp run dev *)",
+      "PowerShell(*--headed*)",
+      "PowerShell(Start-Process *Studio*)",
+      "PowerShell(*RobloxStudioBeta.exe*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.production)",
+      "Read(**/.env.staging)",
+      "Read(**/.dev.vars)",
+
+      "Bash(git reset --hard)",
+      "Bash(git reset --hard *)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git restore *)",
+      "Bash(git clean *)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(*alchemy destroy*)",
+      "Bash(*wrangler delete*)",
+      "Bash(*wrangler * delete*)",
+      "Bash(*wrangler d1 execute * --remote*)",
+      "Bash(gh repo delete*)",
+      "Bash(gh release delete*)",
+
+      "PowerShell(git reset --hard)",
+      "PowerShell(git reset --hard *)",
+      "PowerShell(git checkout -- *)",
+      "PowerShell(git checkout .)",
+      "PowerShell(git restore *)",
+      "PowerShell(git clean *)",
+      "PowerShell(git stash drop*)",
+      "PowerShell(git stash clear*)",
+      "PowerShell(*alchemy destroy*)",
+      "PowerShell(*wrangler delete*)",
+      "PowerShell(*wrangler * delete*)",
+      "PowerShell(*wrangler d1 execute * --remote*)",
+      "PowerShell(gh repo delete*)",
+      "PowerShell(gh release delete*)"
+    ]
+  }
+}

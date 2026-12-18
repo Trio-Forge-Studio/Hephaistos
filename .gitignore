@@ -28,3 +28,6 @@ dist-electron/
 
 # The profile, log and screenshots of `vp run headless`
 .headless/
+
+# Personal Claude Code settings
+.claude/settings.local.json
