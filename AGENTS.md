@@ -1,37 +1,20 @@
 # Agent instructions
 
-Rofoundry is a desktop hub where coding agents build Roblox games and check their own work. It is an Electron app built on Effect 4. The project restarted on 11 December 2026. Until 16 December 2026 the product was named Hephaistos, and the engine that came before the restart keeps that name in these docs. The app shell exists, and the first milestone, M0, is not finished.
+Rofoundry is a desktop hub where coding agents build Roblox games and check their own work. It is an Electron app built on Effect 4. The project restarted on 11 December 2026. Until 16 December 2026 the product was named Hephaistos, and the engine that came before the restart keeps that name in these docs. The top of docs/spec.md records which milestones are complete.
 
-Read [docs/spec.md](docs/spec.md) before you change anything. It holds the architecture and the roadmap. [docs/lessons.md](docs/lessons.md) holds what the first Hephaistos proved. Check it before you decide how to drive Studio, ree, the compiler or a playtest.
+## Docs
 
-## Layout
+Read the part that covers the area you change, not the whole file.
 
-```text
-apps/
-  desktop/          Electron shell, React UI and server lifecycle
-    src/main/       Window, native APIs, server supervision and bootstrap IPC
-    src/preload/    Sandboxed bootstrap for the renderer
-    src/renderer/   React UI and Effect atoms
-    src/shared/     Desktop bootstrap types and IPC channel
-    scripts/        Dev, start, headless and smoke launchers
-  server/           Local Effect RPC server and product services
-    src/persistence/ SQLite and Drizzle schema
-    drizzle/        SQL migrations written by Drizzle Kit
-  cloud/            Cloudflare Worker for accounts and sign-in. Deployed to staging and production
-    src/            Worker, Better Auth setup and Drizzle schema
-    drizzle/        SQL migrations written by Drizzle Kit
-    scripts/        Deploy, guard and smoke scripts that the deploy workflow runs
-  web/              Static landing site, account pages and device approval
-packages/
-  contracts/        Effect schemas, RPC definitions and client transport
-  game-template/    Locked Roblox game starter and clean-copy verification
-docs/
-  spec.md           The product spec, the stack and the roadmap
-  lessons.md        What the first Hephaistos proved
-  vibestarter.md    What Vibestarter 4.6.0 does, the bar Rofoundry must clear
-  cloud.md          Pricing decisions, what the cloud Worker does, the backend sketch and addon ideas
-  cloud-deploy.md   How the Worker and the website deploy: staging, production and CI
-```
+| File                                         | What it holds                                                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [docs/spec.md](docs/spec.md)                 | The architecture, the stack and the roadmap                                                                       |
+| [docs/lessons.md](docs/lessons.md)           | What the first Hephaistos proved. Check it before you decide how to drive Studio, ree, the compiler or a playtest |
+| [docs/vibestarter.md](docs/vibestarter.md)   | What Vibestarter 4.6.0 does, the bar Rofoundry must clear                                                         |
+| [docs/cloud.md](docs/cloud.md)               | Pricing decisions, what the cloud Worker does, the backend sketch and addon ideas                                 |
+| [docs/cloud-deploy.md](docs/cloud-deploy.md) | How the Worker and the website deploy: staging, production and CI                                                 |
+
+`apps/desktop` is the Electron shell and React UI, `apps/server` the local Effect RPC server, `apps/cloud` the Cloudflare Worker for accounts and sign-in, and `apps/web` the static site. `packages/contracts` holds the schemas and RPC definitions, and `packages/game-template` the locked Roblox game starter.
 
 The code of the first Hephaistos is in the git history at commit `1cb4bae`. Read it with `git show 1cb4bae:<path>`, and do not restore it into the tree as it is.
 
@@ -49,20 +32,14 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 | `vp run smoke`         | Starts the built app on an empty data folder, checks what its window shows, and saves a screenshot |
 | `vp run smoke:auth`    | Checks account and device flows in Chromium against a local Worker and saves screenshots           |
 | `vp run smoke:project` | Creates a temporary game and worktree, then checks the thread after restarting Electron            |
-| `vp run dev`           | Starts the app with hot reload. Its data goes to `.rofoundry/`, never to the real data folder      |
-| `vp run start`         | Starts the built app on the real data folder, `%APPDATA%\Rofoundry`                                |
 | `vp run headless`      | Runs the built app offscreen on a throwaway profile, and drives and screenshots it                 |
+| `vp run dev`           | Starts the app with hot reload in a visible window. Its data goes to `.rofoundry/`                 |
+| `vp run start`         | Starts the built app in a visible window on the real data folder, `%APPDATA%\Rofoundry`            |
 
-- `vp run check` must pass before a commit. A lint rule is an error or it is off.
-- `vp run smoke` needs `vp run build` first. It is the proof for any change to the desktop, server or contracts.
-- `vp run smoke:project --stories=light` and `--stories=dark` also open the starter story, comment on it and add the comments to the draft. No workflow runs them, because they need Studio installed for its fonts. Run both after a change to the composer, the Assets view or the story viewer.
-- Add `--wsl=<distro>` to either smoke command to run it on the WSL2 Linux engine, for example `vp run smoke:project --wsl=Debian --stories=dark`. The run creates the game in Linux and removes its Linux profile on exit. Run it after a change to `apps/server/src/wsl` or to a server feature that touches files.
-- Both smoke commands render offscreen by default. To watch a run, use `vp run smoke --headed` or `vp run smoke:project --headed`.
-- To look at or try a change in the app, use `vp run headless`. It needs `vp run build`, shows no window, and keeps its profile, log and screenshots in `.headless/`. Never open a visible window to check your work (`vp run start`, `vp run dev` or `--headed`) unless the user asks: it takes over their desktop.
-- `vp run headless start --size 760x520` starts it, and `vp run headless` with no command lists the rest: `eval`, `wait`, `hover`, `click`, `type`, `press`, `theme`, `shot` and `stop`. Stop it when you are done.
-- For a project with threads, run `vp run smoke:project` once and start with `--profile <folder>\home`, where `<folder>` holds the `window.png` that the smoke prints. `--profile` refuses the real and dev data folders.
+- [.claude/skills/verify/SKILL.md](.claude/skills/verify/SKILL.md) says which check proves which change and how to drive the app headless. A visible window takes over the user's desktop, so open one only when the user asks.
+- A lint rule is an error or it is off.
 - pnpm does not download Electron's binary. The launchers download it on their first run.
-- To change the database, edit `apps/server/src/persistence/schema.ts`, then run `vp exec drizzle-kit generate --name <name>` in `apps/server`. Never edit a migration that is merged.
+- To change the database, edit `apps/server/src/persistence/schema.ts`, then run `vp exec drizzle-kit generate --name <name>` in `apps/server`. A merged migration has already run on someone's database, so add a new one instead of editing it.
 
 ## Code
 
@@ -75,11 +52,9 @@ Run them from the repository root. `vp` is [Vite+](https://viteplus.dev). It tak
 
 ## Rules
 
-- Never start Studio by hand. The hub starts it through rbx-forge. One Studio uses 2.1 to 2.9 GB once the NVIDIA shader cache is cleared, on a laptop with 15 GB.
+- The hub starts Studio through rbx-forge, so do not start it yourself. One Studio uses 2.1 to 2.9 GB once the NVIDIA shader cache is cleared, on a laptop with 15 GB.
 - Run rbx-forge as `bun x forge`. It refuses to run under pnpm.
 - Fix the version of every dependency and every external tool.
 - Prove a change with a check that ran, and name the command and what it printed. A build that compiles proves nothing about a game.
-- Include screenshots of desktop UI changes in the initial pull request description. Capture the built app in both light and dark modes of the Default theme using a disposable profile, with `vp run headless theme light` or `dark` and `vp run headless shot`. Refresh the screenshots when the UI changes and verify they render on GitHub.
-- Studio screenshots show a real Roblox account. Never commit them.
-- This repository is public. Never commit a secret, a token or personal data.
-- Add no co-author line and no "generated with" line to a commit.
+- A pull request that changes desktop UI includes light and dark screenshots of the built app. The verify skill says how to take them.
+- This repository is public, so a commit carries no secret, token, personal data or Studio screenshot. A Studio screenshot shows a real Roblox account.
