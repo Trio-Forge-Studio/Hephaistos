@@ -222,8 +222,9 @@
 }
 
 .thread-composer {
-  border-radius: 19px;
-  padding: 14px 10px 10px;
+  /* The inset plus half the send button, so its circle nests in the corner. */
+  border-radius: 26px;
+  padding: 12px 10px 10px;
   &:has(.cm-focused) {
     border-color: color-mix(in srgb, var(--color-ember) 60%, var(--color-edge));
     outline: 3px solid color-mix(in srgb, var(--color-ember) 12%, transparent);
@@ -243,7 +244,8 @@
     caret-color: currentColor;
   }
   & .cm-line {
-    padding: 0 6px;
+    /* The controls' inline padding, so the text starts where the model icon does. */
+    padding: 0 9px;
   }
   & .cm-placeholder {
     color: var(--color-panel-muted);
@@ -287,8 +289,8 @@
   place-items: center;
   flex: none;
   margin-left: auto;
-  height: 34px;
-  width: 34px;
+  height: 32px;
+  width: 32px;
   border-radius: 50%;
   color: var(--subtle);
   transition: background-color 150ms;
@@ -310,8 +312,8 @@
   place-items: center;
   flex: none;
   margin-left: auto;
-  height: 34px;
-  width: 34px;
+  height: 32px;
+  width: 32px;
   border-radius: 50%;
   color: var(--color-on-ember);
   background: var(--color-ember);
@@ -324,6 +326,12 @@
   }
   &:enabled:hover {
     filter: brightness(1.09);
+  }
+  &:disabled:not(.stop) {
+    opacity: 1;
+    color: var(--subtle);
+    background: var(--over);
+    box-shadow: none;
   }
 }
 
@@ -484,7 +492,7 @@
   }
   .thread-composer {
     padding: 9px 7px 7px;
-    border-radius: 14px;
+    border-radius: 21px;
     gap: 4px;
   }
   .thread-composer .cm-scroller {
