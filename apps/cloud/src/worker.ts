@@ -21,6 +21,7 @@ import { purchaseStatus, startPurchase, stripeWebhook, type BillingEnv } from ".
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
 import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
+import { resetPassword, verifyEmail } from "./templates.ts";
 import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 
 interface Env extends EmailEnv, TelemetryEnv, BillingEnv {
@@ -44,7 +45,7 @@ function makeAuth(env: Env) {
         const link = new URL(url);
         const callback = link.searchParams.get("callbackURL") || "/reset-password";
         link.searchParams.set("callbackURL", new URL(callback, env.SITE_URL).href);
-        return sendEmail(env, user.email, "Reset your Rofoundry password", link.href);
+        return sendEmail(env, user.email, resetPassword(env.SITE_URL, link.href));
       },
     },
     emailVerification: {
@@ -55,7 +56,7 @@ function makeAuth(env: Env) {
         const page = new URL(!callback || callback === "/" ? "/sign-in" : callback, env.SITE_URL);
         page.searchParams.set("verified", "1");
         link.searchParams.set("callbackURL", page.href);
-        return sendEmail(env, user.email, "Verify your Rofoundry email", link.href);
+        return sendEmail(env, user.email, verifyEmail(env.SITE_URL, link.href));
       },
     },
     plugins: [
